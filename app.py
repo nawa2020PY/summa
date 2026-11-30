@@ -546,7 +546,7 @@ def invalid(error):
             message = "Esta cuenta contable ya está asignada a otra cuenta bancaria."
         if request.endpoint == "stock_document":
             message = stock_database_error(error, g.get("stock_write_context"))
-    if g.get("inline_journal_save"):
+    if g.get("inline_journal_save") or g.get("inline_save"):
         return {"error": message}, 400
     if g.get("inline_sale_save"):
         return {"error": message, "panel": "payments" if isinstance(error, PaymentValidationError) else None}, 400
@@ -4219,7 +4219,7 @@ def listing(section):
                           coalesce((SELECT sum(l.importe) FROM movimiento_financiero_conceptos l WHERE l.movimiento=d.id),0) total
                    FROM movimientos_financieros d JOIN sucursales s ON s.id=d.sucursal
                    JOIN causas_movimientos_financieros c ON c.id=d.causa JOIN monedas m ON m.id=d.moneda""",
-            "depositos_bancarios": """SELECT d.id,d.fecha,s.nombre sucursal,b.nombre || ' · ' || c.nombre cuenta,m.codigo moneda,
+            "depositos_bancarios": """SELECT d.id,d.fecha,s.nombre sucursal,b.nombre || ' · ' || c.nombre cuenta,d.numero_boleta boleta,m.codigo moneda,
                           CASE WHEN d.anulado THEN 'Anulado' WHEN d.aprobado THEN 'Aprobado' ELSE 'Pendiente' END estado,
                           coalesce((SELECT sum(l.importe) FROM depositos_bancarios_valores l WHERE l.deposito=d.id),0) total
                    FROM depositos_bancarios d JOIN sucursales s ON s.id=d.sucursal
@@ -9126,12 +9126,13 @@ def post_bank_deposit_journal(doc, prepared, action):
     if not secondary or min(rate, secondary) <= 0:
         raise ValueError("Falta una tasa de cambio válida para el depósito bancario.")
     total = sum(line["importe"] for line in prepared)
-    entries = [purchase_posting_line(bank, total, doc["comentario"] or "Depósito bancario")]
+    label = "Depósito bancario" + (f" · Boleta {doc['numero_boleta']}" if doc.get("numero_boleta") else "")
+    entries = [purchase_posting_line(bank, total, doc["comentario"] or label)]
     for line in prepared:
         account_id = validate_purchase_account(line["cuenta"], line["descripcion"])
         entries.append(purchase_posting_line(account_id, -line["importe"], line["comentario"] or line["descripcion"]))
     apply_automatic_purchase_journal("DB", item, action, issued, branch, origin, entries,
-                                     currency, rate, secondary, description="Depósito bancario")
+                                     currency, rate, secondary, description=label)
 
 
 @app.route("/finanzas/depositos/nuevo", methods=["GET", "POST"], defaults={"item": None}, endpoint="bank_deposit")
@@ -9140,6 +9141,7 @@ def bank_deposit(item):
     if not can_list("depositos_bancarios"):
         abort(403)
     post = request.method == "POST"
+    g.inline_save = post and request.form.get("accion") == "guardar" and request.headers.get("Accept") == "application/json"
     doc = None
     if item is not None:
         doc = one("SELECT * FROM depositos_bancarios WHERE id=%s" + (" FOR UPDATE" if post else ""), item)
@@ -9160,8 +9162,11 @@ def bank_deposit(item):
         if action == "guardar":
             if doc and doc["aprobado"]:
                 raise ValueError("Desaprobá el depósito antes de editarlo.")
-            header = {k: field(k) for k in ("fecha", "sucursal", "cuenta_bancaria", "tasa_cambio", "comentario")}
+            header = {k: field(k) for k in ("fecha", "sucursal", "cuenta_bancaria", "tasa_cambio", "numero_boleta", "comentario")}
             header["fecha"] = date.fromisoformat(required(header["fecha"], "Ingresá la fecha."))
+            header["numero_boleta"] = (header["numero_boleta"] or "").strip() or None
+            if header["numero_boleta"] and len(header["numero_boleta"]) > 40:
+                raise ValueError("El número de boleta admite hasta 40 caracteres.")
             if not one("SELECT 1 FROM sucursales WHERE id=%s AND activo FOR SHARE", header["sucursal"]):
                 raise ValueError("Seleccioná una sucursal activa.")
             account = required(one("SELECT moneda FROM cuentas_bancarias WHERE id=%s AND activo",
@@ -9170,6 +9175,10 @@ def bank_deposit(item):
             header["tasa_cambio"] = money(header["tasa_cambio"], 8)
             if header["tasa_cambio"] <= 0:
                 raise ValueError("Ingresá una tasa de cambio mayor que cero.")
+            if header["numero_boleta"] and one("""SELECT 1 FROM depositos_bancarios WHERE cuenta_bancaria=%s
+                    AND lower(numero_boleta)=lower(%s) AND NOT anulado AND id IS DISTINCT FROM %s""",
+                                               header["cuenta_bancaria"], header["numero_boleta"], item):
+                raise ValueError("La boleta " + header["numero_boleta"] + " ya está registrada en otro depósito de esta cuenta bancaria.")
             prepared = prepare_bank_deposit(header, read_bank_deposit_values(), item)
             if doc:
                 assignments = ", ".join(f"{key}=%s" for key in header)
@@ -9178,10 +9187,10 @@ def bank_deposit(item):
                 sql("DELETE FROM depositos_bancarios_valores WHERE deposito=%s", item)
             else:
                 item = one("""INSERT INTO depositos_bancarios
-                              (empresa_id,fecha,sucursal,cuenta_bancaria,moneda,tasa_cambio,comentario,creado_por)
-                              VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                              (empresa_id,fecha,sucursal,cuenta_bancaria,moneda,tasa_cambio,numero_boleta,comentario,creado_por)
+                              VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                            g.user.get("empresa"), header["fecha"], header["sucursal"], header["cuenta_bancaria"],
-                           header["moneda"], header["tasa_cambio"], header["comentario"], actor)["id"]
+                           header["moneda"], header["tasa_cambio"], header["numero_boleta"], header["comentario"], actor)["id"]
             for line, value in enumerate(prepared, 1):
                 sql("""INSERT INTO depositos_bancarios_valores
                        (deposito,linea,tipo_pago,cheque_cliente,comentario,importe) VALUES(%s,%s,%s,%s,%s,%s)""",
@@ -9209,7 +9218,10 @@ def bank_deposit(item):
         g.db.commit()
         flash({"guardar": "Depósito guardado.", "aprobar": "Depósito aprobado.",
                "desaprobar": "Depósito desaprobado.", "anular": "Depósito anulado."}[action], "saved")
-        return redirect(url_for("bank_deposit", item=item, refrescar_listado="depositos_bancarios"), code=303)
+        destination = url_for("bank_deposit", item=item, refrescar_listado="depositos_bancarios")
+        if g.inline_save:
+            return {"url": destination}
+        return redirect(destination, code=303)
 
     editing = doc is None or (not doc["aprobado"] and not doc["anulado"] and request.args.get("editar") == "1")
     header = dict(doc or {}, **(one("SELECT CURRENT_DATE AS fecha") if doc is None else {}))

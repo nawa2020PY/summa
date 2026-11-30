@@ -1,5 +1,5 @@
 {% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
-{% from 'macros.html' import csrf, options, list_link, audit_grid, transaction_status with context %}
+{% from 'macros.html' import csrf, options, list_link, audit_grid, transaction_status, validation_dialog with context %}
 {% macro deposit_row(line) %}
 <tr>
     <td>{% if editing %}
@@ -73,21 +73,30 @@
         </select></label>
         <label>Moneda<input readonly value="{{ currency }}" data-deposit-currency></label>
         <label>Tasa de cambio<input name="tasa_cambio" type="number" step="0.00000001" min="0.00000001" value="{{ header.tasa_cambio|default('1') }}" required {% if not editing %}readonly{% endif %}></label>
+        <label>N.º de boleta<input name="numero_boleta" maxlength="40" autocomplete="off" value="{{ header.numero_boleta|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
         <label>Comentario<input name="comentario" value="{{ header.comentario|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
         <div class="purchase-flags">{{ transaction_status(header.aprobado if item else false,header.anulado if item else false) }}</div>
     </div></section>
-    <section class="card table-wrap">
-        {% if editing %}<button type="button" class="secondary" data-add-deposit>Agregar línea</button>{% endif %}
-        <table class="entry-table finance-detail-table deposit-table">
-            <colgroup><col class="finance-name"><col class="finance-name"><col><col class="finance-amount">{% if editing %}<col class="finance-actions">{% endif %}</colgroup>
-            <thead><tr><th>Tipo de pago</th><th>Cheque de cliente</th><th>Comentario</th><th>Importe</th>{% if editing %}<th>Acciones</th>{% endif %}</tr></thead>
-            <tbody data-deposit-lines>{% for line in lines %}{{ deposit_row(line) }}{% endfor %}</tbody>
-            <tfoot><tr><th colspan="3">Total depositado</th><td>{{ total|amount(currency) }}</td>{% if editing %}<td></td>{% endif %}</tr></tfoot>
-        </table>
-        {% if editing %}<template data-deposit-template>{{ deposit_row({}) }}</template>{% endif %}
-    </section>
-    <section class="card table-wrap"><h2>Auditoría</h2>{{ audit_grid(audit) }}</section>
-{% if editing %}</form>
+    <div class="purchase-detail-tabs article-detail-tabs" data-record-tabs aria-label="Detalle del depósito">
+        <div class="tab-buttons">
+            <button type="button" data-tab="pagos" aria-pressed="true">Pagos</button>
+            <button type="button" data-tab="auditoria" aria-pressed="false">Auditoría</button>
+        </div>
+        <div data-panel="pagos" data-purchase-panel="pagos">
+            <section class="card table-wrap">
+                {% if editing %}<button type="button" class="secondary" data-add-deposit>Agregar línea</button>{% endif %}
+                <table class="entry-table finance-detail-table deposit-table">
+                    <colgroup><col class="finance-name"><col class="finance-name"><col><col class="finance-amount">{% if editing %}<col class="finance-actions">{% endif %}</colgroup>
+                    <thead><tr><th>Tipo de pago</th><th>Cheque de cliente</th><th>Comentario</th><th>Importe</th>{% if editing %}<th>Acciones</th>{% endif %}</tr></thead>
+                    <tbody data-deposit-lines>{% for line in lines %}{{ deposit_row(line) }}{% endfor %}</tbody>
+                    <tfoot><tr><th colspan="3">Total depositado</th><td>{{ total|amount(currency) }}</td>{% if editing %}<td></td>{% endif %}</tr></tfoot>
+                </table>
+                {% if editing %}<template data-deposit-template>{{ deposit_row({}) }}</template>{% endif %}
+            </section>
+        </div>
+        <div data-panel="auditoria" hidden>{{ audit_grid(audit) }}</div>
+    </div>
+{% if editing %}</form>{{ validation_dialog(behavior='data-deposit-validation-dialog') }}
 <script src="{{ url_for('static',filename='bank-deposit.js') }}" defer></script>
 {% else %}</div>{% endif %}
 {% endblock %}

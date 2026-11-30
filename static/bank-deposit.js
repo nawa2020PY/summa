@@ -21,7 +21,6 @@
             option.hidden = option.disabled = !isCheque || option.dataset.currency !== moneda;
         }
         if (cheque.selectedOptions[0]?.disabled) cheque.value = '';
-        cheque.disabled = !isCheque;
         amount.readOnly = isCheque;
         if (isCheque) amount.value = cheque.selectedOptions[0]?.dataset.monto || '';
     }
@@ -46,6 +45,43 @@
             row.querySelector('select').focus();
         }
         event.target.closest('[data-remove-deposit]')?.closest('tr').remove();
+    });
+
+    const dialog = document.querySelector('[data-deposit-validation-dialog]');
+    let saving = false;
+
+    function showError(message) {
+        dialog.querySelector('p').textContent = message;
+        if (!dialog.open) dialog.showModal();
+    }
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (saving) return;
+        const data = new FormData(form);
+        data.set('accion', 'guardar');
+        saving = true;
+        form.inert = true;
+        try {
+            const response = await fetch(form.action || window.location.href, {method: 'POST', headers: {Accept: 'application/json'}, body: data});
+            if (response.headers.get('Content-Type')?.includes('application/json')) {
+                const result = await response.json();
+                if (response.ok && result.url) {
+                    window.location.assign(result.url);
+                    return;
+                }
+                if (result.error) {
+                    showError(result.error);
+                    return;
+                }
+            }
+            showError('No se pudo confirmar el guardado. Verificá la sesión antes de volver a intentar.');
+        } catch {
+            showError('No se pudo confirmar el guardado. Verificá la conexión antes de volver a intentar.');
+        } finally {
+            saving = false;
+            form.inert = false;
+        }
     });
 
     applyRows();
