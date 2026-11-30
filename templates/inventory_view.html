@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import tabs, list_link with context %}
+{% block body %}
+<header class="editor-heading"><h1>{{title}} · {{record.get('articulo')}}</h1></header>
+<div class="record-toolbar">{{list_link(section)}}</div>
+<section class="card editor-card">{% call tabs(audit) %}
+{% set cost_labels = {
+    'costo_actual': 'Costo actual sin IVA (PYG)',
+    'costo_promedio': 'Costo promedio ponderado sin IVA (PYG)',
+    'costo_fifo': 'Costo FIFO sin IVA (PYG)',
+    'costo_lifo': 'Costo LIFO sin IVA (PYG)',
+    'precio_ultima_compra': 'Precio de la última compra con IVA (PYG)'
+} %}
+<div class="grid">
+{% for key,value in record.items() %}
+    <label>{{cost_labels.get(key, 'Método de costeo' if key=='tipo_costeo' else 'Código de barras' if key=='barras' else key|replace('_',' ')|capitalize)}}
+        <input readonly value="{{value|quantity(record.get('unidad')) if key=='cantidad' else value|amount('PYG') if key in cost_labels else value if value is not none else ''}}">
+    </label>
+{% endfor %}
+</div>
+{% endcall %}</section>
+{% endblock %}

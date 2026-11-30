@@ -1,0 +1,75 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}{% from 'macros.html' import csrf, tabs, list_link, transaction_status with context %}{% block body %}<header class="editor-heading transaction-heading"><div><h1>Conteo de Stock · {{c.id}}</h1><p>{{c.nombre}} · {{'Anulado' if c.anulado_en else 'Aprobado' if c.aplicado else 'Pendiente'}}</p></div></header>
+<div class="record-toolbar">
+    {% if not editing %}
+    {{list_link("conteos")}}
+    <a class="button action-save" href="{{url_for('count_new')}}">＋ Nuevo</a>
+    {% if not c.aplicado and not c.anulado_en and not adjustments %}<a class="button" href="{{url_for('count_edit',item=c.id,editar=1)}}">Editar</a>{% endif %}
+    {% if not c.anulado_en %}
+    <form method="post">
+        {{csrf()}}<input type="hidden" name="version" value="{{c.version}}">
+        {% if c.aplicado %}
+        <button name="accion" value="desaprobar" class="secondary" data-confirm="{{ '¿Desaprobar el conteo y eliminar los ajustes pendientes?' if adjustments and not protected_adjustments else '¿Desaprobar el conteo?' if manual_approved else '¿Desaprobar el conteo y revertir los ajustes de stock?' }}">Desaprobar</button>
+        <button name="accion" value="anular" class="action-delete" data-confirm="{{ '¿Anular el conteo y eliminar los ajustes pendientes?' if adjustments and not protected_adjustments else '¿Anular el conteo?' if manual_approved else '¿Anular el conteo y revertir los ajustes de stock?' }}">Anular</button>
+        {% else %}
+        <button name="accion" value="aprobar" class="action-save" data-confirm="{{ '¿Aprobar el conteo y aplicar las diferencias al stock?' if direct_approval else '¿Aprobar el conteo? Después, generá los ajustes desde Acciones → Generar Transacciones de Ajustes.' }}">Aprobar</button>
+        {% if not adjustments %}<button name="accion" value="borrar" class="action-delete" data-confirm="¿Borrar este conteo?">Borrar</button>{% endif %}
+        {% endif %}
+    </form>
+    {% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options"><a href="{{url_for('count_new',copiar=c.id)}}">Copiar</a><a href="{{url_for('count_pdf',item=c.id)}}" target="_blank" rel="noopener">Documento para Conteo</a>
+        {% if c.aplicado and not c.anulado_en %}
+        <a href="{{url_for('count_pdf',item=c.id,result=true)}}" target="_blank" rel="noopener">Resultado del Conteo</a>
+        {% endif %}
+        {% if manual_approved and not c.anulado_en and not adjustments %}
+        <form method="post">{{csrf()}}<input type="hidden" name="version" value="{{c.version}}">
+            <button name="accion" value="generar_ajustes">Generar Transacciones de Ajustes</button>
+        </form>
+        {% endif %}
+        {% if adjustments and (not c.aplicado or manual_approved) and not c.anulado_en and not protected_adjustments %}
+        <form method="post">{{csrf()}}<input type="hidden" name="version" value="{{c.version}}">
+            <button name="accion" value="quitar_ajustes" data-confirm="¿Quitar los ajustes pendientes de este conteo?">Quitar ajustes pendientes</button>
+        </form>
+        {% endif %}
+        {% for adjustment in adjustments %}
+        <a href="{{url_for('stock_document',section='entradas_stock' if adjustment.tipo == 'Entrada' else 'salidas_stock',item=adjustment.id)}}">{{adjustment.tipo}} de Stock Nro. {{adjustment.numero}}</a>
+        {% endfor %}
+</div></details>
+    {% else %}<button class="action-save" id="count-save" form="count-editor" name="accion" value="guardar">Guardar</button><a class="button action-cancel" href="{{url_for('count_edit',item=c.id)}}">Cancelar</a>{% endif %}
+</div>
+<section class="card editor-card purchase-header" aria-label="Filtros del conteo">
+    {% if editing %}
+    {% set saved = c.filtros_articulos or {} %}
+    <div class="grid count-header-grid count-header-with-depot" id="count-filters">
+        <label>Depósito de Stock<input readonly value="{{c.nombre}}"></label>
+        <input type="hidden" name="deposito" value="{{c.deposito}}" form="count-editor">
+        {% include 'count_filter_fields.html' %}
+        <label>Observación<input name="observacion" form="count-editor" value="{{c.observacion or ''}}"></label>
+        <div class="purchase-flags">{{transaction_status(c.aplicado, c.anulado_en)}}</div>
+    <div class="count-header-actions">
+        <button type="button" class="secondary" id="count-load">Cargar artículos</button>
+        <button type="button" class="secondary" id="count-find"{% if not lines %} disabled{% endif %}>Contar artículo</button>
+    </div>
+        </div>
+        <p id="count-load-status" role="status"></p>
+    {% else %}
+    {% set saved = c.filtros_articulos or {} %}
+    <div class="grid count-header-grid count-header-with-depot">
+        <label>Depósito de Stock<input readonly value="{{c.nombre}}"></label>
+        {% for key, label in [('grupo','Grupo de artículo'),('area','Área'),('rubro','Rubro'),('subrubro','Subrubro')] %}
+        <label>{{label}}<input readonly value="{{saved.get(key, {}).get('nombre', 'Todos' if saved else '—')}}"></label>
+        {% endfor %}
+        <label>Tipo de conteo<input readonly value="{{count_modes.get(saved.get("tipo_conteo"), "Sin registrar")}}"></label>
+        <label>Observación<input readonly value="{{c.observacion or ''}}"></label>
+        <div class="purchase-flags">{{transaction_status(c.aplicado, c.anulado_en)}}</div>
+    </div>
+    {% endif %}
+</section>
+<form id="count-editor" method="post" class="document-editor"{% if editing %} data-articles-url="{{url_for('count_articles')}}" data-existing="1" data-has-counts="{{1 if lines|rejectattr('fisico','none')|list else 0}}"{% endif %}>{{csrf()}}{% if editing %}<input type="hidden" name="recargar" value="0"><input type="hidden" name="confirma_recarga" value="0">{% endif %}<input type="hidden" name="version" value="{{c.version}}">{% call tabs({"Versión":c.version,"Fecha de creación":c.creado_en or c.fecha,"Usuario de creación":c.creado_por or c.operador,"Fecha de actualización":c.editado_en,"Usuario de actualización":c.editado_por,
+    "Fecha de aprobación":c.ultima_aprobacion_en or c.aplicado, "Usuario de aprobación":c.usuario_aprobacion,
+    "Fecha de desaprobación":c.desaprobado_en, "Usuario de desaprobación":c.usuario_desaprobacion,
+    "Fecha de anulación":c.anulado_en, "Usuario de anulación":c.usuario_anulacion,
+    "Transacción de origen":c.transaccion_origen or "CS", "Número de origen":c.numero_transaccion_origen or 0}, main_label="Artículos") %}
+<section class="card editor-card order-items sticky-article-table count-detail"><table id="count" class="entry-table count-table"><thead>{% if editing %}{% include "count_add_row.html" %}{% endif %}<tr><th>Código</th><th>Cód. de barras</th><th>Artículo</th><th>Unidad</th><th>Existencia de referencia</th><th>Cantidad contada</th><th>Diferencia</th><th>Estado</th>{% if editing %}<th>Acciones</th>{% endif %}</tr></thead><tbody>{% for l in lines %}<tr data-line-id="{{l.id}}" data-article-id="{{l.articulo}}" data-code="{{l.codigo}}" data-barcode="{{l.barras or ''}}" data-name="{{l.nombre}}" data-moved="{{1 if l.movido else 0}}"><td>{{l.codigo}}</td><td>{{l.barras or "—"}}</td><td class="grid-article-name">{{l.nombre}}</td><td>{{l.unidad}}</td><td class="reference" data-raw="{{l.referencia}}">{{l.referencia|quantity(l.unidad)}}</td><td class="counted-quantity{% if l.fisico is not none %} is-counted{% endif %}">{% if not editing %}{{l.fisico|quantity(l.unidad)}}{% else %}<input type="number" min="0" step="{{10**(-(l.unidad|unit_places))}}" name="fisico_{{l.id}}" value="{{l.fisico if l.fisico is not none else ''}}">{% endif %}</td><td class="difference">{{(l.fisico-l.referencia)|quantity(l.unidad) if l.fisico is not none else '—'}}</td><td class="count-row-state">{{'Anulado' if c.anulado_en else 'Aprobado' if c.aplicado else 'Recontar · stock actual '+(l.actual|quantity(l.unidad)) if l.movido else 'Pendiente' if l.fisico is none else 'Contado'}}</td>{% if editing %}<td><button type="button" class="row-action edit-record" data-remove-count-row aria-label="Quitar fila">⌫</button></td>{% endif %}</tr>{% endfor %}</tbody></table>
+{% if editing %}<div class="editor-actions"><button data-count-existing-action class="secondary" name="accion" value="actualizar">Actualizar líneas con movimientos</button></div>{% endif %}</section>{% endcall %}</form>
+{% if editing %}{% include 'count_dialog.html' %}{% endif %}
+{% endblock %}

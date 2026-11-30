@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block body %}
+{% set number = invoice.numero_legal or invoice.numero or item %}
+{% set currency = invoice.moneda_codigo %}
+{% macro status(doc) -%}
+{{ 'Anulada' if doc.anulado else 'Aprobada' if doc.aprobado else 'Pendiente' }}
+{%- endmacro %}
+<header class="editor-heading"><h1>Estado de la Factura de {{ 'Compra' if purchase else 'Venta' }} · {{ number }}</h1></header>
+<div class="record-toolbar no-print">
+    <a class="button" href="{{ url_for('document_view',item=item) }}">« Volver a la factura</a>
+    <button type="button" onclick="window.print()">Imprimir</button>
+</div>
+<div class="record-tabs invoice-status"><div data-panel="datos">
+    <section class="card editor-card purchase-header"><div class="grid">
+        <label>Número interno<input readonly value="{{ item }}"></label>
+        <label>Número de factura<input readonly value="{{ number }}"></label>
+        <label>Fecha<input readonly value="{{ invoice.emision.strftime('%d/%m/%Y') }}"></label>
+        <label>{{ 'Proveedor' if purchase else 'Cliente' }}<input readonly value="{{ invoice.tercero or ('—' if purchase else 'Consumidor final') }}"></label>
+        <label>Sucursal<input readonly value="{{ invoice.sucursal_nombre }}"></label>
+        <label>Estado<input readonly value="{{ status(invoice) }}"></label>
+        <label>Total<input readonly value="{{ currency }} {{ invoice.total|amount(currency) }}"></label>
+        <label>Saldo pendiente<input readonly value="{{ currency }} {{ balance|amount(currency) }}"></label>
+    </div></section>
+    <section class="card table-wrap editor-card order-items">
+        <h2>Detalle de artículos</h2>
+        <table class="entry-table">
+            <thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th>Cantidad</th><th>{{ 'Costo' if purchase else 'Precio' }} unitario</th><th>Descuento</th><th>IVA</th><th>Importe neto</th></tr></thead>
+            <tbody>
+            {% for line in lines %}
+            <tr>
+                <td>{{ line.codigo }}</td><td>{{ line.descripcion }}</td><td>{{ line.unidad }}</td>
+                <td>{{ line.cantidad|quantity(line.unidad) }}</td><td>{{ line.precio|amount(currency) }}</td>
+                <td>{{ line.descuento|amount(currency) }}</td><td>{{ line.iva|gs }} %</td><td>{{ line.total|amount(currency) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8">Sin artículos registrados.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% if can_view_notes %}
+    <section class="card table-wrap editor-card">
+        <h2>Notas de crédito {{ 'del proveedor' if purchase else 'del cliente' }}</h2>
+        <table class="entry-table">
+            <thead><tr><th>Número</th><th>Fecha</th><th>Estado</th><th>Importe</th>{% if not purchase %}<th>Aplicado al saldo</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for note in notes %}
+            <tr>
+                <td><a href="{{ url_for('document_view',item=note.id) }}">{{ note.numero }}</a></td>
+                <td>{{ note.emision.strftime('%d/%m/%Y') }}</td><td>{{ status(note) }}</td>
+                <td>{{ note.moneda_codigo }} {{ note.total|amount(note.moneda_codigo) }}</td>
+                {% if not purchase %}<td>{{ note.moneda_codigo }} {{ note.aplicado|amount(note.moneda_codigo) }}</td>{% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 4 if purchase else 5 }}">Sin notas de crédito vinculadas.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+</div></div>
+{% endblock %}

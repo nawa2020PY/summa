@@ -1,0 +1,38 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}{% from 'macros.html' import csrf, tabs, list_link with context %}{% block body %}
+<header class="editor-heading transaction-heading"><div><h1>{{info.caja_nombre}} · Turno {{info.id}}</h1><p>{{info.cajero}} · {{info.apertura.strftime('%d/%m/%Y %H:%M')}} · {{'Cerrada' if info.cierre else 'Abierta'}}</p></div></header>
+<div class="record-toolbar">
+    {% if not editing %}
+    {{list_link("sesiones")}}
+    <a class="button action-save" href="{{url_for('opening')}}">＋ Nuevo</a>
+    {% if not info.cierre and g.box and g.box.id==info.caja %}<a class="button action-save" href="{{url_for('shift',sid=info.id,editar=1)}}">Arqueo y cierre</a>{% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options"><a href="{{url_for('opening',copiar=info.id)}}">Copiar</a></div></details>
+    {% else %}<button class="action-save" form="shift-editor" name="accion" value="cerrar" data-confirm="¿Cerrar este turno?">Guardar y cerrar</button><a class="button action-cancel" href="{{url_for('shift',sid=info.id)}}">Cancelar</a>{% endif %}
+</div>
+{% call tabs({"Versión":info.version,"Fecha de creación":info.creado_en or info.apertura,"Usuario de creación":info.creado_por or info.operador,"Fecha de actualización":info.editado_en or info.cierre,"Usuario de actualización":info.editado_por or info.operador_cierre, "Transacción de origen":info.transaccion_origen or "TC", "Número de origen":info.numero_transaccion_origen or 0}, detail=true) %}
+<form id="shift-editor" method="post" class="card editor-card table-wrap">{{csrf()}}<h2>Arqueo por medio de pago</h2><table><thead><tr><th>Tipo de pago</th><th>Moneda</th><th>Fondo</th><th>Importe declarado</th>{% if info.cierre %}<th>Importe esperado</th><th>Diferencia</th>{% endif %}</tr></thead>
+<tbody>{% for a in counts %}<tr><td>{{a.nombre}}</td><td>{{a.moneda}}</td><td>{{a.fondo|amount(a.moneda)}}</td>
+<td>{% if not editing %}{{a.declarado|amount(a.moneda)}}{% else %}<input type="number" min="0" step="{{10**(-a.decimales)}}" name="declarado_{{a.id}}" required>{% endif %}</td>{% if info.cierre %}<td>{{a.esperado|amount(a.moneda)}}</td><td>{{a.diferencia|amount(a.moneda)}}</td>{% endif %}</tr>{% endfor %}</tbody></table>
+</form>
+{% if editing %}
+<form id="movimientos-caja" method="post" class="card editor-card">
+    {{csrf()}}
+    <h2>Movimientos de Caja</h2>
+    <div class="grid">
+        <label>Tipo de movimiento<select name="tipo_movimiento" required>
+            <option value="">Seleccionar</option>
+            <option value="Retiro">Retiro</option>
+            <option value="Pago">Pago</option>
+            <option value="Ingreso">Ingreso</option>
+        </select></label>
+        <label>Tipo de pago<select name="arqueo" required>
+            <option value="">Seleccionar</option>
+            {% for a in counts %}<option value="{{a.id}}" data-precision="{{a.decimales}}">{{a.nombre}} · {{a.moneda}}</option>{% endfor %}
+        </select></label>
+        <label>Importe<input type="number" name="importe" data-precision-source="arqueo" min="0.01" step="0.01" required></label>
+        <label>Motivo<input name="motivo" required></label>
+        <label>Comentario<input name="comentario"></label>
+    </div>
+    <p>Para un retiro o pago, seleccioná el tipo de efectivo y su moneda.</p>
+    <div class="editor-actions"><button name="accion" value="movimiento">Registrar movimiento</button></div>
+</form>
+{% endif %}{% endcall %}{% endblock %}

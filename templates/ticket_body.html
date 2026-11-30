@@ -1,0 +1,30 @@
+<section class="card ticket"><h2>{{d.copia_ticket.comercial or d.copia_ticket.empresa}}</h2>
+<p>{{d.copia_ticket.empresa}} · RUC {{d.copia_ticket.ruc}}<br>{{d.copia_ticket.local}} · {{d.copia_ticket.direccion_local}}{% if d.copia_ticket.ciudad %} · {{d.copia_ticket.ciudad}}{% endif %}{% if d.copia_ticket.telefono %}<br>{{d.copia_ticket.telefono}}{% endif %}</p>
+<p><strong>{{d.tipo_compra ~ " de compra" if d.tipo=="Compra" else d.tipo}} #{{d.numero_legal or d.numero or d.id}}</strong><br>Comprobante interno · {{d.emision.strftime('%d/%m/%Y')}}{% if d.copia_ticket.caja %} · Caja {{d.copia_ticket.caja}}{% endif %}</p>
+{% if d.tipo!='Compra' %}<p>{{d.copia_ticket.cliente.nombre if d.copia_ticket.cliente else 'Consumidor final'}}{% if d.copia_ticket.cliente and d.copia_ticket.cliente.documento %} · {% if d.copia_ticket.cliente.tipo_documento %}{{d.copia_ticket.cliente.tipo_documento}} {% endif %}{{d.copia_ticket.cliente.documento}}{% endif %}</p>{% endif %}
+{% if section=='compras' %}
+<div class="no-print">
+<p>Proveedor <strong>{{d.proveedor_nombre or '—'}}</strong></p>
+<p>Sucursal <strong>{{d.sucursal_nombre}}</strong> · Depósito <strong>{{d.deposito_nombre}}</strong></p>
+<p>Actualiza stock <strong>{{'Sí' if d.actualiza_stock else 'No'}}</strong></p>
+</div>
+{% endif %}
+<div class="no-print purchase-flags">{{transaction_status(d.aprobado,d.anulado)}}</div>
+{% if d.timbrado %}<p>Timbrado <strong>{{d.timbrado}}</strong>
+{% if d.inicio_timbrado and d.fin_timbrado %}<br>Vigencia del {{d.inicio_timbrado.strftime('%d/%m/%Y')}} al {{d.fin_timbrado.strftime('%d/%m/%Y')}}{% endif %}</p>{% endif %}
+{% if d.transaccion_origen and d.numero_transaccion_origen %}<p>Transacción de origen: {{d.transaccion_origen|transaction_name}} · Número de transacción de origen: {{d.numero_transaccion_origen}}</p>{% endif %}
+{% if d.origen %}<p>Factura original #{{d.origen}}{% if d.numero_legal_origen %} · {{d.numero_legal_origen}}{% elif d.motivo %} · {{d.motivo}}{% endif %}</p>{% endif %}
+<table><thead><tr><th>Artículo</th><th>Cant.</th><th>Total</th></tr></thead><tbody>{% for l in lines %}<tr><td>{{l.descripcion}}<small>{{l.codigo}} · {{l.unidad}} · {{d.moneda_codigo}} {{l.precio|amount(d.moneda_codigo)}} · IVA {{l.iva|gs}}%{% if l.descuento %} · Desc. {{l.descuento|amount(d.moneda_codigo)}}{% endif %}</small></td><td>{{l.cantidad|quantity(l.unidad)}}</td><td>{{l.total|amount(d.moneda_codigo)}}</td></tr>{% endfor %}</tbody></table>
+<p><strong>Total {{d.moneda_codigo}} {{d.total|amount(d.moneda_codigo)}}</strong><br>IVA incluido {{d.moneda_codigo}} {{lines|sum(attribute='importe_iva')|amount(d.moneda_codigo)}}</p>
+{% for p in payments %}<div>{{p.nombre}} · {{d.moneda_codigo}} {{p.importe|amount(d.moneda_codigo)}}{% if p.referencia %} · {{p.referencia}}{% endif %}</div>{% endfor %}
+<p>Condición {{d.condicion}}{% if d.termino_nombre %} · {{d.termino_nombre}}{% endif %}</p>
+{% if schedule %}
+<table><thead><tr><th>Cuota</th><th>Vencimiento</th><th>Importe</th></tr></thead><tbody>
+{% for payment in schedule %}<tr><td>{{payment.numero_cuota}}</td><td>{{payment.vencimiento.strftime('%d/%m/%Y')}}</td><td>{{payment.importe|amount(d.moneda_codigo)}}</td></tr>{% endfor %}
+</tbody></table>
+{% endif %}
+{% if section == 'notas' %}
+<p>Aplicado a la factura {{d.moneda_codigo}} {{d.aplicado_saldo_nc|amount(d.moneda_codigo)}}<br>
+Saldo {{d.moneda_codigo}} {{d.saldo_visible|amount(d.moneda_codigo)}}</p>
+{% endif %}
+{% if d.tasa_cambio %}<p>Conversión {{d.conversion|lower}} por {{d.tasa_aplicada.normalize()|string}} · {{d.moneda_local_codigo}} {{d.total_local|amount(d.moneda_local_codigo)}}</p>{% endif %}</section>

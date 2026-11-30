@@ -1,0 +1,29 @@
+{% if electronic and not has_cdc %}
+<section class="invoice-verification"><p><strong>Impresión provisional</strong> · Pendiente de generación del CDC.</p></section>
+{% elif electronic %}
+<section class="invoice-verification">
+  {% if a4 and qr_image %}<img src="{{ qr_image }}" alt="QR de consulta SIFEN">{% endif %}
+  <div>
+    {% if not a4 %}
+    <p>Consulte la validez de este documento electrónico con el número de CDC impreso abajo en:</p>
+    <p><a href="https://ekuatia.set.gov.py/consultas/">https://ekuatia.set.gov.py/consultas/</a></p>
+    <p><strong>CDC</strong> {% for group in d.sifen_cdc|batch(4) %}<span style="white-space: nowrap">{{ group|join }}</span>{% if not loop.last %} {% endif %}{% endfor %}</p>
+    {% if qr_image %}
+    <img src="{{ qr_image }}" alt="QR de consulta SIFEN">
+    <p><strong>ESTE DOCUMENTO ES UNA REPRESENTACIÓN GRÁFICA DE UN DOCUMENTO ELECTRÓNICO (XML)</strong></p>
+    <p>Información de interés del facturador electrónico emisor.</p>
+    {% else %}
+    <p><strong>Impresión provisional</strong> · Pendiente de firma o de registro del QR.</p>
+    {% endif %}
+    {% else %}
+    <p>Consulta de validez en <a href="https://ekuatia.set.gov.py/consultas/">ekuatia.set.gov.py/consultas/</a></p>
+    <p><strong>CDC</strong> {{ d.sifen_cdc }}</p>
+    {% if qr_image %}
+    <p>Representación gráfica de un documento electrónico (XML)</p>
+    {% else %}
+    <p><strong>Impresión provisional</strong> · Pendiente de firma o de registro del QR.</p>
+    {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}

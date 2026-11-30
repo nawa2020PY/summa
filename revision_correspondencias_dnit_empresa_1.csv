@@ -1,0 +1,81 @@
+﻿Código interno;Cuenta del plan base;Modelo;Código del rubro;Rubro;Estado;Revisión
+1.1.01.01;Caja PYG;BG;1.01.01.02;CAJA;Propuesta;
+1.1.01.02;Caja USD;BG;1.01.01.02;CAJA;Propuesta;
+1.1.01.03;Bancos PYG;BG;1.01.01.04;BANCOS;Propuesta;
+1.1.01.04;Bancos USD;BG;1.01.01.04;BANCOS;Propuesta;
+1.1.01.05;Valores a depositar;BG;1.01.01.01;RECAUDACIONES A DEPOSITAR;Propuesta;
+1.1.01.06;Cobros por tarjetas a acreditar;BG;;;Inactiva;
+1.1.02.01;Clientes locales;BG;1.01.03.01;DEUDORES POR VENTAS;Propuesta;
+1.1.02.02;Clientes del exterior;BG;1.01.03.01;DEUDORES POR VENTAS;Propuesta;
+1.1.02.03;Anticipos a proveedores;BG;;;Inactiva;
+1.1.02.04;IVA crédito fiscal 10 %;BG;1.01.03.05.03;IVA - CRÉDITO FISCAL;Propuesta;
+1.1.02.05;IVA crédito fiscal 5 %;BG;1.01.03.05.03;IVA - CRÉDITO FISCAL;Propuesta;
+1.1.02.06;Anticipos y retenciones de IRE;BG;1.01.03.05.01;ANTICIPOS Y RETENCIONES DE IMPUESTO A LA RENTA;Propuesta;
+1.1.02.07;Retenciones de IVA a favor;BG;1.01.03.05.02;RETENCIONES DE IVA;Propuesta;
+1.1.03.01;Hardware y equipamiento para la venta;BG;1.01.04.01.01;MERCADERÍAS GRAVADAS POR EL IVA AL 10%;Disponible con cargar-mercaderias-dnit;Escenario de mercaderías al 10 %
+1.1.03.02;Repuestos y accesorios para la venta;BG;1.01.04.01.01;MERCADERÍAS GRAVADAS POR EL IVA AL 10%;Disponible con cargar-mercaderias-dnit;Escenario de mercaderías al 10 %
+1.1.04;Servicios pagados por adelantado;BG;;;Pendiente;Separar pagos anticipados según el concepto.
+1.2.01.01;Equipos informáticos de uso interno;BG;1.02.04.05;EQUIPOS;Propuesta;
+1.2.01.02;Muebles y equipos de oficina;BG;1.02.04.03;MUEBLES, ÚTILES Y ENSERES;Propuesta;
+1.2.01.03;Depreciación acumulada de equipos informáticos;BG;1.02.04.99;(-) DEPRECIACIÓN ACUMULADA;Propuesta;
+1.2.01.04;Depreciación acumulada de muebles y equipos;BG;1.02.04.99;(-) DEPRECIACIÓN ACUMULADA;Propuesta;
+1.2.02.01;Software propio capitalizado;BG;1.02.07;ACTIVOS INTANGIBLES;Revisada NAWA;
+1.2.02.02;Amortización acumulada de intangibles;BG;1.02.07.99;(-) AMORTIZACIÓN ACUMULADA;Revisada NAWA;
+2.1.01.01;Proveedores locales;BG;2.01.01.01;PROVEEDORES LOCALES;Propuesta;
+2.1.01.02;Proveedores del exterior;BG;2.01.01.02;PROVEEDORES DEL EXTERIOR;Propuesta;
+2.1.01.03;Anticipos de clientes facturados;BG;2.01.05.01;ANTICIPOS DE CLIENTES;Revisada NAWA;
+2.1.01.04;Cheques propios diferidos a pagar;BG;;;Inactiva;
+2.1.02.01;IVA débito fiscal 10 %;BG;;;Pendiente;Conciliar IVA crédito y débito con el saldo de IVA por pagar al cierre.
+2.1.02.02;IVA débito fiscal 5 %;BG;;;Pendiente;Conciliar IVA crédito y débito con el saldo de IVA por pagar al cierre.
+2.1.02.03;IVA por pagar;BG;2.01.03.01.02;IVA A PAGAR;Propuesta;
+2.1.02.04;IRE por pagar;BG;2.01.03.01.01;IMPUESTO A LA RENTA A PAGAR;Propuesta;
+2.1.02.05;Retenciones tributarias por pagar;BG;2.01.03.01.03;RETENCIONES DE IMPUESTOS A INGRESAR;Propuesta;
+2.1.02.06;Sueldos y beneficios por pagar;BG;;;Inactiva;
+2.1.02.07;Aportes al IPS por pagar;BG;;;Inactiva;
+2.1.03;Préstamos y cuotas de corto plazo;BG;;;Inactiva;
+2.2.01;Préstamos de largo plazo;BG;;;Inactiva;
+3.1;Capital aportado;BG;3.01.01.01;CAPITAL SUSCRIPTO;Propuesta;
+3.2;Reservas;BG;;;Pendiente;Identificar reserva legal, de revalúo u otras.
+3.3;Resultados acumulados;BG;3.03.01;RESULTADOS ACUMULADOS;Propuesta;
+3.4;Resultado del ejercicio;BG;3.03.02;RESULTADO DEL EJERCICIO;Propuesta;
+4.1.01;Desarrollo de software a medida;ER;4.09;VENTAS DE SERVICIOS GRAVADOS;Revisada NAWA;
+4.1.02;Productos propios y SaaS;ER;;;Pendiente;Confirmar si corresponde a servicios, mercaderías o licencias, y su tratamiento tributario.
+4.1.03;Soporte y mantenimiento;ER;;;Pendiente;Confirmar si corresponde a servicios, mercaderías o licencias, y su tratamiento tributario.
+4.1.04;Consultoría de procesos y negocios;ER;4.09;VENTAS DE SERVICIOS GRAVADOS;Revisada NAWA;
+4.1.05;Implementación y ajustes en ERP y sistemas de terceros;ER;4.09;VENTAS DE SERVICIOS GRAVADOS;Revisada NAWA;
+4.1.06;Ciberseguridad y auditoría TI;ER;;;Pendiente;Confirmar si corresponde a servicios, mercaderías o licencias, y su tratamiento tributario.
+4.1.07;Venta de hardware y equipamiento;ER;4.01.01;VENTAS DE MERCADERÍAS GRAVADAS POR EL IVA;Disponible con cargar-mercaderias-dnit;Escenario de mercaderías al 10 %
+4.1.08;Reventa de licencias y suscripciones;ER;;;Pendiente;Confirmar si corresponde a servicios, mercaderías o licencias, y su tratamiento tributario.
+4.1.09;Servicios técnicos de hardware;ER;;;Pendiente;Confirmar si corresponde a servicios, mercaderías o licencias, y su tratamiento tributario.
+4.1.10;Devoluciones y descuentos sobre ventas;ER;;;Sin uso para NC por error;
+4.1.11;Venta de repuestos y accesorios;ER;4.01.01;VENTAS DE MERCADERÍAS GRAVADAS POR EL IVA;Disponible con cargar-mercaderias-dnit;Escenario de mercaderías al 10 %
+4.2.01;Intereses ganados;ER;8.01;INTERESES GANADOS;Propuesta;
+4.2.02;Ganancias por diferencia de cambio;ER;8.05;RESULTADO POR DIFERENCIA DE CAMBIO;Propuesta;
+4.2.03;Otros ingresos;ER;;;Pendiente;Identificar el origen de los otros ingresos.
+5.1.01;Costo de hardware y equipamiento vendido;ER;5.01.01;COSTO DE MERCADERÍAS GRAVADAS POR EL IVA;Disponible con cargar-mercaderias-dnit;Escenario de mercaderías al 10 %
+5.1.02;Costo de licencias y suscripciones revendidas;ER;;;Pendiente;Separar costos de bienes o licencias según su naturaleza y tratamiento tributario.
+5.1.03;Costo de repuestos y accesorios vendidos;ER;5.01.01;COSTO DE MERCADERÍAS GRAVADAS POR EL IVA;Disponible con cargar-mercaderias-dnit;Escenario de mercaderías al 10 %
+5.2.01;Personal técnico directo;ER;;;Inactiva;
+5.2.02;Servicios técnicos subcontratados;ER;5.09;COSTO DE SERVICIOS GRAVADOS;Revisada NAWA;
+5.2.03;Infraestructura cloud y licencias de proyectos;ER;5.09;COSTO DE SERVICIOS GRAVADOS;Revisada NAWA;
+5.2.04;Viáticos directos de proyectos;ER;5.09;COSTO DE SERVICIOS GRAVADOS;Revisada NAWA;
+5.2.05;Repuestos y costos de servicio técnico y garantías;ER;;;Inactiva;
+6.1.01;Comisiones y gastos de venta;ER;;;Pendiente;Separar comisiones sobre ventas de otros gastos comerciales.
+6.1.02;Marketing, publicidad y eventos;ER;;;Pendiente;Separar publicidad de otros gastos de eventos cuando corresponda.
+6.1.03;Preventa y gastos de licitación;ER;;;Pendiente;Revisar la composición de preventa y licitaciones.
+6.2.01;Sueldos y cargas sociales de administración;ER;;;Inactiva;
+6.2.02;Honorarios contables, legales y de gestión administrativa;ER;11.04;HONORARIOS PROFESIONALES;Revisada NAWA;
+6.2.03;Alquileres y servicios de oficina;ER;;;Agrupadora;
+6.2.04;Reclutamiento y capacitación;ER;;;Pendiente;Revisar la composición de reclutamiento y capacitación.
+6.2.05;Depreciaciones y amortizaciones;ER;;;Agrupadora;
+6.3.01;Intereses pagados;ER;;;Inactiva;
+6.3.02;Comisiones bancarias;ER;11.16;COMISIONES Y GASTOS BANCARIOS OPERACIONALES;Revisada NAWA;
+6.3.03;Pérdidas por diferencia de cambio;ER;13.04;RESULTADO POR DIFERENCIA DE CAMBIO;Propuesta;
+6.4;Impuesto a la renta del ejercicio;ER;19;IMPUESTO A LA RENTA;Propuesta;
+6.2.03.01;Alquiler de oficina;ER;11.05;ALQUILERES;Revisada NAWA;
+6.2.03.02;Agua, luz, teléfono e internet;ER;11.06;AGUA, LUZ, TELÉFONO E INTERNET;Revisada NAWA;
+6.2.05.01;Depreciación de equipos informáticos;ER;15.01;DEPRECIACIONES DEL EJERCICIO;Revisada NAWA;
+6.2.05.02;Depreciación de muebles;ER;15.01;DEPRECIACIONES DEL EJERCICIO;Revisada NAWA;
+6.2.05.03;Amortización de software propio;ER;15.02;AMORTIZACIONES DEL EJERCICIO;Revisada NAWA;
+6.2.06;Reparación y mantenimiento de equipos propios;ER;11.09;REPARACIONES Y MANTENIMIENTOS;Revisada NAWA;
+6.2.07;Licencias y suscripciones de uso interno;ER;;;Pendiente;Validar rubro DNIT de licencias de uso interno.

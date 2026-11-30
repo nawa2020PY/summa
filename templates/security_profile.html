@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import csrf with context %}
+{% block main_class %} compact-record{% endblock %}
+{% block body %}
+<header class="editor-heading"><h1>Perfil de acceso</h1></header>
+<div class="record-toolbar">
+{% if editable %}
+<button form="profile-form" name="accion" value="guardar" class="action-save">Guardar</button>
+<a class="button action-cancel" href="{{ url_for('security_profile',item=profile.id) if profile.id else url_for('security_profile_list') }}">Cancelar</a>
+{% else %}
+<a class="button" href="{{ url_for('security_profile_list') }}">« Volver a la lista</a>
+{% if g.user.rol == 'Administrador' %}
+<a class="button action-save" href="{{ url_for('security_profile') }}">＋ Nuevo</a>
+<a class="button" href="{{ url_for('security_profile',item=profile.id,editar=1) }}">Editar</a>
+{% if profile.id and history_installed() %}
+<details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+<a href="{{ url_for('record_history',resource='seguridad_perfiles',item=profile.id) }}">Historia del registro</a>
+</div></details>{% endif %}
+<button form="profile-form" name="accion" value="borrar" formnovalidate data-confirm="¿Borrar el perfil?" class="action-delete">Borrar</button>
+{% endif %}
+{% endif %}
+</div>
+{% set policy = profile.politica|default({}) %}
+<form id="profile-form" class="card editor-card security-profile-form" method="post">{{ csrf() }}
+<fieldset {% if not editable %}disabled{% endif %}>
+<div class="grid">
+<label>Código<input required name="codigo" value="{{ profile.codigo|default('') }}"></label>
+<label>Nombre<input required name="nombre" value="{{ profile.nombre|default('') }}"></label>
+<label>Tipo de acceso<select name="modo"><option value="controlado">Acceso controlado</option><option value="total" {% if profile.modo == 'total' %}selected{% endif %}>Acceso total</option></select></label>
+<label><input type="checkbox" name="activo" {% if profile.activo|default(true) %}checked{% endif %}> Activo</label>
+</div>
+</fieldset>
+<section data-record-tabs class="record-tabs">
+<div class="tab-buttons">{% for key,label in [('modulos','Módulos'),('registros','Registros'),('reportes','Reportes'),('rutinas','Rutinas'),('especiales','Permisos especiales'),('auditoria','Auditoría')] %}
+<button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>{% endfor %}</div>
+<div data-panel="modulos" class="records-scroll">
+<table class="records-table">
+<thead><tr><th>Módulo</th><th>Habilitado</th><th>Tipo de acceso</th><th>Principal</th><th>Control de permisos</th></tr></thead>
+<tbody>{% for key,module in catalog.items() %}
+<tr><td>{{ module.label }}</td><td><input type="checkbox" aria-label="{{ module.label }}" name="modulo.{{ key }}" {% if not editable or not (module.registros or module.reportes) %}disabled{% endif %} {% if key in policy.get('modulos',[]) %}checked{% endif %}></td>
+<td><select name="modo_modulo.{{ key }}" aria-label="Tipo de acceso · {{ module.label }}" {% if not editable %}disabled{% endif %}>
+<option value="controlado">Acceso controlado</option>
+<option value="total" {% if policy.get('modo_modulos',{}).get(key) == 'total' %}selected{% endif %}>Acceso total</option>
+</select></td>
+<td><input type="checkbox" name="principal" onchange="if(this.checked) for(const other of this.form.querySelectorAll('input[name=principal]')) if(other!==this) other.checked=false" value="{{ key }}" aria-label="Principal · {{ module.label }}" {% if policy.get('principal') == key %}checked{% endif %} {% if not editable %}disabled{% endif %}></td>
+<td>{{ 'Disponible' if module.registros or module.reportes else 'Pendiente de integración' }}</td></tr>
+{% endfor %}</tbody></table>
+<label><input type="checkbox" name="principal" onchange="if(this.checked) for(const other of this.form.querySelectorAll('input[name=principal]')) if(other!==this) other.checked=false" value="" {% if not policy.get('principal') %}checked{% endif %} {% if not editable %}disabled{% endif %}> Sin módulo principal</label>
+</div>
+{% for group in ('registros','reportes') %}
+{% set columns = ('ver','crear','editar','aprobar','desaprobar','anular','borrar') if group == 'registros' else ('ver','imprimir','exportar') %}
+<div data-panel="{{ group }}" class="records-scroll" hidden>
+<table class="records-table">
+<thead><tr><th>Módulo</th><th>{{ 'Registro' if group == 'registros' else 'Reporte' }}</th><th>Aplicar política</th><th>Tipo de acceso</th>{% if group == "registros" %}<th>Visibilidad</th>{% endif %}
+{% for action in columns %}<th>{{ 'Ejecutar y ver' if group=='reportes' and action=='ver' else action|capitalize }}</th>{% endfor %}
+</tr></thead>
+<tbody>{% for module,data in catalog.items() %}{% for key,(label,actions) in data[group].items() %}
+{% set name = group ~ '.' ~ key %}{% set rules = policy.get(group,{}) %}
+<tr data-policy-module="{{ module }}"><td>{{ data.label }}</td><td>{{ label }}</td>
+<td><input type="checkbox" aria-label="Aplicar política a {{ label }}" name="{{ name }}" {% if not editable %}disabled{% endif %} {% if key in rules %}checked{% endif %}></td>
+<td><select name="modo_{{ group }}.{{ key }}" aria-label="Tipo de acceso · {{ label }}" {% if not editable %}disabled{% endif %}>
+<option value="controlado">Acceso controlado</option>
+<option value="total" {% if policy.get('modo_' ~ group,{}).get(key) == 'total' %}selected{% endif %}>Acceso total</option>
+</select></td>{% if group == 'registros' %}<td><select name="visibilidad.{{ key }}" aria-label="Visibilidad · {{ label }}" {% if not editable %}disabled{% endif %}>
+{% for value,caption in visibility_choices.items() %}<option value="{{ value }}" {% if policy.get('visibilidad',{}).get(key,'todos') == value %}selected{% endif %}>{{ caption }}</option>{% endfor %}
+</select></td>{% endif %}
+{% for action in columns %}<td>{% if action in actions %}<input type="checkbox" aria-label="{{ action|capitalize }} · {{ label }}" name="{{ name }}.{{ action }}" {% if not editable %}disabled{% endif %} {% if action in rules.get(key,[]) %}checked{% endif %}>{% else %}—{% endif %}</td>{% endfor %}
+</tr>{% endfor %}{% endfor %}</tbody>
+</table>
+</div>
+{% endfor %}
+{% for group, items in [('rutinas', routines), ('especiales', special)] %}
+<div data-panel="{{ group }}" class="records-scroll" hidden>
+<table class="records-table"><thead><tr><th>{{ 'Rutina' if group == 'rutinas' else 'Funcionalidad' }}</th><th>Acceso</th></tr></thead>
+<tbody>{% for key,label in items.items() %}
+{% set decision = policy.get(group,{}).get(key, policy.get('especiales',{}).get(key) if group == 'rutinas' else none) %}
+<tr><td>{{ label }}</td><td><select name="{{ group }}.{{ key }}" aria-label="Acceso · {{ label }}" {% if not editable %}disabled{% endif %}>
+<option value="">Sin política</option><option value="permitido" {% if decision %}selected{% endif %}>Permitido</option>
+<option value="denegado" {% if decision is not none and not decision %}selected{% endif %}>Denegado</option>
+</select></td></tr>
+{% else %}<tr><td colspan="2">Sin permisos especiales integrados.</td></tr>{% endfor %}</tbody></table></div>
+{% endfor %}
+<div data-panel="auditoria" hidden>
+<p>Creado: {{ profile.creado_en|default('—') }} · Usuario {{ profile.creado_por|default('—') }}</p>
+<p>Última modificación: {{ profile.actualizado_en|default('—',true) }} · Usuario {{ profile.actualizado_por|default('—',true) }}</p>
+{% for entry in history %}<details><summary>{{ entry.fecha }} · Usuario {{ entry.actor }} · {{ entry.accion }}</summary><pre>{{ entry.anterior|tojson(indent=2) }}</pre><pre>{{ entry.nuevo|tojson(indent=2) }}</pre></details>{% endfor %}
+</div></section>
+</form>
+<script src="{{ url_for('static',filename='security-profile.js') }}" defer></script>
+{% endblock %}

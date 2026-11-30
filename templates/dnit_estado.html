@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ title }}</h1>
+<form method="get">
+  <label>Desde <input type="date" name="desde" value="{{ start }}" required></label>
+  <label>Hasta <input type="date" name="hasta" value="{{ end }}" required></label>
+  <label>Moneda <select name="base"><option value="principal" {% if base == "principal" %}selected{% endif %}>Local · {{ currencies.principal }}</option><option value="secundaria" {% if base == "secundaria" %}selected{% endif %}>Secundaria · {{ currencies.secundaria }}</option></select></label>
+  <label class="option-checkbox"><input type="checkbox" name="incluir_cierre" value="1"{% if include_closing %} checked{% endif %}> Incluir asientos de cierre</label>
+  <button name="generar" value="1">Generar</button>
+</form>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if report is not none %}
+<a href="{{ url_for('dnit_statement', kind=request.view_args.kind, desde=start, hasta=end, base=base, incluir_cierre=1 if include_closing else 0, generar=1, imprimir=1) }}" target="_blank" rel="noopener">Vista imprimible</a>
+<div class="dnit-report">{% include "dnit_estado_content.html" %}</div>
+{% endif %}
+{% endblock %}

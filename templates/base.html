@@ -1,0 +1,274 @@
+{% set product_name = "Colossus Enterprise" %}
+<!doctype html>
+<html lang="es">
+<head>
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='colossus-enterprise-32.png', v='172') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{% if title %}{{ title }} · {% endif %}{{ product_name }}</title>
+    <link rel="stylesheet" href="{{url_for('static',filename='style.css',v='1.20.240-profile')}}">
+    {% if g.user %}
+    <script>
+        if (window !== window.top && window.name.startsWith('nawa-record-')) {
+            document.documentElement.classList.add('record-frame');
+        }
+    </script>
+    <style>
+        html.record-frame body.app-shell { display: block; }
+        html.record-frame body.app-shell > :is(.app-topbar, .app-sidebar) { display: none; }
+        html.record-frame .app-main { width: 100%; padding: 8px; }
+    </style>
+    <link rel="stylesheet" href="{{url_for('static',filename='record-windows.css',v='1.20.170')}}">
+    <script src="{{url_for('static',filename='navigation.js',v='1.20.141')}}" defer></script>
+    <script src="{{url_for('static',filename='record-windows.js',v='1.20.257')}}" defer></script>
+    {% endif %}
+    <script src="{{url_for('static',filename='puesto.js')}}" defer></script>
+    <script src="{{url_for('static',filename='form-enter-tab.js')}}" defer></script>
+    {% if g.user %}<script src="{{url_for('static',filename='precision.js')}}" defer></script>{% endif %}
+    {% if g.user %}<script src="{{url_for('static',filename='searchable-combobox.js')}}" defer></script>{% endif %}
+</head>
+{% set active = request.view_args.get('section') or request.view_args.get('table') if request.view_args else None %}
+{% set general_workspace = request.endpoint in ('general_panel','general_create','general_edit','general_home_image','general_menu') %}
+{% set collapse_menu = g.user and menu_mode() == "modulos" %}
+<body{% if general_workspace %} style="display:block;background:#dbe1e2"{% endif %} class="{{'app-shell' if g.user else ''}}{% if collapse_menu %} menu-collapsed{% endif %}">
+{% if g.user %}
+{% macro nav_link(key, label, symbol) -%}
+{% if not security_installed() or can_list(key) %}
+<a href="{{url_for('listing', section=key)}}" {% if active == key and request.endpoint != "document_new" %}aria-current="page"{% endif %}>
+    <span class="nav-symbol" aria-hidden="true">{{symbol}}</span>{{label}}
+</a>{% endif %}
+{%- endmacro %}
+<div class="app-topbar">
+    <button type="button" class="menu-toggle" aria-controls="app-menu" aria-expanded="{{ 'false' if collapse_menu else 'true' }}" aria-label="Mostrar u ocultar menú">☰</button>
+    <a class="app-name" href="{{url_for('home')}}">{{ product_name }}</a>
+    <div class="app-user">
+        <a class="assigned-box" href="{{url_for('configure_box')}}" {% if g.box %}data-assigned-box="{{g.box.codigo}}" data-assigned-computer="{{g.box.equipo}}"{% endif %}>{{"Caja " ~ g.box.codigo if g.box else "Asignar caja"}}</a>
+        <details class="account-menu">
+            <summary aria-label="Opciones de cuenta">
+                <span class="account-name">{{g.user.nombre}}{% if g.multi_company %} · {{g.user.empresa_nombre}}{% endif %}</span>
+                <span class="user-avatar" aria-hidden="true">{{g.user.nombre.split()[:2]|map('first')|join|upper}}</span>
+            </summary>
+            <div class="account-options">
+                {% if g.multi_company %}<a href="{{ url_for('login') }}">Cambiar empresa</a>{% endif %}
+                <a href="{{url_for('change_password')}}">Cambiar Contraseña</a>
+                <form method="post" action="{{url_for('logout')}}">
+                    <input type="hidden" name="csrf" value="{{session.csrf}}">
+                    <button type="submit">Cerrar sesión</button>
+                </form>
+            </div>
+        </details>
+    </div>
+</div>
+{% macro report_link(endpoint, key, module, label, params={}) %}
+{% if not security_installed() or security_allowed('reportes',key,'ver',module) %}
+<a href="{{ url_for(endpoint, **params) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+{% endif %}
+{% endmacro %}
+{% macro module_groups() %}
+        <details {% if request.endpoint == 'sale_invoice_report' %}open{% endif %}>
+            <summary data-module="ventas"><span class="nav-symbol" aria-hidden="true">▤</span>Ventas</summary>
+            <a href="{{ url_for('sales_receipts') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Recibos de Venta</a>
+            {% if g.sales_channels %}{{ nav_link("canales_venta","Canales de venta","▤") }}{% endif %}
+            <a href="{{url_for('quick_sale')}}" {% if request.endpoint=='quick_sale' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">+</span>Nueva Venta / POS</a>
+            {{nav_link('ventas','Facturas de Venta','▤')}}
+            {% if can_list('ordenes_venta') %}{{nav_link('ordenes_venta','Órdenes de Venta','▤')}}{% endif %}
+            {% if can_list('clientes') %}{{nav_link('clientes','Clientes','◉')}}{% endif %}
+            {% if g.article_options and can_list('grupos_clientes') %}{{nav_link('grupos_clientes','Grupos de Clientes','≡')}}{% endif %}
+            {% if can_list('listas_precios') %}{{nav_link('listas_precios','Listas de Precios','▤')}}{% endif %}
+            {% if can_list('precios') %}{{nav_link('precios','Precios','¤')}}{% endif %}
+            {% if can_list('descuentos') %}{{nav_link('descuentos','Descuentos','%')}}{% endif %}
+            {% if can_list('ventas') or security_allowed('reportes','sale_invoice_report','ver','ventas') %}
+            <details class="nav-report-group" {% if request.endpoint == 'sale_invoice_report' %}open{% endif %}>
+                <summary>Reportes</summary>
+                {{ report_link('sale_invoice_report','sale_invoice_report','ventas','Listado de Factura de Ventas') }}
+            </details>
+            {% endif %}
+        </details>
+        <details>
+            <summary data-module="cajas"><span class="nav-symbol" aria-hidden="true">¤</span>Cajas</summary>
+            <a href="{{url_for('my_box')}}" {% if request.endpoint in ['my_box','opening','shift'] %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▣</span>Mi Caja</a>
+            <a href="{{url_for('box_movements')}}"><span class="nav-symbol" aria-hidden="true">⇆</span>Movimientos de Caja</a>
+            {{nav_link('sesiones','Historial de Turnos','◷')}}
+        </details>
+        {% if can_list('stock') %}
+        <details>
+            <summary data-module="stock"><span class="nav-symbol" aria-hidden="true">▦</span>Stock</summary>
+            {{nav_link('articulos','Artículos','▧')}}
+            {{nav_link('stock','Existencias','▦')}}
+            {{nav_link('costos_articulos','Costo de Artículos','▦')}}
+            {{nav_link('entradas_stock','Entradas de Stock','↓')}}
+            {{nav_link('salidas_stock','Salidas de Stock','↑')}}
+            {{nav_link('traslados_stock','Traslados de Stock','⇄')}}
+            {{nav_link('grupos_articulos','Grupos de Artículos','≡')}}
+            {{nav_link('tipos_clasificacion','Tipos de Clasificación','≡')}}
+            {{nav_link('clasificaciones','Clasificaciones','≡')}}
+            {{nav_link('causas_stock','Causas de Stock','≡')}}
+            {{nav_link('conteos','Conteos de Stock','✓')}}
+            {% if g.user.rol == 'Administrador' %}<a href="{{ url_for('logistics_closure') }}">Cierre logístico mensual</a>{% endif %}
+        </details>
+        {% endif %}
+        {% if can_list('compras') or security_allowed('reportes','purchase_invoice_report','ver','compras') or can_list('ordenes_compra') or can_list('proveedores') %}
+        <details {% if request.endpoint == 'purchase_invoice_report' %}open{% endif %}>
+            <summary data-module="compras"><span class="nav-symbol" aria-hidden="true">▣</span>Compras</summary>
+            {{nav_link('ordenes_compra','Órdenes de Compra','▤')}}
+            {{nav_link('compras','Facturas de Compra','▤')}}
+            {% if g.supplier_return_requests and g.user.rol == "Administrador" %}
+            <a href="{{ url_for('supplier_credit_requests') }}">Solicitudes de Notas de Crédito</a>
+            {% endif %}
+            {% if g.article_options %}{{nav_link('grupos_proveedores','Grupos de Proveedores','≡')}}{% endif %}
+            {{nav_link('proveedores','Proveedores','◈')}}
+            <details class="nav-report-group" {% if request.endpoint == 'purchase_invoice_report' %}open{% endif %}>
+                <summary>Reportes</summary>
+                {{ report_link('purchase_invoice_report','purchase_invoice_report','compras','Listado de Factura de Compras') }}
+            </details>
+        </details>
+        {% endif %}
+        {% if can_list('tasas_cambio') or (supplier_payments_installed() and security_allowed('registros','pagos_proveedores','ver','finanzas')) or (g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas')) %}
+        <details {% if request.endpoint in ('bank_ledger_report','own_cheques_report') %}open{% endif %}>
+            <summary data-module="finanzas"><span class="nav-symbol" aria-hidden="true">¤</span>Finanzas</summary>
+            {% if can_list('tasas_cambio') %}{{nav_link('tasas_cambio','Tasas de Cambio','⇆')}}{% endif %}
+            {% if can_list('bancos') %}{{nav_link('bancos','Bancos','▣')}}{% endif %}
+            {% if can_list('cuentas_bancarias') %}{{nav_link('cuentas_bancarias','Cuentas Bancarias','▣')}}{% endif %}
+            {% if can_list('chequeras') %}{{nav_link('chequeras','Chequeras','▧')}}{% endif %}
+            {% if can_list('cheques_propios') %}<a href="{{ url_for('own_cheques_report') }}"><span class="nav-symbol" aria-hidden="true">▣</span>Cheques Propios</a>{% endif %}
+            {% if can_list('cheques_clientes') %}{{nav_link('cheques_clientes','Cheques de Clientes','▣')}}{% endif %}
+            {% if can_list('causas_movimientos_financieros') %}{{nav_link('causas_movimientos_financieros','Causas Financieras','▣')}}{% endif %}
+            {% if can_list('movimientos_financieros') %}{{nav_link('movimientos_financieros','Movimientos Financieros','▣')}}{% endif %}
+            {% if g.multi_company and g.user.rol == "Administrador" %}<a href="{{ url_for('currency_exchange_list') }}"><span class="nav-symbol" aria-hidden="true">⇄</span>Cambio de Divisas</a>{% endif %}
+            {% if supplier_payments_installed() and security_allowed('registros','pagos_proveedores','ver','finanzas') %}
+            <a href="{{ url_for('supplier_payments') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Pagos a Proveedores</a>
+            {% endif %}
+            {% if can_list('conceptos_financieros') %}{{nav_link('conceptos_financieros','Conceptos Financieros','▣')}}{% endif %}
+            {% if (g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas')) or (can_list('cuentas_bancarias') and can_list('asientos_contables')) %}
+            <details class="nav-report-group" {% if request.endpoint in ('bank_ledger_report','own_cheques_report') %}open{% endif %}>
+                <summary>Reportes</summary>
+                {% if can_list('asientos_contables') and can_list('cuentas_bancarias') %}{{ report_link('bank_ledger_report','bank_ledger_report','finanzas','Mayor de Bancos') }}{% endif %}
+                {% if g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas') %}<a href="{{ url_for('own_cheques_report') }}">Listado de Cheques Propios</a>{% endif %}
+            </details>
+            {% endif %}
+        </details>
+        {% endif %}
+        {% if can_list('centros_costos') or g.accounting_closures or security_allowed('reportes','journal_report','ver','contabilidad') or security_allowed('reportes','ledger_report','ver','contabilidad') or security_allowed('reportes','dnit_balance','ver','contabilidad') or security_allowed('reportes','dnit_analitico','ver','contabilidad') or security_allowed('reportes','dnit_resultados','ver','contabilidad') or security_allowed('reportes','vat_compras','ver','contabilidad') or security_allowed('reportes','vat_ventas','ver','contabilidad') or security_allowed('reportes','marangatu_report','ver','contabilidad') %}
+        <details {% if request.endpoint in ('journal_report', 'ledger_report', 'vat_book', 'marangatu_report', 'dnit_statement') %}open{% endif %}>
+            <summary data-module="contabilidad"><span class="nav-symbol" aria-hidden="true">▤</span>Contabilidad</summary>
+            {% for key, title in accounting_catalogs.items() if can_list(key) %}{{nav_link(key,title,'▤')}}{% endfor %}
+            {% for key, spec in plan_catalogs.items() if can_list(key) %}{{nav_link(key,spec[0],'▤')}}{% endfor %}
+            {% if g.manual_journals %}{{nav_link('asientos_contables','Asientos Contables','▤')}}{% endif %}
+            {% if g.accounting_closures %}{{nav_link('cierres_contables','Cierre de períodos','▤')}}{% endif %}
+            {% if g.manual_journals %}
+            <details class="nav-report-group" {% if request.endpoint in ('journal_report', 'ledger_report', 'vat_book', 'marangatu_report', 'dnit_statement') %}open{% endif %}>
+                <summary>Reportes</summary>
+                {{ report_link('journal_report','journal_report','contabilidad','Libro Diario') }}
+                {{ report_link('ledger_report','ledger_report','contabilidad','Libro Mayor') }}
+                {{ report_link('dnit_statement','dnit_balance','contabilidad','Balance General', {'kind':'balance'}) }}
+                {{ report_link('dnit_statement','dnit_analitico','contabilidad','Balance Analítico', {'kind':'analitico'}) }}
+                {{ report_link('dnit_statement','dnit_resultados','contabilidad','Estado de Resultados', {'kind':'resultados'}) }}
+                {{ report_link('vat_book','vat_compras','contabilidad','Libro Compras IVA', {'section':'compras'}) }}
+                {{ report_link('vat_book','vat_ventas','contabilidad','Libro Ventas IVA', {'section':'ventas'}) }}
+                {% if g.multi_company and g.user.rol == "Administrador" %}{{ report_link('marangatu_report','marangatu_report','contabilidad','Registro de Comprobantes (Marangatu)') }}{% endif %}
+            </details>
+            {% endif %}
+        </details>
+        {% endif %}
+        {% if can_list('empresas') or (g.multi_company and security_allowed('rutinas','limpieza_datos','ejecutar')) %}
+        <details>
+            <summary data-module="configuracion"><span class="nav-symbol" aria-hidden="true">⚙</span>Configuración</summary>
+            {% if g.multi_company and security_allowed('rutinas','limpieza_datos','ejecutar') %}<a href="{{ url_for('cleanup_data') }}"><span class="nav-symbol" aria-hidden="true">🧹</span>Limpieza de datos</a>{% endif %}
+            {% if g.article_options and can_list('empresas') %}<a data-options-window href="{{ url_for('article_options') }}" {% if request.endpoint == 'article_options' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⚙</span>Opciones Generales</a>{% endif %}
+            {% for key,symbol in [('empresas','▥'),('sucursales','⌂'),('depositos','▦'),('computadoras','▣'),('cajas','▣'),('rangos_seriales','▤'),('usuarios','◉'),('monedas','¤'),('unidades_medida','▤'),('medios_pago','▤'),('tipos_pago','▤'),('medios_sucursal','▤'),('terminos_pago','◷')] %}
+            {% if can_list(key) %}
+            {{nav_link(key,cat[key][0],symbol)}}
+            {% endif %}
+            {% endfor %}
+        </details>
+        {% endif %}
+        {% if security_installed() and (security_allowed('registros','perfiles','ver','seguridad') or security_allowed('registros','asignaciones','ver','seguridad')) %}
+        <details{% if request.endpoint.startswith('security_') %} open{% endif %}>
+            <summary data-module="seguridad"><span class="nav-symbol" aria-hidden="true">⚿</span>Seguridad</summary>
+            {% if g.user.rol == 'Administrador' and history_installed() %}
+            <a href="{{ url_for('history_options') }}">Opciones de Historia de Registros</a>
+            <a href="{{ url_for('history_reports') }}">Historia de Reportes</a>
+            {% endif %}
+            {% if security_allowed('registros','perfiles','ver','seguridad') %}<a href="{{ url_for('security_profile_list') }}">Perfiles</a>{% endif %}
+            {% if security_allowed('registros','asignaciones','ver','seguridad') %}<a href="{{ url_for('security_assignments') }}">Asignación de perfiles</a>{% endif %}
+        </details>
+        {% endif %}
+{% endmacro %}
+<aside id="app-menu" class="app-sidebar"{% if collapse_menu %} hidden data-start-collapsed{% endif %}>
+    <nav aria-label="Menú principal">
+        {# Ubicar el grupo Reportes después de los demás accesos de cada módulo. #}
+        <a href="{{url_for('dashboard')}}" {% if request.endpoint=='dashboard' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⌂</span>Dashboard</a>
+        {% if menu_mode() != "desplegable" %}<a href="{{ url_for('module_menu') }}" {% if request.endpoint == 'module_menu' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▦</span>Módulos</a>{% endif %}
+        {% if menu_mode() != "modulos" %}{{ module_groups() }}{% else %}<div hidden>{{ module_groups() }}</div>{% endif %}
+    </nav>
+</aside>
+{% endif %}
+{% if general_workspace %}
+<div class="app-topbar" style="position:static;min-height:40px">
+    <a class="app-name" href="{{ url_for('general_panel') }}">{{ product_name }} · Administración General</a>
+</div>
+{% endif %}
+<main class="{{'app-main' if g.user or general_workspace else 'login'}}{% block main_class %}{% endblock %}">
+    {% for category, msg in get_flashed_messages(with_categories=true) %}
+    {% if category in ('success', 'adjustments', 'disapproved', 'annulled') and g.user %}
+    <dialog class="approval-dialog" data-approval-dialog aria-labelledby="approval-title-{{loop.index}}" aria-describedby="approval-message-{{loop.index}}">
+        <h2 id="approval-title-{{loop.index}}">{{ {"adjustments":"Ajustes de stock","disapproved":"Desaprobación confirmada","annulled":"Anulación confirmada"}.get(category,"Aprobación confirmada") }}</h2>
+        <p id="approval-message-{{loop.index}}">{{msg}}</p>
+        <form method="dialog">
+            <button type="submit" autofocus>Aceptar</button>
+        </form>
+    </dialog>
+    {% elif category == 'saved' and g.user %}
+    <div class="alert save-notice" role="status" data-save-notice>{{msg}}</div>
+    {% else %}
+    <div class="alert">{{msg}}</div>
+    {% endif %}
+    {% endfor %}
+    {% if request.endpoint == 'module_menu' %}
+    <section aria-labelledby="modules-title">
+        <h1 id="modules-title">Módulos</h1>
+        <div class="module-browser">
+            <div class="module-picker" role="group" aria-label="Módulos"></div>
+            <div>
+                <div class="module-switch" role="group" aria-label="Tipo de acceso">
+                    <button type="button" data-mode="records" aria-pressed="true">Registros</button>
+                    <button type="button" data-mode="reports" aria-pressed="false">Reportes</button>
+                </div>
+                <div class="module-shortcuts"></div>
+                <p class="module-empty" hidden>Sin accesos disponibles.</p>
+            </div>
+        </div>
+        <div id="module-source" data-principal="{{ security_principal() }}" hidden>{{ module_groups() }}</div>
+    </section>
+    <style>
+        .module-browser {display:grid;grid-template-columns:minmax(9rem,12rem) minmax(0,1fr);gap:1rem}
+        .module-picker,.module-switch {display:flex;gap:.4rem}
+        .module-picker {flex-direction:column}
+        .module-picker button {justify-content:flex-start;text-align:left}
+        .module-picker button,.module-switch button {font-weight:400;background:#e5efef;color:#083c46;border:1px solid #b9cecb}
+        .module-picker button[aria-pressed=true],.module-switch button[aria-pressed=true] {background:#083c46;color:white}
+        .module-shortcuts {display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:.65rem;margin-top:.85rem}
+        .module-shortcuts a {aspect-ratio:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.5rem;padding:.5rem;text-align:center;border-radius:.45rem;background:#28567a;color:white;text-decoration:none;font-size:.84rem;font-weight:400}
+        .module-shortcuts a:nth-child(4n+2) {background:#08717c}
+        .module-shortcuts a:nth-child(4n+3) {background:#655486}
+        .module-shortcuts a:nth-child(4n+4) {background:#40683c}
+        .module-shortcuts a:hover {filter:brightness(1.13)}
+        .module-shortcuts .nav-symbol {width:2.4rem;height:2.4rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+        @media(max-width:580px){.module-browser{grid-template-columns:minmax(0,1fr)}.module-picker{flex-direction:row;flex-wrap:wrap}}
+    </style>
+    <script src="{{ url_for('static', filename='module-menu.js', v='4') }}" defer></script>
+    {% endif %}
+    {% block body %}{% endblock %}
+    {% if g.user %}
+    <dialog id="document-confirmation" class="approval-dialog" aria-labelledby="document-confirmation-title" aria-describedby="document-confirmation-message">
+        <h2 id="document-confirmation-title"></h2>
+        <p id="document-confirmation-message"></p>
+        <form method="dialog">
+            <button type="submit" class="secondary" value="cancel" autofocus>Cancelar</button>
+            <button type="submit" value="accept">Aceptar</button>
+        </form>
+    </dialog>
+    {% endif %}
+</main>
+</body>
+</html>

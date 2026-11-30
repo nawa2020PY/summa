@@ -1,0 +1,99 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options, list_link, audit_grid, transaction_status with context %}
+{% macro detail_row(line, payment=false, currency=none) %}
+<tr>
+    <td data-finance-code>{{ line.codigo|default('') }}</td>
+    <td>{% if editing %}
+        <select name="{{ 'tipo_pago' if payment else 'concepto' }}" aria-label="{{ 'Tipo de pago' if payment else 'Concepto' }}" data-finance-select>
+            <option value="">Seleccionar</option>
+            {% for option in (payment_options if payment else concept_options) %}
+            <option value="{{ option.id }}" data-code="{{ option.codigo }}" data-active="{{ 1 if option.activo else 0 }}"
+                    {% if payment %}data-currency="{{ option.moneda }}"{% else %}data-in="{{ 1 if option.usar_entradas else 0 }}" data-out="{{ 1 if option.usar_salidas else 0 }}"{% endif %}
+                    {% if option.id == (line.tipo_pago if payment else line.concepto) %}selected{% endif %}>{{ option.nombre }}</option>
+            {% endfor %}
+        </select>
+        {% else %}{{ line.nombre }}{% endif %}
+    </td>
+    <td>{% if editing %}<input name="{{ 'comentario_pago' if payment else 'comentario_concepto' }}" aria-label="Comentario" value="{{ line.comentario|default('',true) }}">{% else %}{{ line.comentario or '—' }}{% endif %}</td>
+    {% if payment %}<td>{% if editing %}<input name="numero_cheque" aria-label="Número de referencia" value="{{ line.numero_cheque|default('',true) }}">{% else %}{{ line.numero_cheque or '—' }}{% endif %}</td>{% endif %}
+    <td>{% if editing %}<input name="{{ 'importe_pago' if payment else 'importe_concepto' }}" aria-label="Importe" type="number" min="0" step="any" value="{{ line.importe|default('') }}">{% else %}{{ line.importe|amount(currency) }}{% endif %}</td>
+    {% if editing %}<td><button type="button" data-remove-finance class="row-action edit-record" aria-label="Quitar línea">⌫</button></td>{% endif %}
+</tr>
+{% endmacro %}
+{% block body %}
+{% set selected_currency = currencies|selectattr('id','eq',header.moneda)|first|default({}) %}
+{% set currency = selected_currency.get('nombre') %}
+<header class="editor-heading transaction-heading"><h1>Movimiento Financiero{% if item %} · {{ item }}{% endif %}</h1></header>
+<div class="record-toolbar">
+{% if editing %}
+    <button class="action-save" form="finance-form" name="accion" value="guardar">Guardar</button>
+    <a class="button action-cancel" href="{{ url_for('financial_movement',item=item) if item else url_for('listing',section='movimientos_financieros') }}">Cancelar</a>
+{% else %}
+    {{ list_link('movimientos_financieros') }}
+    <a class="button action-save" href="{{ url_for('financial_movement') }}">＋ Nuevo</a>
+    {% if not header.anulado %}
+    {% if not header.aprobado %}<a class="button" href="{{ url_for('financial_movement',item=item,editar=1) }}">Editar</a>{% endif %}
+    <form method="post">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ header.version }}">
+        {% if header.aprobado %}
+        <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar este movimiento?">Desaprobar</button>
+        {% else %}
+        <button class="action-save" name="accion" value="aprobar">Aprobar</button>
+        {% endif %}
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular este movimiento?">Anular</button>
+    </form>
+    {% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        <a href="{{ url_for('financial_movement',copiar=item) }}">Copiar</a>
+        {% if linked_journal %}<a href="{{ url_for('manual_journal',item=linked_journal.id) }}">Ver Asiento Contable</a>{% endif %}
+    </div></details>
+{% endif %}
+</div>
+
+{% if editing %}<form id="finance-form" method="post" class="document-editor">{{ csrf() }}
+{% if item %}<input type="hidden" name="version" value="{{ header.version }}">{% endif %}
+{% else %}<div class="document-editor">{% endif %}
+    <section class="card purchase-header"><div class="grid">
+        <label>Número<input readonly value="{{ item or 'Asignado al guardar' }}"></label>
+        <label>Fecha Transacción<input type="date" name="fecha" value="{{ header.fecha }}" required {% if not editing %}readonly{% endif %}></label>
+        <label>Hora<input type="time" name="hora" step="1" value="{{ header.hora }}" required {% if not editing %}readonly{% endif %}></label>
+        <label>Sucursal<select name="sucursal" required {% if not editing %}disabled{% endif %}>{{ options(branches,header.sucursal) }}</select></label>
+        <label>Tipo<select name="tipo" required {% if not editing %}disabled{% endif %}>
+            {% for value in ('Salida','Entrada') %}<option {% if header.tipo == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
+        </select></label>
+        <label>Causa del movimiento<select name="causa" required {% if not editing %}disabled{% endif %}>
+            <option value="">Seleccionar</option>
+            {% for cause in causes %}<option value="{{ cause.id }}" data-in="{{ 1 if cause.usar_entradas else 0 }}" data-out="{{ 1 if cause.usar_salidas else 0 }}"
+                data-active="{{ 1 if cause.activo else 0 }}" {% if header.causa == cause.id %}selected{% endif %}>{{ cause.nombre }}</option>{% endfor %}
+        </select></label>
+        <label>Moneda<select name="moneda" required {% if not editing %}disabled{% endif %}>{{ options(currencies,header.moneda) }}</select></label>
+        <label>Tasa de cambio<input name="tasa_cambio" type="number" step="0.00000001" min="0.00000001" value="{{ header.tasa_cambio|default('1') }}" required {% if not editing %}readonly{% endif %}></label>
+        <label>Comentario<input name="comentario" value="{{ header.comentario|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
+        <div class="purchase-flags">{{ transaction_status(header.aprobado if item else false,header.anulado if item else false) }}</div>
+    </div></section>
+    <div class="purchase-detail-tabs article-detail-tabs" data-record-tabs aria-label="Detalle del movimiento financiero">
+        <div class="tab-buttons">
+            <button type="button" data-tab="conceptos" aria-pressed="true">Conceptos</button>
+            <button type="button" data-tab="pagos" aria-pressed="false">Pagos</button>
+            <button type="button" data-tab="auditoria" aria-pressed="false">Auditoría</button>
+        </div>
+        {% for key, label, detail in [('conceptos','concepto',concepts),('pagos','tipo de pago',payments)] %}
+        {% set payment = key == 'pagos' %}
+        <div data-panel="{{ key }}" data-purchase-panel="{{ key }}" {% if payment %}hidden{% endif %}>
+            <section class="card table-wrap">
+                {% if editing %}<button type="button" class="secondary" data-add-finance="{{ key }}">Agregar {{ label }}</button>{% endif %}
+                <table class="entry-table finance-detail-table{% if payment %} finance-payment-table{% endif %}">
+                    <colgroup><col class="finance-code"><col class="finance-name"><col><col{% if payment %} class="finance-reference"{% else %} class="finance-amount"{% endif %}>{% if payment %}<col class="finance-amount">{% endif %}{% if editing %}<col class="finance-actions">{% endif %}</colgroup>
+                    <thead><tr><th>Código</th><th>Nombre</th><th>Comentario</th>{% if payment %}<th>N.º de referencia</th>{% endif %}<th>Importe</th>{% if editing %}<th>Acciones</th>{% endif %}</tr></thead>
+                    <tbody data-finance-lines="{{ key }}">{% for line in detail %}{{ detail_row(line,payment,currency) }}{% endfor %}</tbody>
+                </table>
+                {% if editing %}<template data-finance-template="{{ key }}">{{ detail_row({},payment) }}</template>{% endif %}
+            </section>
+        </div>
+        {% endfor %}
+        <div data-panel="auditoria" hidden>{{ audit_grid(audit) }}</div>
+    </div>
+{% if editing %}</form>
+<script src="{{ url_for('static',filename='financial-movement.js') }}" defer></script>
+{% else %}</div>{% endif %}
+{% endblock %}

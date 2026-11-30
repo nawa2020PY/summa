@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, options with context %}
+{% block main_class %} compact-record{% endblock %}
+{% block body %}
+<section class="records-panel">
+<header class="records-heading"><h1>Cambio de Divisas{% if item %} · {{ item }}{% endif %}</h1></header>
+{% if listing_view %}
+<div class="records-toolbar"><a class="button record-new" href="{{ url_for('currency_exchange_new') }}">＋ Nuevo</a></div>
+<div class="records-scroll"><table class="records-table">
+<thead><tr><th>Número</th><th>Fecha</th><th>Entregado</th><th>Recibido</th><th>Cotización</th><th>Estado</th><th class="record-actions">Acciones</th></tr></thead>
+<tbody>{% for row in exchanges %}
+<tr><td>{{ row.id }}</td><td>{{ row.fecha.strftime('%d/%m/%Y') }}</td><td>{{ row.moneda_entregada }} {{ row.entregado|decimal_places(row.dec_entrega) }}</td><td>{{ row.moneda_recibida }} {{ row.recibido|decimal_places(row.dec_recibe) }}</td><td>{{ display_exchange_rate(row.entregado, row.recibido, row.moneda_recibe, accounting.get('moneda_principal'))|decimal_places(accounting.get('dec_principal', 0)) }}</td><td>{{ row.estado|capitalize }}</td><td class="record-actions"><a class="row-action view-record" href="{{ url_for('currency_exchange',item=row.id) }}" aria-label="Ver canje" title="Ver canje"><span aria-hidden="true">◉</span></a></td></tr>
+{% else %}<tr><td colspan="7">Sin registros.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+<div class="record-toolbar">
+{% if editing %}
+<button class="action-save" form="exchange-form" name="accion" value="guardar">Guardar</button>
+<a class="button action-cancel" href="{{ url_for('currency_exchange',item=item) if item else url_for('currency_exchange_list') }}">Cancelar</a>
+{% else %}
+<a class="button" href="{{ url_for('currency_exchange_list') }}">« Volver a la lista</a>
+<a class="button action-save" href="{{ url_for('currency_exchange_new') }}">＋ Nuevo</a>
+{% if record.estado == 'pendiente' %}<a class="button" href="{{ url_for('currency_exchange',item=item,editar=1) }}">Editar</a>{% endif %}
+{% if record.estado != 'anulado' %}
+<form method="post">{{ csrf() }}<input type="hidden" name="version" value="{{ record.version }}">
+{% if record.estado == 'pendiente' %}
+<button class="action-save" name="accion" value="aprobar" data-confirm="¿Aprobar este registro?">Aprobar</button>
+{% if not journal %}<button class="action-delete" name="accion" value="borrar" data-confirm="¿Borrar este registro?">Borrar</button>{% endif %}
+{% else %}
+<button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar este registro?">Desaprobar</button>
+{% endif %}
+<button class="action-delete" name="accion" value="anular" data-confirm="¿Anular este registro?">Anular</button>
+</form>
+{% endif %}
+<details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+<a href="{{ url_for('currency_exchange_new',copiar=item) }}">Copiar</a>
+{% if journal %}<a href="{{ url_for('manual_journal',item=journal.id) }}">Ver Asiento Contable</a>{% endif %}
+</div></details>
+{% endif %}
+</div>
+{% if editing %}<form id="exchange-form" method="post" class="exchange-fields">{{ csrf() }}
+{% if item %}<input type="hidden" name="version" value="{{ record.version }}">{% endif %}
+{% else %}<fieldset disabled class="exchange-fields">{% endif %}
+<div class="exchange-row">
+<label>Fecha<input type="date" name="fecha" value="{{ draft.fecha if item else today }}" required></label>
+<label>Sucursal<select name="sucursal" required>{{ options(branches,draft.sucursal|default(g.user.sucursal)) }}</select></label>
+<label>Referencia<input name="referencia" value="{{ draft.referencia|default('',true) }}"></label>
+<label>Estado<input value="{{ record.estado|capitalize if record else 'Pendiente' }}" readonly></label>
+</div>
+<div class="exchange-row">
+<label>Moneda entregada<select name="moneda_entrega" required>
+<option value="">Seleccionar</option>{% for m in currencies %}<option value="{{ m.id }}"{% if m.id == draft.get('moneda_entrega') %} selected{% endif %}>{{ m.codigo }} · {{ m.descripcion }}</option>{% endfor %}
+</select></label>
+<label>Forma de pago entregada<select name="entrega" required><option value="">Seleccionar</option>{% for p in payments %}<option value="{{ p.id }}" data-decimals="{{ p.decimales }}" data-currency="{{ p.moneda }}"{% if p.id == draft.forma_entrega %} selected{% endif %}>{{ p.nombre }}</option>{% endfor %}</select></label>
+<label>Importe entregado<input type="text" inputmode="decimal" name="importe_entregado" value="{{ draft.entregado|default('') }}" required></label>
+</div>
+<div class="exchange-row">
+<label>Moneda recibida<select name="moneda_recibe" required>
+<option value="">Seleccionar</option>{% for m in currencies %}<option value="{{ m.id }}"{% if m.id == draft.get('moneda_recibe') %} selected{% endif %}>{{ m.codigo }} · {{ m.descripcion }}</option>{% endfor %}
+</select></label>
+<label>Forma de pago recibida<select name="recibe" required><option value="">Seleccionar</option>{% for p in payments %}<option value="{{ p.id }}" data-decimals="{{ p.decimales }}" data-currency="{{ p.moneda }}"{% if p.id == draft.forma_recibe %} selected{% endif %}>{{ p.nombre }}</option>{% endfor %}</select></label>
+<label>Importe recibido<input type="text" inputmode="decimal" name="importe_recibido" value="{{ draft.recibido|default('') }}" required></label>
+</div>
+<div class="exchange-row">
+<label>Concepto de comisión<select name="concepto">{{ options(concepts,draft.concepto) }}</select></label>
+<label>Importe de comisión<input type="text" inputmode="decimal" name="comision" title="En la moneda entregada" value="{{ draft.comision|default('') }}"></label>
+<label>Tasa pactada<input data-quote="pactada" readonly value="{{ display_exchange_rate(draft.entregado, draft.recibido, draft.moneda_recibe, accounting.get('moneda_principal'))|decimal_places(accounting.get('dec_principal', 0)) if draft.cotizacion else '—' }}"></label>
+</div>
+<div class="exchange-row">
+<label>Valor en moneda local<input type="text" inputmode="decimal" name="valor_local" readonly value="{{ draft.valor_local|default('') }}"></label>
+<label>Tasa de cambio local<input data-quote="local" readonly value="{{ local_rate|decimal_places(accounting.get('dec_principal', 0)) if local_rate else '—' }}"></label>
+<label>Tasa de cambio secundaria<input data-quote="secundaria" readonly value="{{ secondary|decimal_places(accounting.get('dec_principal', 0)) if secondary else '—' }}"></label>
+</div>
+{% if editing %}</form>{% else %}</fieldset>{% endif %}
+<p role="status" data-exchange-status></p>
+<style>
+.exchange-fields {display:grid; grid-template-columns:minmax(0,1fr); gap:.45rem; padding:.6rem; min-width:0;}
+.exchange-row {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem; align-items:end; max-width:64rem;}
+.exchange-row > label {min-width:0; margin:0;}
+.exchange-row > label > :is(input,select,.combo-trigger) {height:23px; min-height:23px; padding-block:0; width:100%;}
+@media (max-width:680px) {.exchange-row {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:400px) {.exchange-row {grid-template-columns:minmax(0,1fr);}}
+</style>
+<script defer src="{{ url_for('static',filename='currency-exchange.js',v='3') }}" data-quote-url="{{ url_for('exchange_quote') }}" data-local-places="{{ accounting.get('dec_principal',0) }}"></script>
+{% endif %}
+</section>
+{% endblock %}

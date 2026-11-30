@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import validation_dialog %}
+{% block body %}
+{% if g.user %}
+{{ validation_dialog(message) }}
+{% else %}
+<section class="card">
+    <h1>Revisá la operación</h1>
+    <p>{{message}}</p>
+    <button type="button" onclick="history.back()">Volver al formulario</button>
+</section>
+{% endif %}
+{% endblock %}

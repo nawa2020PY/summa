@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #142f36; font: 7pt Arial, sans-serif; }
+    h1 { text-align: center; margin: 0 0 2mm; font-size: 12pt; }
+    header { margin-bottom: 3mm; }
+    header p { margin: 1mm 0; }
+    .meta { display: flex; justify-content: space-between; gap: 3mm; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: .5mm 1mm; line-height: 1.15; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    th { background: #dcebec; color: #083c46; }
+    tr { break-inside: avoid; }
+    .asiento { background: #e9f1f1; font-weight: bold; break-after: avoid; }
+    .sumas, .transport { font-weight: bold; border-top: 1px solid #aabfc3; }
+    .amount { text-align: right; }
+    @media screen {
+        body { background: #dce4e6; }
+        .controls { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 1rem;
+            padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
+        .preview-area { padding: 14px; overflow-x: auto; }
+        .sheet { margin: 0 auto 12px; width: 210mm; min-height: 297mm; padding: 10mm; background: white;
+            box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
+    }
+    @media print {
+        .controls { display: none; }
+        .sheet + .sheet { break-before: page; }
+        body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+{% macro amounts(debe, haber, precision) %}
+<td class="amount">{{ debe|decimal_places(precision) }}</td><td class="amount">{{ haber|decimal_places(precision) }}</td>
+{% endmacro %}
+<div class="controls">
+    {% if g.profile_report_print|default(true) %}<button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button>{% endif %}
+    <label>Zoom <select id="preview-zoom">
+        <option value=".75">75 %</option><option value="1">100 %</option>
+        <option value="1.25" selected>125 %</option><option value="1.5">150 %</option>
+    </select></label>
+    <a target="_parent" href="{{ url_for(endpoint, **filters) }}">Volver a filtros</a>
+</div>
+<main class="preview-area"><section class="sheet">
+<header>
+    <h1>{{ title }} · {{ 'Detallado' if filters.vista == 'detalle' else 'Resumido' }}</h1>
+    <div class="meta"><p>Empresa: {{ company }}</p><p>Fecha y hora: {{ printed.strftime('%d/%m/%Y %H:%M') }}</p></div>
+    <p>Período: {{ start.strftime('%d/%m/%Y') }} al {{ end.strftime('%d/%m/%Y') }} · {{ currency }}</p>
+</header>
+{% for account in groups %}
+{% set precision = account.precision|default(precision) %}
+<table style="margin-bottom: 3mm">
+    <colgroup><col style="width:11%"><col style="width:8%"><col style="width:15%"><col style="width:10%"><col style="width:20%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>
+    <thead>
+        <tr class="asiento"><td colspan="8">Cuenta: {{ account.codigo }} · {{ account.nombre }}{% if account.currency %} · Saldo en {{ account.currency }}{% endif %}</td></tr>
+        <tr><th>Fecha</th><th>Asiento</th><th>Documento</th><th>Nro. Doc.</th><th>Comentario</th><th class="amount">{{ "Entradas" if bank else "Debe" }}</th><th class="amount">{{ "Salidas" if bank else "Haber" }}</th><th class="amount">Saldo</th></tr>
+    </thead>
+    <tbody>
+        <tr><td colspan="7">Saldo anterior</td><td class="amount">{{ account.opening|decimal_places(precision) }}</td></tr>
+        {% for row in account.movements %}
+        <tr><td>{{ row.fecha.strftime('%d/%m/%Y') }}</td>
+            <td>{% if row.id %}<a target="_blank" rel="noopener"{% if bank %} data-bank-journal{% endif %} href="{{ url_for('manual_journal', item=row.id) }}">{{ row.numero }}</a>{% endif %}</td>
+            <td>{{ row.origen|default('') }}</td><td>{{ row.numero_origen if row.numero_origen is defined and row.numero_origen is not none else '' }}</td>
+            <td>{{ row.concepto or '' }}</td>{{ amounts(row.debe,row.haber,precision) }}<td class="amount">{{ row.saldo|decimal_places(precision) }}</td></tr>
+        {% endfor %}
+        <tr class="sumas"><td colspan="5">Total de la cuenta</td>{{ amounts(account.debe,account.haber,precision) }}<td class="amount">{{ account.saldo|decimal_places(precision) }}</td></tr>
+    </tbody>
+</table>
+{% else %}
+<p>Sin movimientos ni saldos para los filtros seleccionados.</p>
+{% endfor %}
+</section>
+</main>
+<script>
+    document.getElementById('preview-zoom').addEventListener('change', event => {
+        document.documentElement.style.setProperty('--preview-zoom', event.target.value);
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+html.record-frame body.app-shell { display: block; min-height: 100vh; }
+html.record-frame :is(.app-topbar, .app-sidebar) { display: none; }
+html.record-frame .app-main { width: 100%; padding: 8px; }
+.record-workspace {
+    position: fixed; inset: var(--record-top, 40px) 0 0 var(--record-left, 0px);
+    z-index: 80; pointer-events: none;
+}
+.record-window {
+    position: absolute; display: flex; flex-direction: column; pointer-events: auto;
+    box-sizing: border-box;
+    width: calc(100% - 16px); height: calc(100% - 48px);
+    border: 1px solid #829da2; border-radius: 6px; overflow: hidden;
+    background: #dbe1e2; box-shadow: 0 5px 18px #083c4640;
+}
+.record-window[hidden], .record-window-bar button[hidden], .record-dock [hidden] { display: none; }
+.record-window iframe { display: block; flex: 1; width: 100%; min-height: 0; border: 0; }
+.record-window-bar, .record-dock-item {
+    display: flex; align-items: center; gap: 2px; background: #083c46; color: #fff;
+}
+.record-window-bar { cursor: move; touch-action: none; padding: 2px 4px 2px 9px; }
+.record-window-title {
+    flex: 1; min-width: 0; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; font-size: 12px;
+}
+.record-window-bar button, .record-dock button {
+    border: 0; background: transparent; color: inherit; border-radius: 4px;
+    padding: 3px 8px; min-height: 26px; font: inherit; font-size: 12px;
+}
+.record-window-bar button:hover, .record-dock button:hover { background: #ffffff30; }
+.record-dock {
+    position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; display: flex;
+    gap: 5px; overflow-x: auto; padding: 3px 6px; color: #fff;
+}
+.record-dock-item, .record-dock .record-compare {
+    background: #083c46; pointer-events: auto; flex: 0 0 auto; border-radius: 5px 5px 0 0;
+}
+.record-dock .record-compare:hover { background: #156074; }
+.record-dock-item button:first-child {
+    max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

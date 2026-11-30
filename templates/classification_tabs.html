@@ -1,0 +1,4 @@
+<nav class="classification-tabs" aria-label="Vista del catálogo">
+    <a class="button secondary" href="{{url_for('listing',section=section|default('clasificaciones'))}}" {% if not tree_view %}aria-current="page"{% endif %}>General</a>
+    <a class="button secondary" href="{{url_for('listing',section=section|default('clasificaciones'),vista='arbol')}}" {% if tree_view %}aria-current="page"{% endif %}>Árbol</a>
+</nav>

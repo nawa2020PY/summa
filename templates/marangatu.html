@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel">
+<header class="records-heading"><h1>{{ title }}</h1></header>
+<form class="records-toolbar" method="get" action="{{ url_for('marangatu_report') }}">
+    <div class="record-filters">
+        <label>Período fiscal 955<input type="month" name="periodo" value="{{ period }}" required></label>
+        <label>Tipo<select name="tipo"><option value="compras" {% if kind=='compras' %}selected{% endif %}>Compras</option>
+            <option value="ventas" {% if kind=='ventas' %}selected{% endif %}>Ventas</option></select></label>
+        {% for key,label in [('iva','IVA'),('ire','IRE'),('irp','IRP-RSP')] %}
+        <label>Imputa al {{ label }}<select name="{{ key }}" required>
+            <option value="">Seleccionar</option>
+            <option value="S" {% if taxes[loop.index0]=='S' %}selected{% endif %}>Sí</option>
+            <option value="N" {% if taxes[loop.index0]=='N' %}selected{% endif %}>No</option>
+        </select></label>
+        {% endfor %}
+        <label>Identificador<input name="identificador" value="{{ identifier }}" maxlength="5" pattern="[A-Za-z0-9]{5}" required></label>
+        <label>Lote<input name="lote" type="number" min="1" value="{{ batch }}" required></label>
+        <button type="submit" name="accion" value="revisar">Revisar</button>
+    </div>
+</form>
+{% if action %}
+{% for error in errors %}<p class="alert" role="alert">{{ error }}</p>{% endfor %}
+<p>Lotes disponibles: {{ batch_count }} · Electrónicos y virtuales excluidos: {{ skipped }}</p>
+{% if ready %}
+<form method="get" action="{{ url_for('marangatu_report') }}">
+    {% for key, value in [('tipo',kind),('periodo',period),('iva',taxes[0]),('ire',taxes[1]),('irp',taxes[2]),('identificador',identifier),('lote',batch)] %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    <button type="submit" name="accion" value="descargar">Descargar ZIP</button>
+</form>
+{% endif %}
+<div class="table-wrap"><table class="records-table">
+<thead><tr><th>Fecha</th><th>Tipo</th><th>Número legal</th><th>Tercero</th><th>Validación</th></tr></thead>
+<tbody>{% for row in records %}
+<tr><td>{{ row.emision.strftime('%d/%m/%Y') }}</td><td>{{ row.tipo }}</td>
+<td><a href="{{ url_for('document_view',item=row.id) }}">{{ row.numero or row.id }}</a></td>
+<td>{{ row.tercero or '—' }}</td><td>{{ row.error|default('Listo') }}</td></tr>
+{% else %}<tr><td colspan="5">El lote no tiene comprobantes para exportar.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+</section>
+{% endblock %}

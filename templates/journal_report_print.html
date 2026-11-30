@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #142f36; font: 7pt Arial, sans-serif; }
+    h1 { text-align: center; margin: 0 0 2mm; font-size: 12pt; }
+    header { margin-bottom: 3mm; }
+    header p { margin: 1mm 0; }
+    .meta { display: flex; justify-content: space-between; gap: 3mm; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: .5mm 1mm; line-height: 1.15; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    th { background: #dcebec; color: #083c46; }
+    tr { break-inside: avoid; }
+    .asiento { background: #e9f1f1; font-weight: bold; break-after: avoid; }
+    .sumas, .transport { font-weight: bold; border-top: 1px solid #aabfc3; }
+    .amount { text-align: right; }
+    @media screen {
+        body { background: #dce4e6; }
+        .controls { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 1rem;
+            padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
+        .preview-area { padding: 14px; overflow-x: auto; }
+        .sheet { margin: 0 auto 12px; width: 210mm; min-height: 297mm; padding: 10mm; background: white;
+            box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
+    }
+    @media print {
+        .controls { display: none; }
+        .sheet + .sheet { break-before: page; }
+        body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+{% macro amounts(debe, haber) %}
+<td class="amount">{{ debe|decimal_places(precision) }}</td><td class="amount">{{ haber|decimal_places(precision) }}</td>
+{% endmacro %}
+<div class="controls">
+    {% if g.profile_report_print|default(true) %}<button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button>{% endif %}
+    <label>Zoom <select id="preview-zoom">
+        <option value=".75">75 %</option><option value="1">100 %</option>
+        <option value="1.25" selected>125 %</option><option value="1.5">150 %</option>
+    </select></label>
+    <a target="_parent" href="{{ url_for('journal_report', **filters) }}">Volver a filtros</a>
+</div>
+<main class="preview-area">
+{% for page in pages %}
+<section class="sheet">
+    <header>
+        <h1>{{ title }}</h1>
+        <div class="meta"><p>Empresa: {{ company }}</p><p>Página: {{ loop.index }} / {{ loop.length }}</p></div>
+        <div class="meta"><p>Fecha y hora: {{ printed.strftime('%d/%m/%Y %H:%M') }}</p>
+            <p>Período: {{ start.strftime('%d/%m/%Y') }} al {{ end.strftime('%d/%m/%Y') }} · {{ currency }}</p></div>
+        {% if account_label %}<p>Cuenta: {{ account_label }}</p>{% endif %}
+    </header>
+    <table>
+        <colgroup><col style="width:7%"><col style="width:12%"><col style="width:27%"><col style="width:26%"><col style="width:14%"><col style="width:14%"></colgroup>
+        <thead>
+            <tr class="transport"><td colspan="4">Transporte</td>{{ amounts(*page.incoming) }}</tr>
+            <tr><th>Nro.</th><th>Fecha / Cuenta</th><th>Descripción</th><th>Comentario</th><th class="amount">Debe</th><th class="amount">Haber</th></tr>
+        </thead>
+        <tbody>
+        {% for kind, row in page.rows %}
+            {% if kind == 'asiento' %}
+            <tr class="asiento"><td><a target="_blank" rel="noopener" href="{{ url_for('manual_journal', item=row.id) }}">{{ row.numero }}</a></td>
+                <td>{{ row.fecha.strftime('%d/%m/%Y') }}</td><td colspan="4">{{ row.label }}{% if row.continuation %} · Continuación{% endif %}</td></tr>
+            {% elif kind == 'partida' %}
+            <tr><td></td><td>{{ row.codigo }}</td><td>{{ row.nombre }}</td><td>{{ row.concepto or '' }}</td>{{ amounts(row.debe,row.haber) }}</tr>
+            {% else %}
+            <tr class="sumas"><td colspan="4">Sumas del asiento</td>{{ amounts(row.debe,row.haber) }}</tr>
+            {% endif %}
+        {% else %}
+            <tr><td colspan="6">Sin asientos para los filtros seleccionados.</td></tr>
+        {% endfor %}
+        <tr class="transport"><td colspan="4">{{ 'Total general' if loop.last else 'Transporte' }}</td>{{ amounts(*page.outgoing) }}</tr>
+        </tbody>
+    </table>
+</section>
+{% endfor %}
+</main>
+<script>
+    document.getElementById('preview-zoom').addEventListener('change', event => {
+        document.documentElement.style.setProperty('--preview-zoom', event.target.value);
+    });
+</script>
+</body>
+</html>

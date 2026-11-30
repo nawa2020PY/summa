@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import csrf with context %}
+{% block body %}
+<header class="editor-heading"><h1>Asignación de Caja al Navegador</h1></header>
+<section class="card editor-card">
+{% if g.box %}<p>Caja <strong>{{g.box.codigo}} · {{g.box.nombre}}</strong> · Computadora {{g.box.equipo}}</p>
+{% else %}<p>Este navegador necesita una caja activa de la sucursal del usuario para operar.</p>{% endif %}
+{% if g.user.rol=='Administrador' and boxes %}
+<form method="post">{{csrf()}}
+<label>Caja<select name="codigo" required>
+<option value="">Seleccionar</option>
+{% for box in boxes if box.disponible and (not box.reservada or box.propia) %}
+<option value="{{box.codigo}}" {% if box.propia %}selected{% endif %}>{{box.codigo}} · {{box.nombre}} · {{box.equipo}}</option>
+{% endfor %}
+</select></label>
+<div class="editor-actions"><button>Guardar asignación</button></div>
+</form>
+{% if boxes|selectattr('reservada')|list %}
+<h2>Reservas de la sucursal</h2>
+<table><thead><tr><th>Caja</th><th>Computadora</th><th>Navegador</th><th>Asignada por</th><th>Turno</th><th>Acción</th></tr></thead><tbody>
+{% for box in boxes if box.reservada %}
+<tr><td>{{box.codigo}} · {{box.nombre}}</td><td>{{box.equipo}}</td><td>{{'Este navegador' if box.propia else 'Otro navegador'}}</td><td>{{box.reservada_por}}</td>
+<td>{{'Abierto · ' ~ box.turno_abierto if box.turno_abierto else 'Cerrado'}}</td><td>
+{% if not box.turno_abierto %}
+<form method="post" action="{{url_for('release_box')}}" data-confirm="¿Liberar la reserva de esta caja?">{{csrf()}}<input type="hidden" name="codigo" value="{{box.codigo}}"><button class="action-delete">Liberar</button></form>
+{% elif box.propia %}
+<a href="{{url_for('shift',sid=box.turno_abierto,editar=1)}}">Arqueo y cierre</a>
+{% elif box.disponible %}
+<form method="post" action="{{url_for('configure_box')}}" data-confirm="¿Trasladar este turno abierto a este navegador? El navegador anterior perderá el acceso a esta caja.">{{csrf()}}
+<input type="hidden" name="codigo" value="{{box.codigo}}"><input type="hidden" name="turno" value="{{box.turno_abierto}}"><button name="accion" value="recuperar">Recuperar turno</button></form>
+{% endif %}
+</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+{% elif g.user.rol=='Administrador' %}<p>Asigná una sucursal a tu usuario y configurá una caja en esa sucursal.</p>
+{% else %}<p>La asignación la realiza un administrador desde este navegador.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,499 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, options, tabs, list_link, audit_grid, transaction_status, validation_dialog, sale_sync_fields with context %}{% from 'article_picker.html' import article_columns, article_dialog with context %}{% block body %}
+{% set tabbed_sale = kind == "Venta" and not quick %}
+{% set tabbed_details = kind == "Compra" or tabbed_sale or original %}
+{% set sticky_articles = tabbed_details and not original %}
+{% if not quick %}<header class="editor-heading transaction-heading{% if tabbed_sale or original %} sale-window-heading{% endif %}"><h1>{% if purchase %}{{purchase.tipo_compra|replace("Nota de crédito", "Nota de Crédito") ~ " de Compra" if viewing else "Editar " ~ purchase.tipo_compra|replace("Nota de crédito", "Nota de Crédito") ~ " de Compra"}} · {{purchase.numero_legal or purchase.numero or purchase.id}}{% elif credit %}Editar Nota de Crédito · {{credit.numero or credit.id}}{% elif sale %}Editar Factura de Venta · {{sale.numero or sale.id}}{% elif quick %}Punto de Venta{% else %}{{{'Venta':'Nueva Venta','Compra':'Nueva Factura de Compra','Nota de crédito':'Nueva Nota de Crédito'}[kind]}}{% endif %}</h1></header>
+{% if viewing %}
+<div class="record-toolbar">
+    {{list_link(section)}}
+    <a class="button action-save" href="{{url_for('document_new',section=section)}}">＋ Nuevo</a>
+    {% if not purchase.aprobado and not purchase.anulado %}
+    <a class="button" href="{{url_for('purchase_edit',item=purchase.id)}}">Editar</a>
+    {% endif %}
+    {% if not purchase.anulado %}
+    <form method="post" action="{{url_for('purchase_state',item=purchase.id)}}">
+        {{csrf()}}<input type="hidden" name="version" value="{{purchase.version_compra}}">
+        {% if purchase.aprobado %}
+        {% if can_disapprove %}<button name="accion" value="desaprobar" data-confirm="¿Desaprobar este documento de compra?" class="secondary">Desaprobar</button>{% endif %}
+        <button name="accion" value="anular" class="action-delete" data-confirm="¿Anular esta factura de compra?">Anular</button>
+        {% else %}
+        <button name="accion" value="aprobar" class="action-save">Aprobar</button>
+        {% if not cash_link %}
+        <button name="accion" value="borrar" class="action-delete" data-confirm="¿Borrar esta factura de compra?">Borrar</button>
+        {% endif %}
+        {% endif %}
+    </form>
+    {% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        <a href="{{url_for('document_new',section=section,copiar=purchase.id)}}">Copiar</a>
+        {% if purchase_journal %}<a href="{{ url_for('manual_journal',item=purchase_journal.id) }}">Ver Asiento Contable</a>{% endif %}
+        {% if purchase.tipo_compra=='Factura' %}
+        <a href="{{url_for('invoice_status',item=purchase.id)}}">Estado de la Factura</a>
+        <a href="{{url_for('document_new',section=section,desde_factura=purchase.id)}}">Generar Nota de Crédito</a>
+        {% endif %}
+        {% if linked_receipt %}
+        <a href="{{url_for('stock_document',section='entradas_stock',item=linked_receipt.id)}}">Ver Entrada de Stock</a>
+        {% elif can_generate_receipt %}
+        <a href="{{url_for('stock_document',section='entradas_stock',desde_factura_compra=purchase.id)}}">Generar Entrada de Stock</a>
+        {% endif %}
+        {% if supplier_return %}
+        <a href="{{url_for('stock_document',section='salidas_stock',item=supplier_return.id)}}">Ver Devolución a Proveedores</a>
+        {% elif can_generate_supplier_return %}
+        <a href="{{url_for('stock_document',section='salidas_stock',desde_factura_compra=purchase.id)}}">Generar Devolución a Proveedores</a>
+        {% endif %}
+        <a href="{{url_for('document_receipt',item=purchase.id)}}">Ver comprobante para imprimir</a>
+    </div></details>
+</div>
+{% else %}
+<div class="record-toolbar"><button class="action-save" form="document">{{"Confirmar venta" if quick else "Guardar"}}{% if quick %} <kbd>Ctrl+Enter</kbd>{% endif %}</button>{% if quick %}<a class="button" data-exit-pos href="{{url_for('document_new',section='ventas')}}">Factura tradicional</a>{% endif %}<a class="button action-cancel" href="{{url_for('document_view',item=(purchase or sale or credit).id) if purchase or sale or credit else url_for('document_view',item=original.id) if original else url_for('listing',section=section)}}">Cancelar</a>{% if tabbed_sale and not opt.sesiones %}<a class="button secondary" href="{{url_for('opening')}}">Abrir caja</a>{% endif %}</div>{% endif %}{% endif %}
+<form method="post" id="document" {% if nc_origin %}data-supplier-note{% endif %} {% if tabbed_sale %}data-discount-url="{{url_for('sale_discount_preview')}}" data-selling-order="{{selling_order.id if selling_order else ''}}"{% endif %} {% if selling_order %}data-order-sale{% endif %} {% if sale %}data-editing-sale{% endif %} {% if viewing %}data-viewing{% endif %} class="document-editor{{ ' purchase-document' if kind == 'Compra' else ' sale-document' if tabbed_sale or original else '' }}{{' quick-pos' if quick else ''}}" data-default-list="{{defaults.lista or '' if kind=='Venta' else ''}}" data-condition="{{original.condicion if original else ''}}" {% if original %}data-credit-invoice-balance="{{original.saldo_para_nc}}" data-credit-exempt="{{1 if (original.copia_ticket.get('cliente') or {}).get('exento') else 0}}"{% endif %}>{{csrf()}}<input type="hidden" name="solicitud" value="{{nonce}}">{% if purchase or sale or credit %}<input type="hidden" name="version" value="{{(purchase or sale or credit).version_compra}}">{% endif %}
+{% if quick %}
+<div class="pos-context">
+    <div class="pos-brand">{% if defaults.tiene_logo or defaults.logo_url %}<img src="{{url_for('company_logo',item=defaults.empresa_id) if defaults.tiene_logo else defaults.logo_url}}" alt="Logo de {{defaults.empresa}}">{% endif %}<strong>{{ product_name }}</strong></div>
+    <div class="pos-terminal"><span><small>Cajero</small>{{g.user.nombre}}</span>
+    <span><small>Sucursal</small>{{g.box.sucursal_nombre}}</span>
+    <span><small>Depósito</small>{{pos_depot.nombre if pos_depot else 'Sin asignar'}}</span>
+    <span><small>Caja</small>{{g.box.codigo}}{% if not opt.sesiones %} · <a href="{{url_for('opening')}}">Abrir turno</a>{% endif %}</span></div>
+</div>
+<div class="pos-workspace">
+{% if not pos_depot %}<p class="alert">Configurá un depósito activo de esta sucursal en la ficha del usuario para facturar.</p>{% endif %}
+<div class="pos-scan">
+    <div class="pos-scan-input"><label for="pos-barcode">Código de artículo <kbd>F2</kbd></label>
+    <div class="quick-inline"><input id="pos-barcode" autocomplete="off" autofocus placeholder="Tipeá o escaneá un código"><button type="button" id="add-barcode">Agregar</button></div></div>
+    <button type="button" id="find-article" class="secondary">Buscar artículo <kbd>F3</kbd></button>
+    <button type="button" class="secondary" id="find-name">Buscar cliente <kbd>F4</kbd></button>
+</div>
+<p id="pos-scan-status" role="status"></p>
+<div class="pos-main-grid">
+<section class="card pos-customer-card" aria-label="Cliente de la venta">
+    <span class="pos-caption">Cliente</span>
+    <strong id="current-customer" aria-live="polite"></strong>
+    <span id="pos-customer-document"></span>
+    <span class="pos-caption">Lista de precios</span>
+    <span id="pos-current-list"></span>
+    <button type="button" class="secondary" id="clear-customer">Cliente por defecto</button>
+    <details class="pos-advanced">
+        <summary>Datos de la venta</summary>
+        <label for="pos-document">Documento del cliente</label>
+        <div class="quick-inline"><input id="pos-document" type="search" placeholder="CI o RUC" maxlength="80" autocomplete="off"><button type="button" id="find-document">Buscar</button></div>
+        <p id="pos-customer-status" role="status"></p>
+{% endif %}
+{% macro invoice_currency() %}
+{% set selected_currency = original.moneda if original else defaults.moneda_inicial if kind=='Venta' else copied.moneda if copied else defaults.moneda %}
+<label>Moneda<select name="moneda" {% if original %}disabled{% endif %} required>
+{% for m in opt.monedas %}<option value="{{m.id}}" data-code="{{m.codigo}}" data-precision="{{m.decimales}}" {% if selected_currency==m.id %}selected{% endif %}>{{m.codigo}} · {{m.descripcion}}</option>{% endfor %}
+</select></label>
+{% endmacro %}
+{% macro invoice_client() %}
+<label {% if quick %}hidden{% endif %}>Cliente<select name="cliente" data-default-name="{{opt.clientes[0].nombre if quick and opt.clientes and defaults.cliente==opt.clientes[0].id else ''}}">
+<option value=""{% if defaults.cliente_ocasional and not (sale and not sale.cliente) and not (selling_order and not selling_order.cliente) %} disabled{% endif %}>Consumidor final</option>
+{% for c in opt.clientes %}<option value="{{c.id}}" data-exento="{{1 if c.exento else 0}}" data-price-list="{{c.lista_precio or ''}}" data-document="{{c.documento or ''}}" data-document-type="{{c.tipo_documento or ''}}" data-search="{{c.documento or ''}}" {% if (copied.cliente if sale or selling_order else (copied.cliente or defaults.cliente_ocasional) if copied else defaults.cliente)==c.id %}selected{% endif %}>{{c.nombre}}{{" · Exento" if c.exento else ""}}</option>{% endfor %}
+</select></label>
+
+{% endmacro %}
+{% macro invoice_price_list() %}
+<label>Lista de precios<select name="lista" required><option value="">Seleccionar</option>{% for l in opt.listas_precios %}<option value="{{l.id}}" data-currency="{{l.moneda}}" {% if defaults.lista_inicial==l.id %}selected{% endif %}>{{l.nombre}}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% macro invoice_payment_terms() %}
+{% set condition = copied.condicion if copied else defaults.condicion|default('Contado') %}
+<label>Condición<select name="condicion">
+{% for value in ['Contado','Crédito','Cuotas'] %}<option {% if value==condition %}selected{% endif %}>{{value}}</option>{% endfor %}
+</select></label>
+<label id="term-field" {% if condition=='Contado' and not tabbed_sale %}hidden{% endif %}>Término de pago<select name="termino_pago">
+<option value="">Seleccionar</option>
+{% for term in opt.terminos_pago %}<option value="{{term.id}}" data-condition="{{term.tipo}}" {% if copied.termino_pago==term.id %}selected{% endif %}>{{term.nombre}}</option>{% endfor %}
+</select></label>
+
+{% endmacro %}
+{% macro applied_invoice() %}
+<div id="sale-credit-origin" class="grid" {% if not original %}hidden{% endif %}>
+    <div>
+        <label for="sale-credit-number">Aplica a Factura</label>
+        <div class="quick-inline">
+            <input id="sale-credit-number" readonly value="{{ original.numero_legal if original else '' }}">
+            <button type="button" class="secondary" id="find-credit-invoice"
+                    aria-haspopup="dialog" aria-controls="credit-invoice-dialog">Buscar</button>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+{% macro invoice_rate_fields() %}
+{% if rates_context %}
+<input type="hidden" name="recotizar_moneda" value="0">
+<label data-invoice-quote>Tasa de cambio de la moneda<input id="invoice-exchange-rate" readonly></label>
+<label data-invoice-quote>Tasa de cambio secundaria<input id="invoice-secondary-rate" readonly></label>
+{% endif %}
+{% endmacro %}
+{% macro sale_fields() %}
+<section class="{{'pos-options' if quick else 'card'}}{% if tabbed_details %} purchase-header{% endif %}">{% if not quick and not tabbed_details %}<h2>Cabecera</h2>{% endif %}<div class="grid">
+{% if tabbed_sale %}
+<label data-field-size="short">Número interno<input readonly data-sale-serial value="{{ sale.numero if sale else sale_serial.numero_actual if sale_serial else 'Se asigna al guardar' }}"></label>
+<label>Fecha Transacción<input name="emision" type="date" value="{{ sale_issue_date }}" required></label>
+<label>Vencimiento<input name="vencimiento_calculado" type="date" readonly></label>
+<label data-field-size="medium">Sucursal<select disabled><option>{{ g.box.sucursal_nombre }}</option></select></label>
+{% if g.sales_channels and not quick %}<label data-field-size="medium">Canal de venta<select name="canal_venta">{{ options(sales_channels,sales_channel_default) }}</select></label>{% endif %}
+{{ invoice_price_list() }}
+<label>Depósito<select name="deposito" required>{{ options(opt.depositos, copied.deposito if copied else defaults.deposito) }}</select></label>
+{{ invoice_client() }}
+<label data-field-size="legal">RUC del cliente<input id="sale-client-ruc" readonly></label>
+{% if sale or selling_order %}<input type="hidden" name="tipo_venta" value="Factura"><label>Tipo de documento<input readonly value="Factura"></label>{% else %}<label>Tipo de documento<select name="tipo_venta"><option>Factura</option>{% if g.user.rol == 'Administrador' %}<option>Nota de crédito</option>{% endif %}</select></label>{% endif %}
+{{ invoice_payment_terms() }}
+{{ invoice_currency() }}
+<label>Monto de descuento<input id="sale-discount-total" readonly></label>
+<label>Total de la venta<input id="total" readonly></label>
+<label>Saldo<input id="pending" readonly></label>
+<label data-field-size="legal">Número Legal<input readonly value="{{sale.numero_legal or '—' if sale else '—'}}"></label>
+<label>IVA incluido<input id="sale-included-tax" readonly></label>
+<div class="purchase-flags">{{ transaction_status() }} <label><input type="checkbox" name="actualiza_stock"{% if sale_updates_stock %} checked{% endif %}> Actualiza stock</label></div>
+{% elif original %}
+{% set client = original.copia_ticket.get('cliente') or {} %}
+<label data-field-size="short">Número interno<input readonly value="{{credit.numero or credit.id if credit else 'Al guardar'}}"></label>
+<label>Fecha Transacción<input name="emision" type="date" value="{{credit.emision if credit else original.fecha_nc}}" {% if credit and credit.numero_legal %}readonly{% endif %} required></label>
+<label>Vencimiento<input type="date" readonly id="credit-due" value="{{(credit.emision if credit else original.fecha_nc) if original.condicion == 'Contado' else ''}}"></label>
+<label data-field-size="medium">Sucursal<input readonly value="{{original.sucursal_nombre}}"></label>
+<label>Depósito<select name="deposito" required>{{options(opt.depositos,credit.deposito if credit else original.deposito)}}</select></label>
+<label data-field-size="customer">Cliente<input readonly value="{{client.get('nombre') or 'Consumidor final'}}"></label>
+<label data-field-size="legal">{{client.get('tipo_documento') or 'RUC del cliente'}}<input readonly value="{{client.get('documento') or '—'}}"></label>
+<span class="sale-header-break" aria-hidden="true"></span>
+<label>Tipo de documento<input readonly value="Nota de crédito"></label>
+<label>Condición<input readonly value="{{original.condicion}}"></label>
+<label data-field-size="medium">Término de pago<input readonly value="{{original.termino_nombre or '—'}}"></label>
+{{ invoice_currency() }}
+<label>Monto de descuento<input id="sale-discount-total" readonly></label>
+<label>Total de la nota<input id="total" readonly></label>
+<label>Saldo<input id="pending" readonly></label>
+<label data-field-size="legal">Número Legal<input readonly value="{{credit.numero_legal if credit and credit.numero_legal else 'Se asigna al aprobar'}}"></label>
+<label>IVA incluido<input id="sale-included-tax" readonly></label>
+<label>Saldo de la factura<input readonly value="{{original.moneda_codigo}} {{original.saldo_para_nc|amount(original.moneda_codigo)}}"></label>
+<label>Aplicado a la factura<input id="credit-applied" readonly></label>
+<label data-field-size="customer">Motivo<input name="motivo" value="{{credit.motivo or '' if credit else ''}}" required></label>
+<div class="purchase-flags">{{ transaction_status() }} <label><input type="checkbox" id="credit-stock" disabled> Actualiza stock</label></div>
+{% else %}
+{% if kind=='Compra' %}
+<label class="purchase-internal-number">Número interno<input readonly value="{{purchase.id if purchase else 'Al guardar'}}"></label>
+{% if order %}
+<input type="hidden" name="orden_compra" value="{{order.id}}">
+{% endif %}
+<label>Tipo de documento<select name="tipo_compra" {% if nc_origin and g.supplier_return_requests %}
+<label>Solicitud de NC<select name="solicitud_nc_proveedor">
+    <option value="">Seleccionar</option>
+    {% for req in request_options %}
+    <option value="{{ req.id }}"{% if purchase and purchase.solicitud_nc_proveedor == req.id %} selected{% endif %}>{{ req.id }} · {{ req.motivo }}</option>
+    {% endfor %}
+</select></label>
+{% endif %}
+{% if purchase_source or (purchase and purchase.origen) %}disabled{% endif %}>
+{% for type in (['Nota de crédito'] if nc_origin or (supplier_credits and purchase and purchase.tipo_compra=='Nota de crédito') else ['Factura'] if supplier_credits else ['Factura','Nota de crédito']) %}<option {% if type==('Nota de crédito' if purchase_source else copied.tipo_compra|default('Factura')) %}selected{% endif %}>{{type}}</option>{% endfor %}
+</select></label>
+
+{% endif %}
+{% if kind!='Compra' and not quick %}<div class="purchase-flags">{{transaction_status()}}</div>{% endif %}
+{{ invoice_currency() }}
+{% if not quick %}<label>Depósito<select name="deposito" required>{{options(opt.depositos,copied.deposito if copied else defaults.deposito)}}</select></label>{% endif %}
+{% if kind=='Venta' %}
+{{ invoice_client() }}
+{{ invoice_price_list() }}
+{% endif %}
+{% if kind=='Compra' %}<label>Proveedor<select name="proveedor" required>{{options(opt.proveedores,copied.proveedor)}}</select></label>
+<label>Número de Factura<input name="numero" value="{{purchase.numero or '' if purchase else ''}}" required></label>
+<label>Fecha Transacción<input name="emision" type="date" value="{{purchase.emision if purchase else ''}}" required></label>
+<span class="purchase-header-break" aria-hidden="true"></span>
+<label>Vencimiento<input name="vencimiento_calculado" type="date" value="{{(purchase.emision if purchase.condicion=='Contado' else purchase.vencimiento) or '' if purchase else ''}}" readonly></label>
+{% set emission_type = copied.tipo_emision_comprobante or ('Manual' if not purchase else '') %}
+<label>Tipo de emisión<select name="tipo_emision_comprobante" required>
+{% if not emission_type %}<option value="">Sin especificar</option>{% endif %}
+{% for value in ['Manual','Virtual','Electrónico'] %}<option {% if value==emission_type %}selected{% endif %}>{{value}}</option>{% endfor %}
+</select></label>
+{% endif %}
+{% if nc_origin %}
+<input type="hidden" name="condicion" value="Contado">
+<div hidden><label id="term-field">Término de pago<select name="termino_pago" disabled></select></label></div>
+{% else %}{{ invoice_payment_terms() }}{% endif %}
+{% if not quick and kind!='Compra' %}
+<label>Turno de caja<select name="sesion">{{options(opt.sesiones)}}</select></label>
+{% endif %}{% if kind=='Compra' %}
+{% set purchase_currency=(opt.monedas|selectattr("id","eq",purchase.moneda)|first).codigo if purchase else 'PYG' %}
+<label class="purchase-total">Total de la Compra<input id="total" readonly value="{{purchase_currency}} {{purchase.total|amount(purchase_currency) if purchase else '0'}}"></label>
+<label>Saldo<input id="pending" readonly value="{{purchase_currency}} {{purchase.saldo_compra_visible|amount(purchase_currency) if purchase else '0'}}"></label>
+<div class="purchase-flags">
+    {{transaction_status(purchase and purchase.aprobado,purchase and purchase.anulado)}}
+    <label><input type="checkbox" name="actualiza_stock" {% if purchase_updates_stock %}checked{% endif %} {% if nc_origin and not nc_origin.actualiza_stock %}disabled{% endif %}> {{ "Devuelve stock" if nc_origin else "Actualiza stock" }}</label>
+</div>
+{% if purchase_source or (purchase and purchase.origen) %}
+{% if purchase_source %}<input type="hidden" name="compra_origen" value="{{purchase_source.id}}">{% endif %}
+<label>Número legal de la factura referenciada<input readonly value="{{(purchase_source.numero_legal or purchase_source.numero) if purchase_source else purchase.numero_legal_origen}}"></label>
+{% endif %}
+{% endif %}
+{% endif %}
+</div>
+{% if not quick %}<p id="price-warning" class="alert" role="status" hidden>Hay artículos sin precio activo en la lista seleccionada.</p><p id="tax-status" hidden>Cliente diplomático · IVA 0 %</p>{% endif %}</section>
+{% if quick %}</details><p id="tax-status" hidden>Cliente diplomático · IVA 0 %</p></section>{% endif %}
+{% if tabbed_details %}
+<div class="purchase-detail-tabs article-detail-tabs" {% if original %}data-record-tabs{% endif %} aria-label="Detalles del documento">
+<div class="tab-buttons">
+    <button type="button" {% if original %}data-tab="articles"{% else %}data-purchase-tab="articles"{% endif %} aria-pressed="true">Artículos</button>
+    {% if purchase_accounting %}<button type="button" data-purchase-tab="fiscal" aria-pressed="false">Fiscal</button>{% endif %}
+    <button type="button" {% if original %}data-tab="payments"{% else %}data-purchase-tab="payments"{% endif %} aria-pressed="false">{{"Reintegros" if original else "Pagos"}}</button>
+    <button type="button" {% if original %}data-tab="legal"{% else %}data-purchase-tab="legal"{% endif %} aria-pressed="false">Legal</button>
+    {% if rates_context and not original %}<button type="button" data-purchase-tab="terms" aria-pressed="false">Términos</button>{% endif %}
+    <button type="button" {% if original %}data-tab="installments"{% else %}data-purchase-tab="installments"{% endif %} aria-pressed="false">Cuotas</button>
+    <button type="button" {% if original %}data-tab="audit"{% else %}data-purchase-tab="audit"{% endif %} aria-pressed="false">Auditoría</button>
+</div>
+<div data-purchase-panel="articles" {% if original %}data-panel="articles"{% endif %}>
+{% endif %}
+<section class="card pos-items {{ 'sale-article-list sticky-article-table credit-article-list' if original else 'sale-article-list' if tabbed_sale else 'purchase-article-list' if sticky_articles else 'table-wrap' }}{% if tabbed_details %} invoice-article-list{% endif %}" aria-label="Artículos">{% if not tabbed_details %}<h2>Artículos</h2>{% endif %}
+{% if quick %}<p id="price-warning" class="alert" role="status" hidden>Hay artículos sin precio activo en la lista seleccionada.</p><div class="pos-line-head"><span>Código</span><span>Nombre</span><span>Unidad</span><span>Cantidad</span><span>Precio unitario</span><span>Descuento</span><span>Total línea</span><span>Acciones</span></div>{% endif %}
+{% if original %}
+<div class="sale-article-sticky sale-article-actions credit-article-actions">
+    <button type="button" class="secondary" data-add="articles">Agregar artículo sin stock</button>
+    <button type="button" class="secondary" id="restore-credit-lines" hidden>Recuperar líneas de la factura</button>
+</div>
+<table class="entry-table order-entry-table"><thead><tr><th class="credit-code">Código</th><th class="credit-name">Nombre</th><th>Cod. Barra</th><th>Unidad</th><th>Cantidad</th><th>Precio unitario</th><th>Desc. (%)</th><th>Descuento</th><th>Total neto</th><th>Reingresa a stock</th><th>Acciones</th></tr></thead><tbody>
+{% for l in prior if l.disponible > 0 %}
+<tr class="credit" {% if credit and not l.nc_cantidad %}hidden{% endif %} data-qty="{{l.cantidad}}" data-used="{{l.cantidad-l.disponible}}" data-total="{{l.total}}" data-discount="{{l.descuento}}" data-tax="{{l.importe_iva}}">
+    <td>{{l.codigo}}</td><td>{{l.descripcion}}</td><td class="invoice-barcode">{{l.barras or '—'}}</td><td>{{l.unidad}}</td>
+    <td><input class="qty" aria-label="Cantidad de {{l.descripcion}}" type="number" name="cantidad_{{l.id}}" value="{{l.nc_cantidad|default(0) if credit else l.disponible}}" min="0" max="{{l.disponible}}" step="{{10**(-(l.unidad|unit_places))}}"></td>
+    <td>{{l.precio|amount(original.moneda_codigo)}}</td><td>{{(l.descuento_porcentaje|decimal_places(2) ~ ' %') if l.descuento_porcentaje is not none else ('—' if l.descuento else '0 %')}}</td>
+    <td data-credit-discount></td><td data-credit-total></td>
+    <td>{% if l.controla_stock %}<input type="checkbox" aria-label="Reingresa {{l.descripcion}} a stock" name="repone_{{l.id}}" value="1" {% if (l.nc_repone if credit else original.actualiza_stock) %}checked{% endif %}>{% endif %}</td>
+    <td><button type="button" class="row-action edit-record" data-remove-credit aria-label="Quitar {{l.descripcion}}" title="Quitar artículo">⌫</button></td>
+</tr>
+{% endfor %}</tbody><tbody id="articles"></tbody></table>
+{% else %}
+{% if sticky_articles %}<div class="sale-article-sticky">
+    {% if not viewing and not order %}<div class="sale-article-actions"><button type="button" class="secondary" data-add="articles">{{ 'Agregar fila' if tabbed_sale else 'Agregar línea' }}</button></div>{% endif %}
+{% endif %}
+{% if not quick %}<div class="entry-line entry-head"><span>Código</span><span>Nombre</span>{% if tabbed_details %}<span>Cod. Barra</span>{% endif %}<span>Unidad</span><span>Cantidad</span><span>{{'Costo unitario con IVA' if kind=='Compra' else 'Precio' if tabbed_sale else 'Precio unitario'}}</span>{% if tabbed_sale %}<span>Desc. (%)</span><span>Total neto</span>{% endif %}{% if kind == "Compra" %}<span>Total de la fila</span>{% endif %}<span>{{"" if viewing else "Acciones"}}</span></div>{% endif %}{% if sticky_articles %}</div>{% endif %}<div id="articles"></div>{% if quick %}<p id="pos-empty-lines">Escaneá un código o buscá un artículo.</p>{% elif not viewing and not order and not sticky_articles %}<button type="button" class="secondary" data-add="articles">Agregar línea</button>{% endif %}{% endif %}</section>
+{% if quick %}</div>{% endif %}
+{% if tabbed_details %}</div>
+{% if purchase_accounting %}
+<div data-purchase-panel="fiscal" hidden>
+    <section class="card table-wrap" aria-label="Fiscal">
+        <div class="entry-line purchase-fiscal-line{% if nc_origin_lines %} supplier-note-fiscal-line{% endif %} entry-head"><span>Código</span><span>Nombre</span><span>Centro de costo</span><span>IVA</span>{% if nc_origin_lines %}<span>Tipo de renglón</span><span>Renglón de origen</span>{% endif %}</div>
+        <div id="purchase-fiscal-lines"></div>
+    </section>
+</div>
+{% endif %}
+<div data-purchase-panel="payments" {% if original %}data-panel="payments"{% endif %} hidden>{% if tabbed_sale %}<p id="sale-payment-note" hidden>Los pagos se registran al cancelar el saldo.</p>{% endif %}{% endif %}
+{% if supplier_credits and not nc_origin and (not purchase or purchase.tipo_compra == 'Factura') %}
+<section class="card grid" aria-label="Aplicar saldo a favor">
+    <label>Aplicar saldo a favor<select name="credito_proveedor_aplicado"><option value="">Seleccionar</option>
+        {% for note in available_credits %}
+        <option value="{{ note.id }}" data-supplier="{{ note.proveedor }}" data-currency="{{ note.moneda }}"
+            {% if purchase and purchase.credito_proveedor_aplicado == note.id %}selected{% endif %}>NC {{ note.numero or note.id }} · Disponible {{ note.disponible|decimal_places(2) }}</option>
+        {% endfor %}
+    </select></label>
+    <label>Importe aplicado<input type="number" name="importe_credito_proveedor" min="0" value="{{ purchase.importe_credito_proveedor if purchase else '' }}"></label>
+</section>
+{% endif %}
+<section class="card" id="payment-panel" aria-label="{{'Reintegros' if original else 'Formas de pago'}}">{% if not tabbed_details %}<h2>{{'Reintegros' if original else 'Formas de pago'}}</h2>{% endif %}{% if original %}<label>Turno de caja para el reintegro<select name="sesion">{{options(opt.sesiones,credit.sesion if credit else none)}}</select></label>{% endif %}<div class="table-wrap"><div class="payment-line entry-head" data-payment-heading><span>Tipo de pago</span><span>Importe</span><span>Referencia</span><span>{{"" if viewing else "Acciones"}}</span></div>{% if sale_cheques %}<div class="payment-line entry-head cheque-payment-heading" hidden><span>Tipo de pago</span><span>Cheque</span><span>+ Cheque</span><span>Referencia</span><span>Importe</span><span>Acciones</span></div>{% endif %}<div id="payments"></div></div>{% if not viewing %}<button type="button" class="secondary" data-add="payments">{{ "Agregar reintegro" if nc_origin else "Agregar pago" if tabbed_sale else "Agregar medio" }}</button>{% endif %}</section>
+{% if tabbed_details %}
+</div>
+<div data-purchase-panel="legal" {% if original %}data-panel="legal"{% endif %} hidden>
+    {% if tabbed_sale %}
+    <section class="editor-card sale-legal" aria-label="Datos legales">
+        {% if selling_order %}<p>Orden de Venta · {{ selling_order.id }}</p>{% endif %}
+        <div class="grid">
+            {% if benefit_installed %}<label style="inline-size:min(100%, 16rem)">Centro de beneficio
+                <select name="cebe_costo_ventas">{{ options(benefit_choices,benefit_default) }}</select>
+            </label>{% endif %}
+            <label>N.º de timbrado<input data-sale-serial readonly value="{{ sale_serial.timbrado if sale_serial else 'Se asigna al emitir' }}"></label>
+            <label>Inicio de timbrado<input data-sale-serial readonly value="{{ sale_serial.fecha_inicio.strftime('%d/%m/%Y') if sale_serial else 'Se asigna al emitir' }}"></label>
+            <label>Fin de timbrado<input data-sale-serial readonly value="{{ sale_serial.fecha_fin.strftime('%d/%m/%Y') if sale_serial else 'Se asigna al emitir' }}"></label>
+            <label>Número Legal<input data-sale-serial readonly value="{{ sale_serial.numero_previo if sale_serial else 'Se asigna al emitir' }}"></label>
+        </div>
+        {{ sale_sync_fields(sale or {}) }}
+        {% if not sale and g.user.rol == 'Administrador' %}{{ applied_invoice() }}{% endif %}
+    </section>
+    {% elif original %}
+    <section class="editor-card" aria-label="Datos legales"><div class="grid">
+        <label>Lista de precios<input readonly value="{{original.lista_nombre or '—'}}"></label>
+        <label>N.º de timbrado<input readonly value="Se asigna al emitir"></label>
+        <label>Número Legal<input readonly value="Se asigna al emitir"></label>
+    </div></section>
+    {% else %}
+    <section class="editor-card" aria-label="Datos de timbrado">
+        <div class="grid">
+            <label>N.º de timbrado<input name="timbrado" inputmode="numeric" minlength="8" maxlength="8" pattern="[0-9]{8}" required value="{{copied.timbrado or '' if copied else ''}}"></label>
+            <label>Inicio de timbrado<input name="inicio_timbrado" type="date" value="{{copied.inicio_timbrado or '' if copied else ''}}"></label>
+            <label>Fin de timbrado<input name="fin_timbrado" type="date" value="{{copied.fin_timbrado or '' if copied else ''}}"></label>
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% if rates_context and not original %}
+<div data-purchase-panel="terms" hidden>
+    <section class="editor-card" aria-label="Términos"><div class="grid">
+        {{ invoice_rate_fields() }}
+    </div></section>
+</div>
+{% endif %}
+<div data-purchase-panel="installments" {% if original %}data-panel="installments"{% endif %} hidden>
+<section class="card table-wrap" aria-label="Cuotas">
+<table class="entry-table"><thead><tr><th>Cuota</th><th>Vencimiento</th><th>Importe</th>{% if tabbed_sale or kind == "Compra" %}<th data-installment-balance>Saldo</th>{% endif %}</tr></thead>
+<tbody id="purchase-installments"></tbody></table>
+<p id="installment-status" aria-live="polite"></p></section>
+</div>
+<div data-purchase-panel="audit" {% if original %}data-panel="audit"{% endif %} hidden>
+    {{ audit_grid(audit, origin_link) }}
+    {% if tabbed_sale or original %}
+    {% set printed_document = sale or credit %}
+    <div class="grid"><label>Impresión<input readonly value="{{ 'Impreso (' ~ printed_document.impresiones ~ ')' if printed_document and printed_document.impresiones else 'Pendiente de impresión' }}"></label></div>
+    {% endif %}
+</div>
+</div>
+{% endif %}
+{% if local_code %}<p>Conversión registrada: {{purchase.conversion|lower}} por {{purchase.tasa_aplicada.normalize()|string}} · {{local_code.codigo}} {{purchase.total_local|amount(local_code.codigo)}}</p>{% endif %}
+{% if quick %}
+<p id="pos-payment-summary">Pagos · Sin pagos registrados</p>
+<section class="pos-checkout" aria-label="Totales">
+    <div><span>Unidades</span><strong id="pos-units">0</strong></div>
+    <div><span>IVA incluido</span><strong id="pos-tax">PYG 0</strong></div>
+    <div><span id="pos-balance-label">Saldo pendiente</span><strong id="pending">PYG 0</strong></div>
+    <div class="pos-grand-total"><span>Total</span><strong id="total">PYG 0</strong></div>
+    <button id="show-pos-payments" type="button" aria-haspopup="dialog" aria-controls="pos-payments">Pagos <kbd>F8</kbd></button>
+</section>
+<div class="pos-actions">
+    <a data-exit-pos href="{{url_for('listing',section='ventas')}}">Volver a facturas</a>
+    <a data-exit-pos href="{{url_for('home')}}">Volver al menú</a>
+    <a data-exit-pos href="{{url_for('document_new',section='ventas')}}">Factura tradicional</a>
+    <button id="confirm-pos-sale" class="action-save" type="submit">Confirmar venta <kbd>Ctrl+Enter</kbd></button>
+</div>
+{% elif not tabbed_details %}
+<section class="card total"><div><span>{{"Total" if viewing else "Total estimado"}}</span><strong id="total">{% if viewing %}{% set code = (opt.monedas|selectattr("id","eq",purchase.moneda)|first).codigo %}{{code}} {{purchase.total|amount(code)}}{% else %}Gs. 0{% endif %}</strong><span id="pending"></span></div></section>
+{% endif %}
+{% endmacro %}
+{% if quick %}
+{{sale_fields()}}</div>
+{% elif tabbed_details %}
+<div class="record-tabs"><div data-panel="datos">
+{% if viewing %}<fieldset disabled style="border:0;padding:0;margin:0;min-width:0">{% endif %}
+{{sale_fields()}}
+{% if viewing %}</fieldset>{% endif %}
+</div></div>
+{% else %}
+{% call tabs(audit or {"Versión":none,"Fecha de creación":none,"Usuario de creación":none}, detail=true, legal=applied_invoice() if original else none) %}{% if viewing %}<fieldset disabled style="border:0;padding:0;margin:0;min-width:0">{% endif %}{{sale_fields()}}{% if viewing %}</fieldset>{% endif %}{% endcall %}
+{% endif %}
+</form>
+{% if original %}
+<template id="articles-row"><tr class="line article" data-article-picker>
+    {{article_columns(cell='td',show_barcode=true)}}
+    <td><input aria-label="Cantidad" name="cantidad" type="number" min=".001" step=".001"></td>
+    <td><input aria-label="Precio unitario" name="costo" type="number" min="0" step="1"></td>
+    <td>—</td><td>—</td><td><output class="sale-line-total" aria-label="Total de la fila"></output></td><td>—</td>
+    <td><button type="button" class="row-action edit-record remove" aria-label="Quitar artículo" title="Quitar artículo">⌫</button></td>
+</tr></template>
+{% else %}
+<template id="articles-row"><div class="line article{% if not quick %} entry-line{% endif %}" {% if not quick %}data-article-picker{% endif %}>{% if quick %}<span class="pos-line-code"></span><span class="pos-line-name"></span><span class="pos-line-unit"></span>{% endif %}{% if quick %}<input type="hidden" name="articulo" hidden>{% else %}{{article_columns(show_barcode=tabbed_details)}}{% endif %}
+{% if order %}<input type="hidden" name="orden_compra_linea">{% endif %}<label><input aria-label="Cantidad" type="number" min=".001" step=".001" name="cantidad"></label><label><input aria-label="Precio unitario" name="costo" type="number" min="0" step="1" {% if kind!='Compra' %}readonly{% endif %}></label>
+{% if kind == "Compra" %}<output class="purchase-line-total" aria-label="Total de la fila"></output>{% endif %}
+{% if quick %}<output class="pos-line-discount"></output><output class="pos-line-total"></output>{% elif tabbed_sale %}<output class="sale-line-discount" aria-label="Porcentaje de descuento"></output><output class="sale-line-total" aria-label="Total de la fila"></output>{% endif %}{% if not viewing %}<button type="button" class="row-action edit-record remove" aria-label="Quitar artículo" title="Quitar artículo">⌫</button>{% endif %}</div></template>
+{% endif %}
+{% if purchase_accounting %}
+<template id="purchase-fiscal-row"><div class="entry-line purchase-fiscal-line{% if nc_origin_lines %} supplier-note-fiscal-line{% endif %}">
+    <span data-fiscal-code></span><span data-fiscal-name></span>
+<label><select {% if nc_origin %}data-nc-center disabled{% else %}name="centro_costo_compra"{% endif %} aria-label="Centro de costo">
+    <option value="">Seleccionar</option>
+    {% for center in purchase_centers %}
+    <option value="{{ center.id }}" data-center-valid="{{ 1 if center.valido else 0 }}" data-center-branches="{{ center.sucursales|join(',') }}">{{ center.nombre }}</option>
+    {% endfor %}
+</select></label>
+<label><select {% if nc_origin %}data-nc-tax disabled{% else %}name="iva_compra"{% endif %} aria-label="IVA"><option value="">Según artículo</option><option value="0">Exento</option><option value="5">5 %</option><option value="10">10 %</option></select></label>
+{% if nc_origin_lines %}
+<input type="hidden" name="centro_costo_compra"><input type="hidden" name="iva_compra">
+<label><select name="tipo_renglon_nc" aria-label="Tipo de renglón">
+    <option value="original">Artículo original</option>
+    {% if g.supplier_return_requests %}<option value="devolucion">Devolución física</option>{% endif %}
+    <option value="descuento">Descuento comercial</option>
+</select></label>
+<label><select name="renglon_factura_origen" aria-label="Renglón de la factura de origen">
+    <option value="">Seleccionar</option>
+    {% for line in nc_origin_lines %}
+    <option value="{{ line.id }}" data-article="{{ line.articulo }}" data-tax="{{ line.iva }}" data-center="{{ line.centro_costo_compra or '' }}">{{ loop.index }} · {{ line.codigo }} · {{ line.descripcion }} · {{ line.cantidad|quantity(line.unidad) }} {{ line.unidad }} · {{ (line.iva|int ~ " %") if line.iva else "Exento" }}</option>
+    {% endfor %}
+</select></label>
+{% endif %}
+</div></template>
+{% endif %}
+<template id="payments-row"><div class="line payment-line"><label><select aria-label="Tipo de pago" name="tipo_pago"><option value="">Seleccionar</option>{% for t in opt.tipos_pago %}<option value="{{t.id}}" data-currency="{{t.moneda}}" data-medium="{{t.medio}}" data-requiere-cupon="{{ 1 if t.requiere_cupon else 0 }}" data-requiere-transaccion="{{ 1 if t.requiere_transaccion else 0 }}">{{t.nombre}}</option>{% endfor %}</select></label><label><input aria-label="Importe" name="importe" type="number" min="1" step="1"></label><label><input aria-label="Referencia" name="referencia"></label>{% if not viewing %}<button type="button" class="row-action edit-record remove" aria-label="Quitar pago" title="Quitar pago">⌫</button>{% endif %}</div></template>
+{% if quick %}
+<dialog id="pos-payments" aria-labelledby="pos-payments-title">
+    <div class="quick-dialog-heading"><h2 id="pos-payments-title">Pagos</h2><button type="button" class="secondary" data-close-payment>Volver a la venta</button></div>
+    <div class="pos-payment-layout">
+        <div class="pos-payment-means" aria-label="Medios de Pago">
+        <span class="pos-key-hint">↑ / ↓ para moverte · Enter para elegir</span>
+        {% for medium in opt.medios_pago %}
+            <button type="button" class="secondary" data-medium-id="{{medium.id}}">{{medium.nombre}}</button>
+        {% endfor %}
+        </div>
+        <section aria-label="Pagos cargados">
+            <div class="pos-payment-balance"><span>Saldo pendiente</span><strong id="pos-payments-balance"></strong></div>
+            <p id="pos-payment-status" role="status"></p>
+            <ul id="pos-payment-rows"></ul>
+        </section>
+    </div>
+</dialog>
+<script id="pos-payment-catalog" type="application/json">{{opt.catalogo_tipos_pago|tojson}}</script>
+<dialog id="pos-payment-types" aria-labelledby="pos-payment-types-title">
+    <div class="quick-dialog-heading"><h2 id="pos-payment-types-title">Tipos de Pago</h2><button type="button" class="secondary" data-close-payment>Volver</button></div>
+    <p class="pos-key-hint">↑ / ↓ para moverte · Enter para elegir</p>
+    <ul id="pos-payment-type-list"></ul>
+    <form id="pos-payment-entry" hidden>
+        <strong id="pos-payment-selected"></strong>
+        <label>Importe<input id="pos-payment-amount" type="number" required></label>
+        <label>Referencia<input id="pos-payment-reference"></label>
+        <button type="submit">Agregar pago</button>
+    </form>
+</dialog>
+{% endif %}
+{% if quick %}
+<dialog id="customer-search" data-url="{{url_for('pos_customers')}}" aria-labelledby="customer-search-title">
+    <div class="quick-dialog-heading"><h2 id="customer-search-title">Buscar cliente</h2><button type="button" class="secondary" id="close-customer-search">Cerrar</button></div>
+    <label for="customer-name">Parte del documento, nombre o razón social</label>
+    <div class="quick-inline"><input id="customer-name" type="search" autocomplete="off" minlength="3" maxlength="100"><button type="button" id="search-customer-name">Buscar</button></div>
+    <p id="customer-search-status" role="status"></p>
+    <ul id="customer-results"></ul>
+</dialog>
+{% endif %}
+{% if tabbed_sale and not sale and g.user.rol == 'Administrador' %}
+<dialog id="credit-invoice-dialog" class="approval-dialog" aria-labelledby="credit-invoice-title"
+        data-source="{{ url_for('credit_invoice_choices') }}" data-client="{{ original.cliente if original else '' }}">
+    <div class="quick-dialog-heading">
+        <h2 id="credit-invoice-title">Buscar factura de venta</h2>
+        <button type="button" class="secondary" data-credit-close aria-label="Cerrar">×</button>
+    </div>
+    <form id="credit-invoice-search">
+        <label for="credit-invoice-query">Número interno o número legal</label>
+        <div class="quick-inline">
+            <input id="credit-invoice-query" type="search" maxlength="32" autofocus>
+            <button type="submit">Buscar</button>
+        </div>
+    </form>
+    <p id="credit-invoice-status" role="status"></p>
+    <div class="table-wrap">
+        <table class="entry-table">
+            <thead><tr><th>Número interno</th><th>Número legal</th><th>Acción</th></tr></thead>
+            <tbody id="credit-invoice-results"></tbody>
+        </table>
+    </div>
+</dialog>
+<script src="{{ url_for('static', filename='credit-invoice-picker.js', v='1.20.81') }}" defer></script>
+{% endif %}
+{% if tabbed_sale or original %}{{ validation_dialog(behavior='data-sale-validation-dialog') }}{% endif %}
+{{article_dialog(section)}}
+{% if tabbed_details and not original %}
+<script id="purchase-terms" type="application/json">{{purchase_terms|tojson}}</script>
+<script id="purchase-schedule" type="application/json">{{schedule|tojson}}</script>
+{% endif %}
+<script id="copy-payments" type="application/json">{{copy_payments|tojson}}</script>
+{% if purchase_accounting %}<script type="application/json" id="purchase-accounting-context">{{ {'scope':purchase_center_scope,'deposits':purchase_deposit_branches}|tojson }}</script>{% endif %}
+<script id="copy-lines" type="application/json">{{copy_lines|tojson}}</script>
+{% if rates_context %}<script id="invoice-rate-context" type="application/json" data-url="{{ url_for('invoice_rate_preview', section=section) }}">{{ rates_context|tojson }}</script>{% endif %}
+<script id="prices" type="application/json">{{catalog|tojson}}</script>
+{% if tabbed_sale %}<script src="{{url_for('static',filename='sale-discounts.js',v='1.20.148')}}" defer></script>{% endif %}
+{% if sale_cheques %}<script src="{{ url_for('static',filename='sale-cheques.js',v='4') }}" data-invoice="{{ sale.id if sale else '' }}" data-cheques-url="{{ url_for('sale_cheque_choices') }}" data-new-url="{{ url_for('edit',table='cheques_clientes') }}" data-medium="{{ cheque_medium }}" defer></script>{% endif %}
+<script src="{{url_for('static',filename='document.js', v='1.20.251')}}" defer></script>
+{% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
+{% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.16.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.16.0')}}" defer></script>{% endif %}
+{% endblock %}

@@ -1,0 +1,177 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options, audit_grid, list_link, transaction_status, validation_dialog with context %}
+{% set fields = [('cuenta','Cuenta'),('comentario','Comentario')] %}
+{% set other_fields = [('centro_costo','Centro de costo'),('centro_beneficio','Centro de beneficio'),('tipo_auxiliar','Tipo auxiliar'),('auxiliar','Auxiliar'),('codigo_conciliacion','Cód. conciliación')] %}
+{% macro cells(line, columns, editable) %}
+    {% for key,label in columns %}
+    <td{% if key == 'cuenta' and not editable %} title="{{ choices.cuenta|selectattr('id','equalto',line.get(key))|map(attribute='nombre')|first|default('') }}"{% endif %}>{% if editable %}
+        {% if key == 'tipo_auxiliar' %}
+        <select name="tipo_auxiliar" aria-label="{{ label }}"><option value="">Seleccionar</option>{% for type, (name, _) in auxiliary_types.items() %}<option value="{{ type }}"{% if line.get(key) == type %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        {% elif key == 'auxiliar' %}
+        <select name="auxiliar" aria-label="{{ label }}"><option value="">Seleccionar</option>{% for type in auxiliary_types %}{% for option in choices[type] %}<option value="{{ option.id }}" data-aux-type="{{ type }}"{% if type == line.get('tipo_auxiliar') and option.id == line.get(key) %} selected{% elif type != line.get('tipo_auxiliar') %} hidden disabled{% endif %}>{{ option.nombre }}</option>{% endfor %}{% endfor %}</select>
+        {% elif key in choices %}<select name="{{ key }}" aria-label="{{ label }}">{{ options(choices[key],line.get(key)) }}</select>
+        {% else %}<input name="{{ 'comentario_partida' if key=='comentario' else key }}" aria-label="{{ label }}" value="{{ line.get(key) or '' }}">{% endif %}
+    {% elif key == 'tipo_auxiliar' %}{{ auxiliary_types[line[key]][0] if line.get(key) else '—' }}
+    {% elif key == 'auxiliar' %}{{ choices.get(line.get('tipo_auxiliar'), [])|selectattr('id','equalto',line.get(key))|map(attribute='nombre')|first|default('—') }}
+    {% elif key in choices %}{{ choices[key]|selectattr('id','equalto',line.get(key))|map(attribute='nombre')|first|default('—') }}
+    {% else %}{{ line.get(key) or '—' }}{% endif %}</td>
+    {% endfor %}
+{% endmacro %}
+{% macro partida(line, base, editable=false, number=1) %}
+<tr>
+    <td data-journal-line>{{ number }}</td>
+    {{ cells(line,fields,editable) }}
+    {% set suffix = 'principal' if base == 1 else 'secundaria' %}
+    {% set precision = currencies.dec_principal if base == 1 else currencies.dec_secundaria %}
+    {% for side,label in [('debe','Debe'),('haber','Haber')] %}
+    {% set amount = line.get(side ~ '_' ~ suffix,0)|decimal_places(precision) %}
+    <td>{% if editable %}<input name="{{ side }}" aria-label="{{ label }}" type="text" inputmode="{{ 'numeric' if precision==0 else 'decimal' }}" value="{{ amount }}">
+    {% else %}{{ amount }}{% endif %}</td>
+    {% endfor %}
+    {% if editable %}<td><button type="button" data-journal-remove class="row-action edit-record" aria-label="Quitar partida">⌫</button></td>{% endif %}
+</tr>
+{% endmacro %}
+{% macro ledger(base, editable=false) %}
+<div class="table-wrap">
+    <table class="records-table journal-lines journal-ledger">
+        <colgroup>
+            <col class="journal-row-col"><col class="journal-account-col"><col>
+            <col class="journal-amount-col"><col class="journal-amount-col">
+            {% if editable %}<col class="journal-actions-col">{% endif %}
+        </colgroup>
+        <thead><tr><th scope="col">Fila</th>{% for key,label in fields %}<th>{{ label }}</th>{% endfor %}<th>Debe</th><th>Haber</th>{% if editable %}<th>Acciones</th>{% endif %}</tr></thead>
+        <tbody>{% for line in lines %}{{ partida(line,base,editable,loop.index) }}{% else %}{% if editable %}{{ partida({},base,true) }}{% endif %}{% endfor %}</tbody>
+    </table>
+</div>
+{% endmacro %}
+{% macro other_line(line, editable, number=1) %}
+<tr>
+    <td data-journal-line>{{ number }}</td>
+    <td data-journal-account>{{ choices.cuenta|selectattr('id','equalto',line.get('cuenta'))|map(attribute='nombre')|first|default('—') }}</td>
+    {{ cells(line,other_fields,editable) }}
+</tr>
+{% endmacro %}
+{% block body %}
+{% set selected_base = 2 if journal.moneda_origen == currencies.moneda_secundaria else 1 %}
+<header class="editor-heading transaction-heading"><h1>Asiento contable{% if journal.numero %} · {{ journal.numero }}{% elif item %} · Pendiente{% endif %}</h1></header>
+<div class="record-toolbar">
+    {{ list_link('asientos_contables') }}
+    {% if editing %}
+    <button form="journal-form" class="action-save" name="accion" value="guardar">Guardar</button>
+    <a class="button action-cancel" href="{{ url_for('manual_journal',item=item) if item else url_for('listing',section='asientos_contables') }}">Cancelar</a>
+    {% else %}
+    <a class="button action-save" href="{{ url_for('manual_journal') }}">＋ Nuevo</a>
+    {% if manual %}
+    {% if journal.estado == 'pendiente' and not journal.reversa_de %}<a class="button" href="{{ url_for('manual_journal',item=item,editar=1) }}">Editar</a>{% endif %}
+    {% if journal.estado in ('pendiente','aprobado') %}
+    <form method="post">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ journal.version }}">
+        {% if journal.estado == 'pendiente' %}
+        {% if not journal.aprobado_en %}<button class="action-delete" name="accion" value="borrar" data-confirm="¿Borrar este asiento pendiente?">Borrar</button>{% endif %}
+        <button class="action-save" name="accion" value="aprobar" data-confirm="¿Aprobar este asiento?">Aprobar</button>
+        {% else %}
+        <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar este asiento?">Desaprobar</button>
+
+        {% endif %}
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular este asiento?">Anular</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% set source_link = origin_url(journal.transaccion_origen, journal.numero_origen) if not manual else none %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        <a href="{{ url_for('manual_journal',copiar=item) }}">Copiar</a>
+        {% if source_link %}<a href="{{ source_link }}">Ver Transacción Origen</a>{% endif %}
+    </div></details>
+    {% endif %}
+</div>
+{% if counterpart %}
+<div class="record-toolbar"><a class="button secondary" href="{{ url_for('manual_journal',item=counterpart.id) }}">{{ 'Asiento original' if journal.reversa_de else 'Ver contraasiento' }}{% if counterpart.numero %} · {{ counterpart.numero }}{% endif %}</a></div>
+{% elif manual and journal.estado == 'registrado' and not journal.reversa_de %}
+<form method="post" class="record-toolbar">
+    {{ csrf() }}<input type="hidden" name="version" value="{{ journal.version }}">
+    <label>Fecha del contraasiento<input type="date" name="fecha_reversa" value="{{ today }}" min="{{ journal.fecha }}" required></label>
+    <button class="secondary" name="accion" value="contraasiento">Crear contraasiento</button>
+</form>
+{% endif %}
+{% if editing %}<form id="journal-form" method="post">
+{{ csrf() }}{% if item %}<input type="hidden" name="version" value="{{ journal.version }}">{% endif %}{% endif %}
+<section class="card editor-card" data-journal data-quote-url="{{ url_for('journal_quote',item=item) }}" data-benefit-defaults="{{ defaults|tojson|forceescape }}" data-principal-places="{{ currencies.dec_principal }}" data-secondary-places="{{ currencies.dec_secundaria }}">
+<div class="grid journal-header">
+    <label>Número<input readonly value="{{ journal.numero or 'Se asigna al guardar' }}"></label>
+    <label>Fecha Transacción<input name="fecha" type="date" value="{{ journal.fecha }}" required{% if not editing %} readonly{% endif %}></label>
+    <label>Hora<input readonly value="{{ journal.hora.strftime('%H:%M:%S') if journal.hora else 'Se asigna al guardar' }}"></label>
+    <label>Sucursal
+        {% if editing %}<select name="sucursal" required>{{ options(choices.sucursal,journal.sucursal) }}</select>
+        {% else %}<input readonly value="{{ choices.sucursal|selectattr('id','equalto',journal.sucursal)|map(attribute='nombre')|first|default('') }}">{% endif %}
+    </label>
+    <label>Transacción de origen<input readonly value="{{ 'Asientos Contables' if manual else journal.transaccion_origen|transaction_name }}"></label>
+    <label>Número de origen<input readonly value="{{ (item if manual else journal.numero_origen) or '' }}"></label>
+    <label>Tipo de asiento
+      {% if editing and journal_types_installed %}
+      <select name="tipo_asiento" required>{% for key, label in journal_types.items() %}<option value="{{ key }}" {% if key == journal.get("tipo_asiento", "normal") %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% else %}<input readonly value="{{ journal_types[journal.get("tipo_asiento", "normal")] }}">{% endif %}
+    </label>
+    <label>Comentario<input name="comentario" value="{{ journal.comentario|default('',true) }}" required{% if not editing %} readonly{% endif %}></label>
+    <label>Referencia<input name="referencia" value="{{ journal.referencia|default('',true) }}"{% if not editing %} readonly{% endif %}></label>
+    <label>Moneda del asiento
+        {% if editing %}<select name="base_origen">
+            <option value="1">{{ currencies.principal }}</option>
+            <option value="2"{% if selected_base==2 %} selected{% endif %}>{{ currencies.secundaria }}</option>
+        </select>{% else %}<input readonly value="{{ source_currency or '' }}">{% endif %}
+    </label>
+    <div class="purchase-flags journal-flags">
+        {{ transaction_status(journal.estado in ('aprobado','registrado'), journal.estado == 'anulado') }}
+        {% if journal.estado == 'registrado' %}<span>Registrado definitivamente</span>{% endif %}
+    </div>
+</div>
+<div class="record-tabs journal-detail-tabs" data-record-tabs>
+    <div class="tab-buttons">
+        {% for base,code in [(1,currencies.principal),(2,currencies.secundaria)] %}
+        <button type="button" data-tab="partida-{{ base }}" aria-pressed="{{ 'true' if base==selected_base else 'false' }}">Partida {{ code }}</button>
+        {% endfor %}
+        <button type="button" data-tab="otro" aria-pressed="false">Otro</button>
+        <button type="button" data-tab="tasas" aria-pressed="false">Tasas de cambio</button>
+        <button type="button" data-tab="auditoria" aria-pressed="false">Auditoría</button>
+    </div>
+    {% for base,suffix in [(1,'principal'),(2,'secundaria')] %}
+    <div data-panel="partida-{{ base }}"{% if base!=selected_base %} hidden{% endif %}>
+        {% if editing %}
+        <div data-journal-editor-slot="{{ base }}">
+        {% if base==selected_base %}<div data-journal-editor>
+            <div class="record-toolbar"><button type="button" data-journal-add>＋ Agregar fila</button></div>
+            {{ ledger(base,true) }}
+            <template data-journal-row>{{ partida({},base,true) }}</template>
+        </div>{% endif %}
+        </div>
+        {% endif %}
+        <div data-journal-preview="{{ base }}"{% if editing and base==selected_base %} hidden{% endif %}>{{ ledger(base) }}</div>
+        {% set precision = currencies.dec_principal if base == 1 else currencies.dec_secundaria %}
+        <div class="journal-totals" data-journal-totals="{{ base }}">
+            <label>Total Debe<input readonly data-journal-total="debe" value="{{ (totals['debe_' ~ suffix])|decimal_places(precision) }}"></label>
+            <label>Total Haber<input readonly data-journal-total="haber" value="{{ (totals['haber_' ~ suffix])|decimal_places(precision) }}"></label>
+            <label>Diferencia<input readonly data-journal-total="diferencia" value="{{ (totals['debe_' ~ suffix] - totals['haber_' ~ suffix])|decimal_places(precision) }}"></label>
+        </div>
+    </div>
+    {% endfor %}
+    {% if editing %}<p data-quote-status role="status"{% if quote %} hidden{% endif %}>Falta una tasa de venta activa para {{ currencies.secundaria }} en la fecha contable.</p>{% endif %}
+    <div data-panel="otro" hidden>
+        <div class="table-wrap">
+            <table class="records-table journal-lines">
+                <thead><tr><th scope="col">Fila</th><th scope="col">Cuenta</th>{% for key,label in other_fields %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+                <tbody data-journal-other>{% for line in lines %}{{ other_line(line,editing,loop.index) }}{% else %}{% if editing %}{{ other_line({},true) }}{% endif %}{% endfor %}</tbody>
+            </table>
+        </div>
+        {% if editing %}<template data-journal-other-row>{{ other_line({},true) }}</template>{% endif %}
+    </div>
+    <div data-panel="tasas" hidden>
+        <div class="grid">
+            <label>Tasa de la moneda secundaria<input data-journal-rate data-raw-rate="{{ quote if quote is not none else '' }}" readonly value="{{ quote|decimal_places(2) if quote is not none else '' }}"></label>
+            <label>Tasa de la moneda de origen<input readonly data-origin-rate value="{{ (1|decimal_places(2) if selected_base==1 else (quote|decimal_places(2) if quote is not none else '')) if editing else journal.tasa_origen|decimal_places(2) }}"></label>
+        </div>
+    </div>
+    <div data-panel="auditoria" hidden>{{ audit_grid(audit) }}</div>
+</div>
+</section>
+{% if editing %}</form>{{ validation_dialog(behavior='data-journal-validation-dialog') }}{% endif %}
+<script src="{{ url_for('static',filename='asiento-manual.js',v='1.20.208') }}" defer></script>
+{% endblock %}

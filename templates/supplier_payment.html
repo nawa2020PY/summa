@@ -1,0 +1,102 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options, transaction_status, audit_grid with context %}
+{% block body %}
+{% macro permits(action) %}{{ '1' if security_allowed('registros','pagos_proveedores',action,'finanzas') else '' }}{% endmacro %}
+<header class="editor-heading transaction-heading"><h1>Pago a Proveedor{% if item %} · {{ item }}{% endif %}</h1></header>
+<div class="record-toolbar">
+{% if editing %}
+<button type="submit" form="receipt-form" class="action-save">Guardar</button>
+<a class="button action-cancel" href="{{ url_for('supplier_payment',item=item) if item else url_for('supplier_payments') }}">Cancelar</a>
+{% else %}
+<a class="button" href="{{ url_for('supplier_payments') }}">« Volver a la lista</a>
+{% if permits('crear') %}<a class="button action-save" href="{{ url_for('supplier_payment') }}">＋ Nuevo</a>{% endif %}
+{% if d.estado == 'pendiente' and permits('editar') %}<a class="button" href="{{ url_for('supplier_payment',item=item,editar=1) }}">Editar</a>{% endif %}
+{% if d.estado != 'anulado' %}
+<form method="post">{{ csrf() }}<input type="hidden" name="version" value="{{ d.version }}">
+{% if d.estado == 'pendiente' %}
+{% if not journal and permits('borrar') %}<button name="accion" value="borrar" class="action-delete" data-confirm="¿Borrar este pago pendiente?">Borrar</button>{% endif %}
+{% if permits('aprobar') %}<button name="accion" value="aprobar" class="action-save" data-confirm="¿Aprobar este pago?">Aprobar</button>{% endif %}
+{% else %}
+{% if permits('desaprobar') %}<button name="accion" value="desaprobar" class="secondary" data-confirm="¿Desaprobar este pago?">Desaprobar</button>{% endif %}
+{% endif %}
+{% if permits('anular') %}<button name="accion" value="anular" class="action-delete" data-confirm="¿Anular este pago?">Anular</button>{% endif %}
+</form>
+{% endif %}
+<details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+{% if item and g.user.rol == 'Administrador' and history_installed() %}
+<a href="{{ url_for('record_history',resource='pagos_proveedores',item=item) }}">Historia del registro</a>
+{% endif %}
+
+{% if permits('crear') %}<a href="{{ url_for('supplier_payment',copiar=item) }}">Copiar</a>{% endif %}
+{% if journal %}<a href="{{ url_for('manual_journal',item=journal.id) }}">Ver Asiento Contable</a>{% endif %}
+</div></details>
+{% endif %}
+</div>
+{% if editing %}<form id="receipt-form" method="post">{{ csrf() }}<input type="hidden" name="accion" value="guardar">{% if item %}<input type="hidden" name="version" value="{{ d.version }}">{% endif %}{% endif %}
+
+<section class="card purchase-header">
+<div class="grid" style="display:flex;flex-wrap:wrap;gap:.5rem">
+<label style="width:9rem">Número interno<input readonly value="{{ item or 'Se asigna al guardar' }}"></label>
+<label style="width:9rem">Fecha Transacción<input name="fecha" type="date" value="{{ d.fecha }}" required {% if not editing %}readonly{% endif %}></label>
+<label style="width:6rem">Hora<input readonly value="{{ d.hora }}"></label>
+<label style="width:12rem">Sucursal<select name="sucursal" required {% if not editing %}disabled{% endif %}>{{ options(branches,d.sucursal) }}</select></label>
+<label style="width:18rem">Proveedor<select name="proveedor" required {% if not editing %}disabled{% endif %}><option value="">Seleccionar</option>{% for c in suppliers %}<option value="{{ c.id }}" data-documento="{{ c.documento or '' }}" {% if c.id==d.proveedor %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select></label>
+<label style="width:9rem">RUC / Cédula<input readonly data-receipt-document value="{{ suppliers|selectattr('id','equalto',d.proveedor)|map(attribute='documento')|first|default('',true) }}"></label>
+<label style="width:9rem">Moneda<select name="moneda" required {% if not editing %}disabled{% endif %}>{% for m in currencies %}<option value="{{ m.id }}" data-precision="{{ m.decimales }}" {% if m.id==d.moneda %}selected{% endif %}>{{ m.codigo }} · {{ m.descripcion }}</option>{% endfor %}</select></label>
+<label style="width:15rem">Referencia<input name="referencia" value="{{ d.referencia|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
+{% for label,key in [('Total aplicado','aplicado'),('Total pagado','recibido'),('Diferencia','diferencia')] %}<label style="width:9rem">{{ label }}<input readonly data-total="{{ key }}" value="{{ totals[key] }}"></label>{% endfor %}
+
+<div class="purchase-flags">{{ transaction_status(d.estado=='aprobado',d.estado=='anulado') }}</div>
+</div></section>
+<section data-record-tabs class="record-tabs sale-document">
+<div class="tab-buttons">{% for key,title in [('facturas','Facturas'),('pagos','Pagos'),('terminos','Términos'),('auditoria','Auditoría')] %}
+<button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ title }}</button>{% endfor %}</div>
+<p data-receipt-status role="status" hidden></p>
+<div data-panel="facturas">
+{% if editing %}<button type="button" class="secondary" data-paste-invoices>Pegar facturas</button>{% endif %}
+<div class="records-scroll"><table class="records-table">
+<thead><tr><th>Número Legal</th><th>Cuota</th><th>Vencimiento</th><th>Moneda</th><th>Saldo pendiente</th><th>Importe aplicado</th><th>Tasa aplicada</th><th>Importe pagado</th>{% if editing %}<th>Acciones</th>{% endif %}</tr></thead>
+<tbody data-receipt-invoices>
+{% if not editing %}{% for row in d.aplicaciones %}
+<tr><td><a href="{{ url_for('document_view',item=row.factura) }}">{{ row.numero or row.factura }}</a></td>
+<td>{{ row.cuota or '—' }}</td><td>{{ row.vencimiento }}</td><td>{{ row.moneda }}</td>
+<td>{{ row.saldo|decimal_places(row.decimales) }}</td><td>{{ row.aplicado|decimal_places(row.decimales) }}</td>
+<td>{{ row.tasa|decimal_places(8) }}</td><td>{{ row.pagado|decimal_places(payment_precision) }}</td></tr>
+{% endfor %}{% endif %}
+</tbody>
+</table></div>
+</div>
+<div data-panel="pagos" hidden>
+<section class="card" id="payment-panel"><div class="table-wrap">
+<div class="payment-line entry-head receipt-payment-line"><span>Tipo de pago</span><span>Cheque propio</span><span>Nuevo cheque</span><span>Referencia</span><span>Importe</span><span>Acciones</span></div>
+<div data-receipt-payments>
+{% if not editing %}{% for row in d.pagos %}
+<div class="payment-line line receipt-payment-line">
+<span>{{ payment_names.get(row.tipo_pago,row.tipo_pago) }}</span><span>{{ row.referencia if row.cheque else '' }}</span><span></span>
+<span>{{ row.referencia if not row.cheque else '' }}</span><span>{{ row.importe|decimal_places(payment_precision) }}</span><span></span>
+</div>
+{% endfor %}{% endif %}
+</div></div>
+{% if editing %}<button type="button" class="secondary" data-add-receipt-payment>Agregar pago</button>{% endif %}
+</section></div>
+<div data-panel="terminos" hidden><section class="card"><div class="grid" style="display:flex;flex-wrap:wrap">
+<label style="width:9rem">Tasa de cambio de la moneda<input data-receipt-rate readonly value="{{ d.tasa_local|decimal_places(payment_precision) if not editing else d.tasa_local|default('',true) }}"></label>
+<label style="width:9rem">Tasa de cambio secundaria<input data-receipt-secondary readonly value="{{ d.tasa_secundaria|decimal_places(secondary_precision) if not editing else d.tasa_secundaria|default('',true) }}"></label>
+</div></section></div>
+<div data-panel="auditoria" hidden>{{ audit_grid({'Versión':d.version|default(none),'Fecha de creación':d.creado_en|default(none),'Usuario de creación':d.creado_por|default(none),'Último cambio':d.actualizado_en|default(none),'Usuario del último cambio':d.actualizado_por|default(none)}) }}</div>
+</section>
+{% if editing %}</form>{% endif %}
+{% if editing %}<template data-receipt-payment-template>
+<div class="payment-line line receipt-payment-line">
+<select name="tipo_pago" aria-label="Tipo de pago" {% if not editing %}disabled{% endif %}><option value="">Seleccionar</option>{% for t in payments %}<option value="{{ t.id }}" data-moneda="{{ t.moneda }}" data-medio="{{ t.medio }}">{{ t.nombre }}</option>{% endfor %}</select>
+<div><select name="cheque" aria-label="Cheque" {% if not editing %}disabled{% endif %}><option value="">Seleccionar cheque</option></select></div>
+<div>{% if editing %}<a class="button secondary" data-new-cheque href="{{ url_for('edit',table='cheques_propios') }}">+ Cheque</a>{% endif %}</div>
+<input name="referencia_pago" aria-label="Referencia" {% if not editing %}readonly{% endif %}>
+<input name="importe" inputmode="decimal" aria-label="Importe" {% if not editing %}readonly{% endif %}>
+<div>{% if editing %}<button type="button" class="row-action edit-record" data-remove-payment aria-label="Quitar pago">⌫</button>{% endif %}</div>
+</div>
+</template>
+<script type="application/json" id="receipt-detail">{{ {'aplicaciones':d.aplicaciones|default([],true),'pagos':d.pagos|default([],true)}|tojson }}</script>
+<script src="{{ url_for('static',filename='sales-receipt.js',v='9') }}" data-url="{{ url_for('supplier_payment_data') }}" data-item="{{ item or '' }}" data-supplier-payment data-secondary-precision="{{ secondary_precision }}" data-invoice-url="{{ url_for('document_view', item=0) }}" defer></script>
+{% endif %}
+{% endblock %}

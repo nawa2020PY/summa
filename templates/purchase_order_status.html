@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% from 'purchase_order_invoices.html' import linked_invoices with context %}
+{% block body %}
+<header class="editor-heading"><h1>Estado de la Orden · {{item}}</h1></header>
+<div class="record-toolbar">
+    <a class="button" data-return-to-order href="{{url_for('sale_order' if sales_order else 'purchase_order',item=item)}}">« Volver a la orden</a>
+</div>
+<div class="record-tabs"><div data-panel="datos">
+    <section class="card editor-card purchase-header"><div class="grid">
+        <label>Número interno<input readonly value="{{item}}"></label>
+        <label>Fecha<input readonly value="{{order.fecha.strftime('%d/%m/%Y')}}"></label>
+        <label>{{ "Cliente" if sales_order else "Proveedor" }}<input readonly value="{{order.cliente_nombre if sales_order else order.proveedor_nombre}}"></label>
+        <label>Estado<input readonly value="{{status}}"></label>
+    </div></section>
+    <section class="card table-wrap editor-card order-items">
+        <table class="entry-table order-entry-table">
+            <colgroup><col class="order-code"><col><col class="order-unit"><col class="order-quantity"><col class="order-quantity"><col class="order-quantity">{% if show_receipts %}<col class="order-quantity"><col class="order-quantity">{% endif %}</colgroup>
+            <thead><tr><th>Código</th><th>Nombre</th><th>Unidad</th><th>Ordenado</th><th>Facturado</th><th>Pendiente</th>{% if show_receipts %}<th>Recibido</th><th>Pendiente de recibir</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for line in lines %}
+                <tr>
+                    <td>{{line.codigo}}</td><td class="grid-article-name">{{line.nombre}}</td><td>{{line.unidad}}</td>
+                    <td>{{line.cantidad|quantity(line.unidad)}}</td>
+                    <td>{{line.facturado|quantity(line.unidad)}}</td>
+                    <td>{{line.pendiente|quantity(line.unidad)}}</td>
+                    {% if show_receipts %}
+                    <td>{{line.recibido|quantity(line.unidad)}}</td>
+                    <td>{{line.pendiente_recibir|quantity(line.unidad)}}</td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {{linked_invoices(invoices)}}
+    {% if not sales_order and receipts is defined %}
+    <section class="card table-wrap editor-card">
+        <h2>Entradas de Stock vinculadas</h2>
+        <table class="entry-table order-entry-table">
+            <thead><tr><th>Entrada</th><th>Fecha</th><th>Origen</th><th>Aprobada</th><th>Estado</th></tr></thead>
+            <tbody>
+            {% for receipt in receipts %}
+                <tr>
+                    <td><a href="{{url_for('stock_document',section='entradas_stock',item=receipt.id)}}">{{receipt.numero}}</a></td>
+                    <td>{{receipt.fecha.strftime('%d/%m/%Y')}}</td>
+                    <td>{% if receipt.factura_compra %}<a href="{{url_for('document_view',item=receipt.factura_compra)}}">Factura de Compra {{receipt.factura_numero}}</a>{% else %}Directa desde la Orden de Compra{% endif %}</td>
+                    <td>{{'Sí' if receipt.aprobado else 'No'}}</td>
+                    <td>{{'Anulada' if receipt.anulado else 'Aprobada' if receipt.aprobado else 'Borrador'}}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="5">Sin entradas de stock vinculadas.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+</div></div>
+{% endblock %}

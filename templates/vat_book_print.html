@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>
+@page { size: A4 landscape; margin: 10mm; }
+body { margin: 0; color: #142f36; font: 7pt Arial,sans-serif; }
+table { width: 100%; border-collapse: collapse; }
+th,td { padding: 1mm; text-align: left; overflow-wrap: anywhere; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { background: #dcebec; }
+.amount { text-align: right; white-space: nowrap; }
+tfoot { display: table-row-group; font-weight: bold; border-top: 1px solid; }
+@media screen {
+body { background: #dce4e6; }
+.controls { position: sticky; top: 0; background: white; padding: 8px; z-index: 1; }
+main { box-sizing: border-box; width: 297mm; min-height: 210mm; background: white; margin: 12px auto; padding: 10mm; zoom: var(--zoom,1.25); }
+}
+@media print { .controls { display: none; } }
+</style>
+<div class="controls">
+{% if g.profile_report_print|default(true) %}<button onclick="window.print()">Imprimir / Guardar como PDF</button>{% endif %}
+<label>Zoom <select onchange="document.documentElement.style.setProperty('--zoom',this.value)">
+<option value=".75">75 %</option><option value="1">100 %</option><option value="1.25" selected>125 %</option><option value="1.5">150 %</option>
+</select></label>
+</div>
+<main>
+<h1>{{ title }}</h1>
+<p>{{ company }} · Período {{ filters.desde }} al {{ filters.hasta }}</p>
+{% for currency, group in grouped.items() %}
+<h2>{{ currency }}</h2>
+<table>
+<thead><tr>
+<th>Fecha</th><th>Tipo</th><th>Timbrado</th><th>Número Legal</th><th>RUC / documento</th><th>{{ 'Proveedor' if section=='compras' else 'Cliente' }}</th>
+{% for label in ('Gravado 10 %','IVA 10 %','Gravado 5 %','IVA 5 %','Exento','Total') %}<th class="amount">{{ label }}</th>{% endfor %}
+</tr></thead>
+<tbody>
+{% for row in group.records %}
+<tr><td>{{ row.emision.strftime('%d/%m/%Y') }}</td><td>{{ row.tipo }}</td><td>{{ row.timbrado or '—' }}</td>
+<td><a target="_blank" rel="noopener" href="{{ url_for('document_view',item=row.id) }}">{{ row.numero or '—' }}</a></td><td>{{ row.documento or '—' }}</td><td>{{ row.tercero or '—' }}</td>
+{% for key in columns %}<td class="amount">{{ row[key]|decimal_places(group.places) }}</td>{% endfor %}
+</tr>
+{% endfor %}
+</tbody>
+<tfoot><tr><td colspan="6">Total {{ currency }}</td>{% for key in columns %}<td class="amount">{{ group.totals[key]|decimal_places(group.places) }}</td>{% endfor %}</tr></tfoot>
+</table>
+{% else %}
+<p>Sin comprobantes aprobados y vigentes para el período.</p>
+{% endfor %}
+</main>
+</html>

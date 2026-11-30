@@ -1,0 +1,50 @@
+<header class="invoice-header">
+  <div>
+    {% if invoice_logo %}<img class="invoice-logo" src="{{ invoice_logo }}" alt="Logo de {{ issuer.empresa }}">{% endif %}
+    <h2>{{ issuer.empresa }}</h2>
+    <p>{{ issuer.direccion_local }}{% if issuer.ciudad %} · {{ issuer.ciudad }}{% endif %}{% if issuer.telefono %}<br>Tel. {{ issuer.telefono }}{% endif %}</p>
+    {% if printed_activities %}<p class="economic-activities">{{ printed_activities }}</p>{% endif %}
+  </div>
+  <div>
+    <strong>Timbrado N.º {{ d.timbrado }}</strong>
+    <p>Vigencia {{ d.inicio_timbrado.strftime('%d/%m/%Y') }} al {{ d.fin_timbrado.strftime('%d/%m/%Y') }}<br>RUC {{ issuer.ruc }}</p>
+    <h1>{{ document_title }}</h1>
+    <h2>{{ d.numero_legal }}</h2>
+    {% if copy %}<p>{{ copy }}{% if d.impresiones %} · Reimpresión{% endif %}</p>{% endif %}
+  </div>
+</header>
+<div class="invoice-customer">
+  <div>
+    <p><strong>Fecha de emisión</strong> {{ d.emision.strftime('%d/%m/%Y') }}</p>
+    <p><strong>Cliente</strong> {{ customer.nombre if customer else 'Consumidor final' }}</p>
+    <p><strong>CI/RUC:</strong> {{ customer.documento if customer and customer.documento else '—' }}</p>
+  </div>
+  <div>
+    <p><strong>{{ "Condición de la factura" if credit_note else "Condición de venta" }}</strong> {{ 'Contado' if d.condicion == 'Contado' else 'Crédito' }}</p>
+    <p><strong>Moneda</strong> {{ currency }}</p>
+    {% if d.tasa_aplicada and d.moneda_local_codigo and currency != d.moneda_local_codigo %}
+    <p><strong>Tasa de cambio</strong> {{ d.tasa_aplicada|gs }}</p>
+    {% endif %}
+    {% if d.vencimiento and d.condicion != 'Contado' %}<p><strong>Vencimiento</strong> {{ d.vencimiento.strftime('%d/%m/%Y') }}</p>{% endif %}
+  </div>
+</div>
+{% if credit_note %}{% include "sale_credit_reference.html" %}{% endif %}
+<table class="invoice-grid">
+  <thead>
+    <tr><th rowspan="2">Código</th><th rowspan="2">Cantidad</th><th rowspan="2">Descripción</th><th rowspan="2">Precio unitario<br>IVA incluido</th><th rowspan="2">Descuento</th><th colspan="3">{{ "Valor acreditado" if credit_note else "Valor de venta" }}</th></tr>
+    <tr><th>Exentas</th><th>5 %</th><th>10 %</th></tr>
+  </thead>
+  <tbody>
+  {% for line in lines %}
+    <tr><td>{{ line.codigo }}</td><td>{{ line.cantidad|quantity(line.unidad) }} {{ line.unidad }}</td><td>{{ line.descripcion }}</td><td>{{ line.precio|amount(currency) }}</td><td>{{ line.descuento|amount(currency) }}</td>{% for rate in (0, 5, 10) %}<td>{{ (line.total if line.iva == rate else 0)|amount(currency) }}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr><th colspan="5">Subtotales</th>{% for rate in (0, 5, 10) %}<td>{{ subtotals[rate]|amount(currency) }}</td>{% endfor %}</tr>
+    <tr><th colspan="5">Total de la operación</th><td colspan="3">{{ currency }} {{ d.total|amount(currency) }}</td></tr>
+    {% if d.tasa_aplicada and d.moneda_local_codigo %}<tr><th colspan="5">Total en moneda local</th><td colspan="3">{{ d.moneda_local_codigo }} {{ d.total_local|amount(d.moneda_local_codigo) }}</td></tr>{% endif %}
+    <tr><th colspan="2">Liquidación IVA</th><td colspan="2">5 % · {{ taxes[5]|amount(currency) }}</td><td colspan="2">10 % · {{ taxes[10]|amount(currency) }}</td><td colspan="2">Total IVA · {{ (taxes[5]+taxes[10])|amount(currency) }}</td></tr>
+  </tfoot>
+</table>
+<p class="invoice-total-words"><strong>Total en letras</strong> · {{ total_words|upper }}</p>
+{% include "sale_invoice_verification.html" %}

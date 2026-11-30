@@ -1,0 +1,119 @@
+{% from 'macros.html' import audit_grid, transaction_status, sale_sync_fields with context %}
+{% macro field(label, value, size=none) %}
+<label{% if size %} data-field-size="{{ size }}"{% endif %}>{{ label }}<input readonly value="{{ value if value is not none else '—' }}"></label>
+{% endmacro %}
+{% macro date_field(label, value) %}
+{{ field(label, value.strftime('%d/%m/%Y') if value else none, 'date') }}
+{% endmacro %}
+{% set credit = section == 'notas' %}
+{% set currency = d.moneda_codigo %}
+{% set client = d.copia_ticket.get('cliente') or {} %}
+<section class="document-editor no-print sale-document">
+  <section class="card purchase-header" aria-label="Cabecera del documento">
+    <div class="grid">
+      {{ field('Número interno', d.numero or d.id, 'short') }}
+      {{ date_field('Fecha Transacción', d.emision) }}
+      {{ date_field('Vencimiento', d.vencimiento_visible) }}
+      {{ field('Sucursal', d.sucursal_nombre, 'medium') }}
+      {% if not credit and g.sales_channels %}{{ field('Canal de venta', d.canal_venta_nombre, 'medium') }}{% endif %}
+      {% if not credit %}{{ field('Lista de precios', d.lista_venta_nombre, 'medium') }}{% endif %}
+      {{ field('Depósito', d.deposito_nombre, 'medium') }}
+      {{ field('Cliente', client.get('nombre') or 'Consumidor final', 'customer') }}
+      {{ field('RUC del cliente', client.get('documento') if client.get('tipo_documento') == 'RUC' else none, 'legal') }}
+      {% if credit %}<span class="sale-header-break" aria-hidden="true"></span>{% endif %}
+      {{ field('Tipo de documento', 'Nota de crédito' if credit else 'Factura') }}
+      {{ field('Condición', d.condicion) }}
+      {{ field('Término de pago', d.termino_nombre or 'Seleccionar', 'medium') }}
+      {{ field('Moneda', currency ~ ' · ' ~ d.moneda_descripcion if d.moneda_descripcion else currency, 'medium') }}
+      {{ field('Monto de descuento', currency ~ ' ' ~ (lines|sum(attribute='descuento')|amount(currency))) }}
+      {{ field('Total de la nota' if credit else 'Total de la venta', currency ~ ' ' ~ (d.total|amount(currency))) }}
+      {{ field('Saldo', currency ~ ' ' ~ (d.saldo_visible|amount(currency))) }}
+      {{ field('Número Legal', d.numero_legal, 'legal') }}
+      {{ field('IVA incluido', currency ~ ' ' ~ (lines|sum(attribute='importe_iva')|amount(currency))) }}
+      {% if credit %}
+      {{ field('Aplicado a la factura', currency ~ ' ' ~ (d.aplicado_saldo_nc|amount(currency))) }}
+      {{ field('Motivo', d.motivo, 'customer') }}
+      {% endif %}
+      <div class="purchase-flags">{{ transaction_status(d.aprobado, d.anulado) }} <label><input type="checkbox" disabled{% if d.actualiza_stock %} checked{% endif %}> Actualiza stock</label></div>
+    </div>
+  </section>
+  <div class="purchase-detail-tabs article-detail-tabs" data-record-tabs aria-label="Detalle de la venta">
+    <div class="tab-buttons">
+      {% for panel, label in [('articles','Artículos'),('payments','Reintegros' if credit else 'Pagos'),('legal','Legal'),('terms','Términos'),('installments','Cuotas'),('audit','Auditoría')] if not (credit and panel == 'terms') %}
+      <button type="button" data-tab="{{ panel }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+    <div data-panel="articles" data-purchase-panel="articles">
+      <section class="card table-wrap" aria-label="Artículos">
+        <table class="entry-table">
+          <thead><tr><th>Código</th><th>Nombre</th><th>Cod. Barra</th><th>Unidad</th><th>Cantidad</th><th>Precio unitario</th><th>Desc. (%)</th><th>Descuento</th><th>Total neto</th></tr></thead>
+          <tbody>{% for line in lines %}
+            <tr><td>{{ line.codigo }}</td><td>{{ line.descripcion }}</td><td class="invoice-barcode">{{ line.barras or "—" }}</td><td>{{ line.unidad }}</td>
+              <td>{{ line.cantidad|quantity(line.unidad) }}</td><td>{{ line.precio|amount(currency) }}</td>
+              <td>{{ (line.descuento_porcentaje|decimal_places(2) ~ ' %') if line.descuento_porcentaje is not none else ('—' if line.descuento else '0 %') }}</td>
+              <td>{{ line.descuento|amount(currency) }}</td><td>{{ line.total|amount(currency) }}</td></tr>
+          {% else %}<tr><td colspan="9">Sin artículos.</td></tr>{% endfor %}</tbody>
+        </table>
+      </section>
+    </div>
+    <div data-panel="payments" data-purchase-panel="payments" hidden>
+      <section class="card" aria-label="Formas de pago">
+        <div class="table-wrap">
+          {% set has_cheques = payments|selectattr('cheque_vinculado')|list|length > 0 %}
+          <div class="payment-line entry-head{% if has_cheques %} saved-cheque-payment{% endif %}"><span>Tipo de pago</span>{% if has_cheques %}<span>Cheque</span>{% endif %}{% if has_cheques %}<span>Referencia</span><span>Importe</span>{% else %}<span>Importe</span><span>Referencia</span><span></span>{% endif %}</div>
+          {% for payment in payments %}
+          <div class="payment-line{% if has_cheques %} saved-cheque-payment{% endif %}">
+            <input readonly aria-label="Tipo de pago" value="{{ payment.nombre }}">
+            {% if has_cheques %}<input readonly aria-label="Cheque" value="{{ (payment.referencia or '')|replace('Cheque Nro. ', '') if payment.cheque_vinculado else '—' }}">{% endif %}
+            {% if not has_cheques %}<input readonly aria-label="Importe" value="{{ payment.importe|amount(currency) }}">{% endif %}
+            <input readonly aria-label="Referencia" value="{{ payment.referencia or '' }}">
+            {% if has_cheques %}<input readonly aria-label="Importe" value="{{ payment.importe|amount(currency) }}">{% else %}<span></span>{% endif %}
+          </div>
+          {% else %}<p>{{"Sin reintegros registrados." if credit else "Sin pagos registrados."}}</p>{% endfor %}
+        </div>
+      </section>
+    </div>
+    <div data-panel="legal" data-purchase-panel="legal" hidden>
+      <section class="editor-card" aria-label="Datos legales">
+        {% if d.orden_venta and can_list('ordenes_venta') %}
+        <p><a href="{{ url_for('sale_order',item=d.orden_venta) }}">Orden de Venta · {{ d.orden_venta }}</a></p>
+        {% endif %}
+        <div class="grid">
+          {{ field('Número Legal', d.numero_legal) }}
+          {% if not credit and d.benefit_installed %}{{ field('Centro de beneficio', d.cebe_venta_nombre, 'medium') }}{% endif %}
+          {{ field('N.º de timbrado', d.timbrado) }}
+          {{ date_field('Inicio de timbrado', d.inicio_timbrado) }}
+          {{ date_field('Fin de timbrado', d.fin_timbrado) }}
+          {{ field('RUC del cliente', client.get('documento') if client.get('tipo_documento') == 'RUC' else none) }}
+          {% if client.get('documento') and client.get('tipo_documento') != 'RUC' %}
+          {{ field('Documento del cliente', client.get('documento')) }}
+          {% endif %}
+        </div>
+        {{ sale_sync_fields(d) }}
+      </section>
+    </div>
+    {% if not credit %}
+    <div data-panel="terms" data-purchase-panel="terms" hidden>
+      <section class="editor-card" aria-label="Términos"><div class="grid">
+          {{ field('Tasa de cambio de la moneda', (invoice_rate|decimal_places(8)).rstrip("0").rstrip(",") if invoice_rate else none) }}
+          {{ field('Tasa de cambio secundaria', (d.tasa_secundaria|decimal_places(8)).rstrip("0").rstrip(",") if d.get('tasa_secundaria') else none) }}
+      </div></section>
+    </div>
+    {% endif %}
+    <div data-panel="installments" data-purchase-panel="installments" hidden>
+      <section class="card table-wrap" aria-label="Cuotas">
+        <table class="entry-table">
+          <thead><tr><th>Cuota</th><th>Vencimiento</th><th>Importe</th>{% if not credit %}<th>Saldo</th>{% endif %}</tr></thead>
+          <tbody>{% for installment in schedule %}
+            <tr><td>{{ installment.numero_cuota }}</td><td>{{ installment.vencimiento.strftime('%d/%m/%Y') }}</td>
+              <td>{{ installment.importe|amount(currency) }}</td>{% if not credit %}<td>{{ installment.saldo|amount(currency) }}</td>{% endif %}</tr>
+          {% else %}<tr><td colspan="{{ 3 if credit else 4 }}">Sin cuotas registradas.</td></tr>{% endfor %}</tbody>
+        </table>
+      </section>
+    </div>
+    <div data-panel="audit" data-purchase-panel="audit" hidden>
+      {{ audit_grid(audit) }}
+      <div class="grid">{{ field('Impresión', 'Impreso (' ~ d.impresiones ~ ')' if d.impresiones else 'Pendiente de impresión') }}</div>
+    </div>
+  </div>
+</section>

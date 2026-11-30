@@ -1,0 +1,89 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options, tabs, list_link, transaction_status with context %}
+{% from 'article_picker.html' import article_columns, article_dialog with context %}
+{% macro order_line(line) %}
+<tr data-article-picker>
+    {{article_columns('td',line.articulo|default(''),line.codigo|default(''),line.nombre|default(''),line.unidad|default(''))}}
+    <td><input name="cantidad" aria-label="Cantidad" type="number" step="{{10**(-(line.unidad|default(none)|unit_places))}}" min="{{10**(-(line.unidad|default(none)|unit_places))}}" value="{{line.cantidad|default('')}}" required></td>
+    <td><input name="costo" readonly aria-label="Precio unitario con IVA" type="number" step=".01" min="0" value="{{line.costo|default('')}}"></td>
+    <td data-line-discount></td><td data-line-total></td>
+    <td><button type="button" class="row-action edit-record" data-remove-order-line aria-label="Quitar artículo">⌫</button></td>
+</tr>
+{% endmacro %}
+{% block body %}
+<header class="editor-heading transaction-heading"><h1>{{'Orden de Venta · ' ~ item if item else 'Nueva Orden de Venta'}}</h1></header>
+<div class="record-toolbar">
+{% if editing %}
+    <button class="action-save" form="order-form">Guardar</button>
+    <a class="button action-cancel" href="{{url_for('sale_order',item=item) if item is not none else url_for('listing',section='ordenes_venta')}}">Cancelar</a>
+{% else %}
+    {{list_link('ordenes_venta')}}
+    <a class="button action-save" href="{{url_for('sale_order')}}">＋ Nueva Orden</a>
+    {% if not order.aprobado and not order.anulado and not invoices %}<a class="button" href="{{url_for('sale_order',item=item,editar=1)}}">Editar</a>{% endif %}
+    {% if not order.anulado and not invoices %}
+    <form method="post">
+        {{csrf()}}<input type="hidden" name="version" value="{{order.version}}">
+        {% if order.aprobado %}
+        <button name="accion" value="desaprobar" class="secondary" data-confirm="¿Desaprobar esta orden de venta y volver a borrador?">Desaprobar</button>
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular esta orden de venta?">Anular</button>
+        {% else %}
+        <button class="action-save" name="accion" value="aprobar">Aprobar</button>
+        <button class="action-delete" name="accion" value="borrar" data-confirm="¿Borrar esta orden de venta?">Borrar</button>
+        {% endif %}
+    </form>
+    {% endif %}
+    <details class="action-menu">
+        <summary class="button">Acciones</summary><div class="action-menu-options">
+        <a href="{{url_for('sale_order',copiar=item)}}">Copiar</a>
+        <a href="{{url_for('sale_order',item=item,estado=1)}}">Estado de la Orden</a>
+        {% if order.aprobado and not order.anulado and lines|selectattr('pendiente')|list %}
+        <a href="{{url_for('document_new',section='ventas',desde_orden_venta=item)}}">Generar Factura de Venta</a>
+        {% endif %}
+        {% if can_dispatch %}<a href="{{url_for('stock_document',section='salidas_stock',desde_orden_venta=item)}}">Generar Salida de Stock</a>{% endif %}
+        {% for invoice in invoices %}
+        <a href="{{url_for('document_view',item=invoice.id)}}">Ver Factura {{ invoice.numero_legal or invoice.id }}{% if not invoice.aprobado %} (borrador){% endif %}</a>
+        {% endfor %}
+    </div></details>
+{% endif %}
+</div>
+{% if editing %}<form method="post" id="order-form" class="document-editor" data-discount-url="{{url_for('sale_discount_preview')}}">{{csrf()}}<input type="hidden" name="version" value="{{order.version|default('')}}">{% endif %}
+<div class="record-tabs"><div data-panel="datos">
+<section class="card editor-card purchase-header"><div class="grid">
+    <label>Número interno<input readonly value="{{item or 'Se asigna al guardar'}}"></label>
+    <label>Fecha Transacción<input type="date" name="fecha" value="{{order.fecha|default(today)}}" {% if editing %}required{% else %}readonly{% endif %}></label>
+    <label>Cliente<select name="cliente" {% if not editing %}disabled{% endif %}>{{options(clients,order.cliente)}}</select></label>
+    <label>Depósito<select name="deposito" {% if editing %}required{% else %}disabled{% endif %}>{{options(depots,order.deposito)}}</select></label>
+    <label>Lista de precios<select name="lista" {% if editing %}required{% else %}disabled{% endif %}>
+      {% for l in lists %}<option value="{{l.id}}" data-code="{{l.codigo}}" data-precision="{{l.decimales}}" {% if order.lista==l.id %}selected{% endif %}>{{l.nombre}} · {{l.codigo}}</option>{% endfor %}
+    </select></label>
+    <label>Moneda<input readonly id="order-currency" value="{{order.moneda_codigo|default('')}}"></label>
+    <label>Condición<select name="condicion" {% if not editing %}disabled{% endif %}>{% for kind in ['Contado','Crédito','Cuotas'] %}<option {% if order.condicion==kind %}selected{% endif %}>{{kind}}</option>{% endfor %}</select></label>
+    <label id="order-term" {% if not editing and order.condicion=='Contado' %}hidden{% endif %}>Término de pago<select name="termino_pago" {% if not editing %}disabled{% endif %}><option value="">Seleccionar</option>{% for t in terms %}<option value="{{t.id}}" data-condition="{{t.tipo}}" {% if order.termino_pago==t.id %}selected{% endif %}>{{t.nombre}}</option>{% endfor %}</select></label>
+    <label>Total<input readonly id="order-total" value="{{order.moneda_codigo ~ ' ' ~ (order.total|amount(order.moneda_codigo)) if item else ''}}"></label>
+    <div class="purchase-flags">{{transaction_status(order.aprobado,order.anulado)}}</div>
+</div></section>
+{% call tabs(audit, main_label="Artículos") %}
+<section class="card editor-card order-items sticky-article-table">
+<table class="entry-table order-entry-table">
+<colgroup><col class="order-code"><col><col class="order-unit"><col class="order-quantity"><col class="order-cost"><col class="order-total"><col class="order-total">
+{% if editing %}<col class="order-actions">{% else %}<col class="order-quantity"><col class="order-quantity">{% endif %}</colgroup>
+<thead>{% if editing %}<tr><td colspan="8" class="sale-article-actions"><button type="button" id="add-order-line" class="secondary">Agregar línea</button></td></tr>{% endif %}<tr><th>Código</th><th>Nombre</th><th>Unidad</th><th>Cantidad ordenada</th><th>Precio unitario con IVA</th><th>Descuento</th><th>Total</th>{% if editing %}<th>Acciones</th>{% else %}<th>Facturado</th><th>Pendiente</th>{% endif %}</tr></thead>
+<tbody id="order-lines">
+{% if editing %}
+    {% for line in lines %}{{order_line(line)}}{% else %}{{order_line({})}}{% endfor %}
+{% else %}
+    {% for l in lines %}<tr><td>{{l.codigo}}</td><td class="grid-article-name">{{l.nombre}}</td><td>{{l.unidad}}</td><td>{{l.cantidad|quantity(l.unidad)}}</td><td>{{l.costo|amount(order.moneda_codigo)}}</td><td>{{l.descuento_porcentaje|default(0)|decimal_places(2)}} %</td><td>{{l.total|amount(order.moneda_codigo)}}</td><td>{{l.facturado|quantity(l.unidad)}}</td><td>{{l.pendiente|quantity(l.unidad)}}</td></tr>{% endfor %}
+{% endif %}
+</tbody></table>
+</section>
+{% endcall %}
+</div></div>
+{% if editing %}
+</form>
+<template id="order-line-template">{{order_line({})}}</template>
+{{article_dialog('ventas')}}
+<script id="order-prices" type="application/json">{{catalog|tojson}}</script>
+<script src="{{url_for('static',filename='sale-discounts.js',v='1.20.148')}}" defer></script>
+<script src="{{url_for('static',filename='sale-order.js',v='1.20.148')}}" defer></script>
+{% endif %}
+{% endblock %}

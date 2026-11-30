@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel invoice-report-panel">
+<header class="records-heading"><h1>{{ title }}</h1></header>
+<form class="records-toolbar" method="get" target="invoice-report-preview" onsubmit="document.getElementById('invoice-report-preview').hidden=false">
+    <div class="record-filters">
+        <label>Desde<input type="date" name="desde" value="{{ filters.desde }}" required></label>
+        <label>Hasta<input type="date" name="hasta" value="{{ filters.hasta }}" required></label>
+        <button type="submit" name="imprimir" value="1">Ejecutar</button>
+        <a class="button secondary" href="{{ url_for('vat_book',section=section) }}">Limpiar</a>
+    </div>
+</form>
+<iframe id="invoice-report-preview" name="invoice-report-preview" class="invoice-report-preview" title="Vista previa A4" hidden></iframe>
+</section>
+{% endblock %}

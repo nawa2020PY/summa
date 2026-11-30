@@ -1,0 +1,21 @@
+{% set tree_catalog = table|default(section|default('clasificaciones')) %}
+{% macro branches(nodes, level=0) %}
+<ul class="classification-branches">
+{% for node in nodes %}
+    <li>
+    {% if node.children %}<details{% if node.expanded %} open{% endif %}><summary class="classification-row">{% else %}<div class="classification-row classification-leaf">{% endif %}
+        <span style="--tree-indent: {{level}}em"><span class="classification-toggle" aria-hidden="true"></span>{{node.codigo}}</span>
+        <span><a href="{{url_for('catalog_view',table=tree_catalog,item=node.id)}}" {% if node.id == selected_classification %}aria-current="true"{% endif %}>{{node.descripcion}}</a></span>
+        <span>{{level}}</span>
+    {% if node.children %}</summary>{{branches(node.children, level+1)}}</details>{% else %}</div>{% endif %}
+    </li>
+{% endfor %}
+</ul>
+{% endmacro %}
+    {% for group in groups if group.roots %}
+    <section class="classification-tree">
+        <h2>{% if group.codigo %}{{group.codigo}} · {% endif %}{{group.descripcion}}</h2>
+        <div class="classification-row classification-heading"><span>Código</span><span>Nombre</span><span>Nivel</span></div>
+        {{branches(group.roots)}}
+    </section>
+    {% else %}<p>No hay registros para mostrar.</p>{% endfor %}

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block body %}
+<form class="card login-card" method="post" action="{{ url_for('login') }}">
+  <input type="hidden" name="csrf" value="{{ login_csrf }}">
+  <h1>{{ product_name }}</h1>
+  {% if login_warning %}<p role="alert">{{ login_warning }}</p>{% endif %}
+  {% if g.multi_company %}
+  <label>Empresa
+    <select name="empresa" required autofocus>
+      <option value="">Seleccionar empresa</option>
+      {% for company in companies %}
+      <option value="{{ company.id }}"{% if company.id == selected_company %} selected{% endif %}>{{ company.nombre }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>Usuario<input name="usuario" required autocomplete="username"{% if not g.multi_company %} autofocus{% endif %}></label>
+  <label>Contraseña<input name="clave" type="password" required autocomplete="current-password"></label>
+  <button>Ingresar</button>
+  {% if g.multi_company %}
+  <a href="{{ url_for('general_login') }}">Administración General</a>
+  {% endif %}
+</form>
+{% endblock %}

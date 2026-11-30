@@ -1,0 +1,263 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options with context %}
+{% block body %}
+<header class="editor-heading general-options-heading"><h1>Opciones Generales</h1></header>
+{% set active = request.args.get('pestana') if request.args.get('pestana') in ('compras', 'stock', 'ventas', 'costos', 'contabilidad', 'finanzas') else 'general' %}
+<form id="general-options-form" class="general-options" method="post">
+  {{ csrf() }}
+  <input type="hidden" name="pestana" value="{{ active }}">
+  <input type="hidden" name="subpestana" value="{{ request.args.get('subpestana', '') }}">
+  <div class="record-toolbar"><button type="submit" class="action-save">Guardar</button></div>
+<section class="record-tabs" data-record-tabs>
+  <div class="tab-buttons">
+    {% for key, label in [('general', 'General'), ('compras', 'Compras'), ('stock', 'Stock'), ('ventas', 'Ventas'), ('costos', 'Costos'), ('contabilidad', 'Contabilidad'), ('finanzas', 'Finanzas')] if (key != 'costos' or g.company_parameters) and (key != 'contabilidad' or center_options is not none or sales_channel_config) %}
+    <button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if key == active else 'false' }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+  <div data-panel="finanzas"{% if active != "finanzas" %} hidden{% endif %}>
+    {% if finance_rate_installed %}
+    <input type="hidden" name="guardar_tasa_diaria" value="1">
+    <label class="option-checkbox"><input type="checkbox" name="exigir_tasa_diaria"{% if daily_rate %} checked{% endif %}> Controlar carga diaria de tasa de cambio</label>
+    {% else %}<p>Ejecutá actualizar-politica-tasas para habilitar esta opción.</p>{% endif %}
+  </div>
+  <div data-panel="general"{% if active != 'general' %} hidden{% endif %}>
+    {% if g.company_currency_options %}
+      <h2>Monedas habilitadas</h2>
+      <div class="grid">
+        {% for currency in currencies %}
+        <label class="option-checkbox">
+          {% if currency.obligatoria %}<input type="hidden" name="monedas" value="{{ currency.id }}">{% endif %}
+          <input type="checkbox" name="monedas" value="{{ currency.id }}"
+                 {% if currency.habilitada or currency.obligatoria %}checked{% endif %}
+                 {% if currency.obligatoria %}disabled{% endif %}>
+          {{ currency.codigo }} · {{ currency.descripcion }}{% if currency.obligatoria %} (obligatoria){% endif %}
+        </label>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+  <div data-panel="compras"{% if active != 'compras' %} hidden{% endif %}>
+      <label class="option-checkbox">
+        <input type="checkbox" name="compra_actualiza_stock"{% if purchase_updates_stock %} checked{% endif %}> Actualizar stock por defecto en facturas de compra
+      </label>
+  </div>
+  <div data-panel="stock"{% if active != 'stock' %} hidden{% endif %}>
+    <label class="option-checkbox">
+      <input type="checkbox" name="stock_permite_salida_costo_cero"{% if permite_salida_costo_cero %} checked{% endif %}> Permitir salidas con costo cero
+    </label>
+  <div class="grid">
+    <label>Actualizar existencias al aprobar el conteo
+      <select name="conteo_actualiza_stock">
+        {% set direct = adjustment_options.get("conteo_actualiza_stock", true) %}
+        <option value="si"{% if direct %} selected{% endif %}>Sí</option>
+        <option value="no"{% if not direct %} selected{% endif %}>No</option>
+      </select>
+    </label>
+    {% for kind, key in [('Entrada', 'causa_ajuste_entrada'), ('Salida', 'causa_ajuste_salida')] %}
+    <label>Causa de ajuste de {{kind|lower}}
+      <select name="{{key}}">
+        <option value="">Sin configurar</option>
+        {% for cause in adjustment_causes[kind] %}
+        <option value="{{cause.id}}"{% if adjustment_options.get(key) == cause.id %} selected{% endif %}>{{cause.nombre}}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+  </div>
+  <h2>Clasificación de artículos</h2>
+  <div class="grid">
+    {% for key, label in [('tipo_area', 'Tipo de área'), ('tipo_rubro', 'Tipo de rubro'), ('tipo_subrubro', 'Tipo de subrubro')] %}
+    <label>{{ label }}
+      <select name="{{ key }}">
+        <option value="">Sin configurar</option>
+        {% for type in types if type.activo or selected[key] == type.id %}
+        <option value="{{ type.id }}"{% if selected[key] == type.id %} selected{% endif %}>{{ type.codigo }} · {{ type.descripcion }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+  </div>
+  </div>
+  {% if g.company_parameters %}
+  <div data-panel="costos"{% if active != 'costos' %} hidden{% endif %}>
+    <div class="grid">
+      <label>Método de costeo
+        <select name="tipo_costeo" required>
+          {% for method in cost_methods %}
+          <option{% if parameters.tipo_costeo == method %} selected{% endif %}>{{ method }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+  </div>
+  {% endif %}
+  {% if center_options is not none or sales_channel_config %}
+  <div data-panel="contabilidad"{% if active != 'contabilidad' %} hidden{% endif %}>
+    {% if dnit_header is not none %}
+    <h2>Cabecera de estados financieros DNIT</h2>
+    <input type="hidden" name="dnit_cabecera" value="1">
+    <div class="grid">{% for key, label in dnit_fields.items() %}
+      <label>{{ label }}<input name="dnit_{{ key }}" value="{{ dnit_header.get(key, '') or '' }}" maxlength="160"></label>
+    {% endfor %}</div>
+    {% endif %}
+    {% if center_options is not none %}
+    {% for key, (scope_key, level_key) in center_option_keys.items() %}
+    <h2>{{ accounting_catalogs[key] }}</h2>
+    <div class="grid">
+      <label>Alcance
+        <select name="{{ scope_key }}">
+          <option value="empresa"{% if center_options[scope_key] == 'empresa' %} selected{% endif %}>Por empresa</option>
+          <option value="sucursal"{% if center_options[scope_key] == 'sucursal' %} selected{% endif %}>Por sucursal</option>
+        </select>
+      </label>
+      <label>Nivel imputable
+        <input type="number" name="{{ level_key }}" min="0" step="1" required value="{{ center_options[level_key] }}">
+      </label>
+    {% if sales_channel_config and key == 'centros_costos' %}<label style="inline-size:min(100%, 16rem)">Centro de costo de ventas<select name="criterio_ceco_ventas">{% for key,label in sales_cost_criteria.items() %}<option value="{{ key }}"{% if key == sales_channel_config.criterio_ceco_ventas %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% if center_options is none %}<div class="grid">{% if sales_channel_config %}<label style="inline-size:min(100%, 16rem)">Centro de costo de ventas<select name="criterio_ceco_ventas">{% for key,label in sales_cost_criteria.items() %}<option value="{{ key }}"{% if key == sales_channel_config.criterio_ceco_ventas %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}</div>{% endif %}
+    {% if purchase_account_labels %}
+    <h2>Cuentas contables de Compras y artículos</h2>
+    <div class="grid">
+        {% for key,label in purchase_account_labels.items() %}
+        <label>{{ label }}
+            <select name="{{ key }}">
+                {% set current = purchase_account_values.get(key) %}
+                {% if current and current not in purchase_account_options|map(attribute='id')|list %}
+                <option value="{{ current }}" selected>Cuenta {{ current }} · No disponible</option>
+                {% endif %}
+                {{ options(purchase_account_options,current) }}
+            </select>
+        </label>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if journal_rounding_accounts %}
+    <div style="display:flex;flex-wrap:wrap;justify-content:flex-start;gap:.65rem">
+    {% for prefix, heading in [('cuenta_redondeo_', 'Ajustes por redondeo'), ('cuenta_cambio_', 'Diferencias de cambio')] %}
+    {% set fields = journal_rounding_accounts.items()|selectattr(0, 'in', [prefix ~ 'perdida', prefix ~ 'ganancia'])|list %}
+    {% if fields %}
+    <section style="flex:0 1 auto">
+    <h2>{{ heading }}</h2>
+    <div class="grid" style="display:flex;flex-wrap:wrap;gap:.5rem">
+        {% for key,(label,account_class) in fields %}
+        <label style="flex:0 0 auto;width:max-content;min-width:8rem;white-space:nowrap">{{ label }}
+            <select name="{{ key }}">{{ options(journal_rounding_choices[key],journal_rounding_values.get(key)) }}</select>
+        </label>
+        {% endfor %}
+    </div>
+    </section>
+    {% endif %}
+    {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div data-panel="ventas"{% if active != 'ventas' %} hidden{% endif %}>
+
+    {% if g.company_parameters %}
+    <div class="grid">
+      <label>Moneda de venta
+        <select name="moneda_venta" required>{{ options(sale_currencies, parameters.moneda_venta) }}</select>
+      </label>
+      <label>Condición de venta
+        <select name="condicion_venta" required>
+          {% for condition in sale_conditions %}
+          <option{% if parameters.condicion_venta == condition %} selected{% endif %}>{{ condition }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Lista de precios
+        <select name="lista_precio">{{ options(price_lists, parameters.lista_precio) }}</select>
+      </label>
+    {% if sales_channel_config %}<label style="width:12rem;max-width:100%">Canal de venta predeterminado<select name="canal_venta">{{ options(sales_channels,sales_channel_config.canal_venta) }}</select></label>{% endif %}
+    </div>
+    {% endif %}
+    {% set print_active = request.args.get('subpestana') == 'impresion' %}
+    <div class="record-tabs sales-options" data-record-tabs>
+      <div class="tab-buttons">
+        <button type="button" data-tab="legales" aria-pressed="{{ 'false' if print_active else 'true' }}">Legales</button>
+        <button type="button" data-tab="impresion" aria-pressed="{{ 'true' if print_active else 'false' }}">Impresión</button>
+      </div>
+      <div data-panel="legales"{% if print_active %} hidden{% endif %}>
+      <label class="option-checkbox"><input type="checkbox" name="venta_descuento_orden_pendiente"{% if discount_pending_orders %} checked{% endif %}> Aplicar descuento activo a órdenes pendientes sin descuento</label>
+      <label class="option-checkbox"><input type="checkbox" name="venta_actualiza_stock"{% if sale_updates_stock %} checked{% endif %}> Actualizar stock por defecto en facturas de venta</label>
+      <div class="grid sale-fiscal-options">
+        <label>Modalidad fiscal de la factura de venta
+          <select name="venta_modalidad_fiscal">
+            <option value="">Sin configurar</option>
+            {% for key, label in invoice_modes.items() %}
+            <option value="{{ key }}"{% if invoice_mode == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Domicilio fiscal del emisor
+          <input name="venta_domicilio_fiscal" maxlength="250" value="{{ invoice_options.get('venta_domicilio_fiscal') or '' }}">
+        </label>
+        {% if not g.company_parameters %}
+        <label>Tipo de contribuyente del emisor
+          <select name="venta_tipo_contribuyente">
+            <option value="1"{% if invoice_options.get('venta_tipo_contribuyente') == 1 %} selected{% endif %}>Persona física</option>
+            <option value="2"{% if invoice_options.get('venta_tipo_contribuyente', 2) == 2 %} selected{% endif %}>Persona jurídica</option>
+          </select>
+        </label>
+        {% endif %}
+        <label class="option-checkbox">
+          <input type="checkbox" name="venta_genera_cdc"{% if invoice_options.get('venta_genera_cdc') %} checked{% endif %}> Generar CDC al aprobar facturas electrónicas
+        </label>
+        <label>Cliente consumidor final
+          <select name="venta_cliente_ocasional">
+            <option value="">Sin cliente predeterminado</option>
+            {% if occasional_id and occasional_id not in occasional_choices|map(attribute='id')|list %}
+              <option value="{{ occasional_id }}" selected>Cliente ocasional inválido · Seleccioná otro</option>
+            {% endif %}
+            {% for customer in occasional_choices %}
+              <option value="{{ customer.id }}"{% if customer.id == occasional_id %} selected{% endif %}>{{ customer.nombre }} · RUC {{ customer.documento }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% if not g.company_parameters %}
+        <label class="sale-economic-activities">Actividades económicas
+          <textarea name="venta_actividad_economica" rows="4" aria-describedby="activity-format">{{ invoice_options.get('venta_actividad_economica') or '' }}</textarea>
+          <small id="activity-format">Una actividad por línea. Formato: Código | P o S | Descripción. P = principal, S = secundaria.</small>
+        </label>
+        {% endif %}
+      </div>
+      </div>
+      <div data-panel="impresion"{% if not print_active %} hidden{% endif %}>
+          <div class="grid">
+        {% set copies = invoice_options.get('venta_copias') %}
+        {% set paper = invoice_options.get('venta_papel') %}
+        <label>Cantidad de ejemplares
+          <select name="venta_copias">
+            <option value="">Según modalidad fiscal</option>
+            <option value="1"{% if copies == 1 %} selected{% endif %}>Solo Original</option>
+            <option value="2"{% if copies == 2 %} selected{% endif %}>Original + Copia</option>
+          </select>
+        </label>
+        <label>Modelo de documento
+          <select name="venta_papel">
+            <option value="">Según modalidad fiscal</option>
+            {% for key, label in [('ticket80', 'Ticket térmico · 80 mm'), ('ticket58', 'Ticket térmico · 58 mm'), ('a4', 'Hoja A4')] %}
+            <option value="{{ key }}"{% if paper == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Imprimir actividades económicas
+          <select name="venta_imprime_actividades">
+            {% set activity_print = invoice_options.get('venta_imprime_actividades') or 'todas' %}
+            {% for key, label in [('ninguna', 'Ninguna'), ('todas', 'Todas'), ('principal', 'Solo principal')] %}
+            <option value="{{ key }}"{% if activity_print == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+          </div>
+      </div>
+    </div>
+  </div>
+</section>
+</form>
+<script src="{{ url_for('static', filename='general-options.js') }}" defer></script>
+{% endblock %}

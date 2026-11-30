@@ -1,0 +1,175 @@
+{% set document_title = ('Nota de crédito' if credit_note else 'Factura') ~ (' electrónica' if electronic else '') %}
+<!doctype html>
+<html lang="es">
+<head>
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='colossus-enterprise-32.png', v='172') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ document_title }} {{ d.numero_legal or d.id }}</title>
+  {% set paper = 58 if paper_width == 58 else 80 %}
+  <style>
+    @page { {% if a4 %}size: A4; margin: 10mm;{% else %}margin: 2mm;{% endif %} }
+    body { margin: 0; color: #000; font: 10px Arial, sans-serif; }
+    main { max-width: {{ 190 if a4 else paper - 8 }}mm; margin: auto; overflow-wrap: anywhere; }
+    .controls { padding: 10px; font-size: 13px; }
+    h1, h2, p { margin: 0 0 4px; }
+    h1 { font-size: 14px; }
+    h2 { font-size: 12px; }
+    header { text-align: center; }
+    .economic-activities { white-space: pre-line; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 2px 0; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    tbody tr { break-inside: avoid; }
+    .rule { border-top: 1px dashed; margin: 5px 0; }
+    .credit-print-reference { padding: 1.5mm 0; break-inside: avoid; }
+    .ticket-detail-heading th { border-block: 1px dashed; }
+    .copy + .copy { margin-top: 12px; }
+    {% if a4 %}
+    .copy { border: 1px solid #333; }
+    .invoice-header, .invoice-customer { display: grid; grid-template-columns: 56% 44%; }
+    .invoice-header > div, .invoice-customer > div { padding: 2mm; min-width: 0; }
+    .invoice-header > div { text-align: center; align-content: center; }
+    .invoice-header > div + div { border-left: 1px solid #333; }
+    .invoice-logo { display: block; max-width: 48mm; max-height: 18mm; margin: 0 auto 1.5mm; object-fit: contain; }
+    .invoice-total-words { margin: 0; padding: 2mm; border-bottom: 1px solid #777; }
+    .credit-print-reference { padding-inline: 2mm; border-top: 1px solid #333; }
+    .invoice-customer { border-top: 1px solid #333; }
+    .invoice-grid :is(th, td) { border: 1px solid #777; padding: 1mm; }
+    .invoice-grid :is(th, td):last-child { border-right: 0; }
+    .invoice-grid :is(th, td):first-child { border-left: 0; }
+    .invoice-grid thead, .invoice-grid tfoot { background: #eee; }
+    .invoice-verification { display: flex; gap: 3mm; align-items: center; padding: 3mm; text-align: center; }
+    .invoice-verification img { width: 28mm; height: 28mm; }
+    .invoice-verification div { flex: 1; min-width: 0; }
+    .copy + .copy { margin-top: 5mm; }
+    .copy header { text-align: left; }
+    thead { border-bottom: 1px solid #444; }
+    {% endif %}
+    {% if not a4 %}
+    .invoice-verification { text-align: center; margin-top: 3mm; }
+    .invoice-verification img { width: 28mm; height: 28mm; }
+    {% endif %}
+    @media print {
+      .controls { display: none; }
+      {% if a4 %}.copy { break-inside: avoid; }{% else %}.copy + .copy { break-before: page; margin-top: 0; }{% endif %}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <div class="controls">
+    <a href="{{ url_for('document_view', item=d.id) }}">{{ "Volver a la nota de crédito" if credit_note else "Volver a la factura" }}</a>
+    {% if problem %}
+      <p role="alert">{{ problem }}</p>
+    {% else %}
+      <p>Impresiones confirmadas · {{ d.impresiones }}</p>
+      <button type="button" onclick="window.print(); document.getElementById('confirm-print').hidden = false;">{{ "Imprimir A4" if a4 else "Imprimir ticket" }}</button>
+      <form id="confirm-print" action="{{ url_for('confirm_sale_print', item=d.id, section=section) }}" method="post" hidden>
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <input type="hidden" name="impresiones" value="{{ d.impresiones }}">
+        <p>Confirmá cuando se haya completado la impresión.</p>
+        <button type="submit">Confirmar impresión</button>
+      </form>
+    {% endif %}
+  </div>
+  {% if not problem %}
+  {% set issuer = d.copia_ticket %}
+  {% set customer = issuer.cliente %}
+  {% set currency = d.moneda_codigo %}
+  {% for copy in ('Original · Adquirente', 'Copia · Emisor')[:copies] %}
+  <article class="copy">
+    {% if a4 %}
+    {% include "sale_invoice_a4.html" %}
+    {% else %}
+    <header>
+      {% if issuer.comercial and issuer.comercial != issuer.empresa %}<h2>{{ issuer.comercial }}</h2>{% endif %}
+      <h2>{{ issuer.empresa }}</h2>
+      <p>RUC {{ issuer.ruc }}{% if printed_activities %}<br><span class="economic-activities">{{ printed_activities }}</span>{% endif %}</p>
+      <p>Dirección · {{ issuer.direccion_local }}{% if issuer.ciudad %} · {{ issuer.ciudad }}{% endif %}{% if issuer.telefono %}<br>Tel. {{ issuer.telefono }}{% endif %}</p>
+      <p>Timbrado N.º {{ d.timbrado }}<br>Vigencia {{ d.inicio_timbrado.strftime('%d/%m/%Y') }} al {{ d.fin_timbrado.strftime('%d/%m/%Y') }}</p>
+      <h1>{{ document_title }} N.º {{ d.numero_legal }}</h1>
+    </header>
+    <div class="rule"></div>
+    <p>Fecha {{ d.emision.strftime('%d/%m/%Y') }}{% if d.compra_aprobado_en and d.compra_aprobado_en.date() == d.emision %} · Hora {{ d.compra_aprobado_en.strftime('%H:%M:%S') }}{% endif %}<br>
+      <strong>{{ customer.tipo_documento if customer and customer.tipo_documento else 'RUC/CI' }}:</strong> {{ customer.documento if customer and customer.documento else '—' }}<br>
+      Cliente · {{ customer.nombre if customer else 'Consumidor final' }}<br>
+      Condición · {{ 'Contado' if d.condicion == 'Contado' else 'Crédito' }} · Moneda {{ currency }}</p>
+    {% if credit_note %}{% include "sale_credit_reference.html" %}{% endif %}
+    <table>
+      <thead class="ticket-detail-heading"><tr><th>Cantidad</th><th>Precio unit.</th><th>Total</th></tr></thead>
+      <tbody>
+        {% for line in lines %}
+        <tr><td colspan="3">{{ line.codigo }} · {{ line.descripcion }}{% if line.iva %} · IVA {{ line.iva|gs }} %{% endif %}</td></tr>
+        <tr><td>{{ line.cantidad|quantity(line.unidad) }} {{ line.unidad }}</td><td>{{ line.precio|amount(currency) }}</td><td>{{ line.total|amount(currency) }}</td></tr>
+        {% if line.descuento %}<tr><td colspan="3">Descuento · {{ line.descuento|amount(currency) }}</td></tr>{% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="rule"></div>
+    <table>
+      <tr><th>{{ "Total acreditado" if credit_note else "Total a pagar" }}</th><td>{{ currency }} {{ d.total|amount(currency) }}</td></tr>
+    </table>
+    <p>{{ total_words|upper }}</p>
+    {% if payments %}
+    <div class="rule"></div>
+    <table>
+      <thead><tr><th>{{ "Forma de reintegro" if credit_note else "Forma de pago" }}</th><th>Importe</th></tr></thead>
+      <tbody>
+      {% for payment in payments %}
+        <tr><td>{{ payment.nombre }}</td><td>{{ payment.moneda_codigo }} {{ payment.importe|amount(payment.moneda_codigo) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <div class="rule"></div>
+    <table>
+      <tr><th>Exentas</th><td>{{ subtotals[0]|amount(currency) }}</td></tr>
+      <tr><th>Total gravado 5 %</th><td>{{ subtotals[5]|amount(currency) }}</td></tr>
+      <tr><th>Total gravado 10 %</th><td>{{ subtotals[10]|amount(currency) }}</td></tr>
+    </table>
+    <div class="rule"></div>
+    <table>
+      <thead><tr><th colspan="2">Liquidación del IVA</th></tr></thead>
+      <tbody>
+        <tr><th>IVA 5 %</th><td>{{ taxes[5]|amount(currency) }}</td></tr>
+        <tr><th>IVA 10 %</th><td>{{ taxes[10]|amount(currency) }}</td></tr>
+        <tr><th>Total IVA</th><td>{{ (taxes[5] + taxes[10])|amount(currency) }}</td></tr>
+      </tbody>
+    </table>
+    <div class="rule"></div>
+    <p>
+      Atendió: {{ d.cajero_nombre or d.creado_por or '—' }}<br>
+      Sucursal: {% if ticket_branch %}{{ ticket_branch.codigo }} · {{ ticket_branch.nombre }}{% else %}{{ issuer.local or '—' }}{% endif %}<br>
+      Turno: {{ d.sesion or '—' }}<br>
+      Impreso: <span data-ticket-print-time>—</span>
+      {% if not loop.first or d.impresiones %}<br>{{ 'Copia · Emisor' if not loop.first else '' }}{% if d.impresiones %}{{ ' · ' if not loop.first else '' }}Reimpresión{% endif %}{% endif %}
+    </p>
+    <div class="rule" style="border-top-style: solid"></div>
+    {% if electronic %}
+    {% include "sale_invoice_verification.html" %}
+    {% else %}
+    <p style="text-align: center"><strong>*** GRACIAS POR SU PREFERENCIA ***</strong></p>
+    {% endif %}
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% endif %}
+</main>
+{% if not problem and not a4 %}
+<script>
+  function updateTicketPrintTime() {
+    const now = new Date();
+    const options = { timeZone: 'America/Asuncion' };
+    const date = now.toLocaleDateString('es-PY', { ...options, day: '2-digit', month: '2-digit', year: 'numeric' });
+    const time = now.toLocaleTimeString('es-PY', { ...options, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    document.querySelectorAll('[data-ticket-print-time]').forEach((field) => {
+      field.textContent = date + ' - ' + time;
+    });
+  }
+  updateTicketPrintTime();
+  window.addEventListener('beforeprint', updateTicketPrintTime);
+</script>
+{% endif %}
+</body>
+</html>

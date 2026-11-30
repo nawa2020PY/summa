@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block main_class %} compact-record{% endblock %}
+{% block body %}
+{% set editor_title = title ~ " · Nuevo" %}
+{% set can_save = catalog != 'transacciones' or missing_types %}
+{% include "general_form_toolbar.html" %}
+<form id="general-editor" class="card editor-card" method="post">
+  <input type="hidden" name="csrf" value="{{ session.general_csrf }}">
+
+  {% if catalog == 'empresas' %}
+  <label>Razón social<input name="nombre" value="{{ request.form.get('nombre', '') }}" required autofocus></label>
+  <label>RUC<input name="ruc" value="{{ request.form.get('ruc', '') }}" required></label>
+  <label>Dirección<input name="direccion" value="{{ request.form.get('direccion', '') }}" required></label>
+  <h2>Primer administrador</h2>
+  <label>Nombre<input name="nombre_administrador" value="{{ request.form.get('nombre_administrador', '') }}" required></label>
+  <label>Usuario<input name="administrador" value="{{ request.form.get('administrador', '') }}" autocomplete="off" required></label>
+  <label>Contraseña (mínimo 12 caracteres)<input name="clave" type="password" minlength="12" autocomplete="new-password" required></label>
+  {% elif catalog == 'transacciones' %}
+  {% if missing_types %}
+  <label>Tipo de transacción
+    <select name="codigo" required autofocus>
+      <option value="">Seleccionar</option>
+      {% for code, name in missing_types.items() %}
+      <option value="{{ code }}">{{ code }} · {{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% else %}
+  <p>Todos los tipos de transacción implementados ya están registrados.</p>
+  {% endif %}
+  {% else %}
+  <label>Código<input name="codigo" value="{{ request.form.get('codigo', '') }}" {% if catalog == 'monedas' %}maxlength="3"{% endif %} required autofocus></label>
+  <label>Descripción<input name="descripcion" value="{{ request.form.get('descripcion', '') }}" required></label>
+  <label>Decimales<input name="decimales" type="number" min="0" max="{{ 2 if catalog == 'monedas' else 3 }}" value="{{ request.form.get('decimales', 2 if catalog == 'monedas' else 3) }}" required></label>
+  {% if catalog == 'monedas' %}
+  <label>Conversión
+    <select name="para_convertir" required>
+      <option value="Multiplicar">Multiplicar</option>
+      <option value="Dividir"{% if request.form.get('para_convertir') == 'Dividir' %} selected{% endif %}>Dividir</option>
+    </select>
+  </label>
+  {% endif %}
+  {% endif %}
+
+</form>
+{% endblock %}

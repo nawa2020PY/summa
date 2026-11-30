@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel">
+<header class="records-heading"><h1>Pagos a Proveedores</h1></header>
+{% if security_allowed('registros','pagos_proveedores','crear','finanzas') %}<div class="records-toolbar"><a class="button record-new" href="{{ url_for('supplier_payment') }}">＋ Nuevo</a></div>{% endif %}
+<div class="records-scroll"><table class="records-table">
+<thead><tr><th>Número</th><th>Fecha</th><th>Proveedor</th><th>Moneda</th><th>Total pagado</th><th>Estado</th><th scope="col" class="record-actions">Acciones</th></tr></thead>
+<tbody>{% for r in records %}<tr><td>{{ r.id }}</td><td>{{ r.fecha.strftime('%d/%m/%Y') }}</td><td>{{ r.proveedor_nombre }}</td><td>{{ r.moneda_codigo }}</td><td>{{ r.importe|amount(r.moneda_codigo) }}</td><td>{{ r.estado|capitalize }}</td><td class="record-actions"><a class="row-action view-record" href="{{ url_for('supplier_payment',item=r.id) }}" aria-label="Ver pago" title="Ver pago"><span aria-hidden="true">◉</span></a></td></tr>{% else %}<tr><td colspan="7">Sin pagos registrados.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

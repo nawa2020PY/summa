@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}
+<section aria-label="Inicio de Colossus" style="display:grid; place-items:center; min-height:calc(100dvh - 6rem); border-radius:4px; padding:1rem">
+    <img src="{{ url_for('home_image') }}" alt="Colossus ERP Enterprise Edition"
+         style="display:block; width:min(100%, 72rem); max-height:calc(100dvh - 8rem); object-fit:contain">
+</section>
+{% endblock %}

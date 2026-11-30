@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf with context %}
+{% block body %}
+<h1>Limpieza de datos</h1>
+<p>Empresa activa <strong>{{ company_name }}</strong></p>
+{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
+{% if deleted %}
+<p role="status" class="card"><strong>Limpieza terminada.</strong> {{ counts.values()|sum }} filas eliminadas en {{ company_name }}.</p>
+{% endif %}
+<form method="post" action="{{ url_for('cleanup_data') }}">
+{{ csrf() }}
+<fieldset><legend>Ventanas a limpiar</legend>
+<div class="purchase-flags cleanup-table-grid">
+{% for key, (name, tables) in available.items() %}
+<div><label><input type="checkbox" name="ventanas" value="{{ key }}" {% if key in selected %}checked{% endif %}> {{ name }}</label><small>{{ tables|join(", ") }}</small></div>
+{% endfor %}
+</div>
+</fieldset>
+<input type="hidden" name="accion" value="revisar">
+<button type="submit">Vista previa</button>
+</form>
+{% if counts %}
+<h2>{{ 'Filas eliminadas' if deleted else 'Filas seleccionadas' }}</h2>
+<ul>{% for table, count in counts.items() %}<li>{{ table }} · {{ count }}</li>{% endfor %}</ul>
+{% if not deleted %}
+<form method="post" action="{{ url_for('cleanup_data') }}">
+{{ csrf() }}
+<input type="hidden" name="accion" value="borrar">
+{% for key in selected %}<input type="hidden" name="ventanas" value="{{ key }}">{% endfor %}
+<p>La eliminación es permanente. Verificá que tengas un respaldo antes de continuar.</p>
+<label>Nombre exacto de la empresa <input name="confirmacion" autocomplete="off" required></label>
+<button type="submit">Confirmar eliminación</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

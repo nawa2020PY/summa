@@ -1,0 +1,122 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options, tabs, list_link, transaction_status with context %}
+{% from 'article_picker.html' import article_columns, article_dialog with context %}
+{% macro depot_fields(suffix, branch_label, depot_label) %}
+{% set branch = 'sucursal' ~ suffix %}
+{% set depot = 'deposito' ~ suffix %}
+{% if editing %}
+<label>{{branch_label}}<select name="{{branch}}" required>{{options(opt.branches,d[branch])}}</select></label>
+<label>{{depot_label}}<select name="{{depot}}" data-branch="{{branch}}" required>
+    <option value="">Seleccionar</option>
+    {% for p in opt.depots %}<option value="{{p.id}}" data-branch-id="{{p.sucursal}}"{% if d[depot]==p.id %} selected{% endif %}>{{p.nombre}}</option>{% endfor %}
+</select></label>
+{% else %}
+<label>{{branch_label}}<input readonly value="{{d[branch]}}"></label>
+<label>{{depot_label}}<input readonly value="{{d[depot]}}"></label>
+{% endif %}
+{% endmacro %}
+{% macro detail_row(line) %}
+<tr {% if editing and not source_order %}data-article-picker{% endif %}>
+{% if editing %}
+    {% if source_order %}
+    <td>{{line.codigo}}<input type="hidden" name="articulo" value="{{line.articulo}}"></td>
+    <td class="grid-article-name">{{line.nombre}}</td><td>{{line.unidad}}</td>
+    {% else %}
+    {{article_columns('td',line.articulo|default(''),line.codigo|default(''),line.nombre|default(''),line.unidad|default(''))}}
+    {% endif %}
+    <td><input type="number" name="cantidad" aria-label="Cantidad" min="{{10**(-(line.unidad|default(none)|unit_places))}}" step="{{10**(-(line.unidad|default(none)|unit_places))}}" value="{{line.cantidad|default('')}}" required></td>
+    {% if kind=='Entrada' or dispatch_cost %}
+    <td><input name="costo_sin_iva_pyg" type="number" step="{{10**(-cost_places)}}" data-cost-places="{{cost_places}}" min="0" aria-label="Costo sin IVA en PYG"
+        value="{{line.costo_sin_iva_pyg if line.costo_sin_iva_pyg is defined and line.costo_sin_iva_pyg is not none else ''}}"
+        {% if dispatch_cost or source_order %}readonly{% else %}required{% endif %}></td>
+    {% endif %}
+    <td><button type="button" class="row-action edit-record" aria-label="Quitar artículo" title="Quitar artículo" data-remove-line>⌫</button></td>
+{% else %}
+    <td>{{line.codigo}}</td><td class="grid-article-name">{{line.nombre}}</td><td>{{line.unidad}}</td><td>{{line.cantidad|quantity(line.unidad)}}</td>{% if kind=='Entrada' or dispatch_cost %}<td>{{line.costo_sin_iva_pyg|decimal_places(cost_places) if line.costo_sin_iva_pyg is not none else "—"}}</td>{% endif %}
+{% endif %}
+</tr>
+{% endmacro %}
+{% macro stock_header() %}
+    <div class="grid">
+        {% if editing %}
+        <label>Fecha Transacción<input type="date" name="fecha" value="{{d.fecha|default(today)}}" required></label>
+        {% else %}
+        <label>Fecha Transacción<input readonly value="{{d.fecha.strftime('%d/%m/%Y')}}"></label>
+        {% endif %}
+        {% if source_order %}
+        <label>Sucursal<input readonly value="{{source_order.sucursal_nombre}}"></label>
+        <label>Depósito<input readonly value="{{source_order.deposito_nombre}}"></label>
+        {% else %}
+        {{depot_fields('',  'Sucursal de origen' if kind=='Traslado' else 'Sucursal', 'Depósito de origen' if kind=='Traslado' else 'Depósito')}}
+        {% endif %}
+        {% if kind=='Traslado' %}{{depot_fields('_destino','Sucursal de destino','Depósito de destino')}}{% endif %}
+        {% if editing %}
+        <label>Causa<select name="causa" required>{{options(opt.causes,d.causa)}}</select></label>
+        {% else %}
+        <label>Causa<input readonly value="{{d.causa}}"></label>
+        {% endif %}
+        {% if transaction_types %}
+        <label>Tipo de transacción
+            {% if editing and not source_order %}
+            <select name="tipo_transaccion" required>
+                {% for value in transaction_types %}<option value="{{value}}" {% if value==transaction_type %}selected{% endif %}>{{value}}</option>{% endfor %}
+            </select>
+            {% else %}
+            <input readonly value="{{transaction_type}}">
+            {% endif %}
+        </label>
+        {% endif %}
+        <div class="purchase-flags">{{transaction_status(d.aprobado,d.anulado)}}</div>
+    </div>
+{% endmacro %}
+{% macro stock_lines() %}
+        <table class="entry-table order-entry-table stock-entry-table">
+        <colgroup><col class="order-code"><col><col class="order-unit"><col class="order-quantity">{% if kind=='Entrada' or dispatch_cost %}<col class="order-cost">{% endif %}{% if editing %}<col class="order-actions">{% endif %}</colgroup>
+        <thead>{% if editing and not source_order %}
+            <tr><td colspan="{{6 if kind == 'Entrada' or dispatch_cost else 5}}" class="sale-article-actions"><button type="button" class="secondary" id="add-stock-line">Agregar línea</button></td></tr>
+        {% endif %}<tr><th>Código</th><th>Nombre</th><th>Unidad</th><th>Cantidad</th>{% if kind=='Entrada' or dispatch_cost %}<th>{{ "Costo actual (PYG)" if dispatch_cost else "Costo sin IVA (PYG)" }}</th>{% endif %}{% if editing %}<th>Acciones</th>{% endif %}</tr></thead>
+        <tbody id="stock-lines">{% for line in lines %}{{detail_row(line)}}{% else %}{% if editing %}{{detail_row({})}}{% endif %}{% endfor %}</tbody></table>
+{% endmacro %}
+{% block body %}
+<header class="editor-heading transaction-heading"><h1>{{kind}} de Stock{{ ' · ' ~ (d.numero_tipo or item) if item else ' · Nuevo Registro' }}</h1></header>
+<div class="record-toolbar">
+{% if editing %}
+    <button class="action-save" form="stock-editor" name="accion" value="guardar">Guardar</button>
+    <a class="button action-cancel" href="{{url_for('stock_document',section=section,item=item) if item is not none else url_for('listing',section=section)}}">Cancelar</a>
+{% else %}
+    {{list_link(section)}}
+    <a class="button action-save" href="{{url_for('stock_document',section=section)}}">＋ Nuevo</a>
+    {% if editable %}<a class="button" href="{{url_for('stock_document',section=section,item=item,editar=1)}}">Editar</a>{% endif %}
+    {% if not d.anulado and (not d.conteo_origen or independent_count_adjustment) %}
+    <form method="post">
+        {{csrf()}}<input type="hidden" name="version" value="{{d.version}}">
+        {% if d.aprobado %}
+        <button name="accion" value="desaprobar" data-confirm="¿Desaprobar este movimiento de stock y revertir su efecto en las existencias?" class="secondary">Desaprobar</button>
+        {% if not independent_count_adjustment %}<button name="accion" value="anular" class="action-delete" data-confirm="¿Anular el documento y revertir su movimiento de stock?">Anular</button>{% endif %}
+        {% else %}
+        <button name="accion" value="aprobar" class="action-save">Aprobar</button>
+        {% if not independent_count_adjustment %}<button name="accion" value="borrar" class="action-delete" data-confirm="¿Borrar este registro de stock?">Borrar</button>{% endif %}
+        {% endif %}
+    </form>
+    {% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        <a href="{{ url_for('stock_document',section=section,copiar=item) }}">Copiar</a>
+        {% if stock_journal %}<a href="{{ url_for('manual_journal',item=stock_journal.id) }}">Ver Asiento Contable</a>{% endif %}
+    </div></details>
+{% endif %}
+</div>
+<form id="stock-editor" method="post" class="document-editor">
+    {% if editing %}{{csrf()}}<input type="hidden" name="version" value="{{d.version|default('')}}">{% endif %}
+    <section class="card editor-card purchase-header stock-entry-header">{{stock_header()}}</section>
+    {% call tabs(audit, main_label="Artículos", origin_link=origin_link) %}
+    <section class="card editor-card order-items sticky-article-table">{{stock_lines()}}</section>
+    {% endcall %}
+</form>
+{% if editing %}
+{% if not source_order %}
+{{article_dialog("stock")}}
+<template id="stock-line-template">{{detail_row({})}}</template>
+{% endif %}
+<script src="{{url_for('static',filename='stock-document.js', v='1.20.111')}}" defer></script>
+{% endif %}
+{% endblock %}

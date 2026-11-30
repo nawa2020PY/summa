@@ -1,0 +1,35 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options, tabs, transaction_status with context %}
+{% block body %}
+<header class="editor-heading transaction-heading"><h1>Nuevo Conteo de Stock</h1></header>
+<div class="record-toolbar">
+    <button class="action-save" form="count-editor" id="count-save" disabled>Guardar</button>
+    <a class="button action-cancel" href="{{url_for('listing',section='conteos')}}">Cancelar</a>
+</div>
+<form method="post" id="count-editor" class="document-editor" data-articles-url="{{url_for('count_articles')}}">
+    {{csrf()}}
+    <section class="card editor-card purchase-header">
+        {% set saved = copied.get("filtros_articulos") or {} %}
+        <div class="grid count-header-grid count-header-new" id="count-filters">
+            <label>Depósito de Stock<select name="deposito" required>{{options(depots,copied.deposito)}}</select></label>
+            {% include 'count_filter_fields.html' %}
+            <label>Observación<input name="observacion" value="{{copied.observacion or '' if copied else ''}}"></label>
+            <div class="purchase-flags">{{transaction_status()}}</div>
+        <div class="count-header-actions">
+            <button type="button" class="secondary" id="count-load">Cargar artículos</button>
+            <button type="button" class="secondary" id="count-find" disabled>Contar artículo</button>
+        </div>
+        </div>
+        <p id="count-load-status" role="status"></p>
+    </section>
+    {% call tabs({"Versión":none,"Fecha de creación":none,"Usuario de creación":none,"Transacción de origen":"CS","Número de origen":0}, main_label="Artículos") %}
+    <section class="card editor-card order-items sticky-article-table count-detail">
+        <table id="count" class="entry-table count-table">
+            <thead>{% include "count_add_row.html" %}<tr><th>Código</th><th>Cód. de barras</th><th>Artículo</th><th>Unidad</th><th>Existencia actual</th><th>Cantidad contada</th><th>Diferencia</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </section>
+    {% endcall %}
+</form>
+{% include 'count_dialog.html' %}
+{% endblock %}

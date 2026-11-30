@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block main_class %} compact-record{% endblock %}
+{% block body %}
+{% set editor_title = "Menú de Colossus" %}
+{% set can_save = installed %}
+{% include "general_form_toolbar.html" %}
+<section class="card editor-card">
+
+    {% if request.args.get('guardado') %}<p role="status">Preferencia guardada.</p>{% endif %}
+    {% if installed %}
+    <form id="general-editor" method="post">
+        <input type="hidden" name="csrf" value="{{ session.general_csrf }}">
+        <label>Menú para todos los usuarios
+            <select name="modo">
+                {% for key, label in modes.items() %}
+                <option value="{{ key }}"{% if key == current %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </form>
+    {% else %}
+    <p>Ejecutá la actualización <code>actualizar-menu</code> para habilitar esta configuración.</p>
+    {% endif %}
+
+</section>
+{% endblock %}

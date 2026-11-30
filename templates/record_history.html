@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel">
+<header class="records-heading"><h1>Historia del registro · {{ title }} {{ item }}</h1></header>
+<div class="records-scroll"><table class="records-table">
+<thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead>
+<tbody>{% for event in events %}
+<tr><td>{{ event.fecha.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ event.autor or event.usuario or '—' }}</td><td>{{ event.accion }}</td><td>
+{% if event.changes %}<details><summary>Mostrar cambios</summary>
+<table class="records-table"><thead><tr><th>Campo</th><th>Valor anterior</th><th>Valor nuevo</th></tr></thead>
+<tbody>{% for key,old,new in event.changes %}<tr><td>{{ key }}</td><td><pre>{{ old|tojson(indent=2) }}</pre></td><td><pre>{{ new|tojson(indent=2) }}</pre></td></tr>{% endfor %}</tbody>
+</table></details>{% endif %}
+{% if event.anterior or event.nuevo %}<details><summary>Abrir versión</summary><pre>{{ (event.nuevo or event.anterior)|tojson(indent=2) }}</pre></details>{% endif %}
+</td></tr>
+{% else %}<tr><td colspan="4">Sin eventos registrados.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -1,0 +1,6 @@
+            {% if g.article_options %}
+            {% for key, label, entries in [('grupo','Grupo de artículo',groups),('area','Área',choices.area),('rubro','Rubro',choices.rubro),('subrubro','Subrubro',choices.subrubro)] %}
+            <label>{{label}}<select name="{{key}}" form="count-editor"><option value="">Todos</option>{% set previous = saved.get(key) %}{% if previous and previous.id not in entries|map(attribute="id")|list %}<option value="{{previous.id}}" selected>{{previous.nombre}}</option>{% endif %}{% for entry in entries %}<option value="{{entry.id}}"{% if saved.get(key, {}).get("id") == entry.id %} selected{% endif %}>{{entry.nombre}}</option>{% endfor %}</select></label>
+            {% endfor %}
+            {% endif %}
+            <label>Tipo de conteo<select name="tipo_conteo" form="count-editor">{% for key, name in count_modes.items() %}<option value="{{key}}"{% if saved.get("tipo_conteo", "todos") == key %} selected{% endif %}>{{name}}</option>{% endfor %}</select></label>

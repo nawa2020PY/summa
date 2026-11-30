@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import csrf, tabs, list_link with context %}
+{% from 'article_picker.html' import article_columns, article_dialog with context %}
+{% macro discount_row(line) %}
+<tr data-article-picker>
+    {{article_columns('td',line.articulo|default(''),line.codigo|default(''),line.nombre|default(''),line.unidad|default(''))}}
+    <td><input type="number" name="descuento_linea" aria-label="Porcentaje de descuento" min="0" max="100" step=".01" value="{{line.porcentaje|default('')}}"></td>
+    <td><button type="button" class="row-action edit-record" data-remove-discount aria-label="Quitar fila">⌫</button></td>
+</tr>
+{% endmacro %}
+{% block body %}
+<header class="editor-heading"><h1>{{'Descuento · ' ~ item if item else 'Nuevo Descuento'}}</h1></header>
+<div class="record-toolbar">
+{% if viewing %}
+    {{list_link('descuentos')}}
+    <a class="button action-save" href="{{url_for('edit',table='descuentos')}}">＋ Nuevo</a>
+    <a class="button" href="{{url_for('edit',table='descuentos',item=item)}}">Editar</a>
+    <form method="post" action="{{url_for('catalog_delete',table='descuentos')}}" data-confirm="¿Eliminar este descuento?" data-confirm-action="borrar">
+        {{csrf()}}<input type="hidden" name="registro" value="{{item}}"><button class="action-delete">Borrar</button>
+    </form>
+{% else %}
+    <button class="action-save" form="discount-editor">Guardar</button>
+    <a class="button action-cancel" href="{{url_for('catalog_view',table='descuentos',item=item) if item else url_for('listing',section='descuentos')}}">Cancelar</a>
+{% endif %}
+</div>
+<form method="post" id="discount-editor" class="document-editor">
+{{csrf()}}<input type="hidden" name="version" value="{{rule.version|default('')}}">
+<section class="card editor-card purchase-header">
+<div class="grid">
+    <label>Nombre<input name="nombre" value="{{rule.nombre|default('')}}" required {% if viewing %}readonly{% endif %}></label>
+    <label>Fecha de inicio<input type="date" name="desde" value="{{rule.desde|default(today)}}" required {% if viewing %}readonly{% endif %}></label>
+    <label>Fecha de fin<input type="date" name="hasta" value="{{rule.hasta|default(today)}}" required {% if viewing %}readonly{% endif %}></label>
+    <label>Tipo<select name="tipo" {% if viewing %}disabled{% endif %}>
+        {% for value,label in [('Filtro','Por filtro'),('Lista','Por lista de artículos')] %}
+        <option value="{{value}}" {% if rule.tipo|default('Filtro') == value %}selected{% endif %}>{{label}}</option>
+        {% endfor %}
+    </select></label>
+    <label>Porcentaje de descuento<input type="number" name="porcentaje" min="0" max="100" step=".01" required value="{{rule.porcentaje|default(0)}}" {% if viewing %}readonly{% endif %}></label>
+    <label class="option-checkbox"><input type="checkbox" name="activo" {% if rule.activo|default(true) %}checked{% endif %} {% if viewing %}disabled{% endif %}> Activo</label>
+</div>
+<div class="grid" id="discount-filters"{% if rule.tipo == 'Lista' %} hidden{% endif %}>
+    {% for key,label,entries in [('grupo','Grupo de artículo',groups),('area','Área',choices.get('area',[])),('rubro','Rubro',choices.get('rubro',[])),('subrubro','Subrubro',choices.get('subrubro',[]))] %}
+    <label>{{label}}<select name="{{key}}" {% if viewing %}disabled{% endif %}>
+        <option value="">Todos</option>
+        {% for entry in entries %}<option value="{{entry.id}}" {% if rule.get(key)==entry.id %}selected{% endif %}>{{entry.nombre}}</option>{% endfor %}
+    </select></label>
+    {% endfor %}
+</div>
+</section>
+{% call tabs({'Versión':rule.version,'Fecha de creación':rule.creado_en,'Usuario de creación':rule.creado_por,'Fecha de actualización':rule.editado_en,'Usuario de actualización':rule.editado_por}, main_label='Artículos') %}
+<section id="discount-detail" class="card editor-card order-items sticky-article-table" {% if rule.tipo|default('Filtro') != 'Lista' %}hidden{% endif %}>
+<table class="entry-table order-entry-table">
+    <colgroup><col class="order-code"><col><col class="order-unit"><col class="order-cost">{% if not viewing %}<col class="order-actions">{% endif %}</colgroup>
+    <thead>
+    {% if not viewing %}<tr><td colspan="5" class="sale-article-actions"><button type="button" class="secondary" id="add-discount">Agregar fila</button></td></tr>{% endif %}
+    <tr><th>Código</th><th>Artículo</th><th>Unidad</th><th>Descuento (%)</th>{% if not viewing %}<th>Acciones</th>{% endif %}</tr></thead>
+    <tbody id="discount-lines">
+        {% for line in details %}
+            {% if viewing %}<tr><td>{{line.codigo}}</td><td>{{line.nombre}}</td><td>{{line.unidad}}</td><td>{{line.porcentaje|decimal_places(2)}}</td></tr>
+            {% else %}{{discount_row(line)}}{% endif %}
+        {% endfor %}
+    </tbody>
+</table>
+</section>
+{% endcall %}
+</form>
+{% if not viewing %}
+<template id="discount-line-template">{{discount_row({})}}</template>
+{{article_dialog("compras")}}
+<script src="{{url_for('static',filename='discount.js',v='1.20.148')}}" defer></script>
+{% endif %}
+{% endblock %}

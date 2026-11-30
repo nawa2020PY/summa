@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel"><header class="records-heading"><h1>Perfiles de acceso</h1></header>
+<div class="records-toolbar">{% if allowed('registros','perfiles','crear','seguridad') %}<a class="button action-save" href="{{ url_for('security_profile') }}">＋ Nuevo</a>{% endif %}</div>
+<div class="records-scroll"><table class="records-table"><thead><tr><th>Código</th><th>Nombre</th><th>Tipo de acceso</th><th>Activo</th><th>Acciones</th></tr></thead><tbody>
+{% for p in records %}<tr><td><a href="{{ url_for('security_profile',item=p.id) }}">{{ p.codigo }}</a></td><td>{{ p.nombre }}</td><td>{{ p.modo|capitalize }}</td><td>{{ 'Sí' if p.activo else 'No' }}</td><td><a class="row-action view-record" aria-label="Ver perfil" href="{{ url_for('security_profile',item=p.id) }}">◉</a></td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

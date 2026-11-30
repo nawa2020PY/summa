@@ -1,0 +1,44 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, tabs with context %}
+{% block body %}
+<header class="editor-heading transaction-heading"><h1>Cierre de períodos{% if item %} · {{ item }}{% endif %}</h1></header>
+<div class="record-toolbar">
+    <a class="button secondary" href="{{ url_for('listing',section='cierres_contables') }}">Volver al listado</a>
+    {% if editing %}
+    <button class="action-save" form="closure-form" name="accion" value="guardar">Guardar</button>
+    {% else %}
+    {% if not cierre.aprobado %}<a class="button" href="{{ url_for('accounting_closure',item=item,editar=1) }}">Editar</a>{% endif %}
+    <form method="post">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ cierre.version }}">
+        {% if cierre.aprobado %}
+        <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar este cierre?"{% if not vigente %} disabled title="Solo se puede desaprobar el último cierre aprobado de este tipo"{% endif %}>Desaprobar</button>
+        {% else %}
+        <button class="action-save" name="accion" value="aprobar" data-confirm="¿Aprobar el cierre hasta la fecha indicada?">Aprobar</button>
+        {% endif %}
+    </form>
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        <a href="{{ url_for('accounting_closure',copiar=item) }}">Copiar</a>
+    </div></details>
+    {% endif %}
+</div>
+<section class="card editor-card">
+{% call tabs(audit) %}
+    {% if editing %}<form id="closure-form" method="post">{{ csrf() }}
+    {% if item %}<input type="hidden" name="version" value="{{ cierre.version }}">{% endif %}{% endif %}
+    <div class="grid">
+        <label>Número<input readonly value="{{ item or 'Se asigna al guardar' }}"></label>
+        {% if editing %}
+        <label>Cerrado hasta<input name="hasta" type="date" value="{{ cierre.hasta or today }}" required></label>
+        <label>Tipo de transacción<select name="transaccion">{% for code in cierre_tipos %}<option value="{{ code }}"{% if cierre.transaccion == code %} selected{% endif %}>{{ code|transaction_name }}</option>{% endfor %}</select></label>
+        <label>Comentario<input name="comentario" value="{{ cierre.comentario or '' }}"></label>
+        {% else %}
+        <label>Cerrado hasta<input readonly value="{{ cierre.hasta.strftime('%d/%m/%Y') }}"></label>
+        <label>Tipo de transacción<input readonly value="{{ cierre.transaccion|transaction_name }}"></label>
+        <label>Comentario<input readonly value="{{ cierre.comentario or '' }}"></label>
+        {% endif %}
+        <label class="option-checkbox"><input type="checkbox" disabled{% if cierre.aprobado %} checked{% endif %}> Aprobado</label>
+    </div>
+    {% if editing %}</form>{% endif %}
+{% endcall %}
+</section>
+{% endblock %}

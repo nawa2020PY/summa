@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='colossus-enterprise-32.png', v='172') }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · {{ 'Detalle' if view == 'detalle' else 'Resumen' }}</title>
+<style>
+    @page { size: A4 {{ 'landscape' if view == 'resumen' else 'portrait' }}; margin: 10mm; }
+    body { margin: 0; color: #142f36; font: 6pt Arial, sans-serif; }
+    header { display: flex; justify-content: space-between; gap: 8mm; margin: 4mm 0; }
+    h1 { margin: 0 0 2mm; font-size: 10pt; }
+    p { margin: 1mm 0; }
+    .meta { text-align: right; }
+    .controls { padding: 3mm 0; display: flex; gap: 4mm; align-items: center; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: .6mm 1mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    thead { display: table-header-group; }
+    th { color: #083c46; background: #dcebec; border-bottom: 1px solid #719396; }
+    .line-label th { background: #eef3f3; font-weight: normal; }
+    td { border-bottom: 1px solid #e1e8e8; }
+    .invoice-row td { background: #e9f1f1; font-weight: bold; }
+    .amount { text-align: right; white-space: nowrap; }
+    tr { break-inside: avoid; }
+    .invoice-row { break-after: avoid; }
+    a { color: inherit; }
+    @media screen {
+        body { background: #dce4e6; }
+        .controls { position: sticky; top: 0; z-index: 1; padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
+        .controls button, .controls select { font: inherit; }
+        .preview-area { overflow-x: auto; padding: 14px; }
+        .preview-sheet { box-sizing: border-box; margin: 0 auto; width: {{ '297mm' if view == 'resumen' else '210mm' }};
+            min-height: {{ '210mm' if view == 'resumen' else '297mm' }}; padding: 10mm; background: white;
+            box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
+    }
+    @media print { .controls { display: none; } body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+{% macro money(value, record) -%}
+{{ value|decimal_places(record.decimales_moneda) }}
+{%- endmacro %}
+{% macro party(record) -%}
+{{ record.proveedor if purchase else record.cliente }}
+{%- endmacro %}
+{% macro number(record) -%}
+<a href="{{ url_for('document_view',item=record.id) }}">{{ record.id }}</a>
+{%- endmacro %}
+<div class="controls">
+    {% if g.profile_report_print|default(true) %}<button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button>{% endif %}
+    <label>Zoom <select id="preview-zoom">
+        <option value=".75">75 %</option><option value="1">100 %</option>
+        <option value="1.25" selected>125 %</option><option value="1.5">150 %</option>
+    </select></label>
+    <a target="_parent" href="{{ url_for(endpoint,**filters) }}">Volver al listado</a>
+</div>
+<div class="preview-area"><main class="preview-sheet">
+<header>
+    <div><h1 data-report-title>{{ title }}</h1><p>{{ 'Detalle por factura' if view == 'detalle' else 'Resumen' }}</p></div>
+    <div class="meta"><strong>{{ company.nombre }}</strong><p>Fecha del reporte · {{ today.strftime('%d/%m/%Y') }}</p></div>
+</header>
+{% if filters.desde or filters.hasta %}<p>Emisión · {{ filters.get('desde','Desde el inicio') }} a {{ filters.get('hasta','Sin límite') }}</p>{% endif %}
+{% if applied_filters %}<p>{% for label, value in applied_filters %}{{ label }} · {{ value }}{% if not loop.last %} | {% endif %}{% endfor %}</p>{% endif %}
+{% if invoices %}
+<table>
+{% if view == 'resumen' %}
+    <thead><tr><th>Número</th><th>Nro. factura</th><th>Registro</th><th>Emisión</th><th>{{ 'Proveedor' if purchase else 'Cliente' }}</th><th>Moneda</th><th>Origen</th><th>{{ 'Recepción' if purchase else 'Salida' }}</th><th>Estado mov.</th><th class="amount">Subtotal</th><th class="amount">IVA</th><th class="amount">Total</th><th>Timbrado</th></tr></thead>
+    <tbody>
+    {% for invoice, lines in invoices %}
+    <tr>
+        <td>{{ number(invoice) }}</td><td>{{ invoice.numero }}{% if invoice.tipo_documento != 'Factura' %}<br>{{ invoice.tipo_documento }}{% endif %}</td>
+        <td>{{ invoice.fecha_registro.strftime('%d/%m/%y') }}</td><td>{{ invoice.fecha.strftime('%d/%m/%y') }}</td><td>{{ party(invoice) }}</td>
+        <td>{{ invoice.moneda }}</td><td>{% if invoice.orden %}Orden {{ invoice.orden }}{% else %}—{% endif %}</td>
+        <td>{{ invoice.movimiento or '—' }}</td><td>{{ invoice.estado_movimiento or '—' }}</td>
+        <td class="amount">{{ money(invoice.total-invoice.iva_documento,invoice) }}</td><td class="amount">{{ money(invoice.iva_documento,invoice) }}</td>
+        <td class="amount">{{ money(invoice.total,invoice) }}</td><td>{{ invoice.timbrado or '—' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+{% else %}
+    <thead>
+        <tr><th>Número</th><th>Emisión</th><th>{{ 'Proveedor' if purchase else 'Cliente' }}</th><th>Moneda</th><th class="amount">Total</th><th>Timbrado</th><th>Sucursal</th></tr>
+        <tr class="line-label"><th></th><th>Código</th><th>Descripción</th><th class="amount">Cantidad</th><th class="amount">{{ 'Costo' if purchase else 'Precio' }}</th><th class="amount">Importe</th><th></th></tr>
+    </thead>
+    {% for invoice, lines in invoices %}
+    <tbody>
+        <tr class="invoice-row"><td>{{ number(invoice) }}</td><td>{{ invoice.fecha.strftime('%d/%m/%y') }}</td><td>{{ party(invoice) }}<br>{{ invoice.numero }}{% if invoice.tipo_documento != 'Factura' %} · {{ invoice.tipo_documento }}{% endif %}</td><td>{{ invoice.moneda }}</td><td class="amount">{{ money(invoice.total,invoice) }}</td><td>{{ invoice.timbrado or '—' }}</td><td>{{ invoice.sucursal }}</td></tr>
+        {% for line in lines if line.cantidad is not none %}
+        <tr><td></td><td>{{ line.codigo }}</td><td>{{ line.descripcion }}</td><td class="amount">{{ line.cantidad|decimal_places(line.decimales_unidad) }} {{ line.unidad }}</td><td class="amount">{{ money(line.costo_unitario if purchase else line.precio_unitario,invoice) }}</td><td class="amount">{{ money(line.importe,invoice) }}</td><td></td></tr>
+        {% else %}
+        <tr><td></td><td colspan="6">Sin artículos registrados.</td></tr>
+        {% endfor %}
+    </tbody>
+    {% endfor %}
+{% endif %}
+</table>
+{% else %}
+<p>No se encontraron documentos para los filtros seleccionados.</p>
+{% endif %}
+</main></div>
+<script>
+    document.getElementById('preview-zoom').addEventListener('change', event => {
+        document.querySelector('.preview-sheet').style.setProperty('--preview-zoom', event.target.value);
+    });
+</script>
+</body>
+</html>

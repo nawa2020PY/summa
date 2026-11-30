@@ -1,0 +1,5 @@
+<header class="editor-heading"><h1>{{ editor_title }}</h1></header>
+<div class="record-toolbar">
+  {% if can_save %}<button type="submit" form="general-editor" class="action-save">Guardar</button>{% endif %}
+  <a class="button action-cancel" href="{{ url_for('general_panel', catalog=catalog|default('empresas')) }}">Volver</a>
+</div>

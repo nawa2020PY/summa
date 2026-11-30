@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block main_class %} compact-record{% endblock %}
+{% block body %}
+{% set editor_title = "Fondo de inicio" %}
+{% set can_save = installed %}
+{% include "general_form_toolbar.html" %}
+<section class="card">
+
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if request.args.get('guardado') %}<p role="status">Fondo guardado.</p>{% endif %}
+{% if installed %}
+<form id="general-editor" method="post" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{ session.general_csrf }}">
+<label>Imagen PNG <input type="file" name="png" accept="image/png,.png" required></label>
+</form>
+{% else %}<p>Ejecutá actualizar-fondo-inicio para habilitar la carga.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,8 @@
+<div class="credit-print-reference">
+  <p><strong>Factura referenciada</strong> · {{ d.numero_legal_origen or (referenced_invoice.numero_legal if referenced_invoice else none) or '—' }}
+    {% if referenced_invoice and referenced_invoice.emision %} · {{ referenced_invoice.emision.strftime('%d/%m/%Y') }}{% endif %}
+    {% if referenced_invoice and referenced_invoice.timbrado %} · Timbrado {{ referenced_invoice.timbrado }}{% endif %}
+  </p>
+  {% if referenced_invoice and referenced_invoice.sifen_cdc %}<p><strong>CDC de la factura</strong> · {{ referenced_invoice.sifen_cdc }}</p>{% endif %}
+  {% if d.motivo %}<p><strong>Motivo</strong> · {{ d.motivo }}</p>{% endif %}
+</div>

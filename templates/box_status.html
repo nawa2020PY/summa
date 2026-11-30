@@ -1,0 +1,15 @@
+{% if g.box %}
+<p><strong>Caja {{g.box.codigo}}</strong> · {{g.box.nombre}} · {{g.box.sucursal_nombre}}</p>
+{% if turn and can_operate(turn) %}
+<p>Turno abierto por {{turn.cajero}}</p>
+<p class="actions"><a class="button secondary" href="{{url_for('shift',sid=turn.id)}}">Ver turno</a><a class="button" href="{{url_for('shift',sid=turn.id,editar=1)}}">Arqueo y cierre</a></p>
+{% elif turn %}
+<p>Turno abierto por {{turn.cajero}}.</p>
+{% else %}
+<p>Sin turno abierto</p>
+<p><a class="button" href="{{url_for('opening')}}">Abrir caja</a></p>
+{% endif %}
+{% else %}
+<p>Este navegador no tiene una caja habilitada para tu sucursal.</p>
+{% if can_list('cajas') %}<p><a class="button" href="{{url_for('configure_box')}}">Asignar caja</a></p>{% endif %}
+{% endif %}

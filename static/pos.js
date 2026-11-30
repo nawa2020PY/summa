@@ -1,0 +1,242 @@
+(() => {
+    const pos = document.querySelector('.quick-pos');
+    const scan = document.getElementById('pos-barcode');
+    const documentInput = document.getElementById('pos-document');
+    const customerStatus = document.getElementById('pos-customer-status');
+    const scanStatus = document.getElementById('pos-scan-status');
+    const customers = pos.elements.cliente;
+    const initialCustomer = customers.selectedOptions[0]?.value ? customers.selectedOptions[0].cloneNode(true) : null;
+    const dialog = document.getElementById('customer-search');
+    const nameInput = document.getElementById('customer-name');
+    const resultList = document.getElementById('customer-results');
+    const searchStatus = document.getElementById('customer-search-status');
+    const paymentsButton = document.getElementById('show-pos-payments');
+    let pendingSearch;
+
+    function notifyForm(input) {
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+
+    function displayCustomer() {
+        const option = customers.selectedOptions[0];
+        documentInput.value = option?.dataset.document || '';
+        document.getElementById('pos-customer-document').textContent = option?.dataset.document || '';
+        document.getElementById('current-customer').textContent = option?.textContent.trim() || 'Consumidor final';
+    }
+
+    function selectCustomer(customer) {
+        if (pendingSearch) pendingSearch.abort();
+        while (customers.options.length > 1) customers.remove(1);
+        if (customer) {
+            const option = new Option(customer.nombre, customer.id, false, true);
+            option.dataset.exento = customer.exento ? '1' : '0';
+            option.dataset.priceList = customer.lista_precio ?? '';
+            option.dataset.document = customer.documento ?? '';
+            customers.add(option);
+        } else if (initialCustomer) {
+            const option = initialCustomer.cloneNode(true);
+            customers.add(option);
+            customers.value = option.value;
+        } else {
+            customers.value = '';
+        }
+        customerStatus.textContent = '';
+        displayCustomer();
+        notifyForm(customers);
+        if (dialog.open) dialog.close();
+        scan.focus();
+    }
+
+    function showResults(records) {
+        resultList.replaceChildren();
+        searchStatus.textContent = records.length ? 'Seleccioná un cliente.' : 'No se encontraron clientes.';
+        for (const customer of records) {
+            const li = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'secondary';
+            button.textContent = [customer.nombre, customer.tipo_documento, customer.documento].filter(Boolean).join(' · ');
+            button.addEventListener('click', () => selectCustomer(customer));
+            li.append(button);
+            resultList.append(li);
+        }
+    }
+
+    async function search(kind, value) {
+        const byName = kind !== 'documento';
+        const status = byName ? searchStatus : customerStatus;
+        if (pendingSearch) pendingSearch.abort();
+        if (byName) resultList.replaceChildren();
+        if (value.length < (byName ? 2 : 1)) {
+            status.textContent = byName ? 'Escribí al menos dos caracteres.' : 'Ingresá un número de documento.';
+            return;
+        }
+        const controller = new AbortController();
+        pendingSearch = controller;
+        status.textContent = 'Buscando…';
+        try {
+            const response = await fetch(dialog.dataset.url, {
+                method: 'POST',
+                body: new URLSearchParams({csrf:pos.elements.csrf.value,[kind]:value}),
+                signal: controller.signal
+            });
+            if (!response.ok || response.redirected) throw new Error();
+            const {clientes} = await response.json();
+            if (controller.signal.aborted) return;
+            if (!byName && clientes.length === 1) return selectCustomer(clientes[0]);
+            if (byName || clientes.length > 1) {
+                if (!dialog.open) {
+                    nameInput.value = '';
+                    dialog.showModal();
+                }
+                showResults(clientes);
+                customerStatus.textContent = '';
+            } else {
+                status.textContent = 'No se encontró un cliente con ese documento.';
+            }
+        } catch (error) {
+            if (!controller.signal.aborted) status.textContent = 'No se pudo completar la búsqueda.';
+        } finally {
+            if (pendingSearch === controller) pendingSearch = undefined;
+        }
+    }
+
+    let scanQueue = Promise.resolve();
+    let pendingScans = 0;
+    function addBarcode() {
+        const value = scan.value.trim();
+        if (!value) return;
+        scan.value = '';
+        scan.focus();
+        pendingScans++;
+        scanStatus.textContent = 'Buscando artículo…';
+        scanQueue = scanQueue.then(async () => {
+            try {
+                const [article] = await articlePicker.lookup(value, true);
+                if (article) {
+                    addArticle(article);
+                } else {
+                    scanStatus.textContent = 'No se encontró un artículo activo con ese código.';
+                }
+            } catch {
+                scanStatus.textContent = 'No se pudo buscar el artículo.';
+            } finally {
+                pendingScans--;
+            }
+        });
+    }
+
+    function addArticle(article) {
+        const rows = Array.from(pos.querySelectorAll('#articles .article'));
+        let row = rows.find(entry => entry.querySelector('[name="articulo"]').value === String(article.id));
+        if (!row) {
+            row = rows.find(entry => !entry.querySelector('[name="articulo"]').value && !entry.querySelector('[name="cantidad"]').value);
+        }
+        if (!row) {
+            if (rows.length >= 200) {
+                scanStatus.textContent = 'La factura admite hasta 200 líneas.';
+                return;
+            }
+            add('articles');
+            row = document.getElementById('articles').lastElementChild;
+        }
+        const articleField = row.querySelector('[name="articulo"]');
+        const quantity = row.querySelector('[name="cantidad"]');
+        quantity.value = String(((Number(quantity.value) || 0) + 1).toFixed(article.decimales_cantidad ?? 3));
+        articlePicker.assign(articleField, article);
+        scanStatus.textContent = row.dataset.articleError || article.codigo + ' · ' + article.nombre + ' · Cantidad ' + Number(quantity.value);
+    }
+
+    function openArticles() {
+        articlePicker.open(article => {
+            scan.value = '';
+            addArticle(article);
+            scan.focus();
+        }, scan);
+    }
+
+    function keyboardResults(modal,input,list) {
+        modal.addEventListener('keydown',event => {
+            const buttons = [...list.querySelectorAll('button')];
+            const index = buttons.indexOf(document.activeElement);
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const next = event.key === 'ArrowDown' ? index+1 : index === -1 ? buttons.length-1 : index-1;
+                (buttons[next] || input).focus();
+            }
+        });
+    }
+
+    document.getElementById('find-article').addEventListener('click',openArticles);
+    keyboardResults(dialog,nameInput,resultList);
+
+    function enter(input, action) {
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                action();
+            }
+        });
+    }
+
+    const findDocument = () => search('documento', documentInput.value.trim());
+    const findName = () => search('parcial', nameInput.value.trim());
+    enter(scan, addBarcode);
+    enter(documentInput, findDocument);
+    enter(nameInput, findName);
+    document.getElementById('add-barcode').addEventListener('click', addBarcode);
+    document.getElementById('find-document').addEventListener('click', findDocument);
+    document.getElementById('find-name').addEventListener('click', () => {
+        if (pendingSearch) pendingSearch.abort();
+        resultList.replaceChildren();
+        searchStatus.textContent = '';
+        nameInput.value = '';
+        dialog.showModal();
+        nameInput.focus();
+    });
+    document.getElementById('search-customer-name').addEventListener('click', findName);
+    document.getElementById('close-customer-search').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+        if (pendingSearch) pendingSearch.abort();
+    });
+    document.getElementById('clear-customer').addEventListener('click', () => selectCustomer(null));
+    pos.addEventListener('invalid', event => {
+        const details = event.target.closest('details');
+        if (details) details.open = true;
+    }, true);
+    pos.addEventListener('submit', event => {
+        if (pendingScans || pos.querySelector('.article[data-article-error]:not([data-article-error=""])')) {
+            event.preventDefault();
+            scanStatus.textContent = pendingScans ? 'Esperá a que termine la búsqueda del artículo.'
+                : 'Revisá los artículos sin precio antes de confirmar.';
+            scan.focus();
+            return;
+        }
+        const selectedDocument = customers.selectedOptions[0]?.dataset.document || '';
+        if (pendingSearch || documentInput.value.trim() !== selectedDocument) {
+            event.preventDefault();
+            customerStatus.textContent = 'Buscá y seleccioná el cliente, o elegí Consumidor final.';
+            documentInput.closest('details').open = true;
+            documentInput.focus();
+        }
+    });
+    pos.addEventListener('input', () => {
+        paymentsButton.hidden = document.getElementById('payment-panel').hidden;
+    });
+    document.addEventListener('keydown', event => {
+        if (document.querySelector('dialog[open]') || event.altKey || event.metaKey || event.repeat || event.isComposing) return;
+        if (event.ctrlKey && event.key === 'Enter') {
+            event.preventDefault();
+            if (!pendingSearch) pos.requestSubmit();
+            return;
+        }
+        if (event.ctrlKey || event.shiftKey) return;
+        const actions = {F2:() => scan.focus(),F3:openArticles,F4:() => document.getElementById('find-name').click(),F8:() => paymentsButton.click()};
+        if (actions[event.key]) {
+            event.preventDefault();
+            actions[event.key]();
+        }
+    });
+    paymentsButton.hidden = document.getElementById('payment-panel').hidden;
+    displayCustomer();
+})();

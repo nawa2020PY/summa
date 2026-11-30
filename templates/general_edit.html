@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block main_class %} compact-record{% endblock %}
+{% block body %}
+{% set editor_title = title ~ " · " ~ record.codigo %}
+{% set can_save = true %}
+{% include "general_form_toolbar.html" %}
+<form id="general-editor" class="card editor-card" method="post">
+  <input type="hidden" name="csrf" value="{{ session.general_csrf }}">
+
+  <label>{{ 'Nombre' if catalog == 'transacciones' else 'Descripción' }}
+    <input name="descripcion" value="{{ request.form.get('descripcion', record.descripcion) }}" required autofocus>
+  </label>
+  {% if catalog != 'transacciones' %}
+  {% set base_currency = catalog == 'monedas' and record.codigo == 'PYG' %}
+  {% set required_active = base_currency or (catalog == 'unidades' and record.codigo == 'UN') %}
+  <label>Decimales
+    <input name="decimales" type="number" min="0" max="{{ 2 if catalog == 'monedas' else 3 }}"
+           value="{{ 0 if base_currency else request.form.get('decimales', record.decimales) }}"
+           {% if base_currency %}readonly{% endif %} required>
+  </label>
+  {% if catalog == 'monedas' %}
+  {% set conversion = request.form.get('para_convertir', record.para_convertir) %}
+  <label>Conversión
+    <select name="para_convertir" required>
+      <option value="Multiplicar" {% if conversion == 'Multiplicar' %}selected{% endif %}>Multiplicar</option>
+      <option value="Dividir" {% if conversion == 'Dividir' %}selected{% endif %}>Dividir</option>
+    </select>
+  </label>
+  {% endif %}
+  {% set active = 'activo' in request.form if request.method == 'POST' else record.activo %}
+  <label><input name="activo" type="checkbox"
+                {% if active or required_active %}checked{% endif %}
+                {% if required_active %}disabled{% endif %}> Activo</label>
+  {% endif %}
+
+</form>
+{% endblock %}

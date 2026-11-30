@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel invoice-report-panel" aria-labelledby="invoice-report-title">
+    <header class="records-heading"><h1 id="invoice-report-title">{{ title }}</h1></header>
+    <form id="invoice-report-filters" class="records-toolbar" action="{{ url_for(endpoint, **(report_route or {})) }}" method="get">
+        <div class="record-filters">
+            {% for key, label in [('desde','Desde'),('hasta','Hasta')] %}
+            <label>{{ label }}<input name="{{ key }}" type="date" value="{{ filters.get(key,'') }}"></label>
+            {% endfor %}
+            {% for key, (label, values) in choices.items() %}
+            <label>{{ label }}<select name="{{ key }}"><option value="">Todos</option>
+                {% for code,name in values %}
+                <option value="{{ code }}"{% if filters.get(key)==code|string %} selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select></label>
+            {% endfor %}
+            {% if journal_report %}
+            <label>Moneda<select name="base">
+                {% for key, currency in journal_bases %}
+                <option value="{{ key }}"{% if filters.base == key %} selected{% endif %}>{{ key|capitalize }} · {{ currency }}</option>
+                {% endfor %}
+            </select></label>
+            {% endif %}
+            {% if balance_report %}
+            <label class="option-checkbox"><input type="checkbox" name="incluir_cierre" value="1"{% if filters.incluir_cierre %} checked{% endif %}> Incluir asientos de cierre</label>
+            <input type="hidden" name="generar" value="1">
+            {% endif %}
+            {% if not journal_report or ledger_report %}
+            <label>Vista<select name="vista">
+                <option value="resumen"{% if filters.vista=='resumen' %} selected{% endif %}>{{ 'Resumido' if ledger_report else 'Resumen' }}</option>
+                <option value="detalle"{% if filters.vista=='detalle' %} selected{% endif %}>{{ 'Detallado' if ledger_report else 'Detalle' }}</option>
+            </select></label>
+            {% endif %}
+            <button type="submit" name="imprimir" value="1" formtarget="invoice-report-preview" class="button record-filter">Ejecutar</button>
+            <a class="button secondary" href="{{ url_for(endpoint, **(report_route or {})) }}">Limpiar</a>
+            {% if balance_report %}<a class="button secondary balance-return" href="{{ url_for('home') }}">Volver al inicio</a>{% endif %}
+        </div>
+        {% if not journal_report %}
+        <div class="record-commands">
+            <details class="action-menu"><summary class="button">↓ Exportar</summary><div class="action-menu-options">
+                <button type="submit" name="exportar" value="xlsx">Excel</button>
+                <button type="submit" name="exportar" value="pdf">PDF</button>
+                <button type="submit" name="exportar" value="csv">CSV</button>
+            </div></details>
+        </div>
+        {% endif %}
+    </form>
+    <iframe id="invoice-report-preview" name="invoice-report-preview" class="invoice-report-preview"
+            title="Vista previa A4 del reporte" hidden></iframe>
+</section>
+<script>
+    document.getElementById('invoice-report-filters').addEventListener('submit', event => {
+        if (event.submitter?.name === 'imprimir') {
+            document.getElementById('invoice-report-preview').hidden = false;
+        }
+    });
+</script>
+{% endblock %}

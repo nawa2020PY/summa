@@ -1,0 +1,82 @@
+{% extends 'base.html' %}{% from 'macros.html' import csrf, tabs, list_link, transaction_status with context %}{% block body %}
+<style>@media print { @page { size: auto; margin: 3mm; } .ticket { max-width: {{d.copia_ticket.papel-6}}mm; } }</style>
+<header class="editor-heading transaction-heading no-print{% if sale_detail %} sale-window-heading{% endif %}"><h1>{{d.tipo_compra|replace("Nota de crédito", "Nota de Crédito") ~ " de Compra" if d.tipo=="Compra" else "Factura de Venta" if section == "ventas" and sale_detail else d.tipo|replace("Nota de crédito", "Nota de Crédito")}} · {{d.numero_legal or d.numero or d.id}}</h1></header>
+{% set new_url = url_for('document_new',section='ventas') if section == 'notas' else url_for('document_new',source=d.origen) if d.origen else url_for('document_new',section=section) %}
+<div class="record-toolbar no-print">
+    {{list_link('ventas' if section == 'notas' else section)}}
+    {% if section=='ventas' or g.user.rol=='Administrador' %}
+    <a class="button action-save" href="{{new_url}}">＋ Nuevo</a>
+    {% endif %}
+    {% if section=='compras' and not d.anulado %}
+    {% if not d.aprobado %}<a class="button" href="{{url_for('purchase_edit',item=d.id)}}">Editar</a>{% endif %}
+    <form method="post" action="{{url_for('purchase_state',item=d.id)}}">
+        {{csrf()}}<input type="hidden" name="version" value="{{d.version_compra}}">
+        {% if d.aprobado %}
+        {% if can_disapprove %}<button name="accion" value="desaprobar" data-confirm="¿Desaprobar este documento de compra?" class="secondary">Desaprobar</button>{% endif %}
+        <button name="accion" value="anular" class="action-delete" data-confirm="¿Anular esta factura de compra?">Anular</button>
+        {% else %}
+        <button name="accion" value="aprobar" class="action-save">Aprobar</button>
+        {% endif %}
+    </form>
+    {% endif %}
+    {% if can_edit %}
+    <a class="button" href="{{ url_for('sale_edit', item=d.id) }}">Editar</a>
+    {% if not d.numero_legal %}<form method="post" action="{{url_for('delete_sale',item=d.id)}}">
+        {{csrf()}}<input type="hidden" name="version" value="{{d.version_compra}}">
+        <button class="action-delete" name="accion" value="borrar" data-confirm="¿Borrar esta factura de venta?">Borrar</button>
+    </form>{% endif %}
+    {% endif %}
+    {% if can_edit_credit %}
+    <a class="button" href="{{ url_for('credit_edit',item=d.id) }}">Editar</a>
+    {% if not d.numero_legal %}<form method="post" action="{{ url_for('delete_credit',item=d.id) }}">
+        {{csrf()}}<input type="hidden" name="version" value="{{d.version_compra}}">
+        <button class="action-delete" data-confirm="¿Borrar esta Nota de Crédito?">Borrar</button>
+    </form>{% endif %}
+    <form method="post" action="{{ url_for('approve_credit',item=d.id) }}">
+        {{csrf()}}<input type="hidden" name="version" value="{{d.version_compra}}">
+        <button class="action-save" data-confirm="¿Aprobar esta Nota de Crédito?">Aprobar</button>
+    </form>
+    {% endif %}
+    {% if section == 'notas' and sale_detail and g.user.rol == 'Administrador' and not d.anulado and (d.aprobado or d.numero_legal) %}
+    <form method="post" action="{{ url_for('credit_state',item=d.id) }}">
+        {{csrf()}}<input type="hidden" name="version" value="{{d.version_compra}}">
+        {% if d.aprobado %}
+        <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar esta Nota de Crédito y revertir sus movimientos?">Desaprobar</button>
+        {% endif %}
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular esta Nota de Crédito?">Anular</button>
+    </form>
+    {% endif %}
+    {% if section == 'ventas' and sale_detail and not d.aprobado and not d.anulado and (g.user.rol == 'Administrador' or d.usuario == g.user.id) %}
+    <form method="post" action="{{ url_for('approve_sale', item=d.id) }}">
+        {{ csrf() }}<button class="action-save" type="submit">Aprobar</button>
+    </form>
+    {% endif %}
+    {% if section == "ventas" and sale_detail and d.aprobado and not d.anulado and g.user.rol == "Administrador" %}
+    <form method="post" action="{{ url_for('sale_state',item=d.id) }}">{{ csrf() }}<input type="hidden" name="version" value="{{ d.version_compra }}">{% if can_disapprove_sale %}<button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar esta factura?">Desaprobar</button>{% endif %}<button class="action-delete" name="accion" value="anular" data-confirm="¿Anular esta factura?">Anular</button></form>
+    {% endif %}
+    {% if sale_detail and d.aprobado and not d.anulado %}<a class="button" href="{{ url_for('document_receipt', item=d.id) }}" target="_blank" rel="noopener">{{'Imprimir nota de crédito' if section == 'notas' else 'Imprimir factura'}}</a>{% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        {% if section=='ventas' or (section == 'notas' and d.origen and g.user.rol=='Administrador') or (section != 'notas' and g.user.rol=='Administrador') %}
+        <a href="{{url_for('document_new',source=d.origen,copiar=d.id) if d.origen else url_for('document_new',section=section,copiar=d.id)}}">Copiar</a>
+        {% endif %}
+        {% if linked_journal %}<a href="{{ url_for('manual_journal',item=linked_journal.id) }}">Ver Asiento Contable</a>{% endif %}
+        {% if cost_journal %}<a href="{{ url_for('manual_journal',item=cost_journal.id) }}">Ver Asiento de Costo</a>{% endif %}
+        {% if not sale_detail %}<button type="button" onclick="window.print()">Imprimir comprobante</button>{% endif %}
+        {% if section == 'notas' and sale_detail %}
+        <a href="{{url_for('document_new',section='ventas')}}">Nueva Venta / Nota de Crédito</a>
+        {% endif %}
+        {% if section == 'ventas' and sale_detail %}
+        <a href="{{url_for('invoice_status',item=d.id)}}">Estado de la Factura</a>
+        {% endif %}
+        {% if can_dispatch %}<a href="{{url_for('stock_document',section='salidas_stock',desde_factura_venta=d.id)}}">Generar Salida de Stock</a>{% endif %}
+        {% if can_credit %}<a href="{{url_for('document_new',source=d.id)}}">Emitir Nota de Crédito</a>{% endif %}
+    </div></details>
+</div>
+{% if sale_detail %}
+    {% include 'sale_detail.html' %}
+
+{% else %}
+{% call tabs(audit, detail=true) %}
+{% include 'ticket_body.html' %}{% endcall %}
+{% endif %}
+{% endblock %}

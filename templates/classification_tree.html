@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel" data-list-section="{{section}}" aria-labelledby="classification-title">
+    <header class="records-heading"><h1 id="classification-title">{{title}}</h1></header>
+    {% set tree_view = true %}
+    {% include 'classification_tabs.html' %}
+    {% include 'classification_branches.html' %}
+</section>
+{% endblock %}

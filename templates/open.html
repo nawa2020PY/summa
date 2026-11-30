@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}{% from 'macros.html' import csrf, options, tabs with context %}{% block body %}<header class="editor-heading transaction-heading"><h1>Apertura de Caja</h1></header>
+<div class="record-toolbar"><button class="action-save" form="new-record">Guardar</button><a class="button action-cancel" href="{{url_for('listing',section='sesiones')}}">Cancelar</a></div>
+<form method="post" id="new-record" class="card editor-card">{{csrf()}}{% call tabs({"Versión":none,"Fecha de creación":none,"Usuario de creación":none, "Transacción de origen":"TC", "Número de origen":0}) %}<div class="grid"><p>Caja <strong>{{g.box.codigo}} · {{g.box.nombre}}</strong></p>
+<label>Fondo inicial en efectivo ({{g.box.moneda_local}})<input type="number" name="fondo" min="0" step="{{10**(-g.box.decimales_moneda_local)}}" value="0" required></label></div>{% endcall %}</form>{% endblock %}

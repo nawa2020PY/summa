@@ -1,0 +1,19 @@
+{% macro linked_invoices(invoices) %}
+<section class="card table-wrap editor-card">
+    <h2>Facturas vinculadas</h2>
+    <table class="entry-table order-entry-table">
+        <thead><tr><th>Factura</th><th>Emisión</th><th>Estado</th></tr></thead>
+        <tbody>
+        {% for invoice in invoices %}
+            <tr>
+                <td><a href="{{url_for('document_view',item=invoice.id)}}">{{invoice.numero_legal or invoice.id}}</a></td>
+                <td>{{invoice.emision.strftime('%d/%m/%Y')}}</td>
+                <td>{{'Anulada' if invoice.anulado else 'Aprobada' if invoice.aprobado else 'Borrador'}}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="3">Sin facturas vinculadas.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endmacro %}

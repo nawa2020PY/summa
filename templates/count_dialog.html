@@ -1,0 +1,14 @@
+<dialog id="count-article-dialog" class="approval-dialog" aria-labelledby="count-dialog-title">
+    <form method="dialog">
+        <h2 id="count-dialog-title">Contar artículo</h2>
+        <label>Código interno o código de barras<input id="count-query" type="search" autocomplete="off" maxlength="120" enterkeyhint="search"></label>
+        <div id="count-results" aria-label="Artículos encontrados"></div>
+        <p id="count-selection" role="status"></p>
+        <label>Cantidad contada<input id="count-quantity" type="number" min="0" step="1" required disabled></label>
+        <div class="editor-actions">
+            <button type="submit" id="count-dialog-accept" disabled>Aceptar</button>
+            <button type="button" class="secondary" id="count-dialog-cancel">Cancelar</button>
+        </div>
+    </form>
+</dialog>
+<script src="{{url_for('static',filename='count.js',v='1.20.140')}}" defer></script>

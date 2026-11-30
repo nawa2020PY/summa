@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block body %}
+<form class="card login-card" method="post">
+  <input type="hidden" name="csrf" value="{{ session.general_csrf }}">
+  <p class="wordmark">{{ product_name }}</p>
+  <h1>Administración General</h1>
+  <p>Usuario: <strong>{{ account }}</strong></p>
+  <label>Contraseña<input name="clave" type="password" autocomplete="current-password" required autofocus></label>
+  <button>Ingresar</button>
+  <a href="{{ url_for('login') }}">Volver a {{ product_name }}</a>
+</form>
+{% endblock %}

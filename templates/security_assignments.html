@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import csrf with context %}
+{% block body %}
+<section class="records-panel"><header class="records-heading"><h1>Asignación de perfiles</h1></header>
+<form method="get" class="records-toolbar">
+<label>Usuario<select name="usuario" required><option value="">Seleccionar</option>
+{% for account in users %}<option value="{{ account.id }}" {% if account.id==user %}selected{% endif %}>{{ account.nombre }}</option>{% endfor %}
+</select></label><button class="record-filter">Consultar</button>
+</form>
+{% if user %}
+{% set profiles = records %}
+<form method="post" id="profile-assignment">{{ csrf() }}
+<input type="hidden" name="usuario" value="{{ user }}">
+{% if editable %}<div class="records-toolbar">
+<label>Perfil activo<select data-profile-picker><option value="">Seleccionar</option>
+{% for p in profiles if p.activo %}<option value="{{ p.id }}">{{ p.codigo }} · {{ p.nombre }}</option>{% endfor %}
+</select></label>
+<button type="button" class="secondary" data-add-profile>Agregar perfil</button>
+<button class="action-save">Guardar</button></div>{% endif %}
+<div class="records-scroll"><table class="records-table">
+<thead><tr><th>Prioridad</th><th>Perfil</th>{% if editable %}<th>Acciones</th>{% endif %}</tr></thead>
+<tbody data-assigned-profiles>
+{% for id in assigned %}{% for p in profiles if p.id==id %}
+<tr><td data-priority>{{ loop.index }}</td><td>{{ p.codigo }} · {{ p.nombre }}{% if not p.activo %} (inactivo){% endif %}
+<input type="hidden" name="perfiles" value="{{ p.id }}"></td>
+{% if editable %}<td><button type="button" data-move="up">Subir</button> <button type="button" data-move="down">Bajar</button> <button type="button" data-remove>Quitar</button></td>{% endif %}</tr>
+{% endfor %}{% endfor %}
+</tbody></table></div></form>
+{% if editable %}<template id="profile-assignment-row">
+<tr><td data-priority></td><td><span></span><input type="hidden" name="perfiles"></td>
+<td><button type="button" data-move="up">Subir</button> <button type="button" data-move="down">Bajar</button> <button type="button" data-remove>Quitar</button></td></tr>
+</template>{% endif %}
+<script src="{{ url_for('static',filename='security-assignments.js') }}" defer></script>
+<h2>Auditoría</h2>
+{% for entry in history %}<p>{{ entry.fecha }} · Usuario {{ entry.actor }} · {{ entry.anterior|join(', ') }} → {{ entry.nuevo|join(', ') }}</p>{% endfor %}
+{% endif %}</section>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
+{% macro options(items,selected=None) %}<option value="">Seleccionar</option>{% for item in items %}<option value="{{item.id}}" {% if item.decimales is defined %}data-precision="{{item.decimales}}"{% endif %}{% if item.busqueda %} data-search="{{item.busqueda}}"{% endif %} {% if selected==item.id %}selected{% endif %}>{{item.nombre}}</option>{% endfor %}{% endmacro %}
+
+{% macro cancel(section) %}<a class="button secondary cancel-button" href="{{url_for('listing',section=section)}}">Cancelar</a>{% endmacro %}
+
+{% macro audit_grid(audit, origin_link=none) %}
+    {% set code = audit.get("Transacción de origen") %}
+    {% set number = audit.get("Número de origen") %}
+    {% if code %}
+    {% set link = origin_link or origin_url(code, number) %}
+    <p class="audit-origin"><strong>Transacción de origen</strong>
+        <span>{{code|transaction_name}}</span>
+        {% if number and link %}<a href="{{link}}">Número {{number}}</a>{% endif %}
+    </p>
+    {% endif %}
+    <div class="grid audit-grid">
+    {% for label,value in audit.items() if label not in ("Transacción de origen", "Número de origen") %}
+        <label>{{label}}<input readonly value="{{value.strftime('%d/%m/%Y %H:%M') if value and value.strftime is defined else value if value is not none else ''}}"></label>
+    {% endfor %}
+    </div>
+{% endmacro %}
+
+{% macro tabs(audit, parameters=none, detail=false, main_label='Datos', origin_link=none, tree=none, legal=none, accounting=none) %}
+<div class="record-tabs{% if main_label == 'Artículos' %} article-detail-tabs{% endif %}" data-record-tabs {% if detail %}data-audit-only{% endif %}>
+    <div class="tab-buttons">
+        {% if not detail %}<button type="button" data-tab="datos" aria-pressed="true">{{main_label}}</button>{% endif %}
+        {% if parameters is not none %}<button type="button" data-tab="parametros" aria-pressed="false">Parámetros</button>{% endif %}
+        {% if tree is not none %}<button type="button" data-tab="arbol" aria-pressed="false">Árbol</button>{% endif %}
+        {% if legal is not none %}<button type="button" data-tab="legal" aria-pressed="false">Legal</button>{% endif %}
+        {% if accounting is not none %}<button type="button" data-tab="contabilidad" aria-pressed="false">Contabilidad</button>{% endif %}
+        <button type="button" data-tab="auditoria" aria-pressed="false">Auditoría</button>
+    </div>
+    <div data-panel="datos">{{caller()}}</div>
+    {% if parameters is not none %}<div data-panel="parametros" hidden>{{parameters}}</div>{% endif %}
+    {% if tree is not none %}<div data-panel="arbol" hidden>{{tree}}</div>{% endif %}
+    {% if legal is not none %}<div data-panel="legal" hidden>{{legal}}</div>{% endif %}
+    {% if accounting is not none %}<div data-panel="contabilidad" hidden>{{ accounting }}</div>{% endif %}
+    <div data-panel="auditoria" hidden>
+        {{audit_grid(audit, origin_link)}}
+    </div>
+</div>
+{% endmacro %}
+
+{% macro list_link(section) %}
+<a class="button" href="{{url_for('listing',section=section)}}">« Volver a la lista</a>
+{% endmacro %}
+
+{% macro transaction_status(approved=false, cancelled=false) %}
+<label><input type="checkbox" {% if approved %}checked{% endif %} disabled> Aprobado</label>
+<label><input type="checkbox" {% if cancelled %}checked{% endif %} disabled> Anulado</label>
+{% endmacro %}
+
+{% macro origin_fields(code, number, link=none) %}
+{% if code and number %}
+<label>Transacción de origen<input readonly value="{{code}}"></label>
+<label>{% if link %}<a href="{{link}}">Número de transacción de origen</a>{% else %}Número de transacción de origen{% endif %}
+<input readonly value="{{number}}"></label>
+{% endif %}
+{% endmacro %}
+
+{% macro validation_dialog(message='', behavior='data-validation-dialog') %}
+<dialog class="approval-dialog" {{ behavior }} aria-labelledby="validation-title" aria-describedby="validation-message">
+    <h2 id="validation-title">Revisá la operación</h2>
+    <p id="validation-message">{{ message }}</p>
+    <form method="dialog">
+        <button type="submit" autofocus>Aceptar</button>
+    </form>
+</dialog>
+{% endmacro %}
+
+{% macro sale_sync_fields(sale) %}
+<div class="grid">
+    <label>CDC<input readonly value="{{ sale.sifen_cdc or '—' }}"></label>
+    <label>Estado de sincronización<input readonly value="{{ sale.sifen_estado or 'Sin sincronizar' }}"></label>
+    <label>Comentario de sincronización<textarea readonly rows="2">{{ sale.sifen_comentario or '' }}</textarea></label>
+</div>
+{% endmacro %}

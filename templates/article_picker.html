@@ -1,0 +1,32 @@
+{% macro article_controls(id, code, name) %}
+    <input type="hidden" name="articulo" value="{{id}}" data-code="{{code}}" data-description="{{name}}">
+    <div class="article-picker-controls">
+        <input type="text" data-article-code aria-label="Código de artículo" placeholder="Código o nombre del artículo" role="combobox" aria-autocomplete="list" aria-expanded="false" value="{{code}}" autocomplete="off" maxlength="120">
+        <button type="button" class="secondary" data-find-article>Buscar</button>
+    </div>
+{% endmacro %}
+
+{% macro article_fields(id='', code='', name='', unit='') %}
+<div class="article-picker" data-article-picker>
+    {{article_controls(id,code,name)}}
+    <span data-article-description aria-live="polite">{{name}}</span>
+    <span data-article-unit {% if not unit %}hidden{% endif %}>Unidad: {{unit}}</span>
+</div>
+{% endmacro %}
+
+{% macro article_columns(cell='div', id='', code='', name='', unit='', show_barcode=false) %}
+<{{cell}} class="grid-article-code">{{article_controls(id,code,name)}}</{{cell}}>
+<{{cell}} class="grid-article-name" data-article-description aria-live="polite">{{name}}</{{cell}}>
+{% if show_barcode %}<{{cell}} class="invoice-barcode" data-article-barcode>—</{{cell}}>{% endif %}
+<{{cell}} class="grid-article-unit"><span data-article-unit {% if not unit %}hidden{% endif %}>{{unit}}</span></{{cell}}>
+{% endmacro %}
+
+{% macro article_dialog(scope) %}
+<dialog id="article-search" data-url="{{url_for('article_search',scope=scope)}}" aria-labelledby="article-search-title">
+    <div class="quick-dialog-heading"><h2 id="article-search-title">Buscar artículo</h2><button type="button" class="secondary" id="close-article-search">Cerrar</button></div>
+    <label for="article-query">Código, código de barras o descripción</label>
+    <input id="article-query" type="search" autocomplete="off" maxlength="120">
+    <p id="article-search-status" role="status"></p><ul id="article-results"></ul>
+</dialog>
+<script src="{{url_for('static',filename='article-picker.js', v='1.20.71')}}" defer></script>
+{% endmacro %}

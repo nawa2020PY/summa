@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import list_link with context %}
+{% block body %}
+<header class="editor-heading"><h1>Mi Caja</h1></header>
+<section class="card editor-card">
+    {% include 'box_status.html' %}
+    <a class="button secondary" href="{{url_for('listing',section='sesiones')}}">Historial de Turnos</a>
+</section>
+{% endblock %}

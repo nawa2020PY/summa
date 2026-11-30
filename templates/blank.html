@@ -1,0 +1,7 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import tabs, list_link with context %}
+{% block body %}
+<header class="editor-heading"><h1>{{title}}</h1></header>
+<div class="record-toolbar">{{list_link(section)}}{% if new_url %}<a class="button action-save" href="{{new_url}}">＋ Nuevo</a>{% endif %}</div>
+<section class="card editor-card">{% call tabs({'Versión':none,'Fecha de creación':none,'Usuario de creación':none}, detail=true) %}<p>No hay un registro guardado en esta ficha.</p>{% endcall %}</section>
+{% endblock %}
