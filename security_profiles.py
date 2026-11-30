@@ -38,6 +38,7 @@ RECORDS = {
     "finanzas": {"tasas_cambio":"Tasas de Cambio","bancos":"Bancos","cuentas_bancarias":"Cuentas Bancarias",
                  "chequeras":"Chequeras","cheques_propios":"Cheques Propios","cheques_clientes":"Cheques de Clientes",
                  "causas_movimientos_financieros":"Causas Financieras","movimientos_financieros":"Movimientos Financieros",
+                 "depositos_bancarios":"Depósitos Bancarios",
                  "cambio_divisas":"Cambio de Divisas","conceptos_financieros":"Conceptos Financieros"},
     "contabilidad": {"asientos_contables":"Asientos Contables","cierres_contables":"Cierre de períodos"},
     "configuracion": {"opciones_generales":"Opciones Generales","empresas":"Empresas","sucursales":"Sucursales",
@@ -46,7 +47,7 @@ RECORDS = {
                       "unidades_medida":"Unidades de Medida","medios_pago":"Medios de Pago","tipos_pago":"Tipos de Pago",
                       "medios_sucursal":"Medios por Sucursal","terminos_pago":"Términos de Pago"},
 }
-TRANSACTIONS = set("recibos_venta ventas ordenes_venta notas entradas_stock salidas_stock traslados_stock conteos cierre_stock ordenes_compra compras solicitudes_nc chequeras movimientos_financieros cambio_divisas asientos_contables cierres_contables".split())
+TRANSACTIONS = set("recibos_venta ventas ordenes_venta notas entradas_stock salidas_stock traslados_stock conteos cierre_stock ordenes_compra compras solicitudes_nc chequeras movimientos_financieros depositos_bancarios cambio_divisas asientos_contables cierres_contables".split())
 READ_ONLY = {"mi_caja","movimientos_caja","sesiones","stock","costos_articulos","movimientos_stock"}
 
 
@@ -89,7 +90,7 @@ RECORD_ENDPOINTS = {
     "accounting_closure":"cierres_contables", "manual_journal":"asientos_contables", "journal_quote":"asientos_contables",
     "supplier_credit_requests":"solicitudes_nc", "my_box":"mi_caja", "box_movements":"movimientos_caja",
     "opening":"mi_caja", "shift":"mi_caja", "cheque_book_state":"chequeras", "article_options":"opciones_generales",
-    "financial_movement":"movimientos_financieros", "purchase_edit":"compras", "purchase_state":"compras",
+    "financial_movement":"movimientos_financieros", "bank_deposit":"depositos_bancarios", "purchase_edit":"compras", "purchase_state":"compras",
     "sale_order":"ordenes_venta", "purchase_order":"ordenes_compra", "quick_sale":"pos",
     "sale_edit":"ventas", "delete_sale":"ventas", "approve_sale":"ventas", "sale_state":"ventas",
     "credit_edit":"notas", "delete_credit":"notas", "approve_credit":"notas", "credit_state":"notas",
@@ -104,7 +105,7 @@ SECTION_ENDPOINTS = {"listing","blank_record","inventory_view","invoice_rate_pre
 FIXED_ACTIONS = {"catalog_delete":"borrar","delete_sale":"borrar","delete_credit":"borrar",
                  "approve_sale":"aprobar","approve_credit":"aprobar","opening":"crear","count_new":"crear",
                  "currency_exchange_new":"crear","document_new":"crear"}
-CREATE_ENDPOINTS = {"accounting_closure","manual_journal","financial_movement","sale_order","purchase_order",
+CREATE_ENDPOINTS = {"accounting_closure","manual_journal","financial_movement","bank_deposit","sale_order","purchase_order",
                     "sales_receipt","stock_document"}
 EDIT_ENDPOINTS = {"edit","purchase_edit","sale_edit","credit_edit","article_options"}
 # Only hard-coded table names and columns are used for matching individual records.
