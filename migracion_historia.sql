@@ -20,6 +20,8 @@ GRANT SELECT,INSERT,UPDATE ON public.historia_config TO nawa_operativo;
 GRANT SELECT,INSERT ON public.historia_eventos TO nawa_operativo;
 GRANT USAGE ON SEQUENCE public.historia_eventos_id_seq TO nawa_operativo;
 
+ALTER TABLE public.historia_eventos ADD COLUMN IF NOT EXISTS detalle text;
+ALTER TABLE public.historia_eventos ADD COLUMN IF NOT EXISTS transaccion bigint DEFAULT txid_current();
 CREATE OR REPLACE FUNCTION public.nawa_historia_clave(tabla text, fila jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,public AS $$
  SELECT CASE tabla
@@ -78,6 +80,59 @@ BEGIN
      SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=tabla AND column_name='id') THEN
    EXECUTE format('DROP TRIGGER IF EXISTS nawa_historia ON public.%I',tabla);
    EXECUTE format('CREATE TRIGGER nawa_historia AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.nawa_historia_registro()',tabla);
+  END IF;
+ END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION public.nawa_historia_limpiar(fila jsonb) RETURNS jsonb
+LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,public AS $$
+ SELECT coalesce(jsonb_object_agg(key,value),'{}'::jsonb) FROM jsonb_each(fila)
+ WHERE key !~ '^(id|empresa_id|empresa|creado_.*|editado_.*|modificado_.*|actualizado_.*|revision|cuenta_.*|.*_aplicad[ao]|inventario_devolucion|iva_recuperable.*|centro_costo_compra|costo_unitario_pyg|costo_sin_iva_pyg)$'
+$$;
+CREATE OR REPLACE FUNCTION public.nawa_historia_detalle() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+DECLARE
+ previo jsonb; actual jsonb; fila jsonb; padre bigint; empresa bigint; clave text; modo text;
+BEGIN
+ IF TG_OP <> 'INSERT' THEN previo := to_jsonb(OLD); END IF;
+ IF TG_OP <> 'DELETE' THEN actual := to_jsonb(NEW); END IF;
+ fila := coalesce(actual,previo);
+ IF previo IS NOT NULL THEN previo := public.nawa_historia_limpiar(previo); END IF;
+ IF actual IS NOT NULL THEN actual := public.nawa_historia_limpiar(actual); END IF;
+ IF previo IS NOT DISTINCT FROM actual THEN RETURN NULL; END IF;
+ padre := (fila->>TG_ARGV[1])::bigint;
+ empresa := coalesce((fila->>'empresa_id')::bigint,nullif(current_setting('nawa.empresa',true),'')::bigint);
+ IF padre IS NULL OR empresa IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.historia_config WHERE empresa_id=empresa AND activo) THEN RETURN NULL; END IF;
+ EXECUTE format('SELECT public.nawa_historia_clave(%L,to_jsonb(p)) FROM public.%I p WHERE p.id=$1',TG_ARGV[0],TG_ARGV[0])
+   INTO clave USING padre;
+ IF clave IS NULL THEN RETURN NULL; END IF;
+ SELECT modos->>clave INTO modo FROM public.historia_config WHERE empresa_id=empresa;
+ IF modo IN ('eventos','versiones') THEN
+  INSERT INTO public.historia_eventos(empresa_id,recurso,registro,accion,usuario,anterior,nuevo,detalle)
+  VALUES(empresa,clave,padre,CASE TG_OP WHEN 'INSERT' THEN 'Crear' WHEN 'DELETE' THEN 'Borrar' ELSE 'Editar' END,
+         nullif(current_setting('nawa.usuario',true),'')::bigint,
+         CASE WHEN modo='versiones' THEN previo END,CASE WHEN modo='versiones' THEN actual END,TG_TABLE_NAME);
+ END IF;
+ RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.nawa_historia_detalle() FROM PUBLIC;
+DO $$
+DECLARE detalle record;
+BEGIN
+ FOR detalle IN SELECT * FROM (VALUES
+  ('documento_articulos','documentos','documento'),('documento_pagos','documentos','documento'),
+  ('documento_vencimientos','documentos','documento'),('documentos_stock_detalle','documentos_stock','documento'),
+  ('orden_compra_articulos','ordenes_compra','orden'),('orden_venta_articulos','ordenes_venta','orden'),
+  ('movimiento_financiero_conceptos','movimientos_financieros','movimiento'),
+  ('movimiento_financiero_pagos','movimientos_financieros','movimiento'),
+  ('asiento_partidas','asientos_contables','asiento'),('conteo_articulos','conteos','conteo'),
+  ('recibos_cheques','recibos_venta','recibo'),('pagos_proveedores_cheques','pagos_proveedores','pago'),
+  ('descuento_articulos','descuentos','descuento'),('seguridad_asignaciones','seguridad_perfiles','perfil')
+ ) AS t(tabla,padre,columna) LOOP
+  IF to_regclass('public.' || detalle.tabla) IS NOT NULL AND to_regclass('public.' || detalle.padre) IS NOT NULL THEN
+   EXECUTE format('DROP TRIGGER IF EXISTS nawa_historia_detalle ON public.%I',detalle.tabla);
+   EXECUTE format('CREATE TRIGGER nawa_historia_detalle AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.nawa_historia_detalle(%L,%L)',
+     detalle.tabla,detalle.padre,detalle.columna);
   END IF;
  END LOOP;
 END $$;

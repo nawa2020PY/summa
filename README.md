@@ -891,5 +891,8 @@ En una base que ya tenía la historia instalada, ejecutá de nuevo (es seguro re
 Después activá cada registro en **Seguridad > Opciones de Historia**: "Solo eventos" guarda quién hizo cada acción y
 "Con versiones" guarda además los valores anteriores y nuevos. Un registro que aparece como "No instalado" pertenece a un
 módulo que esa base todavía no tiene. Cada pantalla tiene **Historia del registro** en el menú Acciones, para quien
-tiene el permiso especial "Consultar historia de registros". La historia guarda la cabecera del documento; los renglones
-no se registran, y las claves de los usuarios nunca se guardan.
+tiene el permiso especial "Consultar historia de registros". La historia incluye los renglones (artículos, pagos,
+vencimientos, partidas contables, cheques, etc.) en la historia del documento. Como el sistema guarda un documento
+borrando y recreando todos sus renglones, la pantalla muestra solo los que realmente cambiaron: agregados, eliminados o
+con un valor distinto. Las claves de los usuarios nunca se guardan. Los renglones siguen el modo de su documento:
+"Solo eventos" indica que hubo cambios en renglones y "Con versiones" muestra cada valor anterior y nuevo.

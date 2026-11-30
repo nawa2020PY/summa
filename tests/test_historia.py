@@ -112,6 +112,42 @@ class HistoryTriggersTest(unittest.TestCase):
             web.rollback()
             web.close()
 
+    def line_events(self, order):
+        return self.db.execute("""SELECT * FROM historia_eventos WHERE recurso='ordenes_venta' AND registro=%s
+            AND detalle='orden_venta_articulos' ORDER BY id""", (order,)).fetchall()
+
+    def rewrite_lines(self, order, quantity_extra):
+        self.db.execute("CREATE TEMP TABLE copia AS SELECT * FROM orden_venta_articulos WHERE orden=%s", (order,))
+        self.db.execute("DELETE FROM orden_venta_articulos WHERE orden=%s", (order,))
+        self.db.execute("""INSERT INTO orden_venta_articulos(empresa_id,orden,articulo,codigo,nombre,unidad,cantidad,costo,total,
+            descuento_regla,descuento_porcentaje,descuento_monto)
+            SELECT empresa_id,orden,articulo,codigo,nombre,unidad,cantidad + CASE WHEN id=(SELECT min(id) FROM copia)
+            THEN %s ELSE 0 END,costo,total,descuento_regla,descuento_porcentaje,descuento_monto FROM copia""", (quantity_extra,))
+
+    def first_order_with_lines(self):
+        row = self.db.execute("SELECT orden FROM orden_venta_articulos WHERE empresa_id=%s ORDER BY orden LIMIT 1",
+                              (self.company,)).fetchone()
+        if not row:
+            self.skipTest("No hay pedidos de venta con renglones.")
+        return row["orden"]
+
+    def test_guardar_sin_cambios_no_muestra_renglones(self):
+        from record_history import detail_changes
+        order = self.first_order_with_lines()
+        self.rewrite_lines(order, 0)
+        events = self.line_events(order)
+        self.assertTrue(events)
+        self.assertEqual(detail_changes("orden_venta_articulos", events), [])
+
+    def test_cambiar_un_renglon_muestra_solo_ese_cambio(self):
+        from record_history import detail_changes
+        order = self.first_order_with_lines()
+        self.rewrite_lines(order, 3)
+        changes = detail_changes("orden_venta_articulos", self.line_events(order))
+        self.assertEqual(len(changes), 1)
+        self.assertTrue(changes[0][0].endswith("cantidad"))
+        self.assertEqual(changes[0][2] - changes[0][1], 3)
+
     def test_sin_configuracion_no_registra(self):
         self.db.execute("UPDATE historia_config SET activo=false WHERE empresa_id=%s", (self.company,))
         row = self.db.execute("""SELECT id FROM documentos WHERE empresa_id=%s AND tipo='Venta' AND aprobado AND NOT anulado

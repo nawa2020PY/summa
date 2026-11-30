@@ -1,3 +1,6 @@
+import json
+import re
+from collections import Counter
 from pathlib import Path
 
 from flask import abort, g, redirect, render_template, request, url_for
@@ -26,6 +29,80 @@ def record_catalog():
 
 def record_labels():
     return {key: label for _module, key, label, _table in record_catalog()}
+
+
+DETAILS = {
+    "documento_articulos": ("Artículos", "documento"), "documento_pagos": ("Pagos", "documento"),
+    "documento_vencimientos": ("Vencimientos", "documento"), "documentos_stock_detalle": ("Artículos", "documento"),
+    "orden_compra_articulos": ("Artículos", "orden"), "orden_venta_articulos": ("Artículos", "orden"),
+    "movimiento_financiero_conceptos": ("Conceptos", "movimiento"), "movimiento_financiero_pagos": ("Pagos", "movimiento"),
+    "asiento_partidas": ("Partidas", "asiento"), "conteo_articulos": ("Artículos contados", "conteo"),
+    "recibos_cheques": ("Cheques", "recibo"), "pagos_proveedores_cheques": ("Cheques", "pago"),
+    "descuento_articulos": ("Artículos del descuento", "descuento"),
+    "seguridad_asignaciones": ("Asignaciones a usuarios", "perfil"),
+}
+TECHNICAL = re.compile(r"^(id|empresa_id|empresa|creado_.*|editado_.*|modificado_.*|actualizado_.*|revision|cuenta_.*|"
+                       r".*_aplicad[ao]|inventario_devolucion|iva_recuperable.*|centro_costo_compra|costo_unitario_pyg|"
+                       r"costo_sin_iva_pyg)$")
+IDENTITY = ("linea", "numero_cuota", "articulo", "codigo", "cheque", "medio", "concepto", "cuenta", "usuario")
+
+
+def _fingerprint(row):
+    return json.dumps(row, sort_keys=True, default=str)
+
+
+def _line_name(row):
+    for key in ("descripcion", "nombre", "codigo"):
+        if row.get(key):
+            return str(row[key])
+    for key in IDENTITY:
+        if row.get(key) is not None:
+            return f"{key} {row[key]}"
+    return ""
+
+
+def _identity(row):
+    for key in IDENTITY:
+        if row.get(key) is not None:
+            return key, row[key]
+    return None
+
+
+def detail_changes(table, events):
+    """Resume los eventos de renglones de una misma transacción en los cambios netos.
+
+    Guardar un documento borra y vuelve a crear todos sus renglones; acá se descartan los que quedaron iguales
+    y se emparejan los que cambiaron de valor.
+    """
+    label, parent_column = DETAILS.get(table, (table, None))
+    keep = lambda row: {key: value for key, value in row.items() if key != parent_column and not TECHNICAL.match(key)}
+    if not any(event["anterior"] or event["nuevo"] for event in events):
+        return [(label, None, f"{len(events)} cambio(s) en renglones")]
+    before = Counter()
+    after = Counter()
+    rows = {}
+    for event in events:
+        for side, bucket in (("anterior", before), ("nuevo", after)):
+            if event[side]:
+                row = keep(event[side])
+                rows[_fingerprint(row)] = row
+                bucket[_fingerprint(row)] += 1
+    removed = [rows[key] for key, count in (before - after).items() for _ in range(count)]
+    added = [rows[key] for key, count in (after - before).items() for _ in range(count)]
+    changes = []
+    for old in removed:
+        identity = _identity(old)
+        match = next((new for new in added if identity and _identity(new) == identity), None)
+        if match is None:
+            changes.append((f"{label} · Renglón eliminado", old, None))
+            continue
+        added.remove(match)
+        name = _line_name(old)
+        for key in sorted(old.keys() | match.keys()):
+            if old.get(key) != match.get(key):
+                changes.append((f"{label} · {name} · {key}" if name else f"{label} · {key}", old.get(key), match.get(key)))
+    changes += [(f"{label} · Renglón agregado", None, new) for new in added]
+    return changes
 
 
 REPORTS = {"own_cheques_report": "Listado de Cheques Propios", "bank_ledger_report": "Mayor de Bancos",
@@ -89,14 +166,24 @@ def install(app, one, rows, sql, connection, admin, guard, jsonb):
         labels = record_labels()
         if resource not in labels or not installed():
             abort(404)
-        events = rows("""SELECT h.*,u.nombre AS autor FROM historia_eventos h
+        found = rows("""SELECT h.*,u.nombre AS autor FROM historia_eventos h
             LEFT JOIN usuarios u ON (u.empresa_id,u.id)=(h.empresa_id,h.usuario)
             WHERE h.empresa_id=%s AND h.recurso=%s AND h.registro=%s ORDER BY h.id DESC""",
             g.user["empresa"],resource,item)
-        for event in events:
+        events, groups = [], {}
+        for event in found:
+            if event.get("detalle"):
+                groups.setdefault((event["transaccion"],event["detalle"],event["usuario"]),[]).append(event)
+                continue
             old, new = event["anterior"] or {}, event["nuevo"] or {}
             event["changes"] = [(key,old.get(key),new.get(key))
                                 for key in sorted(old.keys() | new.keys()) if old.get(key)!=new.get(key)]
+            events.append(event)
+        for (_transaction,table,_user),group in groups.items():
+            changes = detail_changes(table,group)
+            if changes:
+                events.append({**group[0],"accion":"Editar renglones","changes":changes,"anterior":None,"nuevo":None})
+        events.sort(key=lambda event: event["id"],reverse=True)
         return render_template("record_history.html", title=labels[resource], item=item, events=events)
 
     @app.get("/seguridad/historia/reportes")
