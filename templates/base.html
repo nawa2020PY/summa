@@ -67,9 +67,9 @@
 {% macro module_groups() %}
         <details {% if request.endpoint == 'sale_invoice_report' %}open{% endif %}>
             <summary data-module="ventas"><span class="nav-symbol" aria-hidden="true">▤</span>Ventas</summary>
-            <a href="{{ url_for('sales_receipts') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Recibos de Venta</a>
+            {% if can_list('recibos_venta') %}<a href="{{ url_for('sales_receipts') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Recibos de Venta</a>{% endif %}
             {% if g.sales_channels %}{{ nav_link("canales_venta","Canales de venta","▤") }}{% endif %}
-            <a href="{{url_for('quick_sale')}}" {% if request.endpoint=='quick_sale' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">+</span>Nueva Venta / POS</a>
+            {% if can_list('pos') %}<a href="{{url_for('quick_sale')}}" {% if request.endpoint=='quick_sale' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">+</span>Nueva Venta / POS</a>{% endif %}
             {{nav_link('ventas','Facturas de Venta','▤')}}
             {% if can_list('ordenes_venta') %}{{nav_link('ordenes_venta','Órdenes de Venta','▤')}}{% endif %}
             {% if can_list('clientes') %}{{nav_link('clientes','Clientes','◉')}}{% endif %}
@@ -86,8 +86,8 @@
         </details>
         <details>
             <summary data-module="cajas"><span class="nav-symbol" aria-hidden="true">¤</span>Cajas</summary>
-            <a href="{{url_for('my_box')}}" {% if request.endpoint in ['my_box','opening','shift'] %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▣</span>Mi Caja</a>
-            <a href="{{url_for('box_movements')}}"><span class="nav-symbol" aria-hidden="true">⇆</span>Movimientos de Caja</a>
+            {% if can_list('mi_caja') %}<a href="{{url_for('my_box')}}" {% if request.endpoint in ['my_box','opening','shift'] %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▣</span>Mi Caja</a>
+            <a href="{{url_for('box_movements')}}"><span class="nav-symbol" aria-hidden="true">⇆</span>Movimientos de Caja</a>{% endif %}
             {{nav_link('sesiones','Historial de Turnos','◷')}}
         </details>
         {% if can_list('stock') %}
@@ -104,7 +104,7 @@
             {{nav_link('clasificaciones','Clasificaciones','≡')}}
             {{nav_link('causas_stock','Causas de Stock','≡')}}
             {{nav_link('conteos','Conteos de Stock','✓')}}
-            {% if g.user.rol == 'Administrador' %}<a href="{{ url_for('logistics_closure') }}">Cierre logístico mensual</a>{% endif %}
+            {% if can_list('cierre_stock') %}<a href="{{ url_for('logistics_closure') }}">Cierre logístico mensual</a>{% endif %}
         </details>
         {% endif %}
         {% if can_list('compras') or security_allowed('reportes','purchase_invoice_report','ver','compras') or can_list('ordenes_compra') or can_list('proveedores') %}
@@ -112,7 +112,7 @@
             <summary data-module="compras"><span class="nav-symbol" aria-hidden="true">▣</span>Compras</summary>
             {{nav_link('ordenes_compra','Órdenes de Compra','▤')}}
             {{nav_link('compras','Facturas de Compra','▤')}}
-            {% if g.supplier_return_requests and g.user.rol == "Administrador" %}
+            {% if g.supplier_return_requests and can_list('solicitudes_nc') %}
             <a href="{{ url_for('supplier_credit_requests') }}">Solicitudes de Notas de Crédito</a>
             {% endif %}
             {% if g.article_options %}{{nav_link('grupos_proveedores','Grupos de Proveedores','≡')}}{% endif %}
@@ -130,11 +130,11 @@
             {% if can_list('bancos') %}{{nav_link('bancos','Bancos','▣')}}{% endif %}
             {% if can_list('cuentas_bancarias') %}{{nav_link('cuentas_bancarias','Cuentas Bancarias','▣')}}{% endif %}
             {% if can_list('chequeras') %}{{nav_link('chequeras','Chequeras','▧')}}{% endif %}
-            {% if can_list('cheques_propios') %}<a href="{{ url_for('own_cheques_report') }}"><span class="nav-symbol" aria-hidden="true">▣</span>Cheques Propios</a>{% endif %}
+            {% if can_list('cheques_propios') %}{{nav_link('cheques_propios','Cheques Propios','▣')}}{% endif %}
             {% if can_list('cheques_clientes') %}{{nav_link('cheques_clientes','Cheques de Clientes','▣')}}{% endif %}
             {% if can_list('causas_movimientos_financieros') %}{{nav_link('causas_movimientos_financieros','Causas Financieras','▣')}}{% endif %}
             {% if can_list('movimientos_financieros') %}{{nav_link('movimientos_financieros','Movimientos Financieros','▣')}}{% endif %}
-            {% if g.multi_company and g.user.rol == "Administrador" %}<a href="{{ url_for('currency_exchange_list') }}"><span class="nav-symbol" aria-hidden="true">⇄</span>Cambio de Divisas</a>{% endif %}
+            {% if g.multi_company and can_list('cambio_divisas') %}<a href="{{ url_for('currency_exchange_list') }}"><span class="nav-symbol" aria-hidden="true">⇄</span>Cambio de Divisas</a>{% endif %}
             {% if supplier_payments_installed() and security_allowed('registros','pagos_proveedores','ver','finanzas') %}
             <a href="{{ url_for('supplier_payments') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Pagos a Proveedores</a>
             {% endif %}
@@ -165,7 +165,7 @@
                 {{ report_link('dnit_statement','dnit_resultados','contabilidad','Estado de Resultados', {'kind':'resultados'}) }}
                 {{ report_link('vat_book','vat_compras','contabilidad','Libro Compras IVA', {'section':'compras'}) }}
                 {{ report_link('vat_book','vat_ventas','contabilidad','Libro Ventas IVA', {'section':'ventas'}) }}
-                {% if g.multi_company and g.user.rol == "Administrador" %}{{ report_link('marangatu_report','marangatu_report','contabilidad','Registro de Comprobantes (Marangatu)') }}{% endif %}
+                {% if g.multi_company and can_list('asientos_contables') %}{{ report_link('marangatu_report','marangatu_report','contabilidad','Registro de Comprobantes (Marangatu)') }}{% endif %}
             </details>
             {% endif %}
         </details>
@@ -187,6 +187,8 @@
             <summary data-module="seguridad"><span class="nav-symbol" aria-hidden="true">⚿</span>Seguridad</summary>
             {% if g.user.rol == 'Administrador' and history_installed() %}
             <a href="{{ url_for('history_options') }}">Opciones de Historia de Registros</a>
+            {% endif %}
+            {% if history_installed() and security_allowed('especiales','consultar_historia','ejecutar') %}
             <a href="{{ url_for('history_reports') }}">Historia de Reportes</a>
             {% endif %}
             {% if security_allowed('registros','perfiles','ver','seguridad') %}<a href="{{ url_for('security_profile_list') }}">Perfiles</a>{% endif %}

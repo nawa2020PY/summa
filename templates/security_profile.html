@@ -12,7 +12,7 @@
 {% if g.user.rol == 'Administrador' %}
 <a class="button action-save" href="{{ url_for('security_profile') }}">＋ Nuevo</a>
 <a class="button" href="{{ url_for('security_profile',item=profile.id,editar=1) }}">Editar</a>
-{% if profile.id and history_installed() %}
+{% if profile.id and history_installed() and security_allowed('especiales','consultar_historia','ejecutar') %}
 <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
 <a href="{{ url_for('record_history',resource='seguridad_perfiles',item=profile.id) }}">Historia del registro</a>
 </div></details>{% endif %}

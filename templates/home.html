@@ -1,5 +1,5 @@
 {% extends 'base.html' %}{% block body %}
-<header><div><h1>Dashboard</h1><p>{{branch.nombre if branch else 'Ventas y caja'}}</p></div><a class="button" href="{{url_for('quick_sale')}}">POS Rápido</a></header>
+<header><div><h1>Dashboard</h1><p>{{branch.nombre if branch else 'Ventas y caja'}}</p></div>{% if can_list('pos') %}<a class="button" href="{{url_for('quick_sale')}}">POS Rápido</a>{% endif %}</header>
 <div class="grid"><section class="card"><p>Facturas de Venta de hoy</p><strong>{{stats|sum(attribute="ventas")}}</strong></section><section class="card"><p>Importe de ventas de hoy</p>{% for row in stats %}<div><strong>{{row.moneda}} {{row.total|amount(row.moneda)}}</strong></div>{% else %}<strong>0</strong>{% endfor %}</section></div>
-<section class="card"><h2>Mi Caja</h2>{% include 'box_status.html' %}<a href="{{url_for('my_box')}}">Ir a Mi Caja</a>{% if can_list('stock') %} · <a href="{{url_for('listing',section='stock')}}">Consultar stock</a>{% endif %}</section>
+<section class="card"><h2>Mi Caja</h2>{% include 'box_status.html' %}{% if can_list('mi_caja') %}<a href="{{url_for('my_box')}}">Ir a Mi Caja</a>{% endif %}{% if can_list('stock') %} · <a href="{{url_for('listing',section='stock')}}">Consultar stock</a>{% endif %}</section>
 {% endblock %}

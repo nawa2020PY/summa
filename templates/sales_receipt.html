@@ -22,7 +22,7 @@
 </form>
 {% endif %}
 <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
-{% if item and g.user.rol == 'Administrador' and history_installed() %}
+{% if item and history_installed() and security_allowed('especiales','consultar_historia','ejecutar') %}
 <a href="{{ url_for('record_history',resource='recibos_venta',item=item) }}">Historia del registro</a>
 {% endif %}
 

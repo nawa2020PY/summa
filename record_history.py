@@ -61,9 +61,6 @@ def install(app, one, rows, sql, connection, admin, guard, jsonb):
         guard("especiales","consultar_historia","ejecutar")
         if resource not in RECORDS or not installed():
             abort(404)
-        if not admin():
-            # Historical versions may include data no longer visible in current register scopes.
-            abort(403)
         events = rows("""SELECT h.*,u.nombre AS autor FROM historia_eventos h
             LEFT JOIN usuarios u ON (u.empresa_id,u.id)=(h.empresa_id,h.usuario)
             WHERE h.empresa_id=%s AND h.recurso=%s AND h.registro=%s ORDER BY h.id DESC""",
@@ -77,7 +74,7 @@ def install(app, one, rows, sql, connection, admin, guard, jsonb):
     @app.get("/seguridad/historia/reportes")
     def history_reports():
         guard("especiales","consultar_historia","ejecutar")
-        if not admin() or not installed():
+        if not installed():
             abort(403)
         events = rows("""SELECT h.*,u.nombre AS autor FROM historia_eventos h
             LEFT JOIN usuarios u ON (u.empresa_id,u.id)=(h.empresa_id,h.usuario)

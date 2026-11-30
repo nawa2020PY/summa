@@ -125,7 +125,7 @@ for key in STOCK_RECORDS:
 
 INTEGRATED = {"pagos_proveedores", "perfiles", "asignaciones"}
 ROUTINES = {"limpieza_datos": "Limpieza de datos"}
-SPECIAL = {}
+SPECIAL = {"consultar_historia": "Consultar historia de registros"}
 OPERATION_MODULES = {"rutinas": {"limpieza_datos": "configuracion"}, "especiales": {}}
 VISIBILITY = {"todos": "Todos los registros", "sucursal": "Solo registros de la sucursal",
               "usuario": "Solo registros del usuario"}
@@ -216,7 +216,7 @@ def install(app, one, rows, sql, connection, admin, csrf_json):
         endpoint = request.endpoint
         if endpoint in {None,"home","home_image","module_menu","dashboard","logout","change_password","company_logo",
                         "configure_box","release_box","security_profile_list","security_profile","security_assignments",
-                        "supplier_payments","supplier_payment","supplier_payment_data","own_cheques_report","cleanup_data","record_history"}:
+                        "supplier_payments","supplier_payment","supplier_payment_data","own_cheques_report","cleanup_data","record_history","history_reports"}:
             return
         args = request.view_args or {}
         report = endpoint if any(endpoint in reports for reports in REPORTS.values()) else None
