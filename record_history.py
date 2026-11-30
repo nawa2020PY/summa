@@ -2,11 +2,32 @@ from pathlib import Path
 
 from flask import abort, g, redirect, render_template, request, url_for
 
-RECORDS = {"pagos_proveedores": "Pagos a Proveedores", "seguridad_perfiles": "Perfiles de Acceso",
-           "recibos_venta": "Recibos de Venta", "documentos": "Facturas y Notas",
-           "documentos_stock": "Movimientos de Stock", "asientos_contables": "Asientos Contables",
-           "ordenes_venta": "Pedidos de Venta", "ordenes_compra": "Órdenes de Compra",
-           "movimientos_financieros": "Movimientos Financieros"}
+SHARED_TABLES = {"ventas": "documentos", "compras": "documentos", "notas": "documentos",
+                 "entradas_stock": "documentos_stock", "salidas_stock": "documentos_stock",
+                 "traslados_stock": "documentos_stock"}
+RECORD_TABLES = {"perfiles": "seguridad_perfiles", "cambio_divisas": "cambios_divisas",
+                 "solicitudes_nc": "solicitudes_nc_proveedor", **SHARED_TABLES}
+WITHOUT_HISTORY = {"pos", "mi_caja", "movimientos_caja", "sesiones", "stock", "costos_articulos", "movimientos_stock",
+                   "cierre_stock", "opciones_generales", "asignaciones"}
+
+
+def record_catalog():
+    """Registros del sistema que admiten historia: (módulo, clave de historia, nombre, tabla)."""
+    from security_profiles import CATALOG
+    entries = []
+    for module in CATALOG.values():
+        for key, (label, _actions) in module["registros"].items():
+            if key in WITHOUT_HISTORY:
+                continue
+            table = RECORD_TABLES.get(key, key)
+            entries.append((module["label"], key if key in SHARED_TABLES else table, label, table))
+    return entries
+
+
+def record_labels():
+    return {key: label for _module, key, label, _table in record_catalog()}
+
+
 REPORTS = {"own_cheques_report": "Listado de Cheques Propios", "bank_ledger_report": "Mayor de Bancos",
            "purchase_invoice_report": "Listado de Facturas de Compra", "sale_invoice_report": "Listado de Facturas de Venta"}
 
@@ -44,25 +65,29 @@ def install(app, one, rows, sql, connection, admin, guard, jsonb):
             abort(403)
         if not one("SELECT to_regclass('public.historia_config') IS NOT NULL AS ok")["ok"]:
             abort(404, description="Ejecutá actualizar-historia.")
-        available = {key:label for key,label in RECORDS.items() if one(
-            "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass(%s) AND tgname='nawa_historia') AS ok",
-            ("public."+key))["ok"]}
+        tracked = {row["tabla"] for row in rows(
+            """SELECT c.relname AS tabla FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+               WHERE t.tgname='nawa_historia' AND NOT t.tgisinternal""")}
+        catalog = record_catalog()
+        available = {key for _module, key, _label, table in catalog if table in tracked}
         if request.method == "POST":
             modes = {key:request.form.get(key,"") for key in (*available,*REPORTS)}
             if any(mode not in ("","eventos","versiones") for mode in modes.values()):
                 abort(400)
+            modes = {**((config() or {}).get("modos") or {}), **modes}
             sql("""INSERT INTO historia_config(empresa_id,activo,modos) VALUES(%s,%s,%s)
                 ON CONFLICT(empresa_id) DO UPDATE SET activo=excluded.activo,modos=excluded.modos""",
                 g.user["empresa"],"activo" in request.form,jsonb(modes))
             g.db.commit()
             return redirect(url_for("history_options"),code=303)
-        return render_template("history_options.html", records=available,reports=REPORTS,
+        return render_template("history_options.html", records=catalog,available=available,reports=REPORTS,
                                config=config() or {"activo":False,"modos":{}})
 
     @app.get("/seguridad/historia/<resource>/<int:item>")
     def record_history(resource,item):
         guard("especiales","consultar_historia","ejecutar")
-        if resource not in RECORDS or not installed():
+        labels = record_labels()
+        if resource not in labels or not installed():
             abort(404)
         events = rows("""SELECT h.*,u.nombre AS autor FROM historia_eventos h
             LEFT JOIN usuarios u ON (u.empresa_id,u.id)=(h.empresa_id,h.usuario)
@@ -72,7 +97,7 @@ def install(app, one, rows, sql, connection, admin, guard, jsonb):
             old, new = event["anterior"] or {}, event["nuevo"] or {}
             event["changes"] = [(key,old.get(key),new.get(key))
                                 for key in sorted(old.keys() | new.keys()) if old.get(key)!=new.get(key)]
-        return render_template("record_history.html", title=RECORDS[resource], item=item, events=events)
+        return render_template("record_history.html", title=labels[resource], item=item, events=events)
 
     @app.get("/seguridad/historia/reportes")
     def history_reports():
@@ -105,4 +130,5 @@ def install(app, one, rows, sql, connection, admin, guard, jsonb):
 
     @app.context_processor
     def history_context():
-        return {"history_installed":installed}
+        return {"history_installed":installed,"history_resource_for":
+                lambda section: section if section in record_labels() else None}

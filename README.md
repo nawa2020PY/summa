@@ -877,14 +877,19 @@ No las ejecutes contra la base de producción: crean usuarios y perfiles tempora
 
 ## Historia de registros ampliada
 
-La historia ahora cubre Pagos a Proveedores, Recibos de Venta, Perfiles de Acceso, Facturas y Notas (ventas, compras y notas
-de crédito), Movimientos de Stock, Asientos Contables, Pedidos de Venta, Órdenes de Compra y Movimientos Financieros.
+Seguridad > Opciones de Historia lista todos los registros del sistema, agrupados por módulo: ventas, stock, compras,
+finanzas, contabilidad y configuración, incluidos los catálogos (clientes, artículos, proveedores, bancos, plan de
+cuentas, usuarios, empresas, etc.). Quedan fuera los registros que el sistema calcula solo, como Mi Caja, Existencias,
+Costo de Artículos, Movimientos de Stock, Historial de Turnos y el Cierre logístico mensual.
+
 En una base que ya tenía la historia instalada, ejecutá de nuevo (es seguro repetirlo):
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
 
-Después activá cada registro en **Seguridad > Opciones de Historia**. Cada pantalla tiene la opción **Historia del
-registro** en el menú Acciones, para quien tiene el permiso especial "Consultar historia de registros". La historia guarda
-la cabecera del documento; los renglones no se registran.
+Después activá cada registro en **Seguridad > Opciones de Historia**: "Solo eventos" guarda quién hizo cada acción y
+"Con versiones" guarda además los valores anteriores y nuevos. Un registro que aparece como "No instalado" pertenece a un
+módulo que esa base todavía no tiene. Cada pantalla tiene **Historia del registro** en el menú Acciones, para quien
+tiene el permiso especial "Consultar historia de registros". La historia guarda la cabecera del documento; los renglones
+no se registran, y las claves de los usuarios nunca se guardan.

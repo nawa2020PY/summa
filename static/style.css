@@ -1325,3 +1325,8 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
     border-width: 0 0 2px 2px;
     transform: translateY(-1px) rotate(-45deg);
 }
+
+.history-options-table { width: auto; min-width: min(100%, 38rem); }
+.history-options-table :is(th, td) { white-space: nowrap; }
+.history-options-table td { padding-block: 2px; }
+.history-options-table td:last-child select { width: 19ch; margin: 0; }

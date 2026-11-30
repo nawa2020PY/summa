@@ -102,7 +102,7 @@
     <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
         <a href="{{ url_for('stock_document',section=section,copiar=item) }}">Copiar</a>
         {% if stock_journal %}<a href="{{ url_for('manual_journal',item=stock_journal.id) }}">Ver Asiento Contable</a>{% endif %}
-        {% with history_resource='documentos_stock', history_item=item %}{% include '_history_link.html' %}{% endwith %}
+        {% with history_resource=section, history_item=item %}{% include '_history_link.html' %}{% endwith %}
     </div></details>
 {% endif %}
 </div>

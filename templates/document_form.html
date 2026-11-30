@@ -27,7 +27,7 @@
     <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
         <a href="{{url_for('document_new',section=section,copiar=purchase.id)}}">Copiar</a>
         {% if purchase_journal %}<a href="{{ url_for('manual_journal',item=purchase_journal.id) }}">Ver Asiento Contable</a>{% endif %}
-        {% with history_resource='documentos', history_item=purchase.id %}{% include '_history_link.html' %}{% endwith %}
+        {% with history_resource='compras', history_item=purchase.id %}{% include '_history_link.html' %}{% endwith %}
         {% if purchase.tipo_compra=='Factura' %}
         <a href="{{url_for('invoice_status',item=purchase.id)}}">Estado de la Factura</a>
         <a href="{{url_for('document_new',section=section,desde_factura=purchase.id)}}">Generar Nota de Crédito</a>

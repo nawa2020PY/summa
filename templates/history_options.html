@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from 'macros.html' import csrf with context %}
+{% block main_class %} compact-record{% endblock %}
 {% block body %}
 <section class="records-panel">
 <header class="records-heading"><h1>Opciones de Historia de Registros</h1></header>
@@ -8,14 +9,21 @@
 <label class="option-checkbox"><input type="checkbox" name="activo" {% if config.activo %}checked{% endif %}> Activado</label></div>
 <section data-record-tabs class="record-tabs">
 <div class="tab-buttons"><button type="button" data-tab="registros" aria-pressed="true">Registros</button><button type="button" data-tab="reportes" aria-pressed="false">Reportes</button></div>
-{% for group, entries in [('registros',records),('reportes',reports)] %}
-<div data-panel="{{ group }}" class="records-scroll" {% if not loop.first %}hidden{% endif %}>
-<table class="records-table"><thead><tr><th>{{ 'Registro' if group=='registros' else 'Reporte' }}</th><th>Modo</th></tr></thead>
-<tbody>{% for key,label in entries.items() %}
+<div data-panel="registros" class="records-scroll">
+<table class="records-table history-options-table"><thead><tr><th>Módulo</th><th>Registro</th><th>Modo</th></tr></thead>
+<tbody>{% for module,key,label,table in records %}
+<tr><td>{{ module }}</td><td>{{ label }}</td><td>{% if key in available %}<select name="{{ key }}" aria-label="Modo · {{ label }}">
+{% for value,text in [('', 'Sin historial'), ('eventos','Solo eventos'), ('versiones','Con versiones')] %}
+<option value="{{ value }}" {% if config.modos.get(key,'')==value %}selected{% endif %}>{{ text }}</option>
+{% endfor %}</select>{% else %}<select disabled aria-label="Modo · {{ label }}" title="Este registro todavía no tiene historia instalada en esta base."><option>No instalado</option></select>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+<div data-panel="reportes" class="records-scroll" hidden>
+<table class="records-table history-options-table"><thead><tr><th>Reporte</th><th>Modo</th></tr></thead>
+<tbody>{% for key,label in reports.items() %}
 <tr><td>{{ label }}</td><td><select name="{{ key }}" aria-label="Modo · {{ label }}">
-{% for value,text in [('', 'Sin historial'), ('eventos','Solo eventos'), ('versiones','Con versiones')] if value != 'versiones' or group == 'registros' %}
+{% for value,text in [('', 'Sin historial'), ('eventos','Solo eventos')] %}
 <option value="{{ value }}" {% if config.modos.get(key,'')==value %}selected{% endif %}>{{ text }}</option>
 {% endfor %}</select></td></tr>
 {% endfor %}</tbody></table></div>
-{% endfor %}</section></form></section>
+</section></form></section>
 {% endblock %}
