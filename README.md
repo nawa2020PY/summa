@@ -842,3 +842,35 @@ En esta versión, la solicitud tiene un detalle libre. El saldo por aplicar
 y el estado de la devolución se calculan desde los comprobantes vinculados.
 Para compras con recepción separada, la versión exige que las cantidades
 facturadas del artículo hayan ingresado en una recepción contabilizada.
+
+## Registro de migraciones
+
+Cada comando `actualizar-*`, `cargar-*`, `ajustar-*`, `migrar-*` y `activar-*` anota su nombre en la tabla
+`esquema_migraciones` cuando termina sin errores. Para consultar el estado de una base:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app estado-migraciones
+.\.venv\Scripts\python.exe -m flask --app app estado-migraciones --pendientes
+```
+
+En una base que ya estaba al día antes de este registro, marcá como aplicadas las migraciones existentes.
+Primero ejecutá el simulacro, que no guarda nada. Excluí con `--excepto` las que sabés que todavía no aplicaste:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app registrar-linea-base --excepto cargar-plan-cuentas
+.\.venv\Scripts\python.exe -m flask --app app registrar-linea-base --excepto cargar-plan-cuentas --confirmar
+```
+
+Las migraciones que se ejecuten después quedan registradas solas. Si una migración se vuelve a ejecutar, el registro
+suma una ejecución.
+
+## Pruebas automáticas
+
+Las pruebas usan una copia de la base de pruebas en PostgreSQL 17. Configurá `DATABASE_URL` y `DATABASE_URL_APP`
+hacia esa copia y ejecutá:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
+```
+
+No las ejecutes contra la base de producción: crean usuarios y perfiles temporales.

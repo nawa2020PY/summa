@@ -10277,3 +10277,7 @@ security_guard, security_visibility, security_record_allowed, security_scope_fil
 from record_history import install as install_record_history
 
 install_record_history(app, one, rows, sql, connection, is_admin, security_guard, Jsonb)
+
+from migraciones import install as install_migrations
+
+install_migrations(app, connection)
