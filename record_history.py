@@ -3,7 +3,10 @@ from pathlib import Path
 from flask import abort, g, redirect, render_template, request, url_for
 
 RECORDS = {"pagos_proveedores": "Pagos a Proveedores", "seguridad_perfiles": "Perfiles de Acceso",
-           "recibos_venta": "Recibos de Venta"}
+           "recibos_venta": "Recibos de Venta", "documentos": "Facturas y Notas",
+           "documentos_stock": "Movimientos de Stock", "asientos_contables": "Asientos Contables",
+           "ordenes_venta": "Pedidos de Venta", "ordenes_compra": "Órdenes de Compra",
+           "movimientos_financieros": "Movimientos Financieros"}
 REPORTS = {"own_cheques_report": "Listado de Cheques Propios", "bank_ledger_report": "Mayor de Bancos",
            "purchase_invoice_report": "Listado de Facturas de Compra", "sale_invoice_report": "Listado de Facturas de Venta"}
 

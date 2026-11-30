@@ -1,0 +1,1 @@
+{% if history_item and history_installed() and security_allowed('especiales','consultar_historia','ejecutar') %}<a href="{{ url_for('record_history',resource=history_resource,item=history_item) }}">Historia del registro</a>{% endif %}

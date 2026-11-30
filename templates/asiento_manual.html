@@ -81,6 +81,7 @@
     <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
         <a href="{{ url_for('manual_journal',copiar=item) }}">Copiar</a>
         {% if source_link %}<a href="{{ source_link }}">Ver Transacción Origen</a>{% endif %}
+        {% with history_resource='asientos_contables', history_item=item %}{% include '_history_link.html' %}{% endwith %}
     </div></details>
     {% endif %}
 </div>

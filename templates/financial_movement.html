@@ -46,6 +46,7 @@
     <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
         <a href="{{ url_for('financial_movement',copiar=item) }}">Copiar</a>
         {% if linked_journal %}<a href="{{ url_for('manual_journal',item=linked_journal.id) }}">Ver Asiento Contable</a>{% endif %}
+        {% with history_resource='movimientos_financieros', history_item=item %}{% include '_history_link.html' %}{% endwith %}
     </div></details>
 {% endif %}
 </div>

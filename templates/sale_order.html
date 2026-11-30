@@ -36,6 +36,7 @@
         <summary class="button">Acciones</summary><div class="action-menu-options">
         <a href="{{url_for('sale_order',copiar=item)}}">Copiar</a>
         <a href="{{url_for('sale_order',item=item,estado=1)}}">Estado de la Orden</a>
+        {% with history_resource='ordenes_venta', history_item=item %}{% include '_history_link.html' %}{% endwith %}
         {% if order.aprobado and not order.anulado and lines|selectattr('pendiente')|list %}
         <a href="{{url_for('document_new',section='ventas',desde_orden_venta=item)}}">Generar Factura de Venta</a>
         {% endif %}

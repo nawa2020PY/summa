@@ -36,6 +36,7 @@
         <summary class="button">Acciones</summary><div class="action-menu-options">
         <a href="{{url_for('purchase_order',copiar=item)}}">Copiar</a>
         <a href="{{url_for('purchase_order',item=item,estado=1)}}">Estado de la Orden</a>
+        {% with history_resource='ordenes_compra', history_item=item %}{% include '_history_link.html' %}{% endwith %}
         {% if can_receive %}
         <a href="{{url_for('stock_document',section='entradas_stock',desde_orden=item)}}">Generar Entrada de Stock</a>
         {% endif %}

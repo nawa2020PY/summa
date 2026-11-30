@@ -32,9 +32,13 @@ BEGIN
  SELECT modos->>TG_TABLE_NAME INTO modo FROM public.historia_config WHERE empresa_id=empresa AND activo;
  IF modo IN ('eventos','versiones') AND previo IS DISTINCT FROM actual THEN
   operacion := CASE TG_OP WHEN 'INSERT' THEN 'Crear' WHEN 'DELETE' THEN 'Borrar' ELSE
-    CASE WHEN previo->>'estado' IS DISTINCT FROM actual->>'estado' THEN
-      CASE actual->>'estado' WHEN 'aprobado' THEN 'Aprobar' WHEN 'anulado' THEN 'Anular'
-        WHEN 'pendiente' THEN 'Desaprobar' ELSE 'Editar' END
+    CASE
+      WHEN previo ? 'estado' AND previo->>'estado' IS DISTINCT FROM actual->>'estado' THEN
+        CASE actual->>'estado' WHEN 'aprobado' THEN 'Aprobar' WHEN 'anulado' THEN 'Anular'
+          WHEN 'pendiente' THEN 'Desaprobar' ELSE 'Editar' END
+      WHEN coalesce((actual->>'anulado')::boolean,false) AND NOT coalesce((previo->>'anulado')::boolean,false) THEN 'Anular'
+      WHEN coalesce((actual->>'aprobado')::boolean,false) AND NOT coalesce((previo->>'aprobado')::boolean,false) THEN 'Aprobar'
+      WHEN coalesce((previo->>'aprobado')::boolean,false) AND NOT coalesce((actual->>'aprobado')::boolean,false) THEN 'Desaprobar'
       ELSE 'Editar' END END;
   INSERT INTO public.historia_eventos(empresa_id,recurso,registro,accion,usuario,anterior,nuevo)
   VALUES(empresa,TG_TABLE_NAME,(fila->>'id')::bigint,operacion,
@@ -46,7 +50,8 @@ END $$;
 DO $$
 DECLARE tabla text;
 BEGIN
- FOREACH tabla IN ARRAY ARRAY['pagos_proveedores','seguridad_perfiles','recibos_venta'] LOOP
+ FOREACH tabla IN ARRAY ARRAY['pagos_proveedores','seguridad_perfiles','recibos_venta','documentos','documentos_stock',
+  'asientos_contables','ordenes_venta','ordenes_compra','movimientos_financieros'] LOOP
   IF to_regclass('public.' || tabla) IS NOT NULL THEN
    EXECUTE format('DROP TRIGGER IF EXISTS nawa_historia ON public.%I',tabla);
    EXECUTE format('CREATE TRIGGER nawa_historia AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.nawa_historia_registro()',tabla);

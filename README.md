@@ -874,3 +874,17 @@ hacia esa copia y ejecutá:
 ```
 
 No las ejecutes contra la base de producción: crean usuarios y perfiles temporales.
+
+## Historia de registros ampliada
+
+La historia ahora cubre Pagos a Proveedores, Recibos de Venta, Perfiles de Acceso, Facturas y Notas (ventas, compras y notas
+de crédito), Movimientos de Stock, Asientos Contables, Pedidos de Venta, Órdenes de Compra y Movimientos Financieros.
+En una base que ya tenía la historia instalada, ejecutá de nuevo (es seguro repetirlo):
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-historia
+```
+
+Después activá cada registro en **Seguridad > Opciones de Historia**. Cada pantalla tiene la opción **Historia del
+registro** en el menú Acciones, para quien tiene el permiso especial "Consultar historia de registros". La historia guarda
+la cabecera del documento; los renglones no se registran.

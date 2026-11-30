@@ -60,6 +60,7 @@
         <a href="{{url_for('document_new',source=d.origen,copiar=d.id) if d.origen else url_for('document_new',section=section,copiar=d.id)}}">Copiar</a>
         {% endif %}
         {% if linked_journal %}<a href="{{ url_for('manual_journal',item=linked_journal.id) }}">Ver Asiento Contable</a>{% endif %}
+        {% with history_resource='documentos', history_item=d.id %}{% include '_history_link.html' %}{% endwith %}
         {% if cost_journal %}<a href="{{ url_for('manual_journal',item=cost_journal.id) }}">Ver Asiento de Costo</a>{% endif %}
         {% if not sale_detail %}<button type="button" onclick="window.print()">Imprimir comprobante</button>{% endif %}
         {% if section == 'notas' and sale_detail %}
