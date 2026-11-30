@@ -148,6 +148,40 @@ class HistoryTriggersTest(unittest.TestCase):
         self.assertTrue(changes[0][0].endswith("cantidad"))
         self.assertEqual(changes[0][2] - changes[0][1], 3)
 
+    def test_cabecera_y_renglones_de_una_transaccion_son_un_solo_evento(self):
+        from record_history import consolidate_events
+        order = self.first_order_with_lines()
+        self.db.execute("UPDATE ordenes_venta SET total=total + 1 WHERE id=%s", (order,))
+        self.db.execute("UPDATE ordenes_venta SET total=total + 1 WHERE id=%s", (order,))
+        self.rewrite_lines(order, 2)
+        found = self.db.execute("SELECT * FROM historia_eventos WHERE recurso='ordenes_venta' AND registro=%s",
+                                (order,)).fetchall()
+        self.assertGreater(len(found), 3)
+        events = consolidate_events(found)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["accion"], "Editar")
+        fields = [change[0] for change in events[0]["changes"]]
+        self.assertIn("total", fields)
+        self.assertTrue(any(field.endswith("cantidad") for field in fields))
+
+    def test_crear_en_una_transaccion_queda_como_un_solo_evento_crear(self):
+        from record_history import consolidate_events
+        order = self.first_order_with_lines()
+        self.db.execute("""INSERT INTO ordenes_venta(empresa_id,fecha,cliente,deposito,lista,moneda,condicion,termino_pago,total,creado_por)
+            SELECT empresa_id,fecha,cliente,deposito,lista,moneda,condicion,termino_pago,total,creado_por
+            FROM ordenes_venta WHERE id=%s""", (order,))
+        new = self.db.execute("SELECT max(id) AS id FROM ordenes_venta").fetchone()["id"]
+        self.db.execute("""INSERT INTO orden_venta_articulos(empresa_id,orden,articulo,codigo,nombre,unidad,cantidad,costo,total,
+            descuento_regla,descuento_porcentaje,descuento_monto)
+            SELECT empresa_id,%s,articulo,codigo,nombre,unidad,cantidad,costo,total,descuento_regla,descuento_porcentaje,
+            descuento_monto FROM orden_venta_articulos WHERE orden=%s""", (new, order))
+        self.db.execute("UPDATE ordenes_venta SET total=total + 1 WHERE id=%s", (new,))
+        found = self.db.execute("SELECT * FROM historia_eventos WHERE recurso='ordenes_venta' AND registro=%s",
+                                (new,)).fetchall()
+        events = consolidate_events(found)
+        self.assertEqual([event["accion"] for event in events], ["Crear"])
+        self.assertTrue(any("Renglón agregado" in change[0] for change in events[0]["changes"]))
+
     def test_sin_configuracion_no_registra(self):
         self.db.execute("UPDATE historia_config SET activo=false WHERE empresa_id=%s", (self.company,))
         row = self.db.execute("""SELECT id FROM documentos WHERE empresa_id=%s AND tipo='Venta' AND aprobado AND NOT anulado

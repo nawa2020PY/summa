@@ -21,7 +21,8 @@ GRANT SELECT,INSERT ON public.historia_eventos TO nawa_operativo;
 GRANT USAGE ON SEQUENCE public.historia_eventos_id_seq TO nawa_operativo;
 
 ALTER TABLE public.historia_eventos ADD COLUMN IF NOT EXISTS detalle text;
-ALTER TABLE public.historia_eventos ADD COLUMN IF NOT EXISTS transaccion bigint DEFAULT txid_current();
+ALTER TABLE public.historia_eventos ADD COLUMN IF NOT EXISTS transaccion bigint;
+ALTER TABLE public.historia_eventos ALTER COLUMN transaccion SET DEFAULT txid_current();
 CREATE OR REPLACE FUNCTION public.nawa_historia_clave(tabla text, fila jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,public AS $$
  SELECT CASE tabla

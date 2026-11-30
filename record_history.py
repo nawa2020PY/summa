@@ -105,6 +105,48 @@ def detail_changes(table, events):
     return changes
 
 
+SPECIFIC_ACTIONS = ("Aprobar", "Desaprobar", "Anular")
+
+
+def consolidate_events(found):
+    """Une en un solo evento todo lo que pasó con un registro dentro de una misma transacción.
+
+    Un documento se crea o se guarda con varias sentencias (cabecera, renglones, totales). Para quien lee la historia
+    es una sola operación: se muestran los valores iniciales y finales de la cabecera junto a los renglones netos.
+    """
+    groups = {}
+    for event in found:
+        groups.setdefault(event.get("transaccion") or ("evento", event["id"]), []).append(event)
+    result = []
+    for group in groups.values():
+        group.sort(key=lambda event: event["id"])
+        headers = [event for event in group if not event.get("detalle")]
+        details = {}
+        for event in group:
+            if event.get("detalle"):
+                details.setdefault(event["detalle"], []).append(event)
+        changes = []
+        if headers:
+            actions = [event["accion"] for event in headers]
+            action = ("Crear" if "Crear" in actions else "Borrar" if "Borrar" in actions
+                      else next((name for name in reversed(actions) if name in SPECIFIC_ACTIONS), "Editar"))
+            old, new = headers[0]["anterior"] or {}, headers[-1]["nuevo"] or {}
+            changes = [(key, old.get(key), new.get(key)) for key in sorted(old.keys() | new.keys())
+                       if old.get(key) != new.get(key)]
+            has_values = any(event["anterior"] or event["nuevo"] for event in headers)
+        else:
+            action, has_values = "Editar renglones", False
+        for table, table_events in details.items():
+            changes += detail_changes(table, table_events)
+        if not changes and (not headers or (action == "Editar" and has_values)):
+            continue
+        result.append({**group[-1], "accion": action, "changes": changes,
+                       "anterior": headers[0]["anterior"] if headers else None,
+                       "nuevo": headers[-1]["nuevo"] if headers else None})
+    result.sort(key=lambda event: event["id"], reverse=True)
+    return result
+
+
 REPORTS = {"own_cheques_report": "Listado de Cheques Propios", "bank_ledger_report": "Mayor de Bancos",
            "purchase_invoice_report": "Listado de Facturas de Compra", "sale_invoice_report": "Listado de Facturas de Venta"}
 
@@ -170,20 +212,7 @@ def install(app, one, rows, sql, connection, admin, guard, jsonb):
             LEFT JOIN usuarios u ON (u.empresa_id,u.id)=(h.empresa_id,h.usuario)
             WHERE h.empresa_id=%s AND h.recurso=%s AND h.registro=%s ORDER BY h.id DESC""",
             g.user["empresa"],resource,item)
-        events, groups = [], {}
-        for event in found:
-            if event.get("detalle"):
-                groups.setdefault((event["transaccion"],event["detalle"],event["usuario"]),[]).append(event)
-                continue
-            old, new = event["anterior"] or {}, event["nuevo"] or {}
-            event["changes"] = [(key,old.get(key),new.get(key))
-                                for key in sorted(old.keys() | new.keys()) if old.get(key)!=new.get(key)]
-            events.append(event)
-        for (_transaction,table,_user),group in groups.items():
-            changes = detail_changes(table,group)
-            if changes:
-                events.append({**group[0],"accion":"Editar renglones","changes":changes,"anterior":None,"nuevo":None})
-        events.sort(key=lambda event: event["id"],reverse=True)
+        events = consolidate_events(found)
         return render_template("record_history.html", title=labels[resource], item=item, events=events)
 
     @app.get("/seguridad/historia/reportes")
