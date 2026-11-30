@@ -25,6 +25,7 @@
             {% elif section=='asientos_contables' %}<a class="button record-new" href="{{url_for('manual_journal')}}">＋ Nuevo asiento</a>
             {% elif section=='cierres_contables' %}<a class="button record-new" href="{{url_for('accounting_closure')}}">＋ Nuevo cierre</a>
             {% elif section=='movimientos_financieros' %}<a class="button record-new" href="{{url_for('financial_movement')}}">＋ Nuevo movimiento</a>
+            {% elif section=='depositos_bancarios' %}<a class="button record-new" href="{{url_for('bank_deposit')}}">＋ Nuevo depósito</a>
             {% elif section=='ordenes_venta' %}<a class="button record-new" href="{{url_for('sale_order')}}">＋ Nueva Orden</a>
             {% elif section=='ordenes_compra' %}<a class="button record-new" href="{{url_for('purchase_order')}}">＋ Nueva Orden</a>
             {% elif section in stock_types %}<a class="button record-new" href="{{url_for('stock_document',section=section)}}"><span aria-hidden="true">＋</span> Nuevo</a>

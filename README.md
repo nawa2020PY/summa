@@ -896,3 +896,22 @@ vencimientos, partidas contables, cheques, etc.) en la historia del documento. C
 borrando y recreando todos sus renglones, la pantalla muestra solo los que realmente cambiaron: agregados, eliminados o
 con un valor distinto. Las claves de los usuarios nunca se guardan. Los renglones siguen el modo de su documento:
 "Solo eventos" indica que hubo cambios en renglones y "Con versiones" muestra cada valor anterior y nuevo.
+
+## Depósitos bancarios
+
+Finanzas > Depósitos Bancarios registra el depósito de efectivo y cheques de clientes a una cuenta bancaria. Un mismo
+depósito puede incluir varias líneas de efectivo y de cheques, pero todas deben estar en la moneda de la cuenta
+bancaria elegida. Para depositar en otra moneda, creá otro depósito. Los cheques deben estar **En Cartera** y no
+pueden estar en otro depósito activo.
+
+En una base que ya tiene finanzas instalada, ejecutá en este orden (es seguro repetirlo):
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-depositos-bancarios
+.\.venv\Scripts\python.exe -m flask --app app actualizar-historia
+```
+
+Al **aprobar**, el depósito genera el asiento: debita la cuenta contable de la cuenta bancaria por el total y acredita
+la cuenta de cada tipo de pago (`cuenta_forma_pago`), y los cheques pasan a **Depositado**. **Desaprobar** o **Anular**
+revierten el asiento y devuelven los cheques a **En Cartera**. Un cheque en un depósito no puede cambiar su monto o
+moneda desde el catálogo de cheques.

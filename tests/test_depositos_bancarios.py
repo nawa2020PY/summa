@@ -1,0 +1,196 @@
+"""Depósitos bancarios con efectivo y cheques de la moneda de la cuenta bancaria.
+
+Requiere PostgreSQL 17 en el puerto 5433 con la base pos_nawa_pruebas restaurada y
+actualizar-depositos-bancarios, actualizar-contabilidad-finanzas y actualizar-historia aplicados.
+Ejecutar con: python -m unittest tests.test_depositos_bancarios
+"""
+import os
+import re
+import time
+import unittest
+from datetime import date
+
+os.environ.setdefault("DATABASE_URL", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa password=devpass")
+os.environ.setdefault("DATABASE_URL_APP", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa_web password=devpass")
+os.environ.setdefault("POS_SECRET", "clave-de-prueba-para-tests")
+
+import app as application
+from werkzeug.security import generate_password_hash
+
+COMPANY = 1
+PASSWORD = "PruebaNawa2026"
+
+
+class BankDepositTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        application.app.config["TESTING"] = True
+        cls.client = application.app.test_client()
+        stamp = str(int(time.time()))[-6:]
+        with application.connection() as db:
+            admin = db.execute("SELECT id FROM usuarios WHERE empresa_id=%s AND usuario='admin'", (COMPANY,)).fetchone()["id"]
+            db.execute("UPDATE usuarios SET clave_hash=%s WHERE id=%s", (generate_password_hash(PASSWORD), admin))
+            currency = {row["codigo"]: row["id"] for row in db.execute(
+                "SELECT id,codigo FROM monedas WHERE codigo IN ('PYG','USD')").fetchall()}
+            payments = {row["codigo"]: row["id"] for row in db.execute(
+                "SELECT id,codigo FROM tipos_pago WHERE codigo IN ('PYG-1','EFEC-USD','CHQ-PYG2')").fetchall()}
+            cls.cash_pyg, cls.cash_usd, cls.cheque_pyg = payments["PYG-1"], payments["EFEC-USD"], payments["CHQ-PYG2"]
+            cls.pyg, cls.usd = currency["PYG"], currency["USD"]
+            cls.bank_pyg = db.execute("""INSERT INTO cuentas_bancarias
+                (empresa_id,banco,moneda,nombre,numero_cuenta,tipo_cuenta,activo,cuenta_contable)
+                VALUES(%s,10,%s,'Prueba depósitos PYG',%s,'Corriente',true,26) RETURNING id""",
+                (COMPANY, cls.pyg, "DEP-" + stamp)).fetchone()["id"]
+            cls.cheque_a = cls.new_cheque(db, "A" + stamp, cls.pyg, 300000)
+            cls.cheque_b = cls.new_cheque(db, "B" + stamp, cls.pyg, 200000)
+            cls.cheque_usd = cls.new_cheque(db, "U" + stamp, cls.usd, 100)
+            db.commit()
+        cls.branch = 1
+
+    @classmethod
+    def tearDownClass(cls):
+        with application.connection() as db:
+            db.execute("""DELETE FROM depositos_bancarios WHERE cuenta_bancaria=%s""", (cls.bank_pyg,))
+            db.execute("DELETE FROM cheques_clientes WHERE id=ANY(%s)", ([cls.cheque_a, cls.cheque_b, cls.cheque_usd],))
+            db.execute("DELETE FROM cuentas_bancarias WHERE id=%s", (cls.bank_pyg,))
+            db.commit()
+
+    @staticmethod
+    def new_cheque(db, number, currency, amount):
+        return db.execute("""INSERT INTO cheques_clientes
+            (empresa_id,numero_cheque,cuenta_bancaria,banco,tipo_cheque,moneda,monto,estado,nombre_cliente)
+            VALUES(%s,%s,'CTA-PRUEBA',10,'Al día',%s,%s,'En Cartera','Cliente de prueba') RETURNING id""",
+            (COMPANY, number, currency, amount)).fetchone()["id"]
+
+    def setUp(self):
+        self.client.get("/logout")
+        page = self.client.get("/login")
+        token = re.search(r'name="csrf" value="([^"]+)"', page.get_data(as_text=True)).group(1)
+        response = self.client.post("/login", data={"csrf": token, "empresa": COMPANY, "usuario": "admin", "clave": PASSWORD})
+        self.assertEqual(response.status_code, 302)
+
+    def form(self, path):
+        page = self.client.get(path).get_data(as_text=True)
+        token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        version = re.search(r'name="version" value="(\d+)"', page)
+        return token, version.group(1) if version else None
+
+    def save(self, lines, item=None, comment="Prueba de depósito"):
+        path = "/finanzas/depositos/nuevo" if item is None else f"/finanzas/depositos/{item}"
+        token, version = self.form(path)
+        data = {"csrf": token, "accion": "guardar", "fecha": date.today().isoformat(), "sucursal": self.branch,
+                "cuenta_bancaria": self.bank_pyg, "tasa_cambio": "1", "comentario": comment,
+                "tipo_pago": [], "cheque_cliente": [], "comentario_pago": [], "importe_pago": []}
+        for payment, cheque, amount in lines:
+            data["tipo_pago"].append(str(payment))
+            data["cheque_cliente"].append(str(cheque) if cheque else "")
+            data["comentario_pago"].append("")
+            data["importe_pago"].append(str(amount) if amount else "")
+        if version:
+            data["version"] = version
+        return self.client.post(path, data=data)
+
+    def act(self, item, action):
+        path = f"/finanzas/depositos/{item}"
+        token, version = self.form(path)
+        return self.client.post(path, data={"csrf": token, "accion": action, "version": version})
+
+    @staticmethod
+    def item_from(response):
+        return int(response.headers["Location"].rstrip("/").split("/")[-1].split("?")[0])
+
+    def cheque_state(self, cheque):
+        with application.connection() as db:
+            return db.execute("SELECT estado,fecha_deposito FROM cheques_clientes WHERE id=%s", (cheque,)).fetchone()
+
+    def journal(self, item):
+        with application.connection() as db:
+            return db.execute("""SELECT a.estado,sum(p.debe_principal) AS debe,sum(p.haber_principal) AS haber
+                FROM asientos_contables a JOIN asiento_partidas p ON p.asiento=a.id
+                WHERE a.transaccion_origen='DB' AND a.numero_origen=%s GROUP BY a.estado""", (item,)).fetchall()
+
+    def test_efectivo_y_cheque_en_un_mismo_deposito(self):
+        response = self.save([(self.cash_pyg, None, 150000), (self.cheque_pyg, self.cheque_a, None)])
+        self.assertEqual(response.status_code, 303)
+        item = self.item_from(response)
+        self.assertEqual(self.cheque_state(self.cheque_a)["estado"], "En Cartera")
+
+        self.assertEqual(self.act(item, "aprobar").status_code, 303)
+        self.assertEqual(self.cheque_state(self.cheque_a)["estado"], "Depositado")
+        self.assertEqual(self.cheque_state(self.cheque_a)["fecha_deposito"], date.today())
+        self.assertEqual(self.client.get(f"/finanzas/depositos/{item}").status_code, 200)
+        total = self.journal(item)
+        self.assertEqual(len(total), 1)
+        self.assertEqual(total[0]["estado"], "aprobado")
+        self.assertEqual(total[0]["debe"], total[0]["haber"])
+        self.assertEqual(total[0]["debe"], 450000)
+
+        self.assertEqual(self.act(item, "anular").status_code, 303)
+        self.assertEqual(self.cheque_state(self.cheque_a)["estado"], "En Cartera")
+        self.assertIsNone(self.cheque_state(self.cheque_a)["fecha_deposito"])
+        self.assertEqual({row["estado"] for row in self.journal(item)}, {"anulado"})
+
+    def test_cheque_de_otra_moneda_no_entra_al_deposito(self):
+        response = self.save([(self.cheque_pyg, self.cheque_usd, None)])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("En Cartera y en la moneda de la cuenta", response.get_data(as_text=True))
+
+    def test_efectivo_de_otra_moneda_no_entra_al_deposito(self):
+        response = self.save([(self.cash_usd, None, 100)])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("en la moneda de la cuenta bancaria", response.get_data(as_text=True))
+
+    def test_cheque_no_puede_estar_en_dos_depositos(self):
+        first = self.save([(self.cheque_pyg, self.cheque_b, None)], comment="Primero")
+        self.assertEqual(first.status_code, 303)
+        second = self.save([(self.cheque_pyg, self.cheque_b, None)], comment="Segundo")
+        self.assertEqual(second.status_code, 400)
+        self.assertIn("ya está en otro depósito bancario", second.get_data(as_text=True))
+        self.act(self.item_from(first), "anular")
+
+    def test_linea_de_cheque_sin_cheque_o_efectivo_con_cheque_se_rechaza(self):
+        self.assertEqual(self.save([(self.cheque_pyg, None, None)]).status_code, 400)
+        self.assertEqual(self.save([(self.cash_pyg, self.cheque_a, 1000)]).status_code, 400)
+
+    def test_listado_y_nuevo_deposito_responden(self):
+        self.assertEqual(self.client.get("/listado/depositos_bancarios").status_code, 200)
+        self.assertEqual(self.client.get("/finanzas/depositos/nuevo").status_code, 200)
+
+    def edit_cheque(self, cheque, estado, monto):
+        path = f"/catalogo/cheques_clientes/editar/{cheque}"
+        token, _ = self.form(path)
+        return self.client.post(path, data={
+            "csrf": token, "numero_cheque": "EDIT-" + str(cheque), "banco": "10", "cuenta_bancaria": "CTA-PRUEBA",
+            "tipo_cheque": "Al día", "moneda": str(self.pyg), "monto": str(monto), "cliente": "",
+            "nombre_cliente": "Cliente de prueba", "nombre_emisor": "", "comentario": "", "estado": estado,
+            "fecha_emision": "", "fecha_vencimiento": "", "fecha_acreditacion": "", "fecha_deposito": "",
+        })
+
+    def test_cheque_depositado_solo_cambia_con_el_deposito(self):
+        item = self.item_from(self.save([(self.cheque_pyg, self.cheque_b, None)], comment="Catálogo"))
+        self.assertEqual(self.act(item, "aprobar").status_code, 303)
+        self.assertEqual(self.cheque_state(self.cheque_b)["estado"], "Depositado")
+
+        blocked = self.edit_cheque(self.cheque_b, "Acreditado", 200000)
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("lo asigna un depósito bancario", blocked.get_data(as_text=True))
+        changed = self.edit_cheque(self.cheque_b, "Depositado", 250000)
+        self.assertEqual(changed.status_code, 400)
+        self.assertIn("Desaprobá el depósito", changed.get_data(as_text=True))
+        self.assertEqual(self.cheque_state(self.cheque_b)["estado"], "Depositado")
+
+        self.act(item, "desaprobar")
+        self.assertEqual(self.cheque_state(self.cheque_b)["estado"], "En Cartera")
+        self.act(item, "anular")
+
+    def test_edicion_muestra_efectivo_y_cheques_del_deposito(self):
+        response = self.save([(self.cash_pyg, None, 1234), (self.cheque_pyg, self.cheque_b, None)], comment="Editable")
+        item = self.item_from(response)
+        page = self.client.get(f"/finanzas/depositos/{item}?editar=1").get_data(as_text=True)
+        self.assertIn('data-deposit-template', page)
+        self.assertIn(f'value="{self.cheque_b}" data-currency="{self.pyg}"', page)
+        self.assertRegex(page, r'value="1234(\.0+)?"')
+        self.act(item, "anular")
+
+
+if __name__ == "__main__":
+    unittest.main()

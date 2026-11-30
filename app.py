@@ -113,7 +113,7 @@ PLAN_CHOICES = {
 }
 FINANCE_MASTERS = {"bancos", "cuentas_bancarias", "chequeras", "conceptos_financieros", "causas_movimientos_financieros", *CHEQUE_STATES}
 TYPES = {"ventas": "Venta", "compras": "Compra", "notas": "Nota de crédito"}
-READ = {"asientos_contables": "Asientos Contables", "cierres_contables": "Cierre de períodos", "movimientos_financieros": "Movimientos Financieros", "ordenes_venta": "Órdenes de Venta", "costos_articulos": "Costo de Artículos", "ordenes_compra": "Órdenes de Compra", "stock": "Existencias", "movimientos_stock": "Movimientos de Stock", "sesiones": "Historial de Turnos", "conteos": "Conteos de Stock"}
+READ = {"asientos_contables": "Asientos Contables", "cierres_contables": "Cierre de períodos", "movimientos_financieros": "Movimientos Financieros", "depositos_bancarios": "Depósitos Bancarios", "ordenes_venta": "Órdenes de Venta", "costos_articulos": "Costo de Artículos", "ordenes_compra": "Órdenes de Compra", "stock": "Existencias", "movimientos_stock": "Movimientos de Stock", "sesiones": "Historial de Turnos", "conteos": "Conteos de Stock"}
 STOCK_TYPES = {
     "entradas_stock": ("Entrada", "Entradas de Stock"),
     "salidas_stock": ("Salida", "Salidas de Stock"),
@@ -151,6 +151,7 @@ ORIGIN_ROUTES = {
     "CS": ("count_edit", {}),
     "TC": ("shift", {}),
     "MF": ("financial_movement", {}),
+    "DB": ("bank_deposit", {}),
     "CD": ("currency_exchange", {}),
 }
 
@@ -509,6 +510,9 @@ def authenticate():
     g.finance_movements = g.finance_masters and one(
         "SELECT to_regclass('public.movimientos_financieros') IS NOT NULL AS instalada"
     )["instalada"]
+    g.bank_deposits = g.finance_masters and one(
+        "SELECT to_regclass('public.depositos_bancarios') IS NOT NULL AS instalada"
+    )["instalada"]
     reservation = browser_reservation()
     if reservation:
         g.box = available_box(None,g.user["sucursal"],browser=reservation)
@@ -585,6 +589,8 @@ def can_list(section):
     if section in ACCOUNTING_CATALOGS and not g.get("accounting_catalogs_installed"):
         return False
     if section in ("causas_movimientos_financieros", "movimientos_financieros") and not g.get("finance_movements"):
+        return False
+    if section == "depositos_bancarios" and not g.get("bank_deposits"):
         return False
     if section in FINANCE_MASTERS and (not g.get("finance_masters") or not is_admin()):
         return False
@@ -684,6 +690,18 @@ def update_finance_movement_schema():
     click.echo("Causas y movimientos financieros habilitados.")
 
 
+def apply_bank_deposit_schema(db):
+    db.execute(Path(__file__).with_name("migracion_depositos_bancarios.sql").read_text(encoding="utf-8"))
+
+
+@app.cli.command("actualizar-depositos-bancarios")
+def update_bank_deposit_schema():
+    with connection() as db:
+        apply_finance_master_schema(db)
+        apply_bank_deposit_schema(db)
+    click.echo("Depósitos bancarios habilitados. Ejecutá actualizar-historia para registrar su historia.")
+
+
 def apply_schema(db):
     db.execute(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
     apply_purchase_schema(db)
@@ -695,6 +713,7 @@ def apply_schema(db):
     apply_stock_causes_schema(db)
     apply_stock_transaction_types_schema(db)
     apply_transaction_registry_schema(db)
+    apply_bank_deposit_schema(db)
     apply_article_cost_schema(db)
     apply_classification_schema(db)
     db.execute(Path(__file__).with_name("migracion_deposito_venta_sucursal.sql").read_text(encoding="utf-8"))
@@ -769,6 +788,7 @@ def activate_multi_company(rol_web):
         db.execute(Path(__file__).with_name("migracion_beneficio_predeterminado.sql").read_text(encoding="utf-8"))
         apply_finance_master_schema(db)
         apply_finance_movement_schema(db)
+        apply_bank_deposit_schema(db)
     click.echo("Multiempresa activada.")
 
 
@@ -3675,6 +3695,11 @@ def validate_cheque(table, data, record, item):
     currency = required(one("SELECT decimales FROM monedas WHERE id=%s", data.get("moneda", record.get("moneda"))),
                         "Seleccioná la moneda.")
     data["monto"] = money(data["monto"], currency["decimales"]) if data["monto"] is not None else None
+    if table == "cheques_clientes" and data["estado"] != record.get("estado") and "Depositado" in (data["estado"], record.get("estado")):
+        raise ValueError("El estado Depositado lo asigna un depósito bancario.")
+    if table == "cheques_clientes" and record.get("estado") == "Depositado" and (
+            data["monto"] != record.get("monto") or str(data.get("moneda")) != str(record.get("moneda"))):
+        raise ValueError("El cheque está en un depósito bancario. Desaprobá el depósito antes de cambiar su monto o moneda.")
     for key in ("fecha_emision", "fecha_vencimiento", "fecha_acreditacion", "fecha_pago" if own else "fecha_deposito"):
         if data[key]:
             try:
@@ -4194,6 +4219,12 @@ def listing(section):
                           coalesce((SELECT sum(l.importe) FROM movimiento_financiero_conceptos l WHERE l.movimiento=d.id),0) total
                    FROM movimientos_financieros d JOIN sucursales s ON s.id=d.sucursal
                    JOIN causas_movimientos_financieros c ON c.id=d.causa JOIN monedas m ON m.id=d.moneda""",
+            "depositos_bancarios": """SELECT d.id,d.fecha,s.nombre sucursal,b.nombre || ' · ' || c.nombre cuenta,m.codigo moneda,
+                          CASE WHEN d.anulado THEN 'Anulado' WHEN d.aprobado THEN 'Aprobado' ELSE 'Pendiente' END estado,
+                          coalesce((SELECT sum(l.importe) FROM depositos_bancarios_valores l WHERE l.deposito=d.id),0) total
+                   FROM depositos_bancarios d JOIN sucursales s ON s.id=d.sucursal
+                   JOIN cuentas_bancarias c ON c.id=d.cuenta_bancaria JOIN bancos b ON b.id=c.banco
+                   JOIN monedas m ON m.id=d.moneda""",
             "movimientos_stock": """SELECT m.id,m.fecha::date fecha,a.nombre articulo,d.nombre deposito,m.concepto,a.unidad,m.cantidad
                          FROM movimientos_stock m JOIN articulos a ON a.id=m.articulo JOIN depositos d ON d.id=m.deposito""",
             "sesiones": """SELECT s.id,c.nombre caja,u.nombre cajero,s.apertura::date fecha,s.cierre,
@@ -4216,6 +4247,7 @@ def listing(section):
             "costos_articulos": [("tipo_costeo", "Método de costeo")],
             "stock": [("sucursal", "Sucursal"), ("deposito", "Depósito")],
             "movimientos_financieros": [("sucursal", "Sucursal"), ("tipo", "Tipo"), ("estado", "Estado")],
+            "depositos_bancarios": [("sucursal", "Sucursal"), ("cuenta", "Cuenta bancaria"), ("moneda", "Moneda"), ("estado", "Estado")],
             "movimientos_stock": [("deposito", "Depósito"), ("concepto", "Movimiento")],
             "sesiones": [("caja", "Caja"), ("estado", "Estado")],
             "conteos": [("deposito", "Depósito"), ("estado", "Estado")],
@@ -8981,6 +9013,220 @@ def update_finance_accounting():
     with connection() as db:
         db.execute(Path(__file__).with_name("migracion_contabilidad_finanzas.sql").read_text(encoding="utf-8"))
     click.echo("Contabilidad de movimientos financieros instalada.")
+
+
+def bank_deposit_options(current=None):
+    accounts = rows("""SELECT c.id,b.nombre || ' · ' || c.nombre || ' · ' || c.numero_cuenta AS nombre,
+                       c.moneda,m.codigo,m.decimales,c.activo
+                       FROM cuentas_bancarias c JOIN bancos b ON b.id=c.banco JOIN monedas m ON m.id=c.moneda
+                       WHERE c.activo OR c.id=%s ORDER BY b.nombre,c.nombre,c.id""", current)
+    payments = rows("""SELECT t.id,t.codigo,t.descripcion AS nombre,t.moneda,t.activo,m.efectivo,
+                       m.nombre='Cheque' AS cheque
+                       FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
+                       WHERE t.activo AND (m.efectivo OR m.nombre='Cheque') ORDER BY t.codigo,t.id""")
+    return accounts, payments
+
+
+def bank_deposit_cheque_options(item):
+    return rows("""SELECT c.id,c.numero_cheque,b.nombre AS banco,c.moneda,c.monto,c.nombre_cliente
+                   FROM cheques_clientes c JOIN bancos b ON b.id=c.banco
+                   WHERE c.estado='En Cartera' AND NOT EXISTS (
+                       SELECT 1 FROM depositos_bancarios_valores v JOIN depositos_bancarios d ON d.id=v.deposito
+                       WHERE v.cheque_cliente=c.id AND NOT d.anulado AND d.id IS DISTINCT FROM %s::bigint)
+                   ORDER BY c.numero_cheque,c.id""", item)
+
+
+def read_bank_deposit_values():
+    result = []
+    for tipo, cheque, comentario, importe in line_sets("tipo_pago", "cheque_cliente", "comentario_pago", "importe_pago"):
+        if not any((tipo, cheque, comentario.strip(), importe)):
+            continue
+        if not tipo:
+            raise ValueError("Cada línea debe tener un tipo de pago.")
+        try:
+            result.append({"tipo_pago": int(tipo), "cheque_cliente": int(cheque) if cheque else None,
+                           "comentario": comentario.strip() or None, "importe": importe})
+        except ValueError:
+            raise ValueError("Revisá las líneas del depósito.") from None
+    if len(result) > 200:
+        raise ValueError("El máximo es 200 líneas por depósito.")
+    return result
+
+
+def prepare_bank_deposit(header, values, item=None):
+    account = required(one("""SELECT c.moneda,m.decimales FROM cuentas_bancarias c
+        JOIN monedas m ON m.id=c.moneda WHERE c.id=%s AND c.activo FOR SHARE OF c""",
+        header["cuenta_bancaria"]), "Seleccioná una cuenta bancaria activa.")
+    if not values:
+        raise ValueError("Agregá al menos un efectivo o un cheque al depósito.")
+    prepared, cheques = [], set()
+    for value in values:
+        payment = required(one("""SELECT t.id,t.descripcion,t.cuenta_forma_pago,m.efectivo,m.nombre='Cheque' AS cheque
+            FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
+            WHERE t.id=%s AND t.activo AND t.moneda=%s AND (m.efectivo OR m.nombre='Cheque') FOR SHARE OF t""",
+            value["tipo_pago"], account["moneda"]),
+            "Seleccioná tipos de pago activos de efectivo o cheque en la moneda de la cuenta bancaria.")
+        if payment["cheque"]:
+            if not value["cheque_cliente"]:
+                raise ValueError(f"Seleccioná el cheque de cliente de la línea {payment['descripcion']}.")
+            if value["cheque_cliente"] in cheques:
+                raise ValueError("Un cheque no puede aparecer dos veces en el mismo depósito.")
+            cheques.add(value["cheque_cliente"])
+            cheque = required(one("""SELECT id,numero_cheque,estado,moneda,monto FROM cheques_clientes
+                WHERE id=%s FOR UPDATE""", value["cheque_cliente"]), "Seleccioná un cheque de cliente existente.")
+            if cheque["moneda"] != account["moneda"] or cheque["estado"] != "En Cartera":
+                raise ValueError(f"El cheque N.º {cheque['numero_cheque']} debe estar En Cartera y en la moneda de la cuenta.")
+            if one("""SELECT 1 FROM depositos_bancarios_valores v JOIN depositos_bancarios d ON d.id=v.deposito
+                WHERE v.cheque_cliente=%s AND NOT d.anulado AND d.id IS DISTINCT FROM %s::bigint LIMIT 1""",
+                cheque["id"], item):
+                raise ValueError(f"El cheque N.º {cheque['numero_cheque']} ya está en otro depósito bancario.")
+            amount = cheque["monto"]
+            if not amount or amount <= 0:
+                raise ValueError(f"El cheque N.º {cheque['numero_cheque']} no tiene monto.")
+        else:
+            if value["cheque_cliente"]:
+                raise ValueError("Las líneas de efectivo no llevan cheque.")
+            amount = money(value["importe"], account["decimales"])
+            if amount <= 0:
+                raise ValueError("Cada línea debe tener un importe mayor que cero.")
+        prepared.append({**value, "importe": amount, "cuenta": payment["cuenta_forma_pago"],
+                         "descripcion": payment["descripcion"]})
+    return prepared
+
+
+def move_bank_deposit_cheques(item, current, target, issued=None):
+    for cheque in rows("""SELECT c.id,c.numero_cheque,c.estado FROM depositos_bancarios_valores v
+        JOIN cheques_clientes c ON c.id=v.cheque_cliente WHERE v.deposito=%s ORDER BY c.id FOR UPDATE OF c""", item):
+        if cheque["estado"] != current:
+            raise ValueError(f"El cheque N.º {cheque['numero_cheque']} debe estar en estado {current}.")
+        sql("UPDATE cheques_clientes SET estado=%s,fecha_deposito=%s WHERE id=%s", target, issued, cheque["id"])
+
+
+def post_bank_deposit_journal(doc, prepared, action):
+    item, issued, branch = doc["id"], doc["fecha"], doc["sucursal"]
+    if action != "aprobar":
+        if action == "anular" and not doc["aprobado"]:
+            sql("SELECT public.validar_fecha_contable(%s,'DB',%s)", g.user["empresa"], issued)
+            sql("""UPDATE asientos_contables SET estado='anulado',anulado_en=now(),
+                anulado_por=%s,version=version+1 WHERE empresa_id=%s AND transaccion_origen='DB'
+                AND numero_origen=%s AND estado='pendiente'""", g.user["usuario"], g.user["empresa"], item)
+        else:
+            apply_automatic_purchase_journal("DB", item, action, issued, branch)
+        return
+    if not financial_accounting_installed():
+        raise ValueError("Ejecutá actualizar-contabilidad-finanzas antes de aprobar.")
+    account = required(one("""SELECT c.cuenta_contable,c.nombre,b.nombre AS banco FROM cuentas_bancarias c
+        JOIN bancos b ON b.id=c.banco WHERE c.id=%s""", doc["cuenta_bancaria"]), "Seleccioná una cuenta bancaria activa.")
+    bank = validate_purchase_account(account["cuenta_contable"],
+                                     f"la cuenta bancaria {account['banco']} · {account['nombre']}")
+    currency = required(journal_currencies(g.user["empresa"], None), "Configurá las dos monedas contables.")
+    origin = doc["moneda"]
+    rate = Decimal(1) if origin == currency["moneda_principal"] else doc["tasa_cambio"]
+    secondary = rate if origin == currency["moneda_secundaria"] else journal_exchange_rate(g.user["empresa"], currency, issued)
+    if not secondary or min(rate, secondary) <= 0:
+        raise ValueError("Falta una tasa de cambio válida para el depósito bancario.")
+    total = sum(line["importe"] for line in prepared)
+    entries = [purchase_posting_line(bank, total, doc["comentario"] or "Depósito bancario")]
+    for line in prepared:
+        account_id = validate_purchase_account(line["cuenta"], line["descripcion"])
+        entries.append(purchase_posting_line(account_id, -line["importe"], line["comentario"] or line["descripcion"]))
+    apply_automatic_purchase_journal("DB", item, action, issued, branch, origin, entries,
+                                     currency, rate, secondary, description="Depósito bancario")
+
+
+@app.route("/finanzas/depositos/nuevo", methods=["GET", "POST"], defaults={"item": None}, endpoint="bank_deposit")
+@app.route("/finanzas/depositos/<int:item>", methods=["GET", "POST"], endpoint="bank_deposit")
+def bank_deposit(item):
+    if not can_list("depositos_bancarios"):
+        abort(403)
+    post = request.method == "POST"
+    doc = None
+    if item is not None:
+        doc = one("SELECT * FROM depositos_bancarios WHERE id=%s" + (" FOR UPDATE" if post else ""), item)
+        if doc is None:
+            abort(404)
+    lines = rows("""SELECT l.*,t.codigo,t.descripcion AS nombre,c.numero_cheque,c.monto AS monto_cheque,b.nombre AS banco
+                    FROM depositos_bancarios_valores l JOIN tipos_pago t ON t.id=l.tipo_pago
+                    LEFT JOIN cheques_clientes c ON c.id=l.cheque_cliente
+                    LEFT JOIN bancos b ON b.id=c.banco
+                    WHERE l.deposito=%s ORDER BY l.linea""", item) if doc else []
+    if post:
+        action = field("accion")
+        actor = g.user["usuario"]
+        if doc and request.form.get("version", type=int) != doc["version"]:
+            raise ValueError("El depósito cambió. Volvé a abrirlo antes de continuar.")
+        if doc and doc["anulado"]:
+            raise ValueError("El depósito está anulado.")
+        if action == "guardar":
+            if doc and doc["aprobado"]:
+                raise ValueError("Desaprobá el depósito antes de editarlo.")
+            header = {k: field(k) for k in ("fecha", "sucursal", "cuenta_bancaria", "tasa_cambio", "comentario")}
+            header["fecha"] = date.fromisoformat(required(header["fecha"], "Ingresá la fecha."))
+            if not one("SELECT 1 FROM sucursales WHERE id=%s AND activo FOR SHARE", header["sucursal"]):
+                raise ValueError("Seleccioná una sucursal activa.")
+            account = required(one("SELECT moneda FROM cuentas_bancarias WHERE id=%s AND activo",
+                                   header["cuenta_bancaria"]), "Seleccioná una cuenta bancaria activa.")
+            header["moneda"] = account["moneda"]
+            header["tasa_cambio"] = money(header["tasa_cambio"], 8)
+            if header["tasa_cambio"] <= 0:
+                raise ValueError("Ingresá una tasa de cambio mayor que cero.")
+            prepared = prepare_bank_deposit(header, read_bank_deposit_values(), item)
+            if doc:
+                assignments = ", ".join(f"{key}=%s" for key in header)
+                sql(f"""UPDATE depositos_bancarios SET {assignments},version=version+1,
+                         editado_en=now(),editado_por=%s WHERE id=%s""", *header.values(), actor, item)
+                sql("DELETE FROM depositos_bancarios_valores WHERE deposito=%s", item)
+            else:
+                item = one("""INSERT INTO depositos_bancarios
+                              (empresa_id,fecha,sucursal,cuenta_bancaria,moneda,tasa_cambio,comentario,creado_por)
+                              VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                           g.user.get("empresa"), header["fecha"], header["sucursal"], header["cuenta_bancaria"],
+                           header["moneda"], header["tasa_cambio"], header["comentario"], actor)["id"]
+            for line, value in enumerate(prepared, 1):
+                sql("""INSERT INTO depositos_bancarios_valores
+                       (deposito,linea,tipo_pago,cheque_cliente,comentario,importe) VALUES(%s,%s,%s,%s,%s,%s)""",
+                    item, line, value["tipo_pago"], value["cheque_cliente"], value["comentario"], value["importe"])
+        else:
+            if not doc or action not in ("aprobar", "desaprobar", "anular"):
+                abort(400)
+            if (action == "aprobar" and doc["aprobado"]) or (action == "desaprobar" and not doc["aprobado"]):
+                raise ValueError("El estado actual no permite esta acción.")
+            prepared = None
+            if action == "aprobar":
+                prepared = prepare_bank_deposit(doc, [dict(tipo_pago=r["tipo_pago"], cheque_cliente=r["cheque_cliente"],
+                                                           comentario=r["comentario"], importe=r["importe"]) for r in lines], item)
+                post_bank_deposit_journal(doc, prepared, action)
+                move_bank_deposit_cheques(item, "En Cartera", "Depositado", doc["fecha"])
+            else:
+                if action == "desaprobar" or doc["aprobado"]:
+                    move_bank_deposit_cheques(item, "Depositado", "En Cartera")
+                if action == "desaprobar" or doc["aprobado"] or financial_accounting_installed():
+                    post_bank_deposit_journal(doc, prepared, action)
+            mark = {"aprobar": "aprobado", "desaprobar": "desaprobado", "anular": "anulado"}[action]
+            sql(f"""UPDATE depositos_bancarios SET aprobado=%s,anulado=%s,version=version+1,
+                    {mark}_en=now(),{mark}_por=%s WHERE id=%s""", action == "aprobar",
+                action == "anular", actor, item)
+        g.db.commit()
+        flash({"guardar": "Depósito guardado.", "aprobar": "Depósito aprobado.",
+               "desaprobar": "Depósito desaprobado.", "anular": "Depósito anulado."}[action], "saved")
+        return redirect(url_for("bank_deposit", item=item, refrescar_listado="depositos_bancarios"), code=303)
+
+    editing = doc is None or (not doc["aprobado"] and not doc["anulado"] and request.args.get("editar") == "1")
+    header = dict(doc or {}, **(one("SELECT CURRENT_DATE AS fecha") if doc is None else {}))
+    if doc is None:
+        header["tasa_cambio"] = 1
+    accounts, payment_options = bank_deposit_options(doc["cuenta_bancaria"] if doc else None)
+    audit = {label: (doc or {}).get(key) for key, label in {
+        **{k: v for k, v in AUDIT_FIELDS.items() if not k.startswith("inactivado")},
+        "aprobado_en": "Fecha de aprobación", "aprobado_por": "Usuario de aprobación",
+        "desaprobado_en": "Fecha de desaprobación", "desaprobado_por": "Usuario de desaprobación",
+        "anulado_en": "Fecha de anulación", "anulado_por": "Usuario de anulación",
+    }.items()}
+    total = sum((line["importe"] for line in lines), Decimal(0))
+    return render_template("bank_deposit.html", linked_journal=transaction_journal("DB", item) if item else None,
+                           item=item, header=header, editing=editing, audit=audit, lines=lines, total=total,
+                           accounts=accounts, payment_options=payment_options, branches=option_rows("sucursales"),
+                           cheque_options=bank_deposit_cheque_options(item) if editing else [])
 
 
 def financial_commission_account(concept):

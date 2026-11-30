@@ -134,6 +134,7 @@
             {% if can_list('cheques_clientes') %}{{nav_link('cheques_clientes','Cheques de Clientes','▣')}}{% endif %}
             {% if can_list('causas_movimientos_financieros') %}{{nav_link('causas_movimientos_financieros','Causas Financieras','▣')}}{% endif %}
             {% if can_list('movimientos_financieros') %}{{nav_link('movimientos_financieros','Movimientos Financieros','▣')}}{% endif %}
+            {% if can_list('depositos_bancarios') %}{{nav_link('depositos_bancarios','Depósitos Bancarios','▣')}}{% endif %}
             {% if g.multi_company and can_list('cambio_divisas') %}<a href="{{ url_for('currency_exchange_list') }}"><span class="nav-symbol" aria-hidden="true">⇄</span>Cambio de Divisas</a>{% endif %}
             {% if supplier_payments_installed() and security_allowed('registros','pagos_proveedores','ver','finanzas') %}
             <a href="{{ url_for('supplier_payments') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Pagos a Proveedores</a>

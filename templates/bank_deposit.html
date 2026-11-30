@@ -1,0 +1,93 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, options, list_link, audit_grid, transaction_status with context %}
+{% macro deposit_row(line) %}
+<tr>
+    <td>{% if editing %}
+        <select name="tipo_pago" aria-label="Tipo de pago" data-deposit-payment>
+            <option value="">Seleccionar</option>
+            {% for payment in payment_options %}
+            <option value="{{ payment.id }}" data-currency="{{ payment.moneda }}" data-cheque="{{ 1 if payment.cheque else 0 }}"
+                    {% if payment.id == line.tipo_pago %}selected{% endif %}>{{ payment.codigo }} · {{ payment.nombre }}</option>
+            {% endfor %}
+        </select>
+        {% else %}{{ line.nombre }}{% endif %}
+    </td>
+    <td>{% if editing %}
+        <select name="cheque_cliente" aria-label="Cheque de cliente" data-deposit-cheque>
+            <option value="">Sin cheque</option>
+            {% for cheque in cheque_options %}
+            <option value="{{ cheque.id }}" data-currency="{{ cheque.moneda }}" data-monto="{{ cheque.monto }}"
+                    {% if cheque.id == line.cheque_cliente %}selected{% endif %}>{{ cheque.numero_cheque }} · {{ cheque.banco }}{% if cheque.nombre_cliente %} · {{ cheque.nombre_cliente }}{% endif %}</option>
+            {% endfor %}
+        </select>
+        {% else %}{{ line.numero_cheque ~ ' · ' ~ line.banco if line.cheque_cliente else '—' }}{% endif %}
+    </td>
+    <td>{% if editing %}<input name="comentario_pago" aria-label="Comentario" value="{{ line.comentario|default('',true) }}">{% else %}{{ line.comentario or '—' }}{% endif %}</td>
+    <td>{% if editing %}<input name="importe_pago" type="number" min="0" step="any" aria-label="Importe" value="{{ line.importe|default('') }}">{% else %}{{ line.importe|amount(currency) }}{% endif %}</td>
+    {% if editing %}<td><button type="button" data-remove-deposit class="row-action edit-record" aria-label="Quitar línea">⌫</button></td>{% endif %}
+</tr>
+{% endmacro %}
+{% block body %}
+{% set account = accounts|selectattr('id','equalto',header.cuenta_bancaria)|first %}
+{% set currency = account.codigo if account else '' %}
+<header class="editor-heading transaction-heading"><h1>Depósito Bancario{% if item %} · {{ item }}{% endif %}</h1></header>
+<div class="record-toolbar">
+{% if editing %}
+    <button class="action-save" form="deposit-form" name="accion" value="guardar">Guardar</button>
+    <a class="button action-cancel" href="{{ url_for('bank_deposit',item=item) if item else url_for('listing',section='depositos_bancarios') }}">Cancelar</a>
+{% else %}
+    {{ list_link('depositos_bancarios') }}
+    <a class="button action-save" href="{{ url_for('bank_deposit') }}">＋ Nuevo</a>
+    {% if not header.anulado %}
+    {% if not header.aprobado %}<a class="button" href="{{ url_for('bank_deposit',item=item,editar=1) }}">Editar</a>{% endif %}
+    <form method="post">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ header.version }}">
+        {% if header.aprobado %}
+        <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar este depósito?">Desaprobar</button>
+        {% else %}
+        <button class="action-save" name="accion" value="aprobar">Aprobar</button>
+        {% endif %}
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular este depósito?">Anular</button>
+    </form>
+    {% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        {% if linked_journal %}<a href="{{ url_for('manual_journal',item=linked_journal.id) }}">Ver Asiento Contable</a>{% endif %}
+        {% with history_resource='depositos_bancarios', history_item=item %}{% include '_history_link.html' %}{% endwith %}
+    </div></details>
+{% endif %}
+</div>
+
+{% if editing %}<form id="deposit-form" method="post" class="document-editor">{{ csrf() }}
+{% if item %}<input type="hidden" name="version" value="{{ header.version }}">{% endif %}
+{% else %}<div class="document-editor">{% endif %}
+    <section class="card purchase-header"><div class="grid">
+        <label>Número<input readonly value="{{ item or 'Asignado al guardar' }}"></label>
+        <label>Fecha<input type="date" name="fecha" value="{{ header.fecha }}" required {% if not editing %}readonly{% endif %}></label>
+        <label>Sucursal<select name="sucursal" required {% if not editing %}disabled{% endif %}>{{ options(branches,header.sucursal) }}</select></label>
+        <label>Cuenta bancaria<select name="cuenta_bancaria" required data-deposit-account {% if not editing %}disabled{% endif %}>
+            <option value="">Seleccionar</option>
+            {% for option in accounts %}
+            <option value="{{ option.id }}" data-currency="{{ option.moneda }}" data-code="{{ option.codigo }}"
+                    {% if header.cuenta_bancaria == option.id %}selected{% endif %}>{{ option.nombre }}</option>
+            {% endfor %}
+        </select></label>
+        <label>Moneda<input readonly value="{{ currency }}" data-deposit-currency></label>
+        <label>Tasa de cambio<input name="tasa_cambio" type="number" step="0.00000001" min="0.00000001" value="{{ header.tasa_cambio|default('1') }}" required {% if not editing %}readonly{% endif %}></label>
+        <label>Comentario<input name="comentario" value="{{ header.comentario|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
+        <div class="purchase-flags">{{ transaction_status(header.aprobado if item else false,header.anulado if item else false) }}</div>
+    </div></section>
+    <section class="card table-wrap">
+        {% if editing %}<button type="button" class="secondary" data-add-deposit>Agregar línea</button>{% endif %}
+        <table class="entry-table finance-detail-table deposit-table">
+            <colgroup><col class="finance-name"><col class="finance-name"><col><col class="finance-amount">{% if editing %}<col class="finance-actions">{% endif %}</colgroup>
+            <thead><tr><th>Tipo de pago</th><th>Cheque de cliente</th><th>Comentario</th><th>Importe</th>{% if editing %}<th>Acciones</th>{% endif %}</tr></thead>
+            <tbody data-deposit-lines>{% for line in lines %}{{ deposit_row(line) }}{% endfor %}</tbody>
+            <tfoot><tr><th colspan="3">Total depositado</th><td>{{ total|amount(currency) }}</td>{% if editing %}<td></td>{% endif %}</tr></tfoot>
+        </table>
+        {% if editing %}<template data-deposit-template>{{ deposit_row({}) }}</template>{% endif %}
+    </section>
+    <section class="card table-wrap"><h2>Auditoría</h2>{{ audit_grid(audit) }}</section>
+{% if editing %}</form>
+<script src="{{ url_for('static',filename='bank-deposit.js') }}" defer></script>
+{% else %}</div>{% endif %}
+{% endblock %}
