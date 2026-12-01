@@ -78,7 +78,7 @@ class BankDepositTest(unittest.TestCase):
         path = "/finanzas/depositos/nuevo" if item is None else f"/finanzas/depositos/{item}"
         token, version = self.form(path)
         data = {"csrf": token, "accion": "guardar", "fecha": date.today().isoformat(), "sucursal": self.branch,
-                "cuenta_bancaria": self.bank_pyg, "tasa_cambio": "1", "comentario": comment,
+                "cuenta_bancaria": self.bank_pyg, "comentario": comment,
                 "numero_boleta": boleta, "tipo_pago": [], "cheque_cliente": [], "comentario_pago": [], "importe_pago": []}
         for payment, cheque, amount in lines:
             data["tipo_pago"].append(str(payment))
@@ -199,7 +199,7 @@ class BankDepositTest(unittest.TestCase):
 
         token, _ = self.form("/finanzas/depositos/nuevo")
         data = {"csrf": token, "accion": "guardar", "fecha": date.today().isoformat(), "sucursal": self.branch,
-                "cuenta_bancaria": self.bank_pyg, "tasa_cambio": "1", "comentario": "",
+                "cuenta_bancaria": self.bank_pyg, "comentario": "",
                 "tipo_pago": [str(self.cash_pyg), str(self.cash_pyg)], "cheque_cliente": [""],
                 "comentario_pago": ["", ""], "importe_pago": ["1", "2"]}
         response = self.client.post("/finanzas/depositos/nuevo", data=data, headers=ajax)
@@ -236,8 +236,38 @@ class BankDepositTest(unittest.TestCase):
     def test_pestanas_pagos_y_auditoria(self):
         page = self.client.get("/finanzas/depositos/nuevo").get_data(as_text=True)
         self.assertIn('data-tab="pagos"', page)
+        self.assertIn('data-tab="terminos"', page)
         self.assertIn('data-tab="auditoria"', page)
         self.assertIn("data-deposit-validation-dialog", page)
+        self.assertIn('data-precision-source="cuenta_bancaria"', page)
+
+    def test_terminos_guardan_y_muestran_las_tasas_con_los_decimales_de_cada_moneda(self):
+        response = self.save([(self.cash_pyg, None, 1234567)])
+        item = self.item_from(response)
+        with application.connection() as db:
+            row = db.execute("SELECT tasa_cambio,tasa_secundaria FROM depositos_bancarios WHERE id=%s", (item,)).fetchone()
+        self.assertEqual(row["tasa_cambio"], 1)
+        self.assertGreater(row["tasa_secundaria"], 1)
+        page = self.client.get(f"/finanzas/depositos/{item}").get_data(as_text=True)
+        self.assertRegex(page, r'data-deposit-rate value="1"')
+        self.assertRegex(page, r'data-deposit-secondary data-precision="2" value="[\d.]+,\d{2}"')
+        self.assertIn('data-deposit-total>1.234.567<', page)
+        self.assertNotIn('name="tasa_cambio"', page)
+        self.act(item, "anular")
+
+        data = self.client.get(f"/finanzas/depositos/datos?cuenta={self.bank_pyg}&fecha={date.today().isoformat()}")
+        self.assertEqual(data.status_code, 200)
+        self.assertEqual(data.get_json()["tasa"], "1")
+        self.assertTrue(data.get_json()["secundaria"])
+        self.assertEqual(self.client.get(f"/finanzas/depositos/datos?cuenta={self.bank_pyg}&fecha=mal").status_code, 400)
+
+    def test_listado_tiene_columna_acciones_con_el_icono_de_ver(self):
+        item = self.item_from(self.save([(self.cash_pyg, None, 100)]))
+        page = self.client.get("/listado/depositos_bancarios").get_data(as_text=True)
+        self.assertIn('class="record-actions">Acciones<', page)
+        self.assertIn(f'href="/finanzas/depositos/{item}"', page)
+        self.assertIn("Ver depósito bancario", page)
+        self.act(item, "anular")
 
 
 if __name__ == "__main__":

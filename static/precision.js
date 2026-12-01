@@ -1,5 +1,5 @@
 const numericPrecision = (() => {
-    const selector = 'input[type="number"]:is([name="cantidad"], [name="precio"], [name="costo"], [name="importe"], [name="cuota_importe"], [name="fondo"], [name^="declarado_"], [name^="fisico_"], [name^="cantidad_"], #pos-payment-amount)';
+    const selector = 'input[type="number"]:is([name="cantidad"], [name="precio"], [name="costo"], [name="importe"], [name="importe_pago"], [name="cuota_importe"], [name="fondo"], [name^="declarado_"], [name^="fisico_"], [name^="cantidad_"], #pos-payment-amount)';
     const mirrors = new WeakMap();
     const formatters = new Map();
 

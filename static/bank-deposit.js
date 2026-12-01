@@ -3,6 +3,45 @@
     if (!form) return;
     const account = form.querySelector('[data-deposit-account]');
     const currency = form.querySelector('[data-deposit-currency]');
+    const rateField = form.querySelector('[data-deposit-rate]');
+    const secondaryField = form.querySelector('[data-deposit-secondary]');
+    const totalCell = form.querySelector('[data-deposit-total]');
+    let rateRequest;
+
+    const places = () => Number(account.selectedOptions[0]?.dataset.precision || 0);
+    const format = (value, decimals) => new Intl.NumberFormat('es-PY', {
+        minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: 'always'
+    }).format(value).replace(/(?<=\d)[\s\u00a0\u202f](?=\d)/g, '.');
+
+    function showTotal() {
+        let total = 0;
+        for (const input of form.querySelectorAll('[name="importe_pago"]')) total += Number(input.value) || 0;
+        totalCell.textContent = format(total, places());
+    }
+
+    function showRates(rate, secondary, message) {
+        rateField.value = rate ? format(Number(rate), places()) : message;
+        secondaryField.value = secondary ? format(Number(secondary), Number(secondaryField.dataset.precision || 0)) : message;
+    }
+
+    async function loadRates() {
+        rateRequest?.abort();
+        const date = form.elements.fecha.value;
+        if (!account.value || !date) return showRates('', '', '');
+        const controller = new AbortController();
+        rateRequest = controller;
+        showRates('', '', 'Consultando…');
+        try {
+            const url = new URL(form.dataset.ratesUrl, window.location.href);
+            url.search = new URLSearchParams({cuenta: account.value, fecha: date});
+            const response = await fetch(url, {signal: controller.signal, cache: 'no-store'});
+            if (!response.ok) throw new Error();
+            const {tasa, secundaria} = await response.json();
+            if (rateRequest === controller) showRates(tasa, secundaria, 'Sin cotización activa');
+        } catch {
+            if (!controller.signal.aborted) showRates('', '', 'No se pudo consultar');
+        }
+    }
 
     function applyRow(row) {
         const selected = account.selectedOptions[0];
@@ -22,18 +61,30 @@
         }
         if (cheque.selectedOptions[0]?.disabled) cheque.value = '';
         amount.readOnly = isCheque;
-        if (isCheque) amount.value = cheque.selectedOptions[0]?.dataset.monto || '';
+        if (isCheque) {
+            amount.value = cheque.selectedOptions[0]?.dataset.monto || '';
+            amount.dispatchEvent(new Event('input', {bubbles: true}));
+        }
     }
 
     function applyRows() {
         currency.value = account.selectedOptions[0]?.dataset.code || '';
         for (const row of form.querySelectorAll('[data-deposit-lines] tr')) applyRow(row);
+        showTotal();
     }
 
     form.addEventListener('change', event => {
-        if (event.target === account) return applyRows();
+        if (event.target === account) {
+            applyRows();
+            return loadRates();
+        }
+        if (event.target === form.elements.fecha) return loadRates();
         const row = event.target.closest('[data-deposit-lines] tr');
         if (row) applyRow(row);
+        showTotal();
+    });
+    form.addEventListener('input', event => {
+        if (event.target.matches('[name="importe_pago"]')) showTotal();
     });
 
     form.addEventListener('click', event => {
@@ -44,7 +95,10 @@
             applyRow(row);
             row.querySelector('select').focus();
         }
-        event.target.closest('[data-remove-deposit]')?.closest('tr').remove();
+        if (event.target.closest('[data-remove-deposit]')) {
+            event.target.closest('tr').remove();
+            showTotal();
+        }
     });
 
     const dialog = document.querySelector('[data-deposit-validation-dialog]');

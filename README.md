@@ -912,7 +912,11 @@ En una base que ya tiene finanzas instalada, ejecutá en este orden (es seguro r
 ```
 
 El encabezado tiene el **N.º de boleta** del banco (opcional, hasta 40 caracteres). No puede repetirse en otro depósito
-no anulado de la misma cuenta bancaria. El detalle está en la pestaña **Pagos**, junto a **Auditoría**. Si un dato no
+no anulado de la misma cuenta bancaria. El detalle está en la pestaña **Pagos**, junto a **Auditoría**. La pestaña
+**Términos** muestra, solo lectura, la tasa de cambio de la moneda local (con los decimales de la moneda del depósito) y la
+tasa de la moneda secundaria (con los decimales de la moneda configurada como secundaria); el servidor las toma de la
+cotización vigente a la fecha del depósito y las guarda con el registro. Los importes se editan con separador de miles y
+los decimales de la moneda de la cuenta. Si un dato no
 pasa los controles al guardar, el aviso aparece en una ventana y el formulario conserva todo lo cargado.
 
 Al **aprobar**, el depósito genera el asiento: debita la cuenta contable de la cuenta bancaria por el total y acredita

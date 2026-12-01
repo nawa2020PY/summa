@@ -9122,7 +9122,8 @@ def post_bank_deposit_journal(doc, prepared, action):
     currency = required(journal_currencies(g.user["empresa"], None), "Configurá las dos monedas contables.")
     origin = doc["moneda"]
     rate = Decimal(1) if origin == currency["moneda_principal"] else doc["tasa_cambio"]
-    secondary = rate if origin == currency["moneda_secundaria"] else journal_exchange_rate(g.user["empresa"], currency, issued)
+    secondary = doc.get("tasa_secundaria") or (
+        rate if origin == currency["moneda_secundaria"] else journal_exchange_rate(g.user["empresa"], currency, issued))
     if not secondary or min(rate, secondary) <= 0:
         raise ValueError("Falta una tasa de cambio válida para el depósito bancario.")
     total = sum(line["importe"] for line in prepared)
@@ -9162,7 +9163,7 @@ def bank_deposit(item):
         if action == "guardar":
             if doc and doc["aprobado"]:
                 raise ValueError("Desaprobá el depósito antes de editarlo.")
-            header = {k: field(k) for k in ("fecha", "sucursal", "cuenta_bancaria", "tasa_cambio", "numero_boleta", "comentario")}
+            header = {k: field(k) for k in ("fecha", "sucursal", "cuenta_bancaria", "numero_boleta", "comentario")}
             header["fecha"] = date.fromisoformat(required(header["fecha"], "Ingresá la fecha."))
             header["numero_boleta"] = (header["numero_boleta"] or "").strip() or None
             if header["numero_boleta"] and len(header["numero_boleta"]) > 40:
@@ -9172,9 +9173,9 @@ def bank_deposit(item):
             account = required(one("SELECT moneda FROM cuentas_bancarias WHERE id=%s AND activo",
                                    header["cuenta_bancaria"]), "Seleccioná una cuenta bancaria activa.")
             header["moneda"] = account["moneda"]
-            header["tasa_cambio"] = money(header["tasa_cambio"], 8)
-            if header["tasa_cambio"] <= 0:
-                raise ValueError("Ingresá una tasa de cambio mayor que cero.")
+            header["tasa_cambio"], header["tasa_secundaria"] = receipt_rates(header["moneda"], header["fecha"])
+            if not header["tasa_cambio"] or not header["tasa_secundaria"]:
+                raise ValueError("Falta una cotización aplicable al depósito.")
             if header["numero_boleta"] and one("""SELECT 1 FROM depositos_bancarios WHERE cuenta_bancaria=%s
                     AND lower(numero_boleta)=lower(%s) AND NOT anulado AND id IS DISTINCT FROM %s""",
                                                header["cuenta_bancaria"], header["numero_boleta"], item):
@@ -9187,10 +9188,11 @@ def bank_deposit(item):
                 sql("DELETE FROM depositos_bancarios_valores WHERE deposito=%s", item)
             else:
                 item = one("""INSERT INTO depositos_bancarios
-                              (empresa_id,fecha,sucursal,cuenta_bancaria,moneda,tasa_cambio,numero_boleta,comentario,creado_por)
-                              VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                              (empresa_id,fecha,sucursal,cuenta_bancaria,moneda,tasa_cambio,tasa_secundaria,numero_boleta,comentario,creado_por)
+                              VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                            g.user.get("empresa"), header["fecha"], header["sucursal"], header["cuenta_bancaria"],
-                           header["moneda"], header["tasa_cambio"], header["numero_boleta"], header["comentario"], actor)["id"]
+                           header["moneda"], header["tasa_cambio"], header["tasa_secundaria"], header["numero_boleta"],
+                           header["comentario"], actor)["id"]
             for line, value in enumerate(prepared, 1):
                 sql("""INSERT INTO depositos_bancarios_valores
                        (deposito,linea,tipo_pago,cheque_cliente,comentario,importe) VALUES(%s,%s,%s,%s,%s,%s)""",
@@ -9225,9 +9227,10 @@ def bank_deposit(item):
 
     editing = doc is None or (not doc["aprobado"] and not doc["anulado"] and request.args.get("editar") == "1")
     header = dict(doc or {}, **(one("SELECT CURRENT_DATE AS fecha") if doc is None else {}))
-    if doc is None:
-        header["tasa_cambio"] = 1
     accounts, payment_options = bank_deposit_options(doc["cuenta_bancaria"] if doc else None)
+    base = journal_currencies(g.user["empresa"], None) or {"dec_secundaria": 2, "secundaria": ""}
+    if doc and doc["tasa_secundaria"] is None and base.get("moneda_secundaria"):
+        header["tasa_secundaria"] = journal_exchange_rate(g.user["empresa"], base, doc["fecha"])
     audit = {label: (doc or {}).get(key) for key, label in {
         **{k: v for k, v in AUDIT_FIELDS.items() if not k.startswith("inactivado")},
         "aprobado_en": "Fecha de aprobación", "aprobado_por": "Usuario de aprobación",
@@ -9238,7 +9241,26 @@ def bank_deposit(item):
     return render_template("bank_deposit.html", linked_journal=transaction_journal("DB", item) if item else None,
                            item=item, header=header, editing=editing, audit=audit, lines=lines, total=total,
                            accounts=accounts, payment_options=payment_options, branches=option_rows("sucursales"),
-                           cheque_options=bank_deposit_cheque_options(item) if editing else [])
+                           cheque_options=bank_deposit_cheque_options(item) if editing else [],
+                           secondary_precision=base["dec_secundaria"], secondary_code=base["secundaria"])
+
+
+@app.get("/finanzas/depositos/datos")
+def bank_deposit_rates():
+    security_guard("registros", "depositos_bancarios", "ver", "finanzas")
+    if not g.get("bank_deposits"):
+        abort(404)
+    try:
+        issued = date.fromisoformat(request.args.get("fecha", ""))
+    except ValueError:
+        abort(400)
+    account = one("SELECT moneda FROM cuentas_bancarias WHERE id=%s", request.args.get("cuenta", type=int))
+    if account is None:
+        abort(404)
+    rate, secondary = receipt_rates(account["moneda"], issued)
+    response = make_response({"tasa": str(rate) if rate else "", "secundaria": str(secondary) if secondary else ""})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def financial_commission_account(concept):

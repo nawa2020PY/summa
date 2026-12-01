@@ -67,7 +67,7 @@
         </div>
     </form>
     {% if catalog_mutable %}<form id="delete-records" method="post" action="{{url_for('catalog_delete',table=section)}}" data-confirm-action="borrar" data-confirm="¿Eliminar los registros marcados?">{{csrf()}}</form>{% endif %}
-    {% set has_actions = section in cat or section in types or section in stock_types or section in ['sesiones','asientos_contables','cierres_contables','movimientos_financieros','movimientos_stock','ordenes_venta','ordenes_compra','costos_articulos'] or (section=='conteos' and g.user.rol=='Administrador') %}
+    {% set has_actions = section in cat or section in types or section in stock_types or section in ['sesiones','asientos_contables','cierres_contables','movimientos_financieros','depositos_bancarios','movimientos_stock','ordenes_venta','ordenes_compra','costos_articulos'] or (section=='conteos' and g.user.rol=='Administrador') %}
     <div class="records-scroll{% if section == 'cuentas_contables' %} accounts-scroll{% endif %}">
         <table class="records-table">
             <thead><tr>
@@ -120,6 +120,7 @@
                         {% elif section=='asientos_contables' %}{{row_action(url_for('manual_journal',item=r.id),'Ver asiento','view-record','◉')}}
                         {% elif section=='cierres_contables' %}{{row_action(url_for('accounting_closure',item=r.id),'Ver cierre','view-record','◉')}}
                         {% elif section=='movimientos_financieros' %}{{row_action(url_for('financial_movement',item=r.id),'Ver movimiento financiero','view-record','◉')}}
+                        {% elif section=='depositos_bancarios' %}{{row_action(url_for('bank_deposit',item=r.id),'Ver depósito bancario','view-record','◉')}}
                         {% elif section=='ordenes_venta' %}{{row_action(url_for('sale_order',item=r.id),'Ver orden de venta','view-record','◉')}}
                         {% elif section=='ordenes_compra' %}{{row_action(url_for('purchase_order',item=r.id),'Ver orden de compra','view-record','◉')}}
                         {% elif section in stock_types %}{{row_action(url_for('stock_document',section=section,item=r.id),'Ver Documento de Stock','view-record','◉')}}

@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS public.depositos_bancarios_valores (
 ALTER TABLE public.depositos_bancarios
     ADD COLUMN IF NOT EXISTS numero_boleta text CHECK (numero_boleta IS NULL OR btrim(numero_boleta) <> '');
 
+ALTER TABLE public.depositos_bancarios
+    ADD COLUMN IF NOT EXISTS tasa_secundaria numeric(20,8) CHECK (tasa_secundaria IS NULL OR tasa_secundaria > 0);
+
 CREATE UNIQUE INDEX IF NOT EXISTS depositos_bancarios_boleta_uidx
     ON public.depositos_bancarios (coalesce(empresa_id,0), cuenta_bancaria, lower(numero_boleta))
     WHERE numero_boleta IS NOT NULL AND NOT anulado;
