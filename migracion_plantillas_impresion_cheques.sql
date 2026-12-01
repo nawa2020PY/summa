@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS public.plantillas_impresion_cheques (
     empresa_id bigint NOT NULL DEFAULT public.nawa_empresa() REFERENCES public.empresas(id),
     ancho_mm numeric(8,2) NOT NULL CHECK (ancho_mm > 20 AND ancho_mm <= 400),
     alto_mm numeric(8,2) NOT NULL CHECK (alto_mm > 20 AND alto_mm <= 300),
+    talon_mm numeric(8,2) NOT NULL DEFAULT 45 CHECK (talon_mm >= 0 AND talon_mm <= 120),
     campos jsonb NOT NULL DEFAULT '[]'::jsonb,
     version integer NOT NULL DEFAULT 1,
     creado_en timestamptz NOT NULL DEFAULT now(),
@@ -11,6 +12,24 @@ CREATE TABLE IF NOT EXISTS public.plantillas_impresion_cheques (
     editado_por text,
     CHECK (jsonb_typeof(campos) = 'array')
 );
+
+ALTER TABLE public.plantillas_impresion_cheques
+    ADD COLUMN IF NOT EXISTS talon_mm numeric(8,2);
+UPDATE public.plantillas_impresion_cheques SET talon_mm=45 WHERE talon_mm IS NULL;
+ALTER TABLE public.plantillas_impresion_cheques
+    ALTER COLUMN talon_mm SET DEFAULT 45,
+    ALTER COLUMN talon_mm SET NOT NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname='plantillas_impresion_cheques_talon_mm_check'
+    ) THEN
+        ALTER TABLE public.plantillas_impresion_cheques
+            ADD CONSTRAINT plantillas_impresion_cheques_talon_mm_check
+            CHECK (talon_mm >= 0 AND talon_mm <= 120);
+    END IF;
+END $$;
 
 DO $$
 BEGIN

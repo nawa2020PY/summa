@@ -92,7 +92,7 @@
     }
 
     function recordUrl(url) {
-        return /^\/(?:catalogo\/[^/]+\/(?:vista|editar)(?:\/\d+)?|ficha\/[^/]+|documento\/\d+|nuevo\/[^/]+(?:\/\d+)?|ventas\/(?:recibos\/(?:nuevo|\d+)|\d+\/editar|ordenes\/(?:nueva|\d+))|compras\/(?:\d+\/editar|ordenes\/(?:nueva|\d+))|inventario\/(?:documentos\/[^/]+\/(?:nuevo|\d+)|conteos\/nuevo|[^/]+\/\d+)|seguridad\/historia\/(?:opciones|reportes|[a-z_]+\/\d+)|seguridad\/perfiles\/(?:nuevo|\d+)|configuracion\/opciones|contabilidad\/asientos\/\d+|caja\/(?:abrir|\d+)|finanzas\/(?:movimientos|cambio-divisas|pagos-proveedores)\/(?:nuevo|\d+))\/?$/.test(url.pathname);
+        return /^\/(?:catalogo\/[^/]+\/(?:vista|editar)(?:\/\d+)?|ficha\/[^/]+|documento\/\d+|nuevo\/[^/]+(?:\/\d+)?|ventas\/(?:recibos\/(?:nuevo|\d+)|\d+\/editar|ordenes\/(?:nueva|\d+))|compras\/(?:\d+\/editar|ordenes\/(?:nueva|\d+))|inventario\/(?:documentos\/[^/]+\/(?:nuevo|\d+)|conteos\/nuevo|[^/]+\/\d+)|seguridad\/historia\/(?:opciones|reportes|[a-z_]+\/\d+)|seguridad\/perfiles\/(?:nuevo|\d+)|configuracion\/opciones|contabilidad\/asientos\/\d+|caja\/(?:abrir|\d+)|finanzas\/(?:movimientos|cambio-divisas|pagos-proveedores|depositos|conciliaciones)\/(?:nuevo|\d+)|finanzas\/chequeras\/\d+\/plantilla-impresion|finanzas\/cheques-propios\/\d+\/imprimir)\/?$/.test(url.pathname);
     }
 
     function identity(url) {

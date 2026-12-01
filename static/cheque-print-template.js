@@ -6,37 +6,87 @@
     const fieldsInput = form.querySelector('[data-template-fields]');
     const widthInput = form.querySelector('[data-template-width]');
     const heightInput = form.querySelector('[data-template-height]');
+    const stubInput = form.querySelector('[data-template-stub]');
     const props = form.querySelector('[data-field-props]');
     const fontInput = form.querySelector('[data-prop-font]');
     const widthProp = form.querySelector('[data-prop-width]');
     const alignInput = form.querySelector('[data-prop-align]');
     const positionText = form.querySelector('[data-prop-position]');
     const dateGuide = paper.querySelector('[data-date-guide]');
+    const perforation = paper.querySelector('[data-perforation]');
+    const stubZone = paper.querySelector('[data-stub-zone]');
     const sample = JSON.parse(paper.dataset.sample || '{}');
     const labels = JSON.parse(paper.dataset.labels || '{}');
-    const models = {
-        'Al día': JSON.parse(paper.dataset.modelAlDia || '[]'),
-        'Diferido': JSON.parse(paper.dataset.modelDiferido || '[]'),
+
+    const parseModel = (raw) => JSON.parse(raw || '[]');
+    let models = {
+        'Al día': parseModel(paper.dataset.modelAlDia),
+        'Diferido': parseModel(paper.dataset.modelDiferido),
     };
+
+    const bodyDefaults = {
+        'Al día': [
+            { clave: 'monto', x: 128, y: 8, ancho: 40, fuente: 12, alineacion: 'right' },
+            { clave: 'fecha_emision_dia', x: 100, y: 28, ancho: 10, fuente: 11, alineacion: 'center' },
+            { clave: 'fecha_emision_mes', x: 114, y: 28, ancho: 10, fuente: 11, alineacion: 'center' },
+            { clave: 'fecha_emision_anio', x: 128, y: 28, ancho: 16, fuente: 11, alineacion: 'center' },
+            { clave: 'beneficiario', x: 45, y: 38, ancho: 120, fuente: 11, alineacion: 'left' },
+            { clave: 'monto_letras', x: 45, y: 48, ancho: 120, fuente: 10, alineacion: 'left' },
+        ],
+        'Diferido': [
+            { clave: 'monto', x: 132, y: 7, ancho: 38, fuente: 12, alineacion: 'right' },
+            { clave: 'fecha_emision_dia', x: 78, y: 28, ancho: 8, fuente: 10, alineacion: 'center' },
+            { clave: 'fecha_emision_mes', x: 88, y: 28, ancho: 8, fuente: 10, alineacion: 'center' },
+            { clave: 'fecha_emision_anio', x: 98, y: 28, ancho: 14, fuente: 10, alineacion: 'center' },
+            { clave: 'fecha_vencimiento_dia', x: 126, y: 28, ancho: 8, fuente: 10, alineacion: 'center' },
+            { clave: 'fecha_vencimiento_mes', x: 136, y: 28, ancho: 8, fuente: 10, alineacion: 'center' },
+            { clave: 'fecha_vencimiento_anio', x: 146, y: 28, ancho: 14, fuente: 10, alineacion: 'center' },
+            { clave: 'beneficiario', x: 48, y: 40, ancho: 118, fuente: 11, alineacion: 'left' },
+            { clave: 'monto_letras', x: 48, y: 50, ancho: 118, fuente: 10, alineacion: 'left' },
+        ],
+    };
+    const stubDefaults = {
+        'Al día': [
+            { clave: 'talon_numero', x: 3, y: 5, ancho: 38, fuente: 9, alineacion: 'left' },
+            { clave: 'talon_fecha', x: 3, y: 16, ancho: 38, fuente: 9, alineacion: 'left' },
+            { clave: 'talon_beneficiario', x: 3, y: 28, ancho: 38, fuente: 8, alineacion: 'left' },
+            { clave: 'talon_monto', x: 3, y: 48, ancho: 38, fuente: 9, alineacion: 'left' },
+            { clave: 'talon_concepto', x: 3, y: 58, ancho: 38, fuente: 8, alineacion: 'left' },
+        ],
+        'Diferido': [
+            { clave: 'talon_numero', x: 3, y: 4, ancho: 38, fuente: 9, alineacion: 'left' },
+            { clave: 'talon_fecha', x: 3, y: 14, ancho: 38, fuente: 8, alineacion: 'left' },
+            { clave: 'talon_fecha_pago', x: 3, y: 24, ancho: 38, fuente: 8, alineacion: 'left' },
+            { clave: 'talon_beneficiario', x: 3, y: 34, ancho: 38, fuente: 8, alineacion: 'left' },
+            { clave: 'talon_monto', x: 3, y: 50, ancho: 38, fuente: 9, alineacion: 'left' },
+            { clave: 'talon_concepto', x: 3, y: 60, ancho: 38, fuente: 8, alineacion: 'left' },
+        ],
+    };
+
+    const buildModel = (kind, stubMm) => {
+        const stub = Number(stubMm) || 0;
+        return [
+            ...stubDefaults[kind].map((field) => ({ ...field })),
+            ...bodyDefaults[kind].map((field) => ({ ...field, x: field.x + stub })),
+        ];
+    };
+
     const defaults = {};
-    for (const list of Object.values(models)) {
-        for (const field of list) {
-            defaults[field.clave] = {
-                x: field.x, y: field.y, ancho: field.ancho, fuente: field.fuente, alineacion: field.alineacion,
-            };
+    const refreshDefaults = () => {
+        for (const key of Object.keys(defaults)) delete defaults[key];
+        for (const kind of ['Al día', 'Diferido']) {
+            for (const field of buildModel(kind, stubInput.value)) {
+                defaults[field.clave] = {
+                    x: field.x, y: field.y, ancho: field.ancho, fuente: field.fuente, alineacion: field.alineacion,
+                };
+            }
         }
-    }
-    Object.assign(defaults, {
-        fecha_emision: defaults.fecha_emision || { x: 45, y: 22, ancho: 44, fuente: 9, alineacion: 'left' },
-        fecha_vencimiento: { x: 100, y: 30, ancho: 44, fuente: 11, alineacion: 'left' },
-        numero_cheque: { x: 78, y: 8, ancho: 36, fuente: 10, alineacion: 'left' },
-        fecha_emision_dia: defaults.fecha_emision_dia || { x: 100, y: 30, ancho: 10, fuente: 11, alineacion: 'center' },
-        fecha_emision_mes: defaults.fecha_emision_mes || { x: 114, y: 30, ancho: 10, fuente: 11, alineacion: 'center' },
-        fecha_emision_anio: defaults.fecha_emision_anio || { x: 128, y: 30, ancho: 16, fuente: 11, alineacion: 'center' },
-        fecha_vencimiento_dia: defaults.fecha_vencimiento_dia || { x: 100, y: 30, ancho: 10, fuente: 11, alineacion: 'center' },
-        fecha_vencimiento_mes: defaults.fecha_vencimiento_mes || { x: 114, y: 30, ancho: 10, fuente: 11, alineacion: 'center' },
-        fecha_vencimiento_anio: defaults.fecha_vencimiento_anio || { x: 128, y: 30, ancho: 16, fuente: 11, alineacion: 'center' },
-    });
+        Object.assign(defaults, {
+            fecha_emision: { x: Number(stubInput.value || 0) + 70, y: 26, ancho: 36, fuente: 10, alineacion: 'left' },
+            fecha_vencimiento: { x: Number(stubInput.value || 0) + 118, y: 26, ancho: 36, fuente: 10, alineacion: 'left' },
+            numero_cheque: { x: Number(stubInput.value || 0) + 78, y: 8, ancho: 36, fuente: 10, alineacion: 'left' },
+        });
+    };
 
     let fields = JSON.parse(fieldsInput.value || '[]');
     let selected = null;
@@ -53,8 +103,22 @@
     };
 
     const syncSize = () => {
-        paper.style.setProperty('--cheque-width', `${widthInput.value || 175}mm`);
-        paper.style.setProperty('--cheque-height', `${heightInput.value || 76}mm`);
+        const stub = Number(stubInput.value || 0);
+        const width = Number(widthInput.value || 175);
+        const height = Number(heightInput.value || 76);
+        paper.style.setProperty('--stub-width', `${stub}mm`);
+        paper.style.setProperty('--cheque-width', `${width}mm`);
+        paper.style.setProperty('--cheque-height', `${height}mm`);
+        if (perforation) perforation.style.left = `${stub}mm`;
+        if (stubZone) {
+            stubZone.style.width = `${stub}mm`;
+            stubZone.hidden = stub <= 0;
+        }
+        refreshDefaults();
+        models = {
+            'Al día': buildModel('Al día', stub),
+            'Diferido': buildModel('Diferido', stub),
+        };
     };
 
     const persist = () => {
@@ -73,7 +137,7 @@
             button.classList.toggle('is-current-model', button.dataset.chequeModel === activeModel);
         }
         if (dateGuide) {
-            dateGuide.textContent = activeModel === 'Diferido' ? 'Vto DD · MM · AAAA' : 'Emisión DD · MM · AAAA';
+            dateGuide.textContent = activeModel === 'Diferido' ? 'Emisión · Pago' : 'Emisión DD · MM · AAAA';
         }
     };
 
@@ -95,7 +159,7 @@
         for (const node of [...paper.querySelectorAll('[data-field]')]) node.remove();
         for (const field of fields) {
             const node = document.createElement('div');
-            node.className = 'cheque-field-box';
+            node.className = 'cheque-field-box' + (String(field.clave).startsWith('talon_') ? ' is-stub-field' : '');
             node.dataset.field = field.clave;
             node.style.left = `${field.x}mm`;
             node.style.top = `${field.y}mm`;
@@ -158,7 +222,7 @@
             const key = toggle.value;
             if (toggle.checked) {
                 if (!fields.some((item) => item.clave === key)) {
-                    fields.push({ clave: key, ...(defaults[key] || { x: 20, y: 20, ancho: 40, fuente: 10, alineacion: 'left' }) });
+                    fields.push({ clave: key, ...(defaults[key] || { x: 3, y: 20, ancho: 30, fuente: 9, alineacion: 'left' }) });
                 }
             } else {
                 fields = fields.filter((item) => item.clave !== key);
@@ -172,9 +236,12 @@
         activeModel = kind;
         widthInput.value = paper.dataset.standardWidth || '175';
         heightInput.value = paper.dataset.standardHeight || '76';
-        fields = (models[kind] || models['Al día']).map((field) => ({ ...field }));
-        selected = null;
+        if (stubInput.value === '' || Number(stubInput.value) < 0) {
+            stubInput.value = paper.dataset.defaultStub || '45';
+        }
         syncSize();
+        fields = buildModel(kind, stubInput.value).map((field) => ({ ...field }));
+        selected = null;
         render();
     };
 
@@ -183,6 +250,10 @@
     }
     widthInput.addEventListener('input', syncSize);
     heightInput.addEventListener('input', syncSize);
+    stubInput.addEventListener('input', () => {
+        syncSize();
+        render();
+    });
     fontInput.addEventListener('change', () => {
         const field = fields.find((item) => item.clave === selected);
         if (!field) return;

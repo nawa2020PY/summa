@@ -3310,18 +3310,25 @@ CHEQUE_PRINT_FIELDS = (
     ("fecha_emision_mes", "Mes de emisión"),
     ("fecha_emision_anio", "Año de emisión"),
     ("fecha_emision", "Fecha de emisión"),
-    ("fecha_vencimiento_dia", "Día de vencimiento"),
-    ("fecha_vencimiento_mes", "Mes de vencimiento"),
-    ("fecha_vencimiento_anio", "Año de vencimiento"),
-    ("fecha_vencimiento", "Fecha de vencimiento"),
+    ("fecha_vencimiento_dia", "Día de pago"),
+    ("fecha_vencimiento_mes", "Mes de pago"),
+    ("fecha_vencimiento_anio", "Año de pago"),
+    ("fecha_vencimiento", "Fecha de pago"),
     ("beneficiario", "Beneficiario"),
     ("monto_letras", "Importe en letras"),
     ("numero_cheque", "Número de cheque"),
+    ("talon_numero", "Talón · Número"),
+    ("talon_fecha", "Talón · Fecha"),
+    ("talon_fecha_pago", "Talón · Fecha de pago"),
+    ("talon_beneficiario", "Talón · Beneficiario"),
+    ("talon_monto", "Talón · Importe"),
+    ("talon_concepto", "Talón · Concepto"),
 )
-# Resolución BCP 3/2017: 175 × 76 mm (±1), sin talón. Formato único de plaza.
+# Resolución BCP 3/2017: cuerpo 175 × 76 mm. El talón lo define cada banco.
 CHEQUE_PRINT_STANDARD_SIZE = (Decimal("175"), Decimal("76"))
-# Cheque al día / a la vista (CHEQUE VISTA): fecha de emisión en DD MM AAAA.
-CHEQUE_PRINT_MODEL_AL_DIA = (
+CHEQUE_PRINT_DEFAULT_STUB = Decimal("45")
+# Coordenadas del cuerpo relativas al borde izquierdo del cheque (sin talón).
+CHEQUE_PRINT_BODY_AL_DIA = (
     {"clave": "monto", "x": 128, "y": 8, "ancho": 40, "fuente": 12, "alineacion": "right"},
     {"clave": "fecha_emision_dia", "x": 100, "y": 28, "ancho": 10, "fuente": 11, "alineacion": "center"},
     {"clave": "fecha_emision_mes", "x": 114, "y": 28, "ancho": 10, "fuente": 11, "alineacion": "center"},
@@ -3329,21 +3336,37 @@ CHEQUE_PRINT_MODEL_AL_DIA = (
     {"clave": "beneficiario", "x": 45, "y": 38, "ancho": 120, "fuente": 11, "alineacion": "left"},
     {"clave": "monto_letras", "x": 45, "y": 48, "ancho": 120, "fuente": 10, "alineacion": "left"},
 )
-# Cheque diferido: fecha de pago/vencimiento en las casillas principales; emisión aparte.
-CHEQUE_PRINT_MODEL_DIFERIDO = (
-    {"clave": "monto", "x": 128, "y": 8, "ancho": 40, "fuente": 12, "alineacion": "right"},
-    {"clave": "fecha_emision_dia", "x": 45, "y": 20, "ancho": 10, "fuente": 9, "alineacion": "center"},
-    {"clave": "fecha_emision_mes", "x": 57, "y": 20, "ancho": 10, "fuente": 9, "alineacion": "center"},
-    {"clave": "fecha_emision_anio", "x": 69, "y": 20, "ancho": 16, "fuente": 9, "alineacion": "center"},
-    {"clave": "fecha_vencimiento_dia", "x": 100, "y": 28, "ancho": 10, "fuente": 11, "alineacion": "center"},
-    {"clave": "fecha_vencimiento_mes", "x": 114, "y": 28, "ancho": 10, "fuente": 11, "alineacion": "center"},
-    {"clave": "fecha_vencimiento_anio", "x": 128, "y": 28, "ancho": 16, "fuente": 11, "alineacion": "center"},
-    {"clave": "beneficiario", "x": 45, "y": 38, "ancho": 120, "fuente": 11, "alineacion": "left"},
-    {"clave": "monto_letras", "x": 45, "y": 48, "ancho": 120, "fuente": 10, "alineacion": "left"},
+# Diferido (Sudameris/Continental): importe arriba a la derecha; FECHA DE EMISIÓN
+# y FECHA DE PAGO en casillas DD-MM-AAAA; luego beneficiario e importe en letras.
+CHEQUE_PRINT_BODY_DIFERIDO = (
+    {"clave": "monto", "x": 132, "y": 7, "ancho": 38, "fuente": 12, "alineacion": "right"},
+    {"clave": "fecha_emision_dia", "x": 78, "y": 28, "ancho": 8, "fuente": 10, "alineacion": "center"},
+    {"clave": "fecha_emision_mes", "x": 88, "y": 28, "ancho": 8, "fuente": 10, "alineacion": "center"},
+    {"clave": "fecha_emision_anio", "x": 98, "y": 28, "ancho": 14, "fuente": 10, "alineacion": "center"},
+    {"clave": "fecha_vencimiento_dia", "x": 126, "y": 28, "ancho": 8, "fuente": 10, "alineacion": "center"},
+    {"clave": "fecha_vencimiento_mes", "x": 136, "y": 28, "ancho": 8, "fuente": 10, "alineacion": "center"},
+    {"clave": "fecha_vencimiento_anio", "x": 146, "y": 28, "ancho": 14, "fuente": 10, "alineacion": "center"},
+    {"clave": "beneficiario", "x": 48, "y": 40, "ancho": 118, "fuente": 11, "alineacion": "left"},
+    {"clave": "monto_letras", "x": 48, "y": 50, "ancho": 118, "fuente": 10, "alineacion": "left"},
+)
+CHEQUE_PRINT_STUB_AL_DIA = (
+    {"clave": "talon_numero", "x": 3, "y": 5, "ancho": 38, "fuente": 9, "alineacion": "left"},
+    {"clave": "talon_fecha", "x": 3, "y": 16, "ancho": 38, "fuente": 9, "alineacion": "left"},
+    {"clave": "talon_beneficiario", "x": 3, "y": 28, "ancho": 38, "fuente": 8, "alineacion": "left"},
+    {"clave": "talon_monto", "x": 3, "y": 48, "ancho": 38, "fuente": 9, "alineacion": "left"},
+    {"clave": "talon_concepto", "x": 3, "y": 58, "ancho": 38, "fuente": 8, "alineacion": "left"},
+)
+CHEQUE_PRINT_STUB_DIFERIDO = (
+    {"clave": "talon_numero", "x": 3, "y": 4, "ancho": 38, "fuente": 9, "alineacion": "left"},
+    {"clave": "talon_fecha", "x": 3, "y": 14, "ancho": 38, "fuente": 8, "alineacion": "left"},
+    {"clave": "talon_fecha_pago", "x": 3, "y": 24, "ancho": 38, "fuente": 8, "alineacion": "left"},
+    {"clave": "talon_beneficiario", "x": 3, "y": 34, "ancho": 38, "fuente": 8, "alineacion": "left"},
+    {"clave": "talon_monto", "x": 3, "y": 50, "ancho": 38, "fuente": 9, "alineacion": "left"},
+    {"clave": "talon_concepto", "x": 3, "y": 60, "ancho": 38, "fuente": 8, "alineacion": "left"},
 )
 CHEQUE_PRINT_MODELS = {
-    "Al día": CHEQUE_PRINT_MODEL_AL_DIA,
-    "Diferido": CHEQUE_PRINT_MODEL_DIFERIDO,
+    "Al día": (CHEQUE_PRINT_STUB_AL_DIA, CHEQUE_PRINT_BODY_AL_DIA),
+    "Diferido": (CHEQUE_PRINT_STUB_DIFERIDO, CHEQUE_PRINT_BODY_DIFERIDO),
 }
 
 
@@ -3351,16 +3374,25 @@ def cheque_print_templates_installed():
     return bool(g.get("cheque_print_templates"))
 
 
-def cheque_print_model_fields(kind):
-    return [dict(field) for field in CHEQUE_PRINT_MODELS.get(kind, CHEQUE_PRINT_MODEL_AL_DIA)]
+def cheque_print_model_fields(kind, stub_mm=None):
+    stub_mm = Decimal(str(stub_mm if stub_mm is not None else CHEQUE_PRINT_DEFAULT_STUB))
+    stub_fields, body_fields = CHEQUE_PRINT_MODELS.get(kind, CHEQUE_PRINT_MODELS["Al día"])
+    fields = [dict(field) for field in stub_fields]
+    for field in body_fields:
+        item = dict(field)
+        item["x"] = float(Decimal(str(item["x"])) + stub_mm)
+        fields.append(item)
+    return fields
 
 
 def default_cheque_print_template(kind="Al día"):
     width, height = CHEQUE_PRINT_STANDARD_SIZE
+    stub = CHEQUE_PRINT_DEFAULT_STUB
     return {
         "ancho_mm": width,
         "alto_mm": height,
-        "campos": cheque_print_model_fields(kind),
+        "talon_mm": stub,
+        "campos": cheque_print_model_fields(kind, stub),
         "version": 1,
     }
 
@@ -3399,14 +3431,16 @@ def sanitize_cheque_print_fields(raw):
 
 
 def load_cheque_print_template(book_id, kind="Al día"):
-    row = one("""SELECT ancho_mm,alto_mm,campos,version FROM plantillas_impresion_cheques WHERE chequera=%s""", book_id)
+    row = one("""SELECT ancho_mm,alto_mm,talon_mm,campos,version FROM plantillas_impresion_cheques WHERE chequera=%s""", book_id)
     if not row:
         return default_cheque_print_template(kind)
+    stub = row["talon_mm"] if row["talon_mm"] is not None else CHEQUE_PRINT_DEFAULT_STUB
     fields = row["campos"] if isinstance(row["campos"], list) else []
     return {
         "ancho_mm": row["ancho_mm"],
         "alto_mm": row["alto_mm"],
-        "campos": sanitize_cheque_print_fields(fields) if fields else cheque_print_model_fields(kind),
+        "talon_mm": stub,
+        "campos": sanitize_cheque_print_fields(fields) if fields else cheque_print_model_fields(kind, stub),
         "version": row["version"],
     }
 
@@ -3423,11 +3457,13 @@ def cheque_print_values(cheque):
     issued = cheque.get("fecha_emision")
     due = cheque.get("fecha_vencimiento")
     date_text = lambda value: value.strftime("%d/%m/%Y") if value else ""
+    amount_text = cheque_print_amount_text(amount, places)
     words = importe_en_letras(amount, cheque["moneda_codigo"], places).upper()
     if places == 0 and not words.endswith(".-"):
         words += ".-"
+    concept = (cheque.get("comentario") or "").strip()
     return {
-        "monto": cheque_print_amount_text(amount, places),
+        "monto": amount_text,
         "fecha_emision_dia": f"{issued.day:02d}" if issued else "",
         "fecha_emision_mes": f"{issued.month:02d}" if issued else "",
         "fecha_emision_anio": f"{issued.year}" if issued else "",
@@ -3439,6 +3475,12 @@ def cheque_print_values(cheque):
         "beneficiario": beneficiary,
         "monto_letras": words,
         "numero_cheque": str(cheque["numero_cheque"]),
+        "talon_numero": str(cheque["numero_cheque"]),
+        "talon_fecha": date_text(issued),
+        "talon_fecha_pago": date_text(due),
+        "talon_beneficiario": beneficiary,
+        "talon_monto": amount_text,
+        "talon_concepto": concept,
     }
 
 
@@ -3460,19 +3502,23 @@ def cheque_print_template(item):
         try:
             width = Decimal(field("ancho_mm"))
             height = Decimal(field("alto_mm"))
+            stub = Decimal(field("talon_mm") or 0)
         except (InvalidOperation, TypeError):
-            raise ValueError("Ingresá el ancho y el alto del cheque en milímetros.")
+            raise ValueError("Ingresá el ancho, el alto y el talón en milímetros.")
         if width <= 20 or height <= 20 or width > 400 or height > 300:
             raise ValueError("El tamaño del cheque debe estar entre 20 y 400 mm de ancho y 20 y 300 mm de alto.")
+        if stub < 0 or stub > 120:
+            raise ValueError("El ancho del talón debe estar entre 0 y 120 mm.")
         fields = sanitize_cheque_print_fields(json.loads(field("campos") or "[]"))
         if one("SELECT 1 FROM plantillas_impresion_cheques WHERE chequera=%s FOR UPDATE", item):
             sql("""UPDATE plantillas_impresion_cheques
-                SET ancho_mm=%s,alto_mm=%s,campos=%s,version=version+1,editado_en=now(),editado_por=%s
-                WHERE chequera=%s""", width, height, Jsonb(fields), g.user["usuario"], item)
+                SET ancho_mm=%s,alto_mm=%s,talon_mm=%s,campos=%s,version=version+1,editado_en=now(),editado_por=%s
+                WHERE chequera=%s""", width, height, stub, Jsonb(fields), g.user["usuario"], item)
         else:
             sql("""INSERT INTO plantillas_impresion_cheques
-                (chequera,empresa_id,ancho_mm,alto_mm,campos,creado_por)
-                VALUES (%s,%s,%s,%s,%s,%s)""", item, g.user["empresa"], width, height, Jsonb(fields), g.user["usuario"])
+                (chequera,empresa_id,ancho_mm,alto_mm,talon_mm,campos,creado_por)
+                VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                item, g.user["empresa"], width, height, stub, Jsonb(fields), g.user["usuario"])
         g.db.commit()
         flash("Plantilla de impresión guardada.", "ok")
         return redirect(url_for("cheque_print_template", item=item), code=303)
@@ -3480,11 +3526,12 @@ def cheque_print_template(item):
     due = today + timedelta(days=30)
     sample_amount = Decimal("1500000")
     sample_places = 0 if book["moneda"] == "PYG" else 2
+    sample_amount_text = cheque_print_amount_text(sample_amount, sample_places)
     sample_words = importe_en_letras(sample_amount, book["moneda"], sample_places).upper()
     if sample_places == 0:
         sample_words += ".-"
     sample = {
-        "monto": cheque_print_amount_text(sample_amount, sample_places),
+        "monto": sample_amount_text,
         "fecha_emision_dia": f"{today.day:02d}",
         "fecha_emision_mes": f"{today.month:02d}",
         "fecha_emision_anio": f"{today.year}",
@@ -3496,6 +3543,12 @@ def cheque_print_template(item):
         "beneficiario": "PROVEEDOR DE EJEMPLO S.A.",
         "monto_letras": sample_words,
         "numero_cheque": "123456",
+        "talon_numero": "123456",
+        "talon_fecha": today.strftime("%d/%m/%Y"),
+        "talon_fecha_pago": due.strftime("%d/%m/%Y"),
+        "talon_beneficiario": "PROVEEDOR DE EJEMPLO S.A.",
+        "talon_monto": sample_amount_text,
+        "talon_concepto": "Pago de ejemplo",
     }
     return render_template(
         "cheque_print_template.html",
@@ -3503,10 +3556,11 @@ def cheque_print_template(item):
         template=template,
         field_catalog=CHEQUE_PRINT_FIELDS,
         sample=sample,
-        model_al_dia=CHEQUE_PRINT_MODEL_AL_DIA,
-        model_diferido=CHEQUE_PRINT_MODEL_DIFERIDO,
+        model_al_dia=cheque_print_model_fields("Al día", template["talon_mm"]),
+        model_diferido=cheque_print_model_fields("Diferido", template["talon_mm"]),
         cheque_kind=kind,
         standard_size=CHEQUE_PRINT_STANDARD_SIZE,
+        default_stub=CHEQUE_PRINT_DEFAULT_STUB,
         title=f"Plantilla de impresión · {book['nombre']}",
     )
 

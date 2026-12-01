@@ -4,7 +4,7 @@
 <title>{{ title }}</title>
 <style>
 @page {
-    size: {{ template.ancho_mm }}mm {{ template.alto_mm }}mm;
+    size: {{ (template.talon_mm + template.ancho_mm) }}mm {{ template.alto_mm }}mm;
     margin: 0;
 }
 html, body {
@@ -25,12 +25,19 @@ html, body {
 }
 .cheque-sheet {
     position: relative;
-    width: {{ template.ancho_mm }}mm;
+    width: {{ (template.talon_mm + template.ancho_mm) }}mm;
     height: {{ template.alto_mm }}mm;
     margin: 12px auto;
     background: #fff;
     box-shadow: 0 0 0 1px #c5d2d5;
     overflow: hidden;
+}
+.cheque-stub-mark {
+    position: absolute;
+    left: {{ template.talon_mm }}mm;
+    top: 0;
+    bottom: 0;
+    border-left: 1px dashed #bbb;
 }
 .cheque-field {
     position: absolute;
@@ -45,13 +52,15 @@ html, body {
         margin: 0;
         box-shadow: none;
     }
+    .cheque-stub-mark { display: none; }
 }
 </style>
 <div class="controls">
     <button type="button" onclick="window.print()">Imprimir</button>
-    <span>{{ title }} · {{ cheque.chequera_nombre }}</span>
+    <h1 data-report-title style="margin:0;font:inherit;font-weight:600;">{{ title }} · {{ cheque.chequera_nombre }}</h1>
 </div>
 <main class="cheque-sheet">
+{% if template.talon_mm and template.talon_mm > 0 %}<div class="cheque-stub-mark"></div>{% endif %}
 {% for field in template.campos %}
     <div class="cheque-field" style="left:{{ field.x }}mm;top:{{ field.y }}mm;width:{{ field.ancho }}mm;font-size:{{ field.fuente }}pt;text-align:{{ field.alineacion }};">{{ values.get(field.clave, '') }}</div>
 {% endfor %}

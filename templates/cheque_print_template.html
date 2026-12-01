@@ -19,12 +19,14 @@
         <label>Banco<input readonly value="{{ book.banco }}"></label>
         <label>Cuenta<input readonly value="{{ book.cuenta }}"></label>
         <label>Moneda<input readonly value="{{ book.moneda }}"></label>
-        <label>Ancho (mm)<input name="ancho_mm" type="number" min="20" max="400" step="0.1" required value="{{ template.ancho_mm }}" data-template-width></label>
+        <label>Talón (mm)<input name="talon_mm" type="number" min="0" max="120" step="0.1" required value="{{ template.talon_mm }}" data-template-stub></label>
+        <label>Ancho cheque (mm)<input name="ancho_mm" type="number" min="20" max="400" step="0.1" required value="{{ template.ancho_mm }}" data-template-width></label>
         <label>Alto (mm)<input name="alto_mm" type="number" min="20" max="300" step="0.1" required value="{{ template.alto_mm }}" data-template-height></label>
     </div>
     <p class="cheque-template-hint">
-        Modelos oficiales BCP (175 × 76 mm): <strong>al día / vista</strong> (fecha de emisión) y <strong>diferido</strong> (fecha de vencimiento/pago como fecha principal).
-        La chequera es de tipo <strong>{{ book.tipo_cheque or 'sin tipo' }}</strong>. Elegí el modelo y arrastrá los campos para el ajuste fino sobre el papel del banco.
+        Cuerpo BCP 175 × 76 mm más <strong>talón izquierdo</strong> (ancho configurable; cada banco lo define).
+        <strong>Al día / vista</strong>: fecha de emisión. <strong>Diferido</strong>: emisión y fecha de pago.
+        Arrastrá los campos del talón y del cheque para el ajuste fino.
     </p>
     <div class="cheque-template-workspace">
         <aside class="cheque-template-palette">
@@ -56,16 +58,19 @@
         </aside>
         <div class="cheque-template-stage">
             <div class="cheque-paper cheque-paper-standard" data-cheque-paper
-                 style="--cheque-width: {{ template.ancho_mm }}mm; --cheque-height: {{ template.alto_mm }}mm;"
+                 style="--stub-width: {{ template.talon_mm }}mm; --cheque-width: {{ template.ancho_mm }}mm; --cheque-height: {{ template.alto_mm }}mm;"
                  data-sample="{{ sample|tojson|forceescape }}"
                  data-labels="{{ dict(field_catalog)|tojson|forceescape }}"
                  data-model-al-dia="{{ model_al_dia|list|tojson|forceescape }}"
                  data-model-diferido="{{ model_diferido|list|tojson|forceescape }}"
                  data-standard-width="{{ standard_size[0] }}"
-                 data-standard-height="{{ standard_size[1] }}">
+                 data-standard-height="{{ standard_size[1] }}"
+                 data-default-stub="{{ default_stub }}">
+                <div class="cheque-stub-zone" data-stub-zone aria-hidden="true">Talón</div>
+                <div class="cheque-perforation" data-perforation aria-hidden="true"></div>
                 <div class="cheque-guide cheque-guide-amount" aria-hidden="true">Importe</div>
                 <div class="cheque-guide cheque-guide-date" data-date-guide aria-hidden="true">
-                    {% if cheque_kind == 'Diferido' %}Vto DD · MM · AAAA{% else %}Emisión DD · MM · AAAA{% endif %}
+                    {% if cheque_kind == 'Diferido' %}Emisión · Pago{% else %}Emisión DD · MM · AAAA{% endif %}
                 </div>
                 <div class="cheque-guide cheque-guide-payee" aria-hidden="true">Páguese a la orden de</div>
                 <div class="cheque-guide cheque-guide-words" aria-hidden="true">La suma de</div>
@@ -73,5 +78,5 @@
         </div>
     </div>
 </form>
-<script src="{{ url_for('static', filename='cheque-print-template.js', v='1.20.246') }}" defer></script>
+<script src="{{ url_for('static', filename='cheque-print-template.js', v='1.20.248') }}" defer></script>
 {% endblock %}

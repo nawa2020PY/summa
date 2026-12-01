@@ -34,7 +34,7 @@
                 {% if g.cheque_print_templates %}<a href="{{ url_for('cheque_print_template',item=item) }}">Diseñar impresión</a>{% endif %}
                 {% endif %}
                 {% if table == 'cheques_propios' and g.cheque_print_templates %}
-                <a href="{{ url_for('own_cheque_print',item=item) }}" target="_blank" rel="noopener">Imprimir cheque</a>
+                <a href="{{ url_for('own_cheque_print',item=item) }}">Imprimir cheque</a>
                 {% endif %}
             </div></details>
             {% endif %}

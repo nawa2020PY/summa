@@ -96,6 +96,8 @@ class ChequePrintTemplateTest(unittest.TestCase):
         self.assertIn("beneficiario", text)
         self.assertIn('value="175"', text)
         self.assertIn('value="76"', text)
+        self.assertIn("talon_mm", text)
+        self.assertIn("Talón", text)
         self.assertIn("fecha_emision_dia", text)
         self.assertNotIn("fecha_vencimiento_dia", text.split('data-template-fields')[1].split('>')[0])
         self.assertEqual(version, "1")
@@ -107,6 +109,8 @@ class ChequePrintTemplateTest(unittest.TestCase):
         self.assertIn("fecha_vencimiento_dia", fields_attr)
         self.assertIn("fecha_emision_dia", fields_attr)
         self.assertIn("beneficiario", fields_attr)
+        self.assertIn("talon_fecha_pago", fields_attr)
+        self.assertIn("talon_beneficiario", fields_attr)
         self.assertIn('data-cheque-kind="Diferido"', text)
 
     def test_save_template_and_print_cheque(self):
@@ -121,6 +125,7 @@ class ChequePrintTemplateTest(unittest.TestCase):
             data={
                 "csrf": token,
                 "version": version,
+                "talon_mm": "45",
                 "ancho_mm": "175.5",
                 "alto_mm": "82",
                 "campos": json.dumps(fields),
@@ -143,7 +148,7 @@ class ChequePrintTemplateTest(unittest.TestCase):
         self.assertEqual(printed.status_code, 200)
         self.assertIn("RECEPTOR DEMO", body)
         self.assertIn("**250.000.-", body)
-        self.assertIn("175.50mm", body)
+        self.assertIn("220.50mm", body)
         self.assertIn("left:25.0mm", body)
 
     def test_rejects_unknown_field_and_stale_version(self):
@@ -153,6 +158,7 @@ class ChequePrintTemplateTest(unittest.TestCase):
             data={
                 "csrf": token,
                 "version": version,
+                "talon_mm": "45",
                 "ancho_mm": "180",
                 "alto_mm": "85",
                 "campos": json.dumps([{"clave": "fantasma", "x": 1, "y": 1, "ancho": 10, "fuente": 10, "alineacion": "left"}]),
@@ -163,20 +169,20 @@ class ChequePrintTemplateTest(unittest.TestCase):
         ok_fields = [{"clave": "monto", "x": 10, "y": 10, "ancho": 20, "fuente": 10, "alineacion": "right"}]
         first = self.client.post(
             f"/finanzas/chequeras/{self.book}/plantilla-impresion",
-            data={"csrf": token, "version": version, "ancho_mm": "180", "alto_mm": "85", "campos": json.dumps(ok_fields)},
+            data={"csrf": token, "version": version, "talon_mm": "45", "ancho_mm": "180", "alto_mm": "85", "campos": json.dumps(ok_fields)},
             follow_redirects=True,
         )
         self.assertEqual(first.status_code, 200)
         _page2, _text2, token2, version2 = self.form(f"/finanzas/chequeras/{self.book}/plantilla-impresion")
         second = self.client.post(
             f"/finanzas/chequeras/{self.book}/plantilla-impresion",
-            data={"csrf": token2, "version": version2, "ancho_mm": "180", "alto_mm": "86", "campos": json.dumps(ok_fields)},
+            data={"csrf": token2, "version": version2, "talon_mm": "45", "ancho_mm": "180", "alto_mm": "86", "campos": json.dumps(ok_fields)},
             follow_redirects=True,
         )
         self.assertEqual(second.status_code, 200)
         stale = self.client.post(
             f"/finanzas/chequeras/{self.book}/plantilla-impresion",
-            data={"csrf": token2, "version": version2, "ancho_mm": "181", "alto_mm": "85", "campos": json.dumps(ok_fields)},
+            data={"csrf": token2, "version": version2, "talon_mm": "45", "ancho_mm": "181", "alto_mm": "85", "campos": json.dumps(ok_fields)},
         )
         self.assertEqual(stale.status_code, 400)
 
@@ -185,8 +191,10 @@ class ChequePrintTemplateTest(unittest.TestCase):
         self.assertEqual(book.status_code, 200)
         self.assertIn(f"/finanzas/chequeras/{self.book}/plantilla-impresion", book.get_data(as_text=True))
         cheque = self.client.get(f"/catalogo/cheques_propios/vista/{self.cheque}")
+        body = cheque.get_data(as_text=True)
         self.assertEqual(cheque.status_code, 200)
-        self.assertIn(f"/finanzas/cheques-propios/{self.cheque}/imprimir", cheque.get_data(as_text=True))
+        self.assertIn(f"/finanzas/cheques-propios/{self.cheque}/imprimir", body)
+        self.assertNotIn('target="_blank"', body.split("Imprimir cheque")[0][-120:])
 
 
 if __name__ == "__main__":

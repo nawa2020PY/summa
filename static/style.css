@@ -1423,10 +1423,38 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
     overflow-wrap: anywhere;
 }
 
+.cheque-paper {
+    width: calc(var(--stub-width, 0mm) + var(--cheque-width, 175mm));
+    height: var(--cheque-height, 76mm);
+}
 .cheque-paper-standard {
     background:
         linear-gradient(180deg, rgba(255,255,255,.96), rgba(244,249,250,.98)),
         repeating-linear-gradient(90deg, transparent, transparent 19px, rgba(20,70,80,.035) 20px);
+}
+.cheque-stub-zone {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--stub-width, 45mm);
+    box-sizing: border-box;
+    padding: .25rem;
+    color: #6a848b;
+    font: 8px/1.1 sans-serif;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    background: rgba(20, 70, 80, .05);
+    pointer-events: none;
+}
+.cheque-perforation {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 1px dashed #7a9399;
+    pointer-events: none;
+    z-index: 1;
 }
 .cheque-guide {
     position: absolute;
@@ -1440,10 +1468,11 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
     background: rgba(126, 200, 209, .08);
     padding: .15rem .3rem;
 }
-.cheque-guide-amount { left: 128mm; top: 5mm; width: 40mm; height: 10mm; text-align: right; }
-.cheque-guide-date { left: 98mm; top: 25mm; width: 48mm; height: 9mm; text-align: center; }
-.cheque-guide-payee { left: 45mm; top: 36mm; width: 120mm; height: 9mm; }
-.cheque-guide-words { left: 45mm; top: 46mm; width: 120mm; height: 12mm; }
+.cheque-guide-amount { left: calc(var(--stub-width, 0mm) + 132mm); top: 5mm; width: 38mm; height: 10mm; text-align: right; }
+.cheque-guide-date { left: calc(var(--stub-width, 0mm) + 78mm); top: 25mm; width: 82mm; height: 9mm; text-align: center; }
+.cheque-guide-payee { left: calc(var(--stub-width, 0mm) + 48mm); top: 38mm; width: 118mm; height: 9mm; }
+.cheque-guide-words { left: calc(var(--stub-width, 0mm) + 48mm); top: 48mm; width: 118mm; height: 12mm; }
+.cheque-field-box.is-stub-field { border-color: #8a6a3a; background: rgba(255, 248, 230, .92); }
 button.is-current-model {
     outline: 2px solid #2f6f7a;
     outline-offset: 1px;
