@@ -26,10 +26,22 @@
         [/cierre|período/, 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3']
     ];
 
-    function shortcutIcon(path) {
+    const moduleIcons = {
+        ventas: 'M3 4h2.5l2.2 11h10.6L21 7H6.4 M9 19.5h.01 M17 19.5h.01',
+        cajas: 'M3 6h15a3 3 0 0 1 3 3v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 6l12-3v3 M16 13h3',
+        stock: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9',
+        compras: 'M5 8h14l-1.2 12H6.2z M9 8V6.5a3 3 0 0 1 6 0V8',
+        finanzas: 'M3 9l9-5 9 5 M4 9h16 M5 19h14 M6 12v5 M10 12v5 M14 12v5 M18 12v5',
+        contabilidad: 'M5 4a2 2 0 0 1 2-2h11v18H7a2 2 0 0 1-2-2z M9 7h6 M9 11h6 M9 15h4',
+        configuracion: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2.5v2.5 M12 19v2.5 M2.5 12H5 M19 12h2.5 M5.3 5.3l1.8 1.8 M16.9 16.9l1.8 1.8 M5.3 18.7l1.8-1.8 M16.9 7.1l1.8-1.8',
+        seguridad: 'M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5C7.7 19.5 4.5 16 4.5 11.5V6z M9 12l2 2 4-4',
+        default: 'M5 3h10l4 4v14H5z M14 3v5h5'
+    };
+
+    function shortcutIcon(path, className = 'nav-symbol') {
         const ns = 'http://www.w3.org/2000/svg';
         const icon = document.createElementNS(ns, 'svg');
-        icon.setAttribute('class', 'nav-symbol');
+        icon.setAttribute('class', className);
         icon.setAttribute('viewBox', '0 0 24 24');
         icon.setAttribute('aria-hidden', 'true');
         const shape = document.createElementNS(ns, 'path');
@@ -57,9 +69,15 @@
     }
 
     groups.forEach((group, index) => {
+        const summary = group.firstElementChild;
+        const labelNode = summary.cloneNode(true);
+        labelNode.querySelector('.nav-symbol')?.remove();
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = group.firstElementChild.textContent.trim();
+        button.append(
+            shortcutIcon(moduleIcons[summary.dataset.module] || moduleIcons.default, 'module-icon'),
+            labelNode.textContent.trim()
+        );
         button.addEventListener('click', () => {
             selected = index;
             render();

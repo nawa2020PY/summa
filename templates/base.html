@@ -247,7 +247,8 @@
         .module-browser {display:grid;grid-template-columns:minmax(9rem,12rem) minmax(0,1fr);gap:1rem}
         .module-picker,.module-switch {display:flex;gap:.4rem}
         .module-picker {flex-direction:column}
-        .module-picker button {justify-content:flex-start;text-align:left}
+        .module-picker button {display:flex;align-items:center;gap:.6rem;justify-content:flex-start;text-align:left;padding:.55rem .7rem;border-radius:.4rem;font-size:.92rem;line-height:1.2}
+        .module-picker .module-icon {width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
         .module-picker button,.module-switch button {font-weight:400;background:#e5efef;color:#083c46;border:1px solid #b9cecb}
         .module-picker button[aria-pressed=true],.module-switch button[aria-pressed=true] {background:#083c46;color:white}
         .module-shortcuts {display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:.65rem;margin-top:.85rem}
@@ -259,7 +260,7 @@
         .module-shortcuts .nav-symbol {width:2.4rem;height:2.4rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
         @media(max-width:580px){.module-browser{grid-template-columns:minmax(0,1fr)}.module-picker{flex-direction:row;flex-wrap:wrap}}
     </style>
-    <script src="{{ url_for('static', filename='module-menu.js', v='4') }}" defer></script>
+    <script src="{{ url_for('static', filename='module-menu.js', v='5') }}" defer></script>
     {% endif %}
     {% block body %}{% endblock %}
     {% if g.user %}
