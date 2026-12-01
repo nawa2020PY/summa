@@ -56,7 +56,7 @@
 {% endif %}
 </div>
 
-{% if editing %}<form id="deposit-form" method="post" class="document-editor" data-rates-url="{{ url_for('bank_deposit_rates') }}">{{ csrf() }}
+{% if editing %}<form id="deposit-form" method="post" class="document-editor" data-rates-url="{{ url_for('bank_deposit_rates') }}" data-cheques-url="{{ url_for('bank_deposit_cheques') }}" data-item="{{ item or '' }}">{{ csrf() }}
 {% if item %}<input type="hidden" name="version" value="{{ header.version }}">{% endif %}
 {% else %}<div class="document-editor">{% endif %}
     <section class="card purchase-header"><div class="grid">
@@ -84,7 +84,11 @@
         <div data-panel="pagos"{% if editing %} data-purchase-panel="pagos"{% endif %}>
             {% if editing %}
             <section class="card table-wrap">
-                <button type="button" class="secondary" data-add-deposit>Agregar línea</button>
+                <div class="deposit-line-actions">
+                    <button type="button" class="secondary" data-add-deposit>Agregar línea</button>
+                    <button type="button" class="secondary" data-paste-cheques>Pegar cheques</button>
+                    <p data-deposit-paste-status role="status" hidden></p>
+                </div>
                 <table class="entry-table finance-detail-table deposit-table">
                     <colgroup><col class="finance-name"><col class="finance-name"><col><col class="finance-amount"><col class="finance-actions"></colgroup>
                     <thead><tr><th>Tipo de pago</th><th>Cheque de cliente</th><th>Comentario</th><th>Importe</th><th>Acciones</th></tr></thead>

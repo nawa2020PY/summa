@@ -87,6 +87,72 @@
         if (event.target.matches('[name="importe_pago"]')) showTotal();
     });
 
+    const pasteStatus = form.querySelector('[data-deposit-paste-status]');
+    let pasting = false;
+
+    function pasteMessage(message) {
+        pasteStatus.hidden = !message;
+        pasteStatus.textContent = message || '';
+    }
+
+    function ensureCheque(select, cheque) {
+        const value = String(cheque.id);
+        if ([...select.options].some(option => option.value === value)) return;
+        const option = new Option(`${cheque.numero} · ${cheque.banco}${cheque.cliente ? ` · ${cheque.cliente}` : ''}`, value);
+        option.dataset.currency = String(cheque.moneda);
+        option.dataset.monto = cheque.monto;
+        select.append(option);
+    }
+
+    async function pasteCheques() {
+        if (pasting) return;
+        if (!account.value) return pasteMessage('Seleccioná la cuenta bancaria.');
+        const fecha = form.elements.fecha.value;
+        if (!fecha) return pasteMessage('Ingresá la fecha del depósito.');
+        const url = new URL(form.dataset.chequesUrl, window.location.href);
+        const query = {cuenta: account.value, fecha};
+        if (form.dataset.item) query.deposito = form.dataset.item;
+        url.search = new URLSearchParams(query);
+        pasting = true;
+        pasteMessage('Buscando cheques…');
+        try {
+            const response = await fetch(url, {cache: 'no-store'});
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) return pasteMessage(data.error || 'No se pudieron consultar los cheques.');
+            const lines = form.querySelector('[data-deposit-lines]');
+            const present = new Set([...lines.querySelectorAll('[data-deposit-cheque]')].map(field => field.value).filter(Boolean));
+            const pending = data.cheques.filter(cheque => !present.has(String(cheque.id)));
+            for (const row of [...lines.querySelectorAll('tr')]) {
+                const blank = !row.querySelector('[data-deposit-payment]').value
+                    && !row.querySelector('[data-deposit-cheque]').value
+                    && !row.querySelector('[name="comentario_pago"]').value.trim()
+                    && !row.querySelector('[name="importe_pago"]').value;
+                if (blank) row.remove();
+            }
+            const room = 200 - lines.querySelectorAll('tr').length;
+            const batch = pending.slice(0, Math.max(room, 0));
+            const template = form.querySelector('[data-deposit-template]');
+            for (const cheque of batch) {
+                lines.append(template.content.cloneNode(true));
+                const row = lines.lastElementChild;
+                ensureCheque(row.querySelector('[data-deposit-cheque]'), cheque);
+                row.querySelector('[data-deposit-payment]').value = String(data.tipo_pago);
+                row.querySelector('[data-deposit-cheque]').value = String(cheque.id);
+                applyRow(row);
+            }
+            showTotal();
+            if (!data.cheques.length) return pasteMessage('No hay cheques en cartera con vencimiento hasta la fecha del depósito.');
+            if (!batch.length && pending.length) return pasteMessage('El depósito admite hasta 200 líneas.');
+            if (!pending.length) return pasteMessage('Esos cheques ya están en el depósito.');
+            if (batch.length < pending.length) return pasteMessage(`Se agregaron ${batch.length} cheques. El depósito admite hasta 200 líneas.`);
+            pasteMessage(batch.length === 1 ? 'Se agregó 1 cheque.' : `Se agregaron ${batch.length} cheques.`);
+        } catch {
+            pasteMessage('No se pudieron consultar los cheques.');
+        } finally {
+            pasting = false;
+        }
+    }
+
     form.addEventListener('click', event => {
         if (event.target.closest('[data-add-deposit]')) {
             const lines = form.querySelector('[data-deposit-lines]');
@@ -95,6 +161,7 @@
             applyRow(row);
             row.querySelector('select').focus();
         }
+        if (event.target.closest('[data-paste-cheques]')) void pasteCheques();
         if (event.target.closest('[data-remove-deposit]')) {
             event.target.closest('tr').remove();
             showTotal();

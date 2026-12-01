@@ -9269,6 +9269,38 @@ def bank_deposit(item):
                            secondary_precision=base["dec_secundaria"], secondary_code=base["secundaria"])
 
 
+@app.get("/finanzas/depositos/cheques")
+def bank_deposit_cheques():
+    security_guard("registros", "depositos_bancarios", "ver", "finanzas")
+    if not g.get("bank_deposits"):
+        abort(404)
+    try:
+        issued = date.fromisoformat(request.args.get("fecha", ""))
+    except ValueError:
+        abort(400)
+    account = one("SELECT moneda FROM cuentas_bancarias WHERE id=%s AND activo", request.args.get("cuenta", type=int))
+    if account is None:
+        abort(404)
+    payment = one("""SELECT t.id FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
+        WHERE t.activo AND m.nombre='Cheque' AND t.moneda=%s AND t.descripcion ILIKE '%%cliente%%'
+        ORDER BY t.codigo, t.id LIMIT 1""", account["moneda"])
+    if payment is None:
+        response = make_response({"error": "No hay un tipo de pago de cheque de clientes para la moneda de la cuenta."}, 400)
+    else:
+        cheques = rows("""SELECT c.id,c.numero_cheque,b.nombre AS banco,c.moneda,c.monto,c.nombre_cliente
+            FROM cheques_clientes c JOIN bancos b ON b.id=c.banco
+            WHERE c.estado='En Cartera' AND c.moneda=%s AND c.fecha_vencimiento<=%s
+              AND NOT EXISTS (
+                  SELECT 1 FROM depositos_bancarios_valores v JOIN depositos_bancarios d ON d.id=v.deposito
+                  WHERE v.cheque_cliente=c.id AND NOT d.anulado AND d.id IS DISTINCT FROM %s::bigint)
+            ORDER BY c.fecha_vencimiento,c.numero_cheque,c.id""", account["moneda"], issued, request.args.get("deposito", type=int))
+        response = make_response({"tipo_pago": payment["id"], "cheques": [
+            {"id": row["id"], "numero": row["numero_cheque"], "banco": row["banco"], "moneda": row["moneda"],
+             "monto": str(row["monto"]), "cliente": row["nombre_cliente"] or ""} for row in cheques]})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/finanzas/depositos/datos")
 def bank_deposit_rates():
     security_guard("registros", "depositos_bancarios", "ver", "finanzas")

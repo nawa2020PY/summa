@@ -902,7 +902,7 @@ con un valor distinto. Las claves de los usuarios nunca se guardan. Los renglone
 Finanzas > Depósitos Bancarios registra el depósito de efectivo y cheques de clientes a una cuenta bancaria. Un mismo
 depósito puede incluir varias líneas de efectivo y de cheques, pero todas deben estar en la moneda de la cuenta
 bancaria elegida. Para depositar en otra moneda, creá otro depósito. Los cheques deben estar **En Cartera** y no
-pueden estar en otro depósito activo.
+pueden estar en otro depósito activo. En Pagos, **Pegar cheques** agrega todos los que están en cartera, en la moneda de la cuenta y con vencimiento igual o anterior a la fecha del depósito.
 
 En una base que ya tiene finanzas instalada, ejecutá en este orden (es seguro repetirlo):
 

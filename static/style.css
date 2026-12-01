@@ -1225,6 +1225,8 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
 }
 .accounts-scroll thead .record-actions { z-index: 2; }
 
+.deposit-line-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 6px 0; }
+.deposit-line-actions p { margin: 0; font-size: 11px; }
 .entry-table.finance-detail-table {
     table-layout: fixed;
     width: 100%;

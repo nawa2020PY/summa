@@ -8,7 +8,8 @@ import os
 import re
 import time
 import unittest
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 
 os.environ.setdefault("DATABASE_URL", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa password=devpass")
 os.environ.setdefault("DATABASE_URL_APP", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa_web password=devpass")
@@ -340,6 +341,68 @@ class BankDepositTest(unittest.TestCase):
         finally:
             with application.connection() as db:
                 db.execute("DELETE FROM cheques_clientes WHERE id=ANY(%s)", ([registered, held],))
+                db.commit()
+
+
+    def test_pegar_cheques_en_cartera_con_vencimiento_hasta_la_fecha(self):
+        today = date.today()
+        stamp = str(time.time_ns())[-8:]
+        with application.connection() as db:
+            due = self.new_cheque(db, "V" + stamp, self.pyg, 15000)
+            earlier = self.new_cheque(db, "E" + stamp, self.pyg, 8000)
+            later = self.new_cheque(db, "L" + stamp, self.pyg, 9000)
+            undated = self.new_cheque(db, "N" + stamp, self.pyg, 7000)
+            registered = self.new_cheque(db, "G" + stamp, self.pyg, 6000)
+            foreign = self.new_cheque(db, "F" + stamp, self.usd, 50)
+            occupied = self.new_cheque(db, "O" + stamp, self.pyg, 4000)
+            db.execute("""UPDATE cheques_clientes SET fecha_vencimiento=%s WHERE id=%s""", (today, due))
+            db.execute("""UPDATE cheques_clientes SET fecha_vencimiento=%s WHERE id=%s""", (today - timedelta(days=1), earlier))
+            db.execute("""UPDATE cheques_clientes SET fecha_vencimiento=%s WHERE id=%s""", (today + timedelta(days=1), later))
+            db.execute("""UPDATE cheques_clientes SET fecha_vencimiento=%s, estado='Registrado' WHERE id=%s""", (today, registered))
+            db.execute("""UPDATE cheques_clientes SET fecha_vencimiento=%s WHERE id=%s""", (today, foreign))
+            db.execute("""UPDATE cheques_clientes SET fecha_vencimiento=%s WHERE id=%s""", (today, occupied))
+            db.commit()
+        created = [due, earlier, later, undated, registered, foreign, occupied]
+        deposit = None
+        try:
+            page = self.client.get("/finanzas/depositos/nuevo").get_data(as_text=True)
+            self.assertIn("data-paste-cheques", page)
+            self.assertIn("Pegar cheques", page)
+
+            missing = self.client.get("/finanzas/depositos/cheques", query_string={"cuenta": self.bank_pyg})
+            self.assertEqual(missing.status_code, 400)
+            unknown = self.client.get("/finanzas/depositos/cheques", query_string={"cuenta": 0, "fecha": today.isoformat()})
+            self.assertEqual(unknown.status_code, 404)
+
+            response = self.client.get("/finanzas/depositos/cheques", query_string={
+                "cuenta": self.bank_pyg, "fecha": today.isoformat()})
+            self.assertEqual(response.status_code, 200)
+            payload = response.get_json()
+            self.assertEqual(payload["tipo_pago"], self.cheque_pyg)
+            found = {row["id"]: row for row in payload["cheques"]}
+            self.assertEqual({due, earlier, occupied}, {due, earlier, occupied} & set(found))
+            self.assertEqual(Decimal(found[due]["monto"]), Decimal(15000))
+            self.assertEqual(found[due]["cliente"], "Cliente de prueba")
+            for excluded in (later, undated, registered, foreign):
+                self.assertNotIn(excluded, found)
+
+            saved = self.save([(self.cheque_pyg, occupied, None)], comment="Ocupa el cheque")
+            self.assertEqual(saved.status_code, 303)
+            deposit = self.item_from(saved)
+            held = self.client.get("/finanzas/depositos/cheques", query_string={
+                "cuenta": self.bank_pyg, "fecha": today.isoformat()}).get_json()
+            self.assertNotIn(occupied, {row["id"] for row in held["cheques"]})
+            own = self.client.get("/finanzas/depositos/cheques", query_string={
+                "cuenta": self.bank_pyg, "fecha": today.isoformat(), "deposito": deposit}).get_json()
+            self.assertIn(occupied, {row["id"] for row in own["cheques"]})
+            view = self.client.get(f"/finanzas/depositos/{deposit}").get_data(as_text=True)
+            self.assertNotIn("data-paste-cheques", view)
+        finally:
+            with application.connection() as db:
+                if deposit:
+                    db.execute("DELETE FROM depositos_bancarios_valores WHERE deposito=%s", (deposit,))
+                    db.execute("DELETE FROM depositos_bancarios WHERE id=%s", (deposit,))
+                db.execute("DELETE FROM cheques_clientes WHERE id=ANY(%s)", (created,))
                 db.commit()
 
 
