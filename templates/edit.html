@@ -22,7 +22,7 @@
             {% endif %}
 
             {% if not company_setup %}
-            {% if table not in ("cheques_propios","chequeras") %}<form method="post" action="{{url_for('catalog_delete',table=table)}}" data-confirm-action="borrar" data-confirm="¿Eliminar este registro?">
+            {% if table not in ("cheques_propios","chequeras") and (table != "cheques_clientes" or record.estado == "Registrado") %}<form method="post" action="{{url_for('catalog_delete',table=table)}}" data-confirm-action="borrar" data-confirm="¿Eliminar este registro?">
                 {{csrf()}}<input type="hidden" name="registro" value="{{item}}">
                 <button class="action-delete">Eliminar</button>
             </form>{% endif %}

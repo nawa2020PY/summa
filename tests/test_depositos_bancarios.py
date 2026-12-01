@@ -290,6 +290,45 @@ class BankDepositTest(unittest.TestCase):
         self.assertIn("Ver depósito bancario", page)
         self.act(item, "anular")
 
+    def delete_cheques(self, *ids):
+        token, _ = self.form("/listado/cheques_clientes")
+        return self.client.post("/catalogo/cheques_clientes/eliminar", data={"csrf": token, "registro": [str(item) for item in ids]}, follow_redirects=True)
+
+    def test_cheque_de_cliente_solo_se_borra_en_estado_registrado(self):
+        stamp = str(time.time_ns())
+        with application.connection() as db:
+            registered = self.new_cheque(db, "R" + stamp, self.pyg, 1000)
+            held = self.new_cheque(db, "C" + stamp, self.pyg, 1000)
+            db.execute("UPDATE cheques_clientes SET estado='Registrado' WHERE id=%s", (registered,))
+            db.commit()
+        try:
+            registered_page = self.client.get(f"/catalogo/cheques_clientes/vista/{registered}").get_data(as_text=True)
+            held_page = self.client.get(f"/catalogo/cheques_clientes/vista/{held}").get_data(as_text=True)
+            self.assertIn(">Eliminar<", registered_page)
+            self.assertNotIn(">Eliminar<", held_page)
+            listing = self.client.get("/listado/cheques_clientes").get_data(as_text=True)
+            self.assertIn(f'name="registro" value="{registered}"', listing)
+            self.assertNotIn(f'name="registro" value="{held}"', listing)
+
+            blocked = self.delete_cheques(held)
+            self.assertIn("Solo se puede eliminar un cheque de cliente en estado Registrado", blocked.get_data(as_text=True))
+            self.assertIn("En Cartera", blocked.get_data(as_text=True))
+            self.assertEqual(self.client.get(f"/catalogo/cheques_clientes/vista/{held}").status_code, 200)
+
+            mixed = self.delete_cheques(registered, held)
+            self.assertEqual(mixed.status_code, 200)
+            self.assertEqual(self.client.get(f"/catalogo/cheques_clientes/vista/{registered}").status_code, 200)
+
+            removed = self.delete_cheques(registered)
+            self.assertIn("Registros eliminados: 1.", removed.get_data(as_text=True))
+            missing = self.client.get(f"/catalogo/cheques_clientes/vista/{registered}")
+            self.assertEqual(missing.status_code, 400)
+            self.assertIn("Registro inexistente.", missing.get_data(as_text=True))
+        finally:
+            with application.connection() as db:
+                db.execute("DELETE FROM cheques_clientes WHERE id=ANY(%s)", ([registered, held],))
+                db.commit()
+
 
 if __name__ == "__main__":
     unittest.main()

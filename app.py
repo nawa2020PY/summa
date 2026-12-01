@@ -3038,6 +3038,15 @@ def catalog_delete(table):
     if table == "usuarios" and g.user["id"] in identifiers:
         flash("Tu cuenta actual debe conservar su acceso.")
         return redirect(url_for("listing", section=table))
+    if table == "cheques_clientes":
+        blocked = rows("""SELECT numero_cheque, estado FROM cheques_clientes
+                          WHERE id = ANY(%s) AND estado <> 'Registrado'
+                          ORDER BY numero_cheque FOR UPDATE""", identifiers)
+        if blocked:
+            g.db.rollback()
+            listed = ", ".join(f"N.º {row['numero_cheque']} ({row['estado']})" for row in blocked[:8])
+            flash("Solo se puede eliminar un cheque de cliente en estado Registrado. No se eliminó: " + listed + ".")
+            return redirect(url_for("listing", section=table))
     try:
         removed = sql(f"DELETE FROM {table} WHERE id = ANY(%s)", identifiers).rowcount
         g.db.commit()

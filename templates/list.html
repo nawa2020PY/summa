@@ -106,14 +106,15 @@
                 {% if has_actions %}<th scope="col" class="record-actions">Acciones</th>{% endif %}
             </tr></thead>
             <tbody>{% for r in records %}
-                <tr>{% if catalog_mutable %}<td><input type="checkbox" name="registro" value="{{r.id}}" form="delete-records" aria-label="Seleccionar registro {{r.id}}"></td>{% endif %}{% for key,value in r.items() if key in columns %}
+                {% set can_delete = section != 'cheques_clientes' or r.estado == 'Registrado' %}
+                <tr>{% if catalog_mutable %}<td>{% if can_delete %}<input type="checkbox" name="registro" value="{{r.id}}" form="delete-records" aria-label="Seleccionar registro {{r.id}}">{% endif %}</td>{% endif %}{% for key,value in r.items() if key in columns %}
                     <td>{% if value is sameas true %}<span class="record-status yes" title="Sí"><span aria-hidden="true">✓</span><span class="visually-hidden">Sí</span></span>
                     {% elif value is sameas false %}<span class="record-status no{{ " is-cross" if key in ("aprobado","anulado") else "" }}" title="No"><span aria-hidden="true">{{"×" if key in ("aprobado","anulado") else "−"}}</span><span class="visually-hidden">No</span></span>
                     {% elif key in ['total','precio','saldo','importe','monto'] %}{{value|amount(r.get("moneda"))}}{% elif key in ["costo_actual"] %}{{value|amount('PYG')}}{% elif (key=='fecha_vto' or (section=='cierres_contables' and key=='fecha')) and value %}{{value.strftime("%d/%m/%Y")}}{% elif key=="cantidad" %}{{value|quantity(r.get("unidad"))}}{% else %}{{value if value is not none else '—'}}{% endif %}</td>
                     {% endfor %}
                     {% if has_actions %}<td class="record-actions">
                         {% if section in cat %}{{row_action(url_for('catalog_view',table=section,item=r.id),'Visualizar registro','view-record','◉')}}
-                        {% if section != "cheques_propios" %}<form class="row-delete" method="post" action="{{url_for('catalog_delete',table=section)}}" data-confirm-action="borrar" data-confirm="¿Eliminar este registro?">
+                        {% if section != "cheques_propios" and can_delete %}<form class="row-delete" method="post" action="{{url_for('catalog_delete',table=section)}}" data-confirm-action="borrar" data-confirm="¿Eliminar este registro?">
                             {{csrf()}}<input type="hidden" name="registro" value="{{r.id}}">
                             <button class="row-action edit-record" title="Eliminar" aria-label="Eliminar registro"><span aria-hidden="true">⌫</span></button>
                         </form>{% endif %}
