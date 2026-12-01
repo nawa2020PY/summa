@@ -309,6 +309,11 @@ class BankDepositTest(unittest.TestCase):
             listing = self.client.get("/listado/cheques_clientes").get_data(as_text=True)
             self.assertIn(f'name="registro" value="{registered}"', listing)
             self.assertNotIn(f'name="registro" value="{held}"', listing)
+            for label in ("Nombre cliente", "Nombre emisor", "Comentario", "Fecha de acreditación", "Fecha deposito"):
+                self.assertNotIn(label, listing)
+            self.assertIn("Estado", listing)
+            for field in ("nombre_cliente", "nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"):
+                self.assertIn(f'data-record-field="{field}"', held_page)
 
             blocked = self.delete_cheques(held)
             self.assertIn("Solo se puede eliminar un cheque de cliente en estado Registrado", blocked.get_data(as_text=True))
