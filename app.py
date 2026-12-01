@@ -10559,6 +10559,65 @@ def update_sales_receipts():
         db.execute(Path(__file__).with_name("migracion_recibos_venta.sql").read_text(encoding="utf-8"))
 
 
+def voucher_company_print(branch_id):
+    company = required(one("""SELECT e.nombre,e.comercial,e.ruc,e.direccion,e.telefono,e.correo,e.logo_url,
+            e.logo_imagen,s.nombre AS sucursal_nombre,s.codigo AS sucursal_codigo
+            FROM sucursales s JOIN empresas e ON e.id=s.empresa WHERE s.id=%s""", branch_id),
+                       "Sucursal inexistente.")
+    logo = None
+    if company["logo_imagen"]:
+        logo = "data:image/png;base64," + b64encode(company["logo_imagen"]).decode("ascii")
+    elif company["logo_url"]:
+        logo = company["logo_url"]
+    company["logo"] = logo
+    return company
+
+
+def voucher_application_lines(applications, moved_key):
+    lines = []
+    for raw in applications or []:
+        precision = int(raw.get("decimales") or 0)
+        lines.append({
+            "numero": raw.get("numero") or "—",
+            "cuota": raw.get("cuota"),
+            "vencimiento": raw.get("vencimiento") or "—",
+            "moneda": raw.get("moneda") or "",
+            "saldo": app.jinja_env.filters["decimal_places"](Decimal(raw.get("saldo") or 0), precision),
+            "aplicado": app.jinja_env.filters["decimal_places"](Decimal(raw.get("aplicado") or 0), precision),
+            "movido": app.jinja_env.filters["decimal_places"](Decimal(raw.get(moved_key) or 0), precision),
+        })
+    return lines
+
+
+def voucher_payment_print_lines(payments, cheque_table):
+    payments = list(payments or [])
+    type_ids = sorted({int(p["tipo_pago"]) for p in payments if p.get("tipo_pago")})
+    names = {row["id"]: row["descripcion"] for row in rows(
+        "SELECT id,descripcion FROM tipos_pago WHERE id=ANY(%s)", type_ids)} if type_ids else {}
+    cheque_ids = sorted({int(p["cheque"]) for p in payments if p.get("cheque")})
+    cheques = {}
+    if cheque_ids:
+        if cheque_table == "cheques_clientes":
+            cheques = {row["id"]: row["numero_cheque"] for row in rows(
+                "SELECT id,numero_cheque FROM cheques_clientes WHERE id=ANY(%s)", cheque_ids)}
+        else:
+            cheques = {row["id"]: row["numero_cheque"] for row in rows(
+                "SELECT id,numero_cheque FROM cheques_propios WHERE id=ANY(%s)", cheque_ids)}
+    lines = []
+    for payment in payments:
+        detail = (payment.get("referencia") or "").strip()
+        cheque = payment.get("cheque")
+        if cheque and cheques.get(int(cheque)):
+            number = f"Cheque Nro. {cheques[int(cheque)]}"
+            detail = f"{detail} · {number}" if detail and number not in detail else (detail or number)
+        lines.append({
+            "nombre": names.get(int(payment["tipo_pago"]), "Pago") if payment.get("tipo_pago") else "Pago",
+            "detalle": detail,
+            "importe": payment.get("importe") or "0",
+        })
+    return lines
+
+
 @app.get("/ventas/recibos")
 def sales_receipts():
     administrator()
@@ -10785,6 +10844,51 @@ def supplier_payment(item):
         suppliers=rows("SELECT id,nombre,documento FROM proveedores WHERE activo OR id=%s ORDER BY nombre",draft.get("proveedor")),
         payments=[row for row in payment_types if row["activo"]],
         journal=transaction_journal("PP",item) if item else None)
+
+
+@app.get("/finanzas/pagos-proveedores/<int:item>/imprimir")
+def supplier_payment_print(item):
+    security_guard("registros", "pagos_proveedores", "ver", "finanzas")
+    if not supplier_payments_installed():
+        abort(404, description="Ejecutá actualizar-pagos-proveedores.")
+    company = g.user["empresa"]
+    receipt = required(one("""SELECT p.*,v.nombre AS proveedor_nombre,v.documento AS proveedor_documento,
+            m.codigo AS moneda_codigo,m.decimales AS moneda_decimales
+            FROM pagos_proveedores p JOIN proveedores v ON v.id=p.proveedor JOIN monedas m ON m.id=p.moneda
+            WHERE p.empresa_id=%s AND p.id=%s""", company, item), "Pago inexistente.")
+    scope = security_visibility("pagos_proveedores", "finanzas")
+    if not (scope == "todos" or
+            (scope == "sucursal" and g.user["sucursal"] is not None and receipt["sucursal"] == g.user["sucursal"]) or
+            (scope == "usuario" and receipt["creado_por"] == g.user["usuario"])):
+        abort(404)
+    precision = receipt["moneda_decimales"]
+    total = app.jinja_env.filters["decimal_places"](receipt["importe"], precision)
+    payments = voucher_payment_print_lines(receipt.get("pagos"), "cheques_propios")
+    for line in payments:
+        line["importe"] = app.jinja_env.filters["decimal_places"](Decimal(line["importe"]), precision)
+    return render_template(
+        "voucher_a4.html",
+        title="Pago a proveedor",
+        number=item,
+        issued=receipt["fecha"].strftime("%d/%m/%Y"),
+        status=receipt["estado"],
+        currency=receipt["moneda_codigo"],
+        company=voucher_company_print(receipt["sucursal"]),
+        party_label="Proveedor",
+        party={"nombre": receipt["proveedor_nombre"], "documento": receipt["proveedor_documento"]},
+        actor_label="Pagador",
+        actor=receipt.get("pagador") or receipt["creado_por"],
+        reference=receipt.get("referencia"),
+        created_at=receipt["creado_en"].strftime("%d/%m/%Y %H:%M"),
+        applications_title="Facturas aplicadas",
+        applications=voucher_application_lines(receipt.get("aplicaciones"), "pagado"),
+        amount_column="Pagado",
+        payments=payments,
+        total=total,
+        total_words=importe_en_letras(receipt["importe"], receipt["moneda_codigo"], precision).upper(),
+        back_url=url_for("supplier_payment", item=item),
+        back_label="Volver al pago",
+    )
 
 
 def save_supplier_payment(receipt, actor):
@@ -11140,6 +11244,45 @@ def sales_receipt(item):
         payments=rows("""SELECT t.id,t.descripcion AS nombre,t.moneda,m.nombre AS medio
              FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio WHERE t.activo AND m.activo ORDER BY t.descripcion"""),
         journal=transaction_journal("RV",item) if item else None)
+
+
+@app.get("/ventas/recibos/<int:item>/imprimir")
+def sales_receipt_print(item):
+    administrator()
+    if not receipt_multi_installed():
+        abort(404, description="Ejecutá actualizar-recibos-venta.")
+    receipt = required(one("""SELECT r.*,c.nombre AS cliente_nombre,c.documento AS cliente_documento,
+            m.codigo AS moneda_codigo,m.decimales AS moneda_decimales
+            FROM recibos_venta r JOIN clientes c ON c.id=r.cliente JOIN monedas m ON m.id=r.moneda
+            WHERE r.empresa_id=%s AND r.id=%s""", g.user["empresa"], item), "Recibo inexistente.")
+    precision = receipt["moneda_decimales"]
+    total = app.jinja_env.filters["decimal_places"](receipt["importe"], precision)
+    payments = voucher_payment_print_lines(receipt.get("pagos"), "cheques_clientes")
+    for line in payments:
+        line["importe"] = app.jinja_env.filters["decimal_places"](Decimal(line["importe"]), precision)
+    return render_template(
+        "voucher_a4.html",
+        title="Recibo de venta",
+        number=item,
+        issued=receipt["fecha"].strftime("%d/%m/%Y"),
+        status=receipt["estado"],
+        currency=receipt["moneda_codigo"],
+        company=voucher_company_print(receipt["sucursal"]),
+        party_label="Cliente",
+        party={"nombre": receipt["cliente_nombre"], "documento": receipt["cliente_documento"]},
+        actor_label="Cobrador",
+        actor=receipt.get("cobrador") or receipt["creado_por"],
+        reference=receipt.get("referencia"),
+        created_at=receipt["creado_en"].strftime("%d/%m/%Y %H:%M"),
+        applications_title="Facturas aplicadas",
+        applications=voucher_application_lines(receipt.get("aplicaciones"), "cobrado"),
+        amount_column="Cobrado",
+        payments=payments,
+        total=total,
+        total_words=importe_en_letras(receipt["importe"], receipt["moneda_codigo"], precision).upper(),
+        back_url=url_for("sales_receipt", item=item),
+        back_label="Volver al recibo",
+    )
 
 
 def save_sales_receipt(receipt, actor):

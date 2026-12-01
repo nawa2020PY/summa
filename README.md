@@ -961,6 +961,10 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
 
+## Impresión A4 de recibos y pagos
+
+Los **recibos de venta** y los **pagos a proveedores** se imprimen en hoja **A4** desde **Acciones → Imprimir A4**. El comprobante muestra empresa/sucursal, cliente o proveedor, facturas aplicadas, formas de pago, total e importe en letras. Se abre dentro de Colossus (sin pestaña nueva). Los estados pendiente y anulado aparecen con marca de agua.
+
 ## Plantillas de impresión de cheques
 
 Cada chequera tiene una plantilla de impresión. En **Acciones → Diseñar impresión** hay dos modelos según la Resolución BCP 3/2017 (cuerpo **175 × 76 mm**) más un **talón izquierdo** configurable (el BCP no fija el talón; cada banco lo define):

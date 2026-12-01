@@ -26,7 +26,7 @@
 {% if item and history_installed() and security_allowed('especiales','consultar_historia','ejecutar') %}
 <a href="{{ url_for('record_history',resource='pagos_proveedores',item=item) }}">Historia del registro</a>
 {% endif %}
-
+{% if permits('ver') %}<a href="{{ url_for('supplier_payment_print',item=item) }}">Imprimir A4</a>{% endif %}
 {% if permits('crear') %}<a href="{{ url_for('supplier_payment',copiar=item) }}">Copiar</a>{% endif %}
 {% if journal %}<a href="{{ url_for('manual_journal',item=journal.id) }}">Ver Asiento Contable</a>{% endif %}
 </div></details>

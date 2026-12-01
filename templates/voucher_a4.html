@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='colossus-enterprise-32.png', v='172') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} {{ number }}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    body { margin: 0; color: #111; font: 11px "Segoe UI", Arial, sans-serif; }
+    main { max-width: 186mm; margin: auto; }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 0 14px; font-size: 13px; }
+    .controls a, .controls button { font: inherit; }
+    .sheet { border: 1px solid #333; position: relative; overflow: hidden; }
+    .sheet.is-pending::after, .sheet.is-annulled::after {
+      position: absolute; inset: 28% 8%; content: attr(data-watermark); font-size: 42px; font-weight: 700;
+      letter-spacing: .12em; color: rgba(160, 40, 40, .18); transform: rotate(-18deg); text-align: center;
+      pointer-events: none; text-transform: uppercase;
+    }
+    header.issuer { display: grid; grid-template-columns: 1fr auto; gap: 4mm; padding: 4mm; border-bottom: 1px solid #333; }
+    .issuer-brand { min-width: 0; }
+    .issuer-logo { display: block; max-width: 42mm; max-height: 16mm; margin-bottom: 2mm; object-fit: contain; }
+    .issuer-brand h1 { margin: 0 0 1mm; font-size: 16px; }
+    .issuer-brand p { margin: 0; color: #333; }
+    .doc-box { min-width: 52mm; border: 1px solid #333; padding: 2.5mm 3mm; text-align: center; align-self: start; }
+    .doc-box .label { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+    .doc-box .number { margin-top: 1mm; font-size: 18px; font-weight: 700; }
+    .doc-box .meta { margin-top: 2mm; font-size: 11px; }
+    .party, .totals, .words, .footer-note { padding: 3mm 4mm; }
+    .party { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; border-bottom: 1px solid #777; }
+    .party strong { display: block; margin-bottom: .5mm; }
+    .party p { margin: 0 0 1mm; }
+    h2 { margin: 0; padding: 2.5mm 4mm; font-size: 12px; background: #eee; border-block: 1px solid #777; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 1.6mm 2.5mm; border-bottom: 1px solid #ccc; text-align: left; vertical-align: top; }
+    th { background: #f7f7f7; font-size: 10px; text-transform: uppercase; letter-spacing: .03em; }
+    td.num, th.num { text-align: right; white-space: nowrap; }
+    tbody tr { break-inside: avoid; }
+    .totals { display: grid; grid-template-columns: 1fr auto; gap: 4mm; border-top: 1px solid #333; }
+    .totals dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 1mm 6mm; justify-content: end; }
+    .totals dt { color: #444; }
+    .totals dd { margin: 0; text-align: right; font-weight: 600; }
+    .words { border-top: 1px solid #777; }
+    .words p { margin: 0; }
+    .footer-note { border-top: 1px solid #777; color: #444; font-size: 10px; }
+    @media print {
+      .controls { display: none; }
+      .sheet { border-color: #000; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <div class="controls">
+    <a href="{{ back_url }}">{{ back_label }}</a>
+    <button type="button" onclick="window.print()">Imprimir A4</button>
+  </div>
+  <article class="sheet {% if status == 'pendiente' %}is-pending{% elif status == 'anulado' %}is-annulled{% endif %}"
+           data-watermark="{{ 'PENDIENTE' if status == 'pendiente' else ('ANULADO' if status == 'anulado' else '') }}">
+    <header class="issuer">
+      <div class="issuer-brand">
+        {% if company.logo %}<img class="issuer-logo" src="{{ company.logo }}" alt="">{% endif %}
+        <h1>{{ company.comercial or company.nombre }}</h1>
+        {% if company.comercial and company.comercial != company.nombre %}<p>{{ company.nombre }}</p>{% endif %}
+        {% if company.ruc %}<p>RUC {{ company.ruc }}</p>{% endif %}
+        {% if company.direccion %}<p>{{ company.direccion }}</p>{% endif %}
+        {% if company.telefono or company.correo %}
+        <p>{% if company.telefono %}Tel. {{ company.telefono }}{% endif %}{% if company.telefono and company.correo %} · {% endif %}{% if company.correo %}{{ company.correo }}{% endif %}</p>
+        {% endif %}
+        <p>Sucursal {{ company.sucursal_codigo }} · {{ company.sucursal_nombre }}</p>
+      </div>
+      <div class="doc-box">
+        <div class="label">{{ title }}</div>
+        <div class="number">N.º {{ number }}</div>
+        <div class="meta">Fecha {{ issued }}</div>
+        <div class="meta">Estado {{ status|capitalize }}</div>
+        <div class="meta">{{ currency }}</div>
+      </div>
+    </header>
+
+    <section class="party">
+      <div>
+        <strong>{{ party_label }}</strong>
+        <p>{{ party.nombre }}</p>
+        {% if party.documento %}<p>Documento {{ party.documento }}</p>{% endif %}
+      </div>
+      <div>
+        <strong>Datos del comprobante</strong>
+        <p>{{ actor_label }}: {{ actor }}</p>
+        {% if reference %}<p>Referencia: {{ reference }}</p>{% endif %}
+        <p>Emitido: {{ created_at }}</p>
+      </div>
+    </section>
+
+    <h2>{{ applications_title }}</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Documento</th>
+          <th class="num">Cuota</th>
+          <th>Vencimiento</th>
+          <th class="num">Moneda</th>
+          <th class="num">Saldo</th>
+          <th class="num">Aplicado</th>
+          <th class="num">{{ amount_column }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in applications %}
+        <tr>
+          <td>{{ line.numero }}</td>
+          <td class="num">{{ line.cuota if line.cuota is not none else '—' }}</td>
+          <td>{{ line.vencimiento or '—' }}</td>
+          <td class="num">{{ line.moneda }}</td>
+          <td class="num">{{ line.saldo }}</td>
+          <td class="num">{{ line.aplicado }}</td>
+          <td class="num">{{ line.movido }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7">Sin aplicaciones.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2>Formas de pago</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Tipo de pago</th>
+          <th>Referencia / cheque</th>
+          <th class="num">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in payments %}
+        <tr>
+          <td>{{ line.nombre }}</td>
+          <td>{{ line.detalle or '—' }}</td>
+          <td class="num">{{ line.importe }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3">Sin pagos.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <section class="totals">
+      <div></div>
+      <dl>
+        <dt>Total {{ currency }}</dt>
+        <dd>{{ total }}</dd>
+      </dl>
+    </section>
+    <section class="words">
+      <p><strong>Son:</strong> {{ total_words }}</p>
+    </section>
+    <footer class="footer-note">
+      Comprobante interno de {{ title|lower }} · Colossus Enterprise
+    </footer>
+  </article>
+</main>
+</body>
+</html>

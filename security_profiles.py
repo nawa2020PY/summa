@@ -101,6 +101,7 @@ RECORD_ENDPOINTS = {
     "logistics_closure":"cierre_stock", "currency_exchange":"cambio_divisas",
     "currency_exchange_list":"cambio_divisas", "currency_exchange_new":"cambio_divisas", "exchange_quote":"cambio_divisas",
     "sales_receipts":"recibos_venta", "sales_receipt":"recibos_venta", "sales_receipt_data":"recibos_venta",
+    "sales_receipt_print":"recibos_venta",
 }
 SECTION_ENDPOINTS = {"listing","blank_record","inventory_view","invoice_rate_preview","document_new","stock_document",
                      "confirm_sale_print"}
@@ -219,7 +220,8 @@ def install(app, one, rows, sql, connection, admin, csrf_json):
         endpoint = request.endpoint
         if endpoint in {None,"home","home_image","module_menu","dashboard","logout","change_password","company_logo",
                         "configure_box","release_box","security_profile_list","security_profile","security_assignments",
-                        "supplier_payments","supplier_payment","supplier_payment_data","own_cheques_report","cleanup_data","record_history","history_reports"}:
+                        "supplier_payments","supplier_payment","supplier_payment_data","supplier_payment_print",
+                        "own_cheques_report","cleanup_data","record_history","history_reports"}:
             return
         args = request.view_args or {}
         report = endpoint if any(endpoint in reports for reports in REPORTS.values()) else None

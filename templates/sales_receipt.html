@@ -25,7 +25,7 @@
 {% if item and history_installed() and security_allowed('especiales','consultar_historia','ejecutar') %}
 <a href="{{ url_for('record_history',resource='recibos_venta',item=item) }}">Historia del registro</a>
 {% endif %}
-
+<a href="{{ url_for('sales_receipt_print',item=item) }}">Imprimir A4</a>
 <a href="{{ url_for('sales_receipt',copiar=item) }}">Copiar</a>
 {% if journal %}<a href="{{ url_for('manual_journal',item=journal.id) }}">Ver Asiento Contable</a>{% endif %}
 </div></details>
