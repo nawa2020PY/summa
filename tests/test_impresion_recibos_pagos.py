@@ -105,8 +105,14 @@ class VoucherPrintTest(unittest.TestCase):
         self.assertIn(f"N.º {self.payment}", body)
         self.assertIn("001-001-0009999", body)
         self.assertIn("GUARANÍES", body.upper())
+        self.assertIn("Recibí conforme", body)
+        self.assertIn("Firma", body)
+        self.assertIn("Aclaración", body)
+        self.assertIn("C.I. Nº", body)
         form = self.client.get(f"/finanzas/pagos-proveedores/{self.payment}")
         self.assertIn(f"/finanzas/pagos-proveedores/{self.payment}/imprimir", form.get_data(as_text=True))
+        receipt_print = self.client.get(f"/ventas/recibos/{self.receipt}/imprimir").get_data(as_text=True)
+        self.assertNotIn("Recibí conforme", receipt_print)
 
 
 if __name__ == "__main__":

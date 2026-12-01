@@ -10886,6 +10886,7 @@ def supplier_payment_print(item):
         payments=payments,
         total=total,
         total_words=importe_en_letras(receipt["importe"], receipt["moneda_codigo"], precision).upper(),
+        signature_block=True,
         back_url=url_for("supplier_payment", item=item),
         back_label="Volver al pago",
     )

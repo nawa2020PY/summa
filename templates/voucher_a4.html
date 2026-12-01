@@ -43,6 +43,31 @@
     .words { border-top: 1px solid #777; }
     .words p { margin: 0; }
     .footer-note { border-top: 1px solid #777; color: #444; font-size: 10px; }
+    .conform {
+      margin: 4mm;
+      border: 1px solid #000;
+      border-collapse: collapse;
+      width: calc(100% - 8mm);
+      table-layout: fixed;
+      break-inside: avoid;
+    }
+    .conform td {
+      border: 1px solid #000;
+      vertical-align: bottom;
+      padding: 2mm;
+    }
+    .conform .conform-title {
+      height: 22mm;
+      text-align: left;
+      font-weight: 400;
+      font-size: 12px;
+    }
+    .conform .conform-field {
+      height: 18mm;
+      text-align: center;
+      font-weight: 700;
+      font-size: 12px;
+    }
     @media print {
       .controls { display: none; }
       .sheet { border-color: #000; box-shadow: none; }
@@ -154,6 +179,19 @@
     <section class="words">
       <p><strong>Son:</strong> {{ total_words }}</p>
     </section>
+    {% if signature_block %}
+    <table class="conform" aria-label="Recibí conforme">
+      <tr>
+        <td class="conform-title" colspan="4">Recibí conforme</td>
+      </tr>
+      <tr>
+        <td class="conform-field">Firma</td>
+        <td class="conform-field">Aclaración</td>
+        <td class="conform-field">C.I. Nº</td>
+        <td class="conform-field">Fecha</td>
+      </tr>
+    </table>
+    {% endif %}
     <footer class="footer-note">
       Comprobante interno de {{ title|lower }} · Colossus Enterprise
     </footer>
