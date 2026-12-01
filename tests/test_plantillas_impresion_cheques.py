@@ -43,6 +43,10 @@ class ChequePrintTemplateTest(unittest.TestCase):
                 (empresa_id,cuenta_bancaria,nombre,tipo_cheque,numero_inicial,numero_final,estado_generacion)
                 VALUES(%s,%s,'Chequera plantilla','Al día',880001,880010,'aprobado') RETURNING id""",
                 (COMPANY, cls.account)).fetchone()["id"]
+            cls.book_deferred = db.execute("""INSERT INTO chequeras
+                (empresa_id,cuenta_bancaria,nombre,tipo_cheque,numero_inicial,numero_final,estado_generacion)
+                VALUES(%s,%s,'Chequera diferida','Diferido',880101,880110,'aprobado') RETURNING id""",
+                (COMPANY, cls.account)).fetchone()["id"]
             cls.cheque = db.execute("""INSERT INTO cheques_propios
                 (empresa_id,chequera,numero_cheque,cuenta_bancaria,banco,moneda,tipo_cheque,estado,monto,
                  fecha_emision,fecha_vencimiento,nombre_receptor,creado_por)
@@ -55,15 +59,17 @@ class ChequePrintTemplateTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         with application.connection() as db:
-            db.execute("DELETE FROM plantillas_impresion_cheques WHERE chequera=%s", (cls.book,))
+            db.execute("DELETE FROM plantillas_impresion_cheques WHERE chequera IN (%s,%s)",
+                       (cls.book, cls.book_deferred))
             db.execute("DELETE FROM cheques_propios WHERE id=%s", (cls.cheque,))
-            db.execute("DELETE FROM chequeras WHERE id=%s", (cls.book,))
+            db.execute("DELETE FROM chequeras WHERE id IN (%s,%s)", (cls.book, cls.book_deferred))
             db.execute("DELETE FROM cuentas_bancarias WHERE id=%s", (cls.account,))
             db.commit()
 
     def setUp(self):
         with application.connection() as db:
-            db.execute("DELETE FROM plantillas_impresion_cheques WHERE chequera=%s", (self.book,))
+            db.execute("DELETE FROM plantillas_impresion_cheques WHERE chequera IN (%s,%s)",
+                       (self.book, self.book_deferred))
             db.commit()
         self.client.get("/logout")
         page = self.client.get("/login")
@@ -85,9 +91,23 @@ class ChequePrintTemplateTest(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("Plantilla de impresión", text)
         self.assertIn("data-cheque-paper", text)
-        self.assertIn("Modelo estándar", text)
+        self.assertIn("Modelo al día", text)
+        self.assertIn("Modelo diferido", text)
         self.assertIn("beneficiario", text)
+        self.assertIn('value="175"', text)
+        self.assertIn('value="76"', text)
+        self.assertIn("fecha_emision_dia", text)
+        self.assertNotIn("fecha_vencimiento_dia", text.split('data-template-fields')[1].split('>')[0])
         self.assertEqual(version, "1")
+
+    def test_deferred_model_default_fields(self):
+        page, text, _token, _version = self.form(f"/finanzas/chequeras/{self.book_deferred}/plantilla-impresion")
+        self.assertEqual(page.status_code, 200)
+        fields_attr = text.split('data-template-fields')[1].split('>')[0]
+        self.assertIn("fecha_vencimiento_dia", fields_attr)
+        self.assertIn("fecha_emision_dia", fields_attr)
+        self.assertIn("beneficiario", fields_attr)
+        self.assertIn('data-cheque-kind="Diferido"', text)
 
     def test_save_template_and_print_cheque(self):
         _page, _text, token, version = self.form(f"/finanzas/chequeras/{self.book}/plantilla-impresion")

@@ -1440,7 +1440,12 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
     background: rgba(126, 200, 209, .08);
     padding: .15rem .3rem;
 }
-.cheque-guide-amount { left: 128mm; top: 6mm; width: 40mm; height: 10mm; text-align: right; }
-.cheque-guide-date { left: 98mm; top: 27mm; width: 48mm; height: 9mm; text-align: center; }
-.cheque-guide-payee { left: 45mm; top: 38mm; width: 120mm; height: 9mm; }
-.cheque-guide-words { left: 45mm; top: 50mm; width: 120mm; height: 12mm; }
+.cheque-guide-amount { left: 128mm; top: 5mm; width: 40mm; height: 10mm; text-align: right; }
+.cheque-guide-date { left: 98mm; top: 25mm; width: 48mm; height: 9mm; text-align: center; }
+.cheque-guide-payee { left: 45mm; top: 36mm; width: 120mm; height: 9mm; }
+.cheque-guide-words { left: 45mm; top: 46mm; width: 120mm; height: 12mm; }
+button.is-current-model {
+    outline: 2px solid #2f6f7a;
+    outline-offset: 1px;
+    font-weight: 600;
+}
