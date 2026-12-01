@@ -695,6 +695,19 @@ def update_finance_movement_schema():
     click.echo("Causas y movimientos financieros habilitados.")
 
 
+def apply_finance_cheque_schema(db):
+    db.execute(Path(__file__).with_name("migracion_cheques_movimientos.sql").read_text(encoding="utf-8"))
+
+
+@app.cli.command("actualizar-cheques-movimientos")
+def update_finance_movement_cheques():
+    with connection() as db:
+        apply_finance_master_schema(db)
+        apply_finance_movement_schema(db)
+        apply_finance_cheque_schema(db)
+    click.echo("Selección de cheques en movimientos financieros instalada.")
+
+
 def apply_bank_deposit_schema(db):
     db.execute(Path(__file__).with_name("migracion_depositos_bancarios.sql").read_text(encoding="utf-8"))
 
@@ -712,6 +725,7 @@ def apply_schema(db):
     apply_purchase_schema(db)
     apply_finance_master_schema(db)
     apply_finance_movement_schema(db)
+    apply_finance_cheque_schema(db)
     apply_company_logo_schema(db)
     apply_precision_schema(db)
     apply_purchase_orders_schema(db)
@@ -3222,6 +3236,11 @@ def cheque_book_state(item):
                WHERE c.chequera=%s LIMIT 1""",item
         ):
             raise ValueError("Quitá los cheques vinculados a pagos antes de revertir la chequera.")
+        if finance_cheques_installed() and one(
+            """SELECT 1 FROM movimiento_financiero_pagos p JOIN cheques_propios c ON c.id=p.cheque_propio
+               WHERE c.chequera=%s LIMIT 1""",item
+        ):
+            raise ValueError("Quitá los cheques vinculados a movimientos financieros antes de revertir la chequera.")
         sql("DELETE FROM cheques_propios WHERE chequera=%s",item)
         target, last = ("anulado" if action == "anular" else "pendiente"), None
     else:
@@ -5058,6 +5077,157 @@ def line_sets(*fields):
     return zip(*columns)
 
 
+def finance_cheques_installed():
+    return one("""SELECT EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='movimiento_financiero_pagos'
+          AND column_name='cheque_cliente') AS listo""")["listo"]
+
+
+def finance_cheque_exclusion(column, alias="c"):
+    """Condición SQL que excluye los cheques ya vinculados a un movimiento financiero."""
+    if not finance_cheques_installed():
+        return ""
+    return (f" AND NOT EXISTS (SELECT 1 FROM movimiento_financiero_pagos mfl WHERE mfl.{column}={alias}.id)")
+
+
+def prepare_movement_cheques(header, payments, item):
+    """Valida los cheques de las líneas de pago con forma Cheque.
+
+    Entrada: cheques de clientes Registrados, como en la factura de venta.
+    Salida: cheques propios En Chequera, como en el pago a proveedores.
+    Devuelve (tipo_pago, comentario, referencia, cheque_cliente, cheque_propio, importe).
+    """
+    installed = finance_cheques_installed()
+    own = header["tipo"] == "Salida"
+    currency = int(header["moneda"])
+    result, seen = [], set()
+    for payment, comment, reference, cheque, amount in payments:
+        medium = one("""SELECT m.nombre FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
+                        WHERE t.id=%s""", payment)["nombre"]
+        if not installed:
+            result.append((payment, comment, reference, None, None, amount))
+            continue
+        if medium != "Cheque":
+            if cheque:
+                raise ValueError("Solo las formas de pago Cheque llevan un cheque seleccionado.")
+            result.append((payment, comment, reference, None, None, amount))
+            continue
+        if not can_list("cheques_propios" if own else "cheques_clientes"):
+            raise ValueError("No tenés permiso para seleccionar cheques " + ("propios." if own else "de clientes."))
+        if not cheque or not cheque.isascii() or not cheque.isdecimal():
+            raise ValueError("Seleccioná un cheque " + ("propio" if own else "de cliente") + " para cada pago con Cheque.")
+        cheque = int(cheque)
+        if cheque in seen:
+            raise ValueError("Un cheque no puede repetirse en el movimiento.")
+        seen.add(cheque)
+        if own:
+            row = required(one("""SELECT id,numero_cheque FROM cheques_propios
+                WHERE id=%s AND empresa_id=%s AND moneda=%s AND monto=%s AND proveedor IS NULL
+                  AND estado='En Chequera' AND (fecha_emision IS NULL OR fecha_emision<=%s) FOR UPDATE""",
+                cheque, g.user["empresa"], currency, amount, header["fecha"]),
+                "El cheque propio debe estar En Chequera, sin proveedor asignado, con la moneda e importe del pago.")
+            if supplier_payments_installed() and one("SELECT 1 FROM pagos_proveedores_cheques WHERE cheque=%s", cheque):
+                raise ValueError("El cheque propio ya está vinculado a un pago a proveedor.")
+            if one("SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_propio=%s AND movimiento IS DISTINCT FROM %s",
+                   cheque, item):
+                raise ValueError("El cheque propio ya está vinculado a otro movimiento financiero.")
+            result.append((payment, comment, f'Cheque Nro. {row["numero_cheque"]}', None, cheque, amount))
+        else:
+            row = required(one("""SELECT id,numero_cheque FROM cheques_clientes
+                WHERE id=%s AND moneda=%s AND monto=%s AND estado='Registrado' FOR UPDATE""",
+                cheque, currency, amount),
+                "Seleccioná un cheque de cliente Registrado, con la moneda e importe del pago.")
+            if sale_cheques_installed() and one("SELECT 1 FROM documento_pagos WHERE cheque_cliente=%s", cheque):
+                raise ValueError("Ese cheque ya está vinculado a una factura.")
+            if receipt_multi_installed() and one("SELECT 1 FROM recibos_cheques WHERE cheque=%s", cheque):
+                raise ValueError("Ese cheque ya está vinculado a un recibo.")
+            if one("SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_cliente=%s AND movimiento IS DISTINCT FROM %s",
+                   cheque, item):
+                raise ValueError("Ese cheque ya está vinculado a otro movimiento financiero.")
+            result.append((payment, comment, f'Cheque Nro. {row["numero_cheque"]}', cheque, None, amount))
+    return result
+
+
+def transition_movement_cheques(doc, action):
+    """Cambia el estado de los cheques del movimiento al aprobar, desaprobar o anular."""
+    if not finance_cheques_installed():
+        return
+    own = doc["tipo"] == "Salida"
+    table, column = ("cheques_propios", "cheque_propio") if own else ("cheques_clientes", "cheque_cliente")
+    approving = action == "aprobar"
+    if own:
+        expected, target = ("En Chequera", "Emitido") if approving else ("Emitido", "En Chequera")
+    else:
+        expected, target = ("Registrado", "En Cartera") if approving else ("En Cartera", "Registrado")
+    if approving and one("""SELECT 1 FROM movimiento_financiero_pagos l JOIN tipos_pago t ON t.id=l.tipo_pago
+            JOIN medios_pago m ON m.id=t.medio WHERE l.movimiento=%s AND m.nombre='Cheque'
+              AND l.cheque_cliente IS NULL AND l.cheque_propio IS NULL""", doc["id"]):
+        raise ValueError("Editá el movimiento y seleccioná el cheque en cada línea de pago con forma Cheque.")
+    lines = rows(f"""SELECT c.id,c.numero_cheque,c.estado,c.moneda,c.monto,l.importe
+        FROM movimiento_financiero_pagos l JOIN {table} c ON c.id=l.{column}
+        WHERE l.movimiento=%s ORDER BY c.id FOR UPDATE OF c""", doc["id"])
+    for cheque in lines:
+        number = cheque["numero_cheque"]
+        if cheque["estado"] != expected:
+            if approving:
+                raise ValueError(f"El cheque N.º {number} debe estar en estado {expected}.")
+            raise ValueError(f"El cheque N.º {number} ya figura {cheque['estado']}. "
+                             "No se puede revertir un movimiento con cheques que cambiaron de estado.")
+        if approving and (cheque["moneda"] != doc["moneda"] or cheque["monto"] != cheque["importe"]):
+            raise ValueError(f"El cheque N.º {number} debe coincidir con la moneda e importe de su línea de pago.")
+        if own:
+            sql("""UPDATE cheques_propios SET estado=%s,
+                   fecha_emision=CASE WHEN %s='Emitido' THEN coalesce(fecha_emision,%s) ELSE fecha_emision END
+                   WHERE id=%s""", target, target, doc["fecha"], cheque["id"])
+        else:
+            sql("UPDATE cheques_clientes SET estado=%s WHERE id=%s", target, cheque["id"])
+    if action == "anular":
+        sql("UPDATE movimiento_financiero_pagos SET cheque_cliente=NULL,cheque_propio=NULL WHERE movimiento=%s",
+            doc["id"])
+
+
+@app.get("/finanzas/movimientos/cheques")
+def financial_movement_cheques():
+    if not can_list("movimientos_financieros") or not finance_cheques_installed():
+        abort(403)
+    kind = request.args.get("tipo")
+    currency = request.args.get("moneda", type=int)
+    item = request.args.get("movimiento", type=int)
+    try:
+        issued = date.fromisoformat(request.args.get("fecha", ""))
+    except ValueError:
+        issued = date.today()
+    if kind == "Salida":
+        if not can_list("cheques_propios"):
+            abort(403)
+        cheques = rows("""SELECT c.id,c.numero_cheque,c.monto::text AS monto,b.nombre AS detalle
+            FROM cheques_propios c JOIN bancos b ON b.id=c.banco
+            WHERE c.empresa_id=%s AND c.moneda=%s AND c.estado='En Chequera' AND c.proveedor IS NULL
+              AND c.monto>0 AND (c.fecha_emision IS NULL OR c.fecha_emision<=%s)
+              AND NOT EXISTS (SELECT 1 FROM movimiento_financiero_pagos l
+                              WHERE l.cheque_propio=c.id AND l.movimiento IS DISTINCT FROM %s)
+              """ + ("""AND NOT EXISTS (SELECT 1 FROM pagos_proveedores_cheques pc WHERE pc.cheque=c.id)"""
+                     if supplier_payments_installed() else "") + """
+            ORDER BY c.numero_cheque,c.id""", g.user["empresa"], currency, issued, item)
+    elif kind == "Entrada":
+        if not can_list("cheques_clientes"):
+            abort(403)
+        cheques = rows("""SELECT c.id,c.numero_cheque,c.monto::text AS monto,
+                coalesce(cl.nombre,c.nombre_cliente,'') AS detalle
+            FROM cheques_clientes c LEFT JOIN clientes cl ON cl.id=c.cliente
+            WHERE c.moneda=%s AND c.estado='Registrado' AND c.monto>0
+              AND NOT EXISTS (SELECT 1 FROM movimiento_financiero_pagos l
+                              WHERE l.cheque_cliente=c.id AND l.movimiento IS DISTINCT FROM %s)
+              """ + ("AND NOT EXISTS (SELECT 1 FROM documento_pagos p WHERE p.cheque_cliente=c.id)"
+                     if sale_cheques_installed() else "") + """
+              """ + ("AND NOT EXISTS (SELECT 1 FROM recibos_cheques rc WHERE rc.cheque=c.id)"
+                     if receipt_multi_installed() else "") + """
+            ORDER BY c.numero_cheque,c.id""", currency, item)
+    else:
+        abort(400)
+    return {"cheques": cheques}
+
+
 def validate_financial_movement(header, concepts, payments, approving=False):
     if header["tipo"] not in ("Entrada", "Salida"):
         raise ValueError("Seleccioná Entrada o Salida.")
@@ -5068,7 +5238,7 @@ def validate_financial_movement(header, concepts, payments, approving=False):
     for concept, _, _ in concepts:
         if not one(f"SELECT 1 FROM conceptos_financieros WHERE id=%s AND activo AND {flag} FOR SHARE", concept):
             raise ValueError("Hay un concepto inactivo o no habilitado para este tipo de movimiento.")
-    for payment, _, _, _ in payments:
+    for payment, *_ in payments:
         if not one("SELECT 1 FROM tipos_pago WHERE id=%s AND activo AND moneda=%s FOR SHARE",
                    payment, header["moneda"]):
             raise ValueError("Seleccioná tipos de pago activos de la moneda del movimiento.")
@@ -5134,8 +5304,9 @@ def financial_movement(item):
                 return result
 
             concept_values = read_lines(("concepto", "comentario_concepto", "importe_concepto"))
-            payment_values = read_lines(("tipo_pago", "comentario_pago", "numero_cheque", "importe_pago"))
+            payment_values = read_lines(("tipo_pago", "comentario_pago", "numero_cheque", "cheque", "importe_pago"))
             validate_financial_movement(header, concept_values, payment_values)
+            payment_values = prepare_movement_cheques(header, payment_values, item)
             if doc:
                 assignments = ", ".join(f"{key}=%s" for key in header)
                 sql(f"""UPDATE movimientos_financieros SET {assignments},version=version+1,
@@ -5151,8 +5322,14 @@ def financial_movement(item):
                 sql("""INSERT INTO movimiento_financiero_conceptos
                        (movimiento,linea,concepto,comentario,importe) VALUES(%s,%s,%s,%s,%s)""", item, line, *values)
             for line, values in enumerate(payment_values, 1):
-                sql("""INSERT INTO movimiento_financiero_pagos
-                       (movimiento,linea,tipo_pago,comentario,numero_cheque,importe) VALUES(%s,%s,%s,%s,%s,%s)""", item, line, *values)
+                if finance_cheques_installed():
+                    sql("""INSERT INTO movimiento_financiero_pagos
+                           (movimiento,linea,tipo_pago,comentario,numero_cheque,cheque_cliente,cheque_propio,importe)
+                           VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""", item, line, *values)
+                else:
+                    sql("""INSERT INTO movimiento_financiero_pagos
+                           (movimiento,linea,tipo_pago,comentario,numero_cheque,importe) VALUES(%s,%s,%s,%s,%s,%s)""",
+                        item, line, *values[:3], values[5])
         else:
             if not doc or action not in ("aprobar", "desaprobar", "anular"):
                 abort(400)
@@ -5161,8 +5338,9 @@ def financial_movement(item):
             require_approved_to_annul(action, doc["aprobado"])
             if action == "aprobar":
                 validate_financial_movement(doc, [(r["concepto"], r["comentario"], r["importe"]) for r in concepts],
-                                            [(r["tipo_pago"], r["comentario"], r["numero_cheque"], r["importe"]) for r in payments],
+                                            [(r["tipo_pago"], r["comentario"], r["numero_cheque"], None, r["importe"]) for r in payments],
                                             approving=True)
+            transition_movement_cheques(doc, action)
             if action == "aprobar" or financial_accounting_installed():
                 post_financial_journal(doc, action)
             mark = {"aprobar": "aprobado", "desaprobar": "desaprobado", "anular": "anulado"}[action]
@@ -5177,6 +5355,10 @@ def financial_movement(item):
     editing = doc is None or (not doc["aprobado"] and not doc["anulado"] and request.args.get("editar") == "1")
     defaults = one("SELECT CURRENT_DATE AS fecha, LOCALTIME(0) AS hora") if doc is None else {}
     header = dict(source or {}, **defaults)
+    cheque_selection = finance_cheques_installed()
+    link = "cheque_propio" if header.get("tipo") == "Salida" else "cheque_cliente"
+    payments = [dict(line, cheque=line.get(link) if doc else None,
+                     numero_cheque=None if not doc and line.get(link) else line["numero_cheque"]) for line in payments]
     currency_choices = [dict(m, nombre=m["codigo"]) for m in company_currencies()]
     if not source and currency_choices:
         local = one("SELECT moneda_local FROM empresas WHERE id=%s", g.user["empresa"])
@@ -5197,7 +5379,10 @@ def financial_movement(item):
                            branches=option_rows("sucursales"),
                            causes=rows("SELECT * FROM causas_movimientos_financieros ORDER BY nombre"),
                            concept_options=rows("SELECT * FROM conceptos_financieros ORDER BY codigo"),
-                           payment_options=rows("SELECT id,codigo,descripcion AS nombre,moneda,activo FROM tipos_pago ORDER BY codigo"))
+                           cheque_selection=cheque_selection, cheques_url=url_for("financial_movement_cheques"),
+                           payment_options=rows("""SELECT t.id,t.codigo,t.descripcion AS nombre,t.moneda,t.activo,
+                               m.nombre='Cheque' AS cheque FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
+                               ORDER BY t.codigo"""))
 
 
 @app.get("/ficha/<section>")
@@ -6631,6 +6816,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     raise PaymentValidationError("Ese cheque ya está vinculado a un recibo.")
                 if one("SELECT id FROM documento_pagos WHERE cheque_cliente=%s",cheque["id"]):
                     raise PaymentValidationError("Ese cheque ya está vinculado a otro pago.")
+                if finance_cheques_installed() and one("SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_cliente=%s",cheque["id"]):
+                    raise PaymentValidationError("Ese cheque ya está vinculado a un movimiento financiero.")
                 ref = f'Cheque Nro. {cheque["numero_cheque"]}'
             p = one("""INSERT INTO documento_pagos(documento,medio,importe,referencia,movimiento,tipo_pago)
                        VALUES(%s,%s,%s,%s,%s,%s) RETURNING id""",doc,payment["medio"],amount,ref,operation,payment_type)
@@ -9585,7 +9772,7 @@ def sale_cheque_choices():
         FROM cheques_clientes c WHERE c.cliente=%s AND c.moneda=%s
           AND c.estado='Registrado'
           AND NOT EXISTS (SELECT 1 FROM documento_pagos p WHERE p.cheque_cliente=c.id
-                          AND p.documento IS DISTINCT FROM %s)
+                          AND p.documento IS DISTINCT FROM %s)""" + finance_cheque_exclusion("cheque_cliente") + """
         ORDER BY c.numero_cheque,c.id""", request.args.get("cliente",type=int),request.args.get("moneda",type=int),
         request.args.get("factura",type=int))
     return {"cheques":choices}
@@ -9788,6 +9975,8 @@ def validate_supplier_payment_methods(payments, currency, supplier, issued):
                   AND estado='En Chequera' AND (fecha_emision IS NULL OR fecha_emision<=%s) FOR UPDATE""",
                 cheque,g.user["empresa"],supplier,currency,Decimal(payment["importe"]),issued),
                 "El cheque propio debe estar En Chequera y coincidir con el proveedor, moneda e importe.")
+            if finance_cheques_installed() and one("SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_propio=%s",cheque):
+                raise ValueError("El cheque propio ya está vinculado a un movimiento financiero.")
             payment["referencia"] = f"Cheque Nro. {record['numero_cheque']}"
         methods.append((payment, info))
     return methods
@@ -9846,7 +10035,7 @@ def supplier_payment_data():
         WHERE c.empresa_id=%s AND c.proveedor=%s AND c.moneda=%s
           AND c.estado='En Chequera' AND c.monto>0
           AND (c.fecha_emision IS NULL OR c.fecha_emision<=%s)
-          AND (pc.cheque IS NULL OR pc.pago=%s)
+          AND (pc.cheque IS NULL OR pc.pago=%s)""" + finance_cheque_exclusion("cheque_propio") + """
         ORDER BY c.numero_cheque,c.id""", g.user["empresa"],supplier,currency,issued,
         request.args.get("recibo",type=int))
     return {"facturas":invoices,"cheques":cheques,"conversiones":conversions,
@@ -10218,7 +10407,8 @@ def sales_receipt_data():
         FROM cheques_clientes c LEFT JOIN recibos_cheques rc ON rc.cheque=c.id
         WHERE c.cliente=%s AND c.moneda=%s AND c.estado='Registrado'
         AND (rc.recibo IS NULL OR rc.recibo=%s) AND NOT EXISTS
-        (SELECT 1 FROM documento_pagos p WHERE (to_jsonb(p)->>'cheque_cliente')::bigint=c.id)
+        (SELECT 1 FROM documento_pagos p WHERE (to_jsonb(p)->>'cheque_cliente')::bigint=c.id)"""
+        + finance_cheque_exclusion("cheque_cliente") + """
         ORDER BY c.numero_cheque""",client,currency,item)
     invoices = receipt_invoice_rows(client,issued)
     conversions = {}
@@ -10362,6 +10552,9 @@ def validate_receipt_cheque(cheque,client,currency,amount,expected):
     if expected=="Registrado" and sale_cheques_installed() and one(
         "SELECT 1 FROM documento_pagos WHERE cheque_cliente=%s",cheque):
         raise ValueError("El cheque está vinculado a una factura.")
+    if expected=="Registrado" and finance_cheques_installed() and one(
+        "SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_cliente=%s",cheque):
+        raise ValueError("El cheque está vinculado a un movimiento financiero.")
     return row
 
 

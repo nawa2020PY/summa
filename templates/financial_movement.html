@@ -8,14 +8,15 @@
             <option value="">Seleccionar</option>
             {% for option in (payment_options if payment else concept_options) %}
             <option value="{{ option.id }}" data-code="{{ option.codigo }}" data-active="{{ 1 if option.activo else 0 }}"
-                    {% if payment %}data-currency="{{ option.moneda }}"{% else %}data-in="{{ 1 if option.usar_entradas else 0 }}" data-out="{{ 1 if option.usar_salidas else 0 }}"{% endif %}
+                    {% if payment %}data-currency="{{ option.moneda }}" data-cheque="{{ 1 if option.cheque else 0 }}"{% else %}data-in="{{ 1 if option.usar_entradas else 0 }}" data-out="{{ 1 if option.usar_salidas else 0 }}"{% endif %}
                     {% if option.id == (line.tipo_pago if payment else line.concepto) %}selected{% endif %}>{{ option.nombre }}</option>
             {% endfor %}
         </select>
         {% else %}{{ line.nombre }}{% endif %}
     </td>
     <td>{% if editing %}<input name="{{ 'comentario_pago' if payment else 'comentario_concepto' }}" aria-label="Comentario" value="{{ line.comentario|default('',true) }}">{% else %}{{ line.comentario or '—' }}{% endif %}</td>
-    {% if payment %}<td>{% if editing %}<input name="numero_cheque" aria-label="Número de referencia" value="{{ line.numero_cheque|default('',true) }}">{% else %}{{ line.numero_cheque or '—' }}{% endif %}</td>{% endif %}
+    {% if payment %}<td>{% if editing %}<input name="numero_cheque" aria-label="Número de referencia" value="{{ line.numero_cheque|default('',true) }}">
+        <select name="cheque" aria-label="Cheque" data-finance-cheque hidden><option value="">Seleccionar cheque</option>{% if line.cheque %}<option value="{{ line.cheque }}" selected>{{ line.numero_cheque }}</option>{% endif %}</select>{% else %}{{ line.numero_cheque or '—' }}{% endif %}</td>{% endif %}
     <td>{% if editing %}<input name="{{ 'importe_pago' if payment else 'importe_concepto' }}" aria-label="Importe" type="number" min="0" step="any" value="{{ line.importe|default('') }}">{% else %}{{ line.importe|amount(currency) }}{% endif %}</td>
     {% if editing %}<td><button type="button" data-remove-finance class="row-action edit-record" aria-label="Quitar línea">⌫</button></td>{% endif %}
 </tr>
@@ -95,6 +96,6 @@
         <div data-panel="auditoria" hidden>{{ audit_grid(audit) }}</div>
     </div>
 {% if editing %}</form>
-<script src="{{ url_for('static',filename='financial-movement.js') }}" defer></script>
+<script src="{{ url_for('static',filename='financial-movement.js',v='2') }}" data-cheques-url="{{ cheques_url if cheque_selection else '' }}" data-movement="{{ item or '' }}" defer></script>
 {% else %}</div>{% endif %}
 {% endblock %}

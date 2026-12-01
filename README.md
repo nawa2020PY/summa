@@ -930,3 +930,18 @@ Todo registro con botón **Aprobar** solo se puede **anular** si está aprobado:
 anulado no muestra **Anular** y el servidor rechaza la acción. Tampoco se anula un registro del que ya se generaron otras
 transacciones vigentes (recibos, pagos, salidas o entradas de stock, notas de crédito), ni uno cuyos cheques ya cambiaron de
 estado (por ejemplo, cheques de clientes Depositados en un depósito bancario). La directiva completa está en `AGENTS.md`.
+
+## Cheques en movimientos financieros
+
+En la pestaña Pagos del movimiento financiero, una forma de pago con medio Cheque exige seleccionar el cheque, igual que la factura de venta y el pago a proveedores:
+
+- **Entrada** (como la factura de venta): se eligen cheques de clientes en estado Registrado de la moneda del movimiento, que no estén vinculados a una factura, un recibo ni otro movimiento. El importe de la línea es el del cheque. Al aprobar pasan a En Cartera; al desaprobar o anular vuelven a Registrado.
+- **Salida** (como el pago a proveedores): se eligen cheques propios En Chequera de la moneda del movimiento, con importe cargado, sin proveedor asignado y con emisión no posterior a la fecha. Al aprobar pasan a Emitido; al desaprobar o anular vuelven a En Chequera.
+- Si un cheque ya cambió de estado (por ejemplo, Depositado o Acreditado), el movimiento no se desaprueba ni se anula. Al anular se liberan los cheques para otros usos.
+
+Bases existentes: ejecutá `actualizar-cheques-movimientos` una vez.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-cheques-movimientos
+.\.venv\Scripts\python.exe -m flask --app app actualizar-historia
+```
