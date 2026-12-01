@@ -66,7 +66,7 @@ CAT = {
         {"chequera": "chequeras", "banco": "bancos", "cuenta_bancaria": "cuentas_bancarias",
          "moneda": "monedas", "proveedor": "proveedores"}),
     "cheques_clientes": ("Cheques de Clientes",
-        "numero_cheque banco cuenta_bancaria tipo_cheque fecha_emision fecha_vencimiento moneda monto cliente nombre_cliente nombre_emisor comentario estado fecha_acreditacion fecha_deposito",
+        "numero_cheque banco cuenta_bancaria tipo_cheque fecha_emision fecha_vencimiento moneda monto cliente nombre_emisor comentario estado fecha_acreditacion fecha_deposito",
         {"banco": "bancos", "moneda": "monedas", "cliente": "clientes"}),
     "listas_precios": ("Listas de Precios", "nombre moneda activo", {"moneda": "monedas"}),
     "precios": ("Precios", "lista articulo precio activo", {"lista": "listas_precios", "articulo": "articulos"}),
@@ -3722,8 +3722,13 @@ def validate_cheque(table, data, record, item):
         catalog = "proveedores" if own else "clientes"
         linked = required(one(f"SELECT nombre FROM {catalog} WHERE id=%s", data[party]),
                           "Seleccioná un tercero válido.")
-        if not data[f"nombre_{party}"]:
-            data[f"nombre_{party}"] = linked["nombre"]
+        if own:
+            if not data["nombre_proveedor"]:
+                data["nombre_proveedor"] = linked["nombre"]
+        else:
+            data["nombre_cliente"] = linked["nombre"]
+    elif not own:
+        data["nombre_cliente"] = None
 
 
 def lock_article_options():
@@ -4115,7 +4120,7 @@ def listing(section):
         if section == "causas_stock":
             hidden_fields.update(STOCK_CAUSE_FLAGS.values())
         if section == "cheques_clientes":
-            hidden_fields.update(("nombre_cliente", "nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"))
+            hidden_fields.update(("nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"))
         fields = [f for f in fields.split() if f not in hidden_fields and f not in accounting_catalog_fields(section)]
         reference_columns = {"monedas": "codigo", "tipos_clasificacion": "descripcion", "clasificaciones": "codigo",
                              **dict.fromkeys(ACCOUNTING_TREES | set(PLAN_CATALOGS), "codigo"),

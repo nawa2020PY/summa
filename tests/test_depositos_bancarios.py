@@ -312,7 +312,9 @@ class BankDepositTest(unittest.TestCase):
             for label in ("Nombre cliente", "Nombre emisor", "Comentario", "Fecha de acreditación", "Fecha deposito"):
                 self.assertNotIn(label, listing)
             self.assertIn("Estado", listing)
-            for field in ("nombre_cliente", "nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"):
+            self.assertNotIn('data-record-field="nombre_cliente"', held_page)
+            self.assertIn('data-record-field="cliente"', held_page)
+            for field in ("nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"):
                 self.assertIn(f'data-record-field="{field}"', held_page)
 
             blocked = self.delete_cheques(held)
