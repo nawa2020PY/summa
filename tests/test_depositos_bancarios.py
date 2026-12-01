@@ -74,7 +74,9 @@ class BankDepositTest(unittest.TestCase):
         version = re.search(r'name="version" value="(\d+)"', page)
         return token, version.group(1) if version else None
 
-    def save(self, lines, item=None, comment="Prueba de depósito", headers=None, boleta=""):
+    def save(self, lines, item=None, comment="Prueba de depósito", headers=None, boleta=None):
+        if boleta is None:
+            boleta = f"B{time.time_ns()}"
         path = "/finanzas/depositos/nuevo" if item is None else f"/finanzas/depositos/{item}"
         token, version = self.form(path)
         data = {"csrf": token, "accion": "guardar", "fecha": date.today().isoformat(), "sucursal": self.branch,
@@ -199,12 +201,16 @@ class BankDepositTest(unittest.TestCase):
 
         token, _ = self.form("/finanzas/depositos/nuevo")
         data = {"csrf": token, "accion": "guardar", "fecha": date.today().isoformat(), "sucursal": self.branch,
-                "cuenta_bancaria": self.bank_pyg, "comentario": "",
+                "cuenta_bancaria": self.bank_pyg, "numero_boleta": "LINEAS", "comentario": "",
                 "tipo_pago": [str(self.cash_pyg), str(self.cash_pyg)], "cheque_cliente": [""],
                 "comentario_pago": ["", ""], "importe_pago": ["1", "2"]}
         response = self.client.post("/finanzas/depositos/nuevo", data=data, headers=ajax)
         self.assertEqual(response.status_code, 400)
         self.assertIn("Revisá las líneas", response.get_json()["error"])
+        data["numero_boleta"] = "   "
+        response = self.client.post("/finanzas/depositos/nuevo", data=data, headers=ajax)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "Ingresá el número de boleta.")
 
         response = self.save([(self.cash_pyg, None, 1000)], comment="En línea", headers=ajax)
         self.assertEqual(response.status_code, 200)
@@ -225,7 +231,10 @@ class BankDepositTest(unittest.TestCase):
         self.assertEqual(duplicate.status_code, 400)
         self.assertIn("ya está registrada en otro depósito", duplicate.get_data(as_text=True))
         self.assertEqual(self.save([(self.cash_pyg, None, 500)], item=item, boleta="998877").status_code, 303)
-        self.assertEqual(self.save([(self.cash_pyg, None, 500)], boleta="").status_code, 303)
+        missing = self.save([(self.cash_pyg, None, 500)], boleta="")
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("Ingresá el número de boleta.", missing.get_data(as_text=True))
+        self.assertEqual(self.save([(self.cash_pyg, None, 500)], boleta="   ").status_code, 400)
         self.assertEqual(self.save([(self.cash_pyg, None, 500)], boleta="x" * 41).status_code, 400)
 
         self.act(item, "anular")
@@ -240,6 +249,7 @@ class BankDepositTest(unittest.TestCase):
         self.assertIn('data-tab="auditoria"', page)
         self.assertIn("data-deposit-validation-dialog", page)
         self.assertIn('data-precision-source="cuenta_bancaria"', page)
+        self.assertRegex(page, r'name="numero_boleta"[^>]*required')
 
     def test_terminos_guardan_y_muestran_las_tasas_con_los_decimales_de_cada_moneda(self):
         response = self.save([(self.cash_pyg, None, 1234567)])
@@ -252,7 +262,13 @@ class BankDepositTest(unittest.TestCase):
         self.assertRegex(page, r'data-deposit-rate value="1"')
         self.assertRegex(page, r'data-deposit-secondary data-precision="2" value="[\d.]+,\d{2}"')
         self.assertIn('data-deposit-total>1.234.567<', page)
+        self.assertIn('class="records-scroll"', page)
+        self.assertIn('class="records-table"', page)
+        self.assertNotIn("entry-table", page)
         self.assertNotIn('name="tasa_cambio"', page)
+        edit = self.client.get(f"/finanzas/depositos/{item}?editar=1").get_data(as_text=True)
+        self.assertIn("entry-table", edit)
+        self.assertIn('data-add-deposit', edit)
         self.act(item, "anular")
 
         data = self.client.get(f"/finanzas/depositos/datos?cuenta={self.bank_pyg}&fecha={date.today().isoformat()}")

@@ -911,7 +911,7 @@ En una base que ya tiene finanzas instalada, ejecutá en este orden (es seguro r
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
 
-El encabezado tiene el **N.º de boleta** del banco (opcional, hasta 40 caracteres). No puede repetirse en otro depósito
+El encabezado tiene el **N.º de boleta** del banco (obligatorio, hasta 40 caracteres). No puede repetirse en otro depósito
 no anulado de la misma cuenta bancaria. El detalle está en la pestaña **Pagos**, junto a **Auditoría**. La pestaña
 **Términos** muestra, solo lectura, la tasa de cambio de la moneda local (con los decimales de la moneda del depósito) y la
 tasa de la moneda secundaria (con los decimales de la moneda configurada como secundaria); el servidor las toma de la

@@ -1,8 +1,8 @@
 {% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
 {% from 'macros.html' import csrf, options, list_link, audit_grid, transaction_status, validation_dialog with context %}
-{% macro deposit_row(line, places=0) %}
+{% macro deposit_row(line) %}
 <tr>
-    <td>{% if editing %}
+    <td>
         <select name="tipo_pago" aria-label="Tipo de pago" data-deposit-payment>
             <option value="">Seleccionar</option>
             {% for payment in payment_options %}
@@ -10,9 +10,8 @@
                     {% if payment.id == line.tipo_pago %}selected{% endif %}>{{ payment.codigo }} · {{ payment.nombre }}</option>
             {% endfor %}
         </select>
-        {% else %}{{ line.nombre }}{% endif %}
     </td>
-    <td>{% if editing %}
+    <td>
         <select name="cheque_cliente" aria-label="Cheque de cliente" data-deposit-cheque>
             <option value="">Sin cheque</option>
             {% for cheque in cheque_options %}
@@ -20,11 +19,10 @@
                     {% if cheque.id == line.cheque_cliente %}selected{% endif %}>{{ cheque.numero_cheque }} · {{ cheque.banco }}{% if cheque.nombre_cliente %} · {{ cheque.nombre_cliente }}{% endif %}</option>
             {% endfor %}
         </select>
-        {% else %}{{ line.numero_cheque ~ ' · ' ~ line.banco if line.cheque_cliente else '—' }}{% endif %}
     </td>
-    <td>{% if editing %}<input name="comentario_pago" aria-label="Comentario" value="{{ line.comentario|default('',true) }}">{% else %}{{ line.comentario or '—' }}{% endif %}</td>
-    <td>{% if editing %}<input name="importe_pago" type="number" min="0" step="any" data-precision-source="cuenta_bancaria" aria-label="Importe" value="{{ line.importe|default('') }}">{% else %}{{ line.importe|decimal_places(places) }}{% endif %}</td>
-    {% if editing %}<td><button type="button" data-remove-deposit class="row-action edit-record" aria-label="Quitar línea">⌫</button></td>{% endif %}
+    <td><input name="comentario_pago" aria-label="Comentario" value="{{ line.comentario|default('',true) }}"></td>
+    <td><input name="importe_pago" type="number" min="0" step="any" data-precision-source="cuenta_bancaria" aria-label="Importe" value="{{ line.importe|default('') }}"></td>
+    <td><button type="button" data-remove-deposit class="row-action edit-record" aria-label="Quitar línea">⌫</button></td>
 </tr>
 {% endmacro %}
 {% block body %}
@@ -73,27 +71,42 @@
             {% endfor %}
         </select></label>
         <label>Moneda<input readonly value="{{ currency }}" data-deposit-currency></label>
-        <label>N.º de boleta<input name="numero_boleta" maxlength="40" autocomplete="off" value="{{ header.numero_boleta|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
+        <label>N.º de boleta<input name="numero_boleta" maxlength="40" autocomplete="off" value="{{ header.numero_boleta|default('',true) }}" {% if editing %}required{% else %}readonly{% endif %}></label>
         <label>Comentario<input name="comentario" value="{{ header.comentario|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
         <div class="purchase-flags">{{ transaction_status(header.aprobado if item else false,header.anulado if item else false) }}</div>
     </div></section>
-    <div class="purchase-detail-tabs article-detail-tabs" data-record-tabs aria-label="Detalle del depósito">
+    <div class="{% if editing %}purchase-detail-tabs article-detail-tabs{% else %}record-tabs{% endif %}" data-record-tabs aria-label="Detalle del depósito">
         <div class="tab-buttons">
             <button type="button" data-tab="pagos" aria-pressed="true">Pagos</button>
             <button type="button" data-tab="terminos" aria-pressed="false">Términos</button>
             <button type="button" data-tab="auditoria" aria-pressed="false">Auditoría</button>
         </div>
-        <div data-panel="pagos" data-purchase-panel="pagos">
+        <div data-panel="pagos"{% if editing %} data-purchase-panel="pagos"{% endif %}>
+            {% if editing %}
             <section class="card table-wrap">
-                {% if editing %}<button type="button" class="secondary" data-add-deposit>Agregar línea</button>{% endif %}
+                <button type="button" class="secondary" data-add-deposit>Agregar línea</button>
                 <table class="entry-table finance-detail-table deposit-table">
-                    <colgroup><col class="finance-name"><col class="finance-name"><col><col class="finance-amount">{% if editing %}<col class="finance-actions">{% endif %}</colgroup>
-                    <thead><tr><th>Tipo de pago</th><th>Cheque de cliente</th><th>Comentario</th><th>Importe</th>{% if editing %}<th>Acciones</th>{% endif %}</tr></thead>
-                    <tbody data-deposit-lines>{% for line in lines %}{{ deposit_row(line, precision) }}{% endfor %}</tbody>
-                    <tfoot><tr><th colspan="3">Total depositado</th><td data-deposit-total>{{ total|decimal_places(precision) }}</td>{% if editing %}<td></td>{% endif %}</tr></tfoot>
+                    <colgroup><col class="finance-name"><col class="finance-name"><col><col class="finance-amount"><col class="finance-actions"></colgroup>
+                    <thead><tr><th>Tipo de pago</th><th>Cheque de cliente</th><th>Comentario</th><th>Importe</th><th>Acciones</th></tr></thead>
+                    <tbody data-deposit-lines>{% for line in lines %}{{ deposit_row(line) }}{% endfor %}</tbody>
+                    <tfoot><tr><th colspan="3">Total depositado</th><td data-deposit-total>{{ total|decimal_places(precision) }}</td><td></td></tr></tfoot>
                 </table>
-                {% if editing %}<template data-deposit-template>{{ deposit_row({}) }}</template>{% endif %}
+                <template data-deposit-template>{{ deposit_row({}) }}</template>
             </section>
+            {% else %}
+            <div class="records-scroll"><table class="records-table">
+                <thead><tr><th>Tipo de pago</th><th>Cheque de cliente</th><th>Comentario</th><th>Importe</th></tr></thead>
+                <tbody>{% for line in lines %}
+                <tr>
+                    <td>{{ line.nombre }}</td>
+                    <td>{{ (line.numero_cheque ~ ' · ' ~ line.banco) if line.cheque_cliente else '—' }}</td>
+                    <td>{{ line.comentario or '—' }}</td>
+                    <td>{{ line.importe|decimal_places(precision) }}</td>
+                </tr>
+                {% endfor %}</tbody>
+                <tfoot><tr><th colspan="3">Total depositado</th><td data-deposit-total>{{ total|decimal_places(precision) }}</td></tr></tfoot>
+            </table></div>
+            {% endif %}
         </div>
         <div data-panel="terminos" hidden>
             <section class="card"><div class="grid">

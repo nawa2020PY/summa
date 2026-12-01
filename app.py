@@ -9165,8 +9165,8 @@ def bank_deposit(item):
                 raise ValueError("Desaprobá el depósito antes de editarlo.")
             header = {k: field(k) for k in ("fecha", "sucursal", "cuenta_bancaria", "numero_boleta", "comentario")}
             header["fecha"] = date.fromisoformat(required(header["fecha"], "Ingresá la fecha."))
-            header["numero_boleta"] = (header["numero_boleta"] or "").strip() or None
-            if header["numero_boleta"] and len(header["numero_boleta"]) > 40:
+            header["numero_boleta"] = required(header["numero_boleta"], "Ingresá el número de boleta.")
+            if len(header["numero_boleta"]) > 40:
                 raise ValueError("El número de boleta admite hasta 40 caracteres.")
             if not one("SELECT 1 FROM sucursales WHERE id=%s AND activo FOR SHARE", header["sucursal"]):
                 raise ValueError("Seleccioná una sucursal activa.")
@@ -9176,7 +9176,7 @@ def bank_deposit(item):
             header["tasa_cambio"], header["tasa_secundaria"] = receipt_rates(header["moneda"], header["fecha"])
             if not header["tasa_cambio"] or not header["tasa_secundaria"]:
                 raise ValueError("Falta una cotización aplicable al depósito.")
-            if header["numero_boleta"] and one("""SELECT 1 FROM depositos_bancarios WHERE cuenta_bancaria=%s
+            if one("""SELECT 1 FROM depositos_bancarios WHERE cuenta_bancaria=%s
                     AND lower(numero_boleta)=lower(%s) AND NOT anulado AND id IS DISTINCT FROM %s""",
                                                header["cuenta_bancaria"], header["numero_boleta"], item):
                 raise ValueError("La boleta " + header["numero_boleta"] + " ya está registrada en otro depósito de esta cuenta bancaria.")
@@ -9200,6 +9200,8 @@ def bank_deposit(item):
         else:
             if not doc or action not in ("aprobar", "desaprobar", "anular"):
                 abort(400)
+            if action == "aprobar" and not (doc.get("numero_boleta") or "").strip():
+                raise ValueError("Ingresá el número de boleta.")
             if (action == "aprobar" and doc["aprobado"]) or (action == "desaprobar" and not doc["aprobado"]):
                 raise ValueError("El estado actual no permite esta acción.")
             prepared = None
