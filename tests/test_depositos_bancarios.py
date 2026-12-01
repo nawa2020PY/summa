@@ -309,9 +309,15 @@ class BankDepositTest(unittest.TestCase):
             listing = self.client.get("/listado/cheques_clientes").get_data(as_text=True)
             self.assertIn(f'name="registro" value="{registered}"', listing)
             self.assertNotIn(f'name="registro" value="{held}"', listing)
-            for label in ("Nombre cliente", "Nombre emisor", "Comentario", "Fecha de acreditación", "Fecha deposito"):
+            for label in ("Nombre cliente", "Nombre emisor", "Comentario", "Fecha de acreditación", "Fecha deposito",
+                          "Número de cheque", "Tipo cheque", "Fecha emision", "Fecha vencimiento"):
                 self.assertNotIn(label, listing)
+            for label in ("Número <span", "Tipo <span", "Emisión <span", "Vencimiento <span"):
+                self.assertIn(label, listing)
             self.assertIn("Estado", listing)
+            self.assertIn("Número de cheque", held_page)
+            self.assertIn("Tipo de cheque", held_page)
+            self.assertIn("Fecha de emisión", held_page)
             self.assertNotIn('data-record-field="nombre_cliente"', held_page)
             self.assertIn('data-record-field="cliente"', held_page)
             for field in ("nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"):

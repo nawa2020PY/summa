@@ -4370,6 +4370,8 @@ def listing(section):
     if "orden" in request.args:
         view_params.update(orden=order_key, dir=order_dir)
     base = f"FROM ({query}) t WHERE " + " AND ".join(filters)
+    column_labels = {"numero_cheque": "Número", "tipo_cheque": "Tipo", "fecha_emision": "Emisión",
+                     "fecha_vencimiento": "Vencimiento"} if section == "cheques_clientes" else {}
     fmt = request.args.get("exportar")
     if fmt in ("xlsx", "pdf"):
         from exports import export_listing
@@ -4384,14 +4386,15 @@ def listing(section):
                 return unit_places(record["unidad"])
             return None
         return export_listing(fmt, section, title, [column.name for column in result.description], result.fetchall(),
-                              places=export_places, format_decimal=format_decimal)
+                              places=export_places, format_decimal=format_decimal, header_labels=column_labels)
     total = one(f"SELECT count(*) n {base}", *params)["n"]
     pages = max(1, (total+per-1)//per)
     page = min(page, pages)
     records = rows(f"SELECT * {base} ORDER BY {ordering} LIMIT %s OFFSET %s", *params, per,(page-1)*per)
     return render_template("list.html", section=section,title=title,records=records,total=total,
                            page=page,pages=pages,per=per,q=q,daterange=date_column,facets=options,
-                           params=view_params,columns=columns,order_key=order_key,order_dir=order_dir,active_filters=active_filters)
+                           params=view_params,columns=columns,order_key=order_key,order_dir=order_dir,
+                           active_filters=active_filters,column_labels=column_labels)
 
 
 @app.get("/contabilidad/reportes/diario")

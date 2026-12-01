@@ -20,7 +20,7 @@ def display(value):
 
 def export_listing(fmt, section, title, keys, records, places, format_decimal, header_labels=None):
     buffer = BytesIO()
-    labels = [header_labels[key] if header_labels else key.replace("_", " ").capitalize() for key in keys]
+    labels = [(header_labels or {}).get(key) or key.replace("_", " ").capitalize() for key in keys]
     if fmt == "csv":
         output = StringIO(newline="")
         writer = csv.writer(output, delimiter=";")
