@@ -113,7 +113,7 @@ PLAN_CHOICES = {
 }
 FINANCE_MASTERS = {"bancos", "cuentas_bancarias", "chequeras", "conceptos_financieros", "causas_movimientos_financieros", *CHEQUE_STATES}
 TYPES = {"ventas": "Venta", "compras": "Compra", "notas": "Nota de crédito"}
-READ = {"asientos_contables": "Asientos Contables", "cierres_contables": "Cierre de períodos", "movimientos_financieros": "Movimientos Financieros", "depositos_bancarios": "Depósitos Bancarios", "ordenes_venta": "Órdenes de Venta", "costos_articulos": "Costo de Artículos", "ordenes_compra": "Órdenes de Compra", "stock": "Existencias", "movimientos_stock": "Movimientos de Stock", "sesiones": "Historial de Turnos", "conteos": "Conteos de Stock"}
+READ = {"asientos_contables": "Asientos Contables", "cierres_contables": "Cierre de períodos", "movimientos_financieros": "Movimientos Financieros", "depositos_bancarios": "Depósitos Bancarios", "conciliaciones_bancarias": "Conciliaciones Bancarias", "ordenes_venta": "Órdenes de Venta", "costos_articulos": "Costo de Artículos", "ordenes_compra": "Órdenes de Compra", "stock": "Existencias", "movimientos_stock": "Movimientos de Stock", "sesiones": "Historial de Turnos", "conteos": "Conteos de Stock"}
 STOCK_TYPES = {
     "entradas_stock": ("Entrada", "Entradas de Stock"),
     "salidas_stock": ("Salida", "Salidas de Stock"),
@@ -518,6 +518,9 @@ def authenticate():
     g.bank_deposits = g.finance_masters and one(
         "SELECT to_regclass('public.depositos_bancarios') IS NOT NULL AS instalada"
     )["instalada"]
+    g.bank_reconciliations = g.finance_masters and one(
+        "SELECT to_regclass('public.conciliaciones_bancarias') IS NOT NULL AS instalada"
+    )["instalada"]
     reservation = browser_reservation()
     if reservation:
         g.box = available_box(None,g.user["sucursal"],browser=reservation)
@@ -596,6 +599,8 @@ def can_list(section):
     if section in ("causas_movimientos_financieros", "movimientos_financieros") and not g.get("finance_movements"):
         return False
     if section == "depositos_bancarios" and not g.get("bank_deposits"):
+        return False
+    if section == "conciliaciones_bancarias" and not g.get("bank_reconciliations"):
         return False
     if section in FINANCE_MASTERS and (not g.get("finance_masters") or not is_admin()):
         return False
@@ -710,6 +715,20 @@ def update_finance_movement_cheques():
 
 def apply_bank_deposit_schema(db):
     db.execute(Path(__file__).with_name("migracion_depositos_bancarios.sql").read_text(encoding="utf-8"))
+
+
+@app.cli.command("actualizar-conciliaciones-bancarias")
+def update_bank_reconciliation_schema():
+    with connection() as db:
+        ready = db.execute("""SELECT to_regclass('public.asiento_partidas') IS NOT NULL
+            AND to_regclass('public.cuentas_bancarias') IS NOT NULL
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+                AND table_name='cuentas_bancarias' AND column_name='cuenta_contable') AS lista""").fetchone()
+        if not ready["lista"]:
+            raise click.ClickException("Ejecutá actualizar-asientos-manuales y actualizar-contabilidad-finanzas primero.")
+        db.execute("SELECT pg_advisory_xact_lock(29132301)")
+        db.execute(Path(__file__).with_name("migracion_conciliaciones_bancarias.sql").read_text(encoding="utf-8"))
+    click.echo("Conciliaciones bancarias habilitadas. Ejecutá actualizar-historia para registrar su historia.")
 
 
 @app.cli.command("actualizar-depositos-bancarios")
@@ -1182,6 +1201,8 @@ def journal_lines(rate, currencies, base):
             raise ValueError(f"Fila {number}: el importe convertido supera el límite permitido.") from None
         if max(amounts) >= 10**20:
             raise ValueError("El importe convertido supera el límite permitido.")
+        if reconciliation and BANK_RECONCILIATION_CODE.fullmatch(reconciliation.upper()):
+            raise ValueError(f"Fila {number}: los códigos CB-MMAAAA los asigna la conciliación bancaria.")
         if (auxiliary_type or auxiliary) and (auxiliary_type not in JOURNAL_AUXILIARIES or not auxiliary or not auxiliary.isascii() or not auxiliary.isdecimal()):
             raise ValueError(f"Fila {number}: seleccioná el tipo y el auxiliar correspondiente.")
         client = auxiliary if auxiliary_type == "cliente" else None
@@ -1408,7 +1429,8 @@ def manual_journal(item):
             sql(f"""INSERT INTO asiento_partidas(asiento,linea,cuenta,comentario,centro_costo,centro_beneficio,
                        cliente,proveedor,codigo_conciliacion,base,debe_principal,haber_principal,debe_secundaria,haber_secundaria,ajuste_redondeo{article_column})
                    SELECT %s,linea,cuenta,comentario,centro_costo,centro_beneficio,
-                       cliente,proveedor,codigo_conciliacion,base,haber_principal,debe_principal,haber_secundaria,debe_secundaria,ajuste_redondeo{article_column}
+                       cliente,proveedor,CASE WHEN codigo_conciliacion ~ '^CB-[0-9]{{6}}$' THEN NULL ELSE codigo_conciliacion END,
+                       base,haber_principal,debe_principal,haber_secundaria,debe_secundaria,ajuste_redondeo{article_column}
                    FROM asiento_partidas WHERE asiento=%s""",reverse_id,item)
             sql("UPDATE asientos_contables SET numero_origen=id,numero=%s WHERE id=%s",next_journal_number(company),reverse_id)
             item = reverse_id
@@ -1466,6 +1488,8 @@ def manual_journal(item):
         elif journal and (journal["estado"],action) in {
             ("pendiente","aprobar"),("aprobado","desaprobar"),("aprobado","anular")
         }:
+            if action != "aprobar":
+                ensure_journal_not_reconciled(journal["id"])
             sql("SELECT public.validar_fecha_contable(%s,%s,%s)",company,journal["transaccion_origen"],journal["fecha"])
             state, audit_field = {"aprobar":("aprobado","aprobado"),"desaprobar":("pendiente","desaprobado"),
                                   "anular":("anulado","anulado")}[action]
@@ -1639,6 +1663,20 @@ def purchase_journal_rates(doc, currency, issued):
     return rate,secondary
 
 
+BANK_RECONCILIATION_CODE = re.compile(r"^CB-[0-9]{6}$")
+
+
+def ensure_journal_not_reconciled(journal_id):
+    if not g.get("bank_reconciliations"):
+        return
+    linked = one("""SELECT c.codigo FROM conciliacion_partidas p JOIN conciliaciones_bancarias c ON c.id=p.conciliacion
+                    WHERE p.empresa_id=%s AND p.asiento=%s AND NOT c.anulado ORDER BY c.codigo LIMIT 1""",
+                 g.user["empresa"], journal_id)
+    if linked:
+        raise ValueError(f"El asiento está incluido en la conciliación bancaria {linked['codigo']}. "
+                         "Desaprobá o anulá la conciliación antes de continuar.")
+
+
 def consolidate_journal_lines(lines):
     grouped = {}
     result = []
@@ -1686,6 +1724,7 @@ def apply_automatic_purchase_journal(code, item, action, issued, branch, origin=
     if action!="aprobar":
         if not existing:
             return
+        ensure_journal_not_reconciled(existing["id"])
         if existing["estado"]!="aprobado":
             raise ValueError("El asiento de origen ya fue registrado definitivamente o cambió de estado.")
         state = "pendiente" if action=="desaprobar" else "anulado"
@@ -3680,6 +3719,11 @@ def validate_finance_master(table, data, record, item):
                 company, account, item):
                 raise ValueError("Esta cuenta contable ya está asignada a otra cuenta bancaria.")
 
+        if item is not None and g.get("bank_reconciliations") and (
+                str(record.get("moneda")) != str(data["moneda"])
+                or str(record.get("cuenta_contable") or "") != str(account or "")):
+            if one("SELECT 1 FROM conciliaciones_bancarias WHERE cuenta_bancaria=%s AND NOT anulado LIMIT 1", item):
+                raise ValueError("La cuenta tiene conciliaciones bancarias. Conservá su moneda y su cuenta contable.")
         if data["tipo_cuenta"] not in ("Corriente", "Ahorro", "Otra"):
             raise ValueError("Seleccioná el tipo de cuenta.")
         for key, related in (("banco", "bancos"), ("moneda", "monedas")):
@@ -3735,6 +3779,13 @@ def validate_cheque(table, data, record, item):
     if table == "cheques_clientes" and record.get("estado") == "Depositado" and (
             data["monto"] != record.get("monto") or str(data.get("moneda")) != str(record.get("moneda"))):
         raise ValueError("El cheque está en un depósito bancario. Desaprobá el depósito antes de cambiar su monto o moneda.")
+    if item is not None and g.get("bank_reconciliations") and record.get("estado") == "Acreditado" and one(
+            """SELECT 1 FROM conciliacion_cheques k JOIN conciliaciones_bancarias c ON c.id=k.conciliacion
+               WHERE k.tipo=%s AND k.cheque=%s AND NOT c.anulado LIMIT 1""", "propio" if own else "cliente", item):
+        if (data["estado"], data["monto"], str(data.get("moneda", record.get("moneda")))) != (
+                record["estado"], record.get("monto"), str(record.get("moneda"))):
+            raise ValueError("El cheque fue acreditado por una conciliación bancaria. "
+                             "Desaprobá la conciliación antes de cambiar su estado, monto o moneda.")
     for key in ("fecha_emision", "fecha_vencimiento", "fecha_acreditacion", "fecha_pago" if own else "fecha_deposito"):
         if data[key]:
             try:
@@ -4267,6 +4318,11 @@ def listing(section):
                    FROM depositos_bancarios d JOIN sucursales s ON s.id=d.sucursal
                    JOIN cuentas_bancarias c ON c.id=d.cuenta_bancaria JOIN bancos b ON b.id=c.banco
                    JOIN monedas m ON m.id=d.moneda""",
+            "conciliaciones_bancarias": """SELECT d.id,d.codigo,d.fecha,b.nombre || ' · ' || c.nombre cuenta,m.codigo moneda,
+                          d.saldo_extracto saldo,
+                          CASE WHEN d.anulado THEN 'Anulado' WHEN d.aprobado THEN 'Aprobado' ELSE 'Pendiente' END estado
+                   FROM conciliaciones_bancarias d JOIN cuentas_bancarias c ON c.id=d.cuenta_bancaria
+                   JOIN bancos b ON b.id=c.banco JOIN monedas m ON m.id=d.moneda""",
             "movimientos_stock": """SELECT m.id,m.fecha::date fecha,a.nombre articulo,d.nombre deposito,m.concepto,a.unidad,m.cantidad
                          FROM movimientos_stock m JOIN articulos a ON a.id=m.articulo JOIN depositos d ON d.id=m.deposito""",
             "sesiones": """SELECT s.id,c.nombre caja,u.nombre cajero,s.apertura::date fecha,s.cierre,
@@ -4290,6 +4346,7 @@ def listing(section):
             "stock": [("sucursal", "Sucursal"), ("deposito", "Depósito")],
             "movimientos_financieros": [("sucursal", "Sucursal"), ("tipo", "Tipo"), ("estado", "Estado")],
             "depositos_bancarios": [("sucursal", "Sucursal"), ("cuenta", "Cuenta bancaria"), ("moneda", "Moneda"), ("estado", "Estado")],
+            "conciliaciones_bancarias": [("cuenta", "Cuenta bancaria"), ("moneda", "Moneda"), ("estado", "Estado")],
             "movimientos_stock": [("deposito", "Depósito"), ("concepto", "Movimiento")],
             "sesiones": [("caja", "Caja"), ("estado", "Estado")],
             "conteos": [("deposito", "Depósito"), ("estado", "Estado")],
@@ -9340,6 +9397,323 @@ def post_bank_deposit_journal(doc, prepared, action):
         entries.append(purchase_posting_line(account_id, -line["importe"], line["comentario"] or line["descripcion"]))
     apply_automatic_purchase_journal("DB", item, action, issued, branch, origin, entries,
                                      currency, rate, secondary, description=label)
+
+
+def bank_reconciliation_account(account_id, current=None):
+    return required(one("""SELECT c.id,c.cuenta_contable,c.moneda,c.nombre,m.decimales,m.codigo AS moneda_codigo
+        FROM cuentas_bancarias c JOIN monedas m ON m.id=c.moneda
+        WHERE c.id=%s AND c.cuenta_contable IS NOT NULL AND (c.activo OR c.id=%s)""", account_id, current),
+        "Seleccioná una cuenta bancaria activa con cuenta contable asignada.")
+
+
+def bank_reconciliation_period(value):
+    try:
+        start = date.fromisoformat(f"{value or ''}-01")
+    except ValueError:
+        raise ValueError("Seleccioná el mes a conciliar.") from None
+    if start > date.today().replace(day=1):
+        raise ValueError("No se puede conciliar un mes que todavía no comenzó.")
+    end = (start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    return start, end, f"CB-{start:%m%Y}"
+
+
+def bank_reconciliation_candidates(account, cutoff, item):
+    lines = rows("""SELECT d.id AS asiento,p.linea,d.numero,d.fecha,d.transaccion_origen,d.numero_origen,
+            t.nombre AS origen,coalesce(p.comentario,d.comentario) AS concepto,
+            p.debe_principal AS debe,p.haber_principal AS haber,p.cuenta,
+            d.moneda_principal,d.moneda_secundaria,d.moneda_origen,d.tasa_origen,d.tasa_secundaria,
+            cp.fecha_extracto,cp.conciliacion IS NOT NULL AS seleccionada
+        FROM asientos_contables d
+        JOIN asiento_partidas p ON (p.empresa_id,p.asiento)=(d.empresa_id,d.id)
+        JOIN registros_transaccionales t ON t.codigo=d.transaccion_origen
+        LEFT JOIN conciliacion_partidas cp ON (cp.empresa_id,cp.asiento,cp.linea)=(p.empresa_id,p.asiento,p.linea)
+             AND cp.conciliacion=%s
+        WHERE d.empresa_id=%s AND d.estado IN ('aprobado','registrado') AND d.fecha<=%s AND p.cuenta=%s
+          AND (p.debe_principal<>0 OR p.haber_principal<>0)
+          AND (cp.conciliacion IS NOT NULL OR (p.codigo_conciliacion IS NULL AND NOT EXISTS (
+               SELECT 1 FROM conciliacion_partidas o WHERE (o.empresa_id,o.asiento,o.linea)=(p.empresa_id,p.asiento,p.linea))))
+        ORDER BY d.fecha,d.numero,d.id,p.linea""", item, g.user["empresa"], cutoff, account["cuenta_contable"])
+    for line in lines:
+        convert_bank_ledger_line(line, account)
+        line["importe"] = line["debe"] - line["haber"]
+    return [line for line in lines if line["importe"]]
+
+
+def bank_reconciliation_previous(account_id, period, item):
+    return one("""SELECT coalesce(sum(p.importe),0) AS total FROM conciliaciones_bancarias c
+        JOIN conciliacion_partidas p ON p.conciliacion=c.id
+        WHERE c.empresa_id=%s AND c.cuenta_bancaria=%s AND c.aprobado AND NOT c.anulado AND c.periodo<%s
+          AND c.id IS DISTINCT FROM %s::bigint""", g.user["empresa"], account_id, period, item)["total"]
+
+
+def bank_reconciliation_cheque_links(account, partidas):
+    found = {}
+    for line in partidas:
+        code, origin = line["transaccion_origen"], line["numero_origen"]
+        if code == "DB" and g.get("bank_deposits"):
+            query, kind = """SELECT v.cheque_cliente AS id FROM depositos_bancarios_valores v
+                JOIN depositos_bancarios d ON d.id=v.deposito
+                WHERE v.deposito=%s AND d.cuenta_bancaria=%s AND v.cheque_cliente IS NOT NULL""", "cliente"
+        elif code == "MF" and finance_cheques_installed():
+            query, kind = """SELECT l.cheque_propio AS id FROM movimiento_financiero_pagos l
+                JOIN cheques_propios c ON c.id=l.cheque_propio
+                WHERE l.movimiento=%s AND c.cuenta_bancaria=%s""", "propio"
+        elif code == "PP" and supplier_payments_installed():
+            query, kind = """SELECT pc.cheque AS id FROM pagos_proveedores_cheques pc
+                JOIN cheques_propios c ON c.id=pc.cheque WHERE pc.pago=%s AND c.cuenta_bancaria=%s""", "propio"
+        else:
+            continue
+        for cheque in rows(query, origin, account["id"]):
+            found.setdefault((kind, cheque["id"]), line["fecha_extracto"])
+    return found
+
+
+def accredit_bank_reconciliation_cheques(item, account, partidas):
+    for (kind, cheque), cleared in sorted(bank_reconciliation_cheque_links(account, partidas).items()):
+        table, expected = ("cheques_clientes", "Depositado") if kind == "cliente" else ("cheques_propios", "Emitido")
+        row = required(one(f"SELECT numero_cheque,estado FROM {table} WHERE id=%s FOR UPDATE", cheque),
+                       "Un cheque vinculado ya no existe.")
+        if row["estado"] != expected:
+            raise ValueError(f"El cheque N.º {row['numero_cheque']} debe estar en estado {expected} para acreditarse.")
+        sql(f"UPDATE {table} SET estado='Acreditado',fecha_acreditacion=%s WHERE id=%s", cleared, cheque)
+        sql("""INSERT INTO conciliacion_cheques(conciliacion,empresa_id,tipo,cheque,estado_anterior)
+               VALUES(%s,%s,%s,%s,%s)""", item, g.user["empresa"], kind, cheque, expected)
+
+
+def revert_bank_reconciliation_cheques(item):
+    for kind, table in (("cliente", "cheques_clientes"), ("propio", "cheques_propios")):
+        for cheque in rows(f"""SELECT c.id,c.numero_cheque,c.estado,k.estado_anterior
+            FROM conciliacion_cheques k JOIN {table} c ON c.id=k.cheque
+            WHERE k.conciliacion=%s AND k.tipo=%s ORDER BY c.id FOR UPDATE OF c""", item, kind):
+            if cheque["estado"] != "Acreditado":
+                raise ValueError(f"El cheque N.º {cheque['numero_cheque']} ya figura {cheque['estado']}. "
+                                 "No se puede revertir una conciliación con cheques que cambiaron de estado.")
+            sql(f"UPDATE {table} SET estado=%s,fecha_acreditacion=NULL WHERE id=%s", cheque["estado_anterior"], cheque["id"])
+    sql("DELETE FROM conciliacion_cheques WHERE conciliacion=%s", item)
+
+
+def read_bank_reconciliation_lines(candidates, end):
+    available = {(line["asiento"], line["linea"]): line for line in candidates}
+    chosen = []
+    for key in dict.fromkeys(request.form.getlist("partida")):
+        try:
+            number, row = (int(part) for part in key.split("-"))
+        except ValueError:
+            raise ValueError("Una partida seleccionada no es válida.") from None
+        line = available.get((number, row))
+        if line is None:
+            raise ValueError("Una partida seleccionada ya no está disponible. Actualizá la lista.")
+        try:
+            cleared = date.fromisoformat(request.form.get(f"fecha_extracto_{number}_{row}", ""))
+        except ValueError:
+            raise ValueError(f"Ingresá la fecha en el extracto del asiento {line['numero']}.") from None
+        if cleared > end:
+            raise ValueError(f"La fecha en el extracto del asiento {line['numero']} no puede ser posterior al corte.")
+        chosen.append(dict(line, fecha_extracto=cleared))
+    if not chosen:
+        raise ValueError("Seleccioná al menos una partida a conciliar.")
+    return chosen
+
+
+def bank_reconciliation_balance(doc, account, chosen):
+    previous = bank_reconciliation_previous(doc["cuenta_bancaria"], doc["periodo"], doc["id"])
+    total = sum((line["importe"] for line in chosen), Decimal(0))
+    return previous, total, rounded(doc["saldo_extracto"] - previous - total, account["decimales"])
+
+
+def approve_bank_reconciliation(doc):
+    account = bank_reconciliation_account(doc["cuenta_bancaria"], doc["cuenta_bancaria"])
+    start, end, code = bank_reconciliation_period(f"{doc['periodo']:%Y-%m}")
+    sql("SELECT id FROM cuentas_bancarias WHERE id=%s FOR UPDATE", doc["cuenta_bancaria"])
+    later = one("""SELECT codigo FROM conciliaciones_bancarias WHERE empresa_id=%s AND cuenta_bancaria=%s
+                   AND aprobado AND NOT anulado AND periodo>%s ORDER BY periodo LIMIT 1""",
+                g.user["empresa"], doc["cuenta_bancaria"], doc["periodo"])
+    if later:
+        raise ValueError(f"Ya existe la conciliación aprobada {later['codigo']}. Conciliá los meses en orden.")
+    earlier = one("""SELECT codigo FROM conciliaciones_bancarias WHERE empresa_id=%s AND cuenta_bancaria=%s
+                     AND NOT aprobado AND NOT anulado AND periodo<%s ORDER BY periodo LIMIT 1""",
+                  g.user["empresa"], doc["cuenta_bancaria"], doc["periodo"])
+    if earlier:
+        raise ValueError(f"Aprobá primero la conciliación anterior {earlier['codigo']}.")
+    stored = rows("SELECT asiento,linea,fecha_extracto FROM conciliacion_partidas WHERE conciliacion=%s", doc["id"])
+    candidates = {(line["asiento"], line["linea"]): line
+                  for line in bank_reconciliation_candidates(account, end, doc["id"])}
+    chosen = []
+    for row in stored:
+        line = candidates.get((row["asiento"], row["linea"]))
+        if line is None:
+            raise ValueError("Una partida ya no está disponible para conciliar. Revisá la lista.")
+        chosen.append(dict(line, fecha_extracto=row["fecha_extracto"]))
+    if not chosen:
+        raise ValueError("Seleccioná al menos una partida a conciliar.")
+    previous, total, difference = bank_reconciliation_balance(doc, account, chosen)
+    if difference:
+        raise ValueError(f"La diferencia es {format_decimal(difference, account['decimales'])}. "
+                         "Para aprobar, el saldo del extracto debe coincidir con el saldo conciliado.")
+    for line in chosen:
+        sql("""UPDATE conciliacion_partidas SET importe=%s WHERE conciliacion=%s AND asiento=%s AND linea=%s""",
+            line["importe"], doc["id"], line["asiento"], line["linea"])
+    sql("""UPDATE asiento_partidas p SET codigo_conciliacion=%s FROM conciliacion_partidas c
+           WHERE c.conciliacion=%s AND (p.empresa_id,p.asiento,p.linea)=(c.empresa_id,c.asiento,c.linea)""",
+        doc["codigo"], doc["id"])
+    accredit_bank_reconciliation_cheques(doc["id"], account, chosen)
+    sql("UPDATE conciliaciones_bancarias SET saldo_anterior=%s,total_partidas=%s WHERE id=%s", previous, total, doc["id"])
+
+
+def release_bank_reconciliation(doc, annul):
+    sql("SELECT id FROM cuentas_bancarias WHERE id=%s FOR UPDATE", doc["cuenta_bancaria"])
+    later = one("""SELECT codigo FROM conciliaciones_bancarias WHERE empresa_id=%s AND cuenta_bancaria=%s
+                   AND aprobado AND NOT anulado AND periodo>%s ORDER BY periodo LIMIT 1""",
+                g.user["empresa"], doc["cuenta_bancaria"], doc["periodo"])
+    if later:
+        raise ValueError(f"Existe la conciliación posterior {later['codigo']}. Desaprobala o anulala primero.")
+    revert_bank_reconciliation_cheques(doc["id"])
+    sql("""UPDATE asiento_partidas p SET codigo_conciliacion=NULL FROM conciliacion_partidas c
+           WHERE c.conciliacion=%s AND (p.empresa_id,p.asiento,p.linea)=(c.empresa_id,c.asiento,c.linea)
+             AND p.codigo_conciliacion=%s""", doc["id"], doc["codigo"])
+    sql("UPDATE conciliaciones_bancarias SET saldo_anterior=NULL,total_partidas=NULL WHERE id=%s", doc["id"])
+    if annul:
+        sql("DELETE FROM conciliacion_partidas WHERE conciliacion=%s", doc["id"])
+
+
+@app.route("/finanzas/conciliaciones/nuevo", methods=["GET", "POST"], defaults={"item": None}, endpoint="bank_reconciliation")
+@app.route("/finanzas/conciliaciones/<int:item>", methods=["GET", "POST"], endpoint="bank_reconciliation")
+def bank_reconciliation(item):
+    if not can_list("conciliaciones_bancarias"):
+        abort(403)
+    post = request.method == "POST"
+    g.inline_save = post and request.form.get("accion") == "guardar" and request.headers.get("Accept") == "application/json"
+    doc = None
+    if item is not None:
+        doc = one("SELECT * FROM conciliaciones_bancarias WHERE id=%s" + (" FOR UPDATE" if post else ""), item)
+        if doc is None:
+            abort(404)
+    if post:
+        action = field("accion")
+        actor = g.user["usuario"]
+        if doc and request.form.get("version", type=int) != doc["version"]:
+            raise ValueError("La conciliación cambió. Volvé a abrirla antes de continuar.")
+        if doc and doc["anulado"]:
+            raise ValueError("La conciliación está anulada.")
+        if action == "guardar":
+            if doc and doc["aprobado"]:
+                raise ValueError("Desaprobá la conciliación antes de editarla.")
+            account = bank_reconciliation_account(request.form.get("cuenta_bancaria", type=int),
+                                                  doc["cuenta_bancaria"] if doc else None)
+            start, end, code = bank_reconciliation_period(field("periodo"))
+            extract = money(field("saldo_extracto") or "", account["decimales"], signed=True)
+            if one("""SELECT 1 FROM conciliaciones_bancarias WHERE empresa_id=%s AND cuenta_bancaria=%s
+                      AND periodo=%s AND NOT anulado AND id IS DISTINCT FROM %s::bigint""",
+                   g.user["empresa"], account["id"], start, item):
+                raise ValueError(f"Ya existe la conciliación {code} para esta cuenta bancaria.")
+            chosen = read_bank_reconciliation_lines(bank_reconciliation_candidates(account, end, item), end)
+            comment = field("comentario")
+            if doc:
+                sql("""UPDATE conciliaciones_bancarias SET cuenta_bancaria=%s,moneda=%s,periodo=%s,fecha=%s,codigo=%s,
+                       saldo_extracto=%s,comentario=%s,version=version+1,editado_en=now(),editado_por=%s WHERE id=%s""",
+                    account["id"], account["moneda"], start, end, code, extract, comment, actor, item)
+                sql("DELETE FROM conciliacion_partidas WHERE conciliacion=%s", item)
+            else:
+                item = one("""INSERT INTO conciliaciones_bancarias
+                              (empresa_id,cuenta_bancaria,moneda,periodo,fecha,codigo,saldo_extracto,comentario,creado_por)
+                              VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                           g.user.get("empresa"), account["id"], account["moneda"], start, end, code, extract,
+                           comment, actor)["id"]
+            for line in chosen:
+                sql("""INSERT INTO conciliacion_partidas(conciliacion,empresa_id,asiento,linea,fecha_extracto,importe)
+                       VALUES(%s,%s,%s,%s,%s,%s)""", item, g.user.get("empresa"), line["asiento"], line["linea"],
+                    line["fecha_extracto"], line["importe"])
+        else:
+            if not doc or action not in ("aprobar", "desaprobar", "anular"):
+                abort(400)
+            if (action == "aprobar" and doc["aprobado"]) or (action == "desaprobar" and not doc["aprobado"]):
+                raise ValueError("El estado actual no permite esta acción.")
+            require_approved_to_annul(action, doc["aprobado"])
+            if action == "aprobar":
+                approve_bank_reconciliation(doc)
+            else:
+                release_bank_reconciliation(doc, action == "anular")
+            mark = {"aprobar": "aprobado", "desaprobar": "desaprobado", "anular": "anulado"}[action]
+            sql(f"""UPDATE conciliaciones_bancarias SET aprobado=%s,anulado=%s,version=version+1,
+                    {mark}_en=now(),{mark}_por=%s WHERE id=%s""", action == "aprobar", action == "anular", actor, item)
+        g.db.commit()
+        if action == "aprobar":
+            flash("Registro aprobado correctamente.", "success")
+        else:
+            flash({"guardar": "Conciliación guardada.", "desaprobar": "Conciliación desaprobada.",
+                   "anular": "Conciliación anulada."}[action], "saved")
+        destination = url_for("bank_reconciliation", item=item, refrescar_listado="conciliaciones_bancarias")
+        if g.inline_save:
+            return {"url": destination}
+        return redirect(destination, code=303)
+
+    editing = doc is None or (not doc["aprobado"] and not doc["anulado"] and request.args.get("editar") == "1")
+    today = date.today()
+    header = dict(doc or {}, **({"periodo": (today.replace(day=1) - timedelta(days=1)).replace(day=1)} if doc is None else {}))
+    accounts = rows("""SELECT c.id,b.nombre || ' · ' || c.nombre || ' · ' || c.numero_cuenta AS nombre,c.moneda,
+                       m.codigo,m.decimales FROM cuentas_bancarias c JOIN bancos b ON b.id=c.banco
+                       JOIN monedas m ON m.id=c.moneda
+                       WHERE c.cuenta_contable IS NOT NULL AND (c.activo OR c.id=%s) ORDER BY b.nombre,c.nombre,c.id""",
+                    doc["cuenta_bancaria"] if doc else None)
+    lines, previous, precision, currency_code = [], Decimal(0), 2, ""
+    if doc:
+        account = bank_reconciliation_account(doc["cuenta_bancaria"], doc["cuenta_bancaria"])
+        precision, currency_code = account["decimales"], account["moneda_codigo"]
+        if editing:
+            lines = bank_reconciliation_candidates(account, doc["fecha"], item)
+        else:
+            lines = rows("""SELECT d.id AS asiento,p.linea,d.numero,d.fecha,t.nombre AS origen,d.numero_origen,
+                    coalesce(a.comentario,d.comentario) AS concepto,p.fecha_extracto,p.importe,true AS seleccionada
+                FROM conciliacion_partidas p
+                JOIN asientos_contables d ON (d.empresa_id,d.id)=(p.empresa_id,p.asiento)
+                JOIN asiento_partidas a ON (a.empresa_id,a.asiento,a.linea)=(p.empresa_id,p.asiento,p.linea)
+                JOIN registros_transaccionales t ON t.codigo=d.transaccion_origen
+                WHERE p.conciliacion=%s ORDER BY d.fecha,d.numero,d.id,p.linea""", item)
+        previous = (doc["saldo_anterior"] if doc["aprobado"] and doc["saldo_anterior"] is not None
+                    else bank_reconciliation_previous(doc["cuenta_bancaria"], doc["periodo"], item))
+    audit = {label: (doc or {}).get(key) for key, label in {
+        **{k: v for k, v in AUDIT_FIELDS.items() if not k.startswith("inactivado")},
+        "aprobado_en": "Fecha de aprobación", "aprobado_por": "Usuario de aprobación",
+        "desaprobado_en": "Fecha de desaprobación", "desaprobado_por": "Usuario de desaprobación",
+        "anulado_en": "Fecha de anulación", "anulado_por": "Usuario de anulación",
+    }.items()}
+    selected = sum((line["importe"] for line in lines if line["seleccionada"]), Decimal(0))
+    return render_template("bank_reconciliation.html", item=item, header=header, editing=editing, audit=audit,
+                           lines=lines, accounts=accounts, previous=previous, selected=selected,
+                           precision=precision, currency_code=currency_code,
+                           extract_value=format(doc["saldo_extracto"], f".{precision}f") if doc else "",
+                           max_period=today.strftime("%Y-%m"))
+
+
+@app.get("/finanzas/conciliaciones/partidas")
+def bank_reconciliation_lines():
+    security_guard("registros", "conciliaciones_bancarias", "ver", "finanzas")
+    if not g.get("bank_reconciliations"):
+        abort(404)
+    try:
+        account = bank_reconciliation_account(request.args.get("cuenta", type=int))
+        start, end, code = bank_reconciliation_period(request.args.get("periodo"))
+        item = request.args.get("conciliacion", type=int)
+        lines = bank_reconciliation_candidates(account, end, item)
+        previous = bank_reconciliation_previous(account["id"], start, item)
+        duplicate = one("""SELECT 1 FROM conciliaciones_bancarias WHERE empresa_id=%s AND cuenta_bancaria=%s
+                           AND periodo=%s AND NOT anulado AND id IS DISTINCT FROM %s::bigint""",
+                        g.user["empresa"], account["id"], start, item)
+        if duplicate:
+            raise ValueError(f"Ya existe la conciliación {code} para esta cuenta bancaria.")
+        response = make_response({
+            "codigo": code, "corte": end.isoformat(), "moneda": account["moneda_codigo"],
+            "decimales": account["decimales"], "anterior": str(previous),
+            "partidas": [{"asiento": line["asiento"], "linea": line["linea"], "numero": line["numero"],
+                          "fecha": line["fecha"].isoformat(), "origen": line["origen"],
+                          "concepto": line["concepto"] or "", "importe": str(line["importe"]),
+                          "seleccionada": line["seleccionada"],
+                          "fecha_extracto": (line["fecha_extracto"] or line["fecha"]).isoformat()}
+                         for line in lines]})
+    except ValueError as error:
+        response = make_response({"error": str(error)}, 400)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/finanzas/depositos/nuevo", methods=["GET", "POST"], defaults={"item": None}, endpoint="bank_deposit")

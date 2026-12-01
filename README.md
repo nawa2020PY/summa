@@ -945,3 +945,18 @@ Bases existentes: ejecutá `actualizar-cheques-movimientos` una vez.
 .\.venv\Scripts\python.exe -m flask --app app actualizar-cheques-movimientos
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
+
+## Conciliaciones Bancarias
+
+Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` según el mes conciliado (por ejemplo `CB-022026`) y solo puede existir una conciliación no anulada por cuenta y mes.
+
+- El borrador muestra las partidas pendientes de la cuenta contable del banco hasta el fin del mes. Se marcan las que figuran en el extracto, con su fecha de extracto.
+- Al aprobar, el saldo según extracto debe igualar el saldo conciliado anterior más las partidas marcadas (diferencia cero). Se escribe el código en `codigo_conciliacion` de cada partida y los cheques vinculados pasan a Acreditado.
+- Se permite conciliar períodos cerrados. No se aprueba si hay una conciliación anterior pendiente ni si existe una posterior aprobada.
+- Mientras una partida esté conciliada, su asiento y su documento de origen no se desaprueban ni se anulan. Primero hay que desaprobar o anular la conciliación, lo que restituye el estado anterior de los cheques.
+- Solo se anulan conciliaciones aprobadas.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-conciliaciones-bancarias
+.\.venv\Scripts\python.exe -m flask --app app actualizar-historia
+```

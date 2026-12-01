@@ -1237,6 +1237,12 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
 .finance-detail-table [hidden] { display: none; }
 .finance-detail-table .finance-amount { width: 14%; }
 .finance-detail-table .finance-actions { width: 5rem; }
+.reconciliation-table .reconcile-check { width: 5rem; }
+.reconciliation-table .reconcile-date, .reconciliation-table .reconcile-number { width: 7rem; }
+.reconciliation-table .reconcile-cleared { width: 11rem; }
+.reconciliation-table .reconcile-origin { width: 12%; }
+.reconciliation-table td { white-space: normal; overflow-wrap: anywhere; }
+.reconciliation-table input[type="checkbox"] { width: auto; }
 .finance-detail-table :is(th, td) { padding-inline: .3rem; text-align: left; }
 .finance-detail-table :is(input, select) { width: 100%; min-width: 0; }
 .finance-detail-table .searchable-combobox { width: 100%; min-width: 0; }

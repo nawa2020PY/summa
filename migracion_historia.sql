@@ -72,7 +72,7 @@ BEGIN
   'ordenes_venta','ordenes_compra','movimientos_financieros','canales_venta','clientes','grupos_clientes',
   'listas_precios','precios','descuentos','articulos','grupos_articulos','tipos_clasificacion','clasificaciones',
   'causas_stock','conteos','proveedores','grupos_proveedores','solicitudes_nc_proveedor','tasas_cambio','bancos',
-  'cuentas_bancarias','chequeras','cheques_propios','cheques_clientes','causas_movimientos_financieros','depositos_bancarios',
+  'cuentas_bancarias','chequeras','cheques_propios','cheques_clientes','causas_movimientos_financieros','depositos_bancarios','conciliaciones_bancarias',
   'cambios_divisas','conceptos_financieros','cierres_contables','centros_costos','centros_beneficios',
   'cuentas_contables','modelos_presentacion_contable','rubros_presentacion_contable','cuentas_rubros_presentacion',
   'empresas','sucursales','depositos','computadoras','cajas','rangos_seriales','usuarios','monedas',
@@ -127,6 +127,7 @@ BEGIN
   ('movimiento_financiero_conceptos','movimientos_financieros','movimiento'),
   ('movimiento_financiero_pagos','movimientos_financieros','movimiento'),
   ('depositos_bancarios_valores','depositos_bancarios','deposito'),
+  ('conciliacion_partidas','conciliaciones_bancarias','conciliacion'),
   ('asiento_partidas','asientos_contables','asiento'),('conteo_articulos','conteos','conteo'),
   ('recibos_cheques','recibos_venta','recibo'),('pagos_proveedores_cheques','pagos_proveedores','pago'),
   ('descuento_articulos','descuentos','descuento'),('seguridad_asignaciones','seguridad_perfiles','perfil')

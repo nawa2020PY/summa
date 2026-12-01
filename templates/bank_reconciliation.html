@@ -1,0 +1,110 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, list_link, audit_grid, transaction_status, validation_dialog with context %}
+{% macro reconciliation_row(line) %}
+<tr data-reconciliation-row>
+    <td><input type="checkbox" name="partida" value="{{ line.asiento }}-{{ line.linea }}" data-amount="{{ line.importe }}" aria-label="Conciliar partida" {% if line.seleccionada %}checked{% endif %}></td>
+    <td>{{ line.fecha.strftime('%d/%m/%Y') }}</td>
+    <td>{{ line.numero }}</td>
+    <td>{{ line.origen }}</td>
+    <td>{{ line.concepto or '—' }}</td>
+    <td class="number">{{ line.importe|decimal_places(precision) }}</td>
+    <td><input type="date" name="fecha_extracto_{{ line.asiento }}_{{ line.linea }}" aria-label="Fecha en el extracto" value="{{ (line.fecha_extracto or line.fecha).isoformat() }}"></td>
+</tr>
+{% endmacro %}
+{% block body %}
+{% set account = accounts|selectattr('id','equalto',header.cuenta_bancaria)|first %}
+<header class="editor-heading transaction-heading"><h1>Conciliación Bancaria{% if item %} · {{ header.codigo }}{% endif %}</h1></header>
+<div class="record-toolbar">
+{% if editing %}
+    <button class="action-save" form="reconciliation-form" name="accion" value="guardar">Guardar</button>
+    <a class="button action-cancel" href="{{ url_for('bank_reconciliation',item=item) if item else url_for('listing',section='conciliaciones_bancarias') }}">Cancelar</a>
+{% else %}
+    {{ list_link('conciliaciones_bancarias') }}
+    <a class="button action-save" href="{{ url_for('bank_reconciliation') }}">＋ Nuevo</a>
+    {% if not header.anulado %}
+    {% if not header.aprobado %}<a class="button" href="{{ url_for('bank_reconciliation',item=item,editar=1) }}">Editar</a>{% endif %}
+    <form method="post">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ header.version }}">
+        {% if header.aprobado %}
+        <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar esta conciliación?">Desaprobar</button>
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular esta conciliación?">Anular</button>
+        {% else %}
+        <button class="action-save" name="accion" value="aprobar">Aprobar</button>
+        {% endif %}
+    </form>
+    {% endif %}
+    <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
+        {% with history_resource='conciliaciones_bancarias', history_item=item %}{% include '_history_link.html' %}{% endwith %}
+    </div></details>
+{% endif %}
+</div>
+
+{% if editing %}<form id="reconciliation-form" method="post" class="document-editor" data-lines-url="{{ url_for('bank_reconciliation_lines') }}" data-item="{{ item or '' }}">{{ csrf() }}
+{% if item %}<input type="hidden" name="version" value="{{ header.version }}">{% endif %}
+{% else %}<div class="document-editor">{% endif %}
+    <section class="card purchase-header"><div class="grid">
+        <label>Código<input readonly value="{{ header.codigo if item else 'CB-MMAAAA al guardar' }}" data-reconciliation-code></label>
+        <label>Cuenta bancaria<select name="cuenta_bancaria" required data-reconciliation-account {% if not editing %}disabled{% endif %}>
+            <option value="">Seleccionar</option>
+            {% for option in accounts %}
+            <option value="{{ option.id }}" data-code="{{ option.codigo }}" data-precision="{{ option.decimales }}"
+                    {% if header.cuenta_bancaria == option.id %}selected{% endif %}>{{ option.nombre }}</option>
+            {% endfor %}
+        </select></label>
+        <label>Moneda<input readonly value="{{ currency_code }}" data-reconciliation-currency></label>
+        <label>Mes conciliado<input type="month" name="periodo" required max="{{ max_period }}" value="{{ header.periodo.strftime('%Y-%m') if header.periodo else '' }}" {% if not editing %}readonly{% endif %}></label>
+        <label>Fecha de corte<input readonly value="{{ header.fecha.strftime('%d/%m/%Y') if header.fecha else '' }}" data-reconciliation-cutoff></label>
+        <label>Comentario<input name="comentario" value="{{ header.comentario|default('',true) }}" {% if not editing %}readonly{% endif %}></label>
+        <div class="purchase-flags">{{ transaction_status(header.aprobado if item else false,header.anulado if item else false) }}</div>
+    </div></section>
+    <section class="card"><div class="grid" data-reconciliation-balance data-precision="{{ precision }}">
+        {% if editing %}<label>Saldo según extracto<input name="saldo_extracto" type="number" step="any" inputmode="decimal" required
+            value="{{ extract_value }}" data-extract></label>
+        {% else %}<label>Saldo según extracto<input readonly value="{{ header.saldo_extracto|decimal_places(precision) }}" data-extract></label>{% endif %}
+        <label>Saldo conciliado anterior<input readonly data-previous data-value="{{ previous }}" value="{{ previous|decimal_places(precision) }}"></label>
+        <label>Partidas del mes<input readonly data-selected value="{{ selected|decimal_places(precision) }}"></label>
+        <label>Saldo conciliado<input readonly data-reconciled value="{{ (previous + selected)|decimal_places(precision) }}"></label>
+        <label>Diferencia<input readonly data-difference value="{{ (header.saldo_extracto - previous - selected)|decimal_places(precision) if item else '' }}"></label>
+    </div></section>
+    <div class="{% if editing %}purchase-detail-tabs article-detail-tabs{% else %}record-tabs{% endif %}" data-record-tabs aria-label="Detalle de la conciliación">
+        <div class="tab-buttons">
+            <button type="button" data-tab="partidas" aria-pressed="true">Partidas</button>
+            <button type="button" data-tab="auditoria" aria-pressed="false">Auditoría</button>
+        </div>
+        <div data-panel="partidas"{% if editing %} data-purchase-panel="partidas"{% endif %}>
+            {% if editing %}
+            <section class="card table-wrap">
+                <div class="deposit-line-actions">
+                    <button type="button" class="secondary" data-select-all>Marcar todas</button>
+                    <button type="button" class="secondary" data-select-none>Desmarcar todas</button>
+                    <p data-reconciliation-status role="status" {% if lines %}hidden{% endif %}>{% if not lines %}Seleccioná la cuenta bancaria y el mes para ver las partidas pendientes.{% endif %}</p>
+                </div>
+                <table class="entry-table finance-detail-table reconciliation-table">
+                    <colgroup><col class="reconcile-check"><col class="reconcile-date"><col class="reconcile-number"><col class="reconcile-origin"><col><col class="finance-amount"><col class="reconcile-cleared"></colgroup>
+                    <thead><tr><th>Conciliar</th><th>Fecha</th><th>Asiento</th><th>Origen</th><th>Concepto</th><th>Importe</th><th>Fecha en extracto</th></tr></thead>
+                    <tbody data-reconciliation-lines>{% for line in lines %}{{ reconciliation_row(line) }}{% endfor %}</tbody>
+                </table>
+            </section>
+            {% else %}
+            <div class="records-scroll"><table class="records-table">
+                <thead><tr><th>Fecha</th><th>Asiento</th><th>Origen</th><th>Concepto</th><th>Importe</th><th>Fecha en extracto</th></tr></thead>
+                <tbody>{% for line in lines %}
+                <tr>
+                    <td>{{ line.fecha.strftime('%d/%m/%Y') }}</td>
+                    <td><a href="{{ url_for('manual_journal',item=line.asiento) }}">{{ line.numero }}</a></td>
+                    <td>{{ line.origen }}</td>
+                    <td>{{ line.concepto or '—' }}</td>
+                    <td>{{ line.importe|decimal_places(precision) }}</td>
+                    <td>{{ line.fecha_extracto.strftime('%d/%m/%Y') }}</td>
+                </tr>
+                {% else %}<tr><td colspan="6">Sin partidas conciliadas.</td></tr>
+                {% endfor %}</tbody>
+            </table></div>
+            {% endif %}
+        </div>
+        <div data-panel="auditoria" hidden>{{ audit_grid(audit) }}</div>
+    </div>
+{% if editing %}</form>{{ validation_dialog(behavior='data-reconciliation-validation-dialog') }}
+<script src="{{ url_for('static',filename='bank-reconciliation.js') }}" defer></script>
+{% else %}</div>{% endif %}
+{% endblock %}
