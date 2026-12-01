@@ -3305,21 +3305,27 @@ def cheque_book_state(item):
 
 
 CHEQUE_PRINT_FIELDS = (
-    ("fecha_emision", "Fecha de emisión"),
-    ("fecha_vencimiento", "Fecha de vencimiento"),
-    ("beneficiario", "Beneficiario"),
     ("monto", "Importe"),
+    ("fecha_emision_dia", "Día de emisión"),
+    ("fecha_emision_mes", "Mes de emisión"),
+    ("fecha_emision_anio", "Año de emisión"),
+    ("fecha_emision", "Fecha de emisión"),
+    ("beneficiario", "Beneficiario"),
     ("monto_letras", "Importe en letras"),
+    ("fecha_vencimiento", "Fecha de vencimiento"),
     ("numero_cheque", "Número de cheque"),
 )
+# Modelo estándar paraguayo: importe arriba a la derecha, fecha DD/MM/AAAA,
+# beneficiario e importe en letras. El banco ya imprime logo, cuenta y MICR.
 CHEQUE_PRINT_DEFAULT_FIELDS = (
-    {"clave": "fecha_emision", "x": 130, "y": 12, "ancho": 40, "fuente": 10, "alineacion": "left"},
-    {"clave": "fecha_vencimiento", "x": 130, "y": 22, "ancho": 40, "fuente": 10, "alineacion": "left"},
-    {"clave": "beneficiario", "x": 18, "y": 34, "ancho": 120, "fuente": 11, "alineacion": "left"},
-    {"clave": "monto", "x": 140, "y": 34, "ancho": 30, "fuente": 11, "alineacion": "right"},
-    {"clave": "monto_letras", "x": 18, "y": 48, "ancho": 152, "fuente": 9, "alineacion": "left"},
-    {"clave": "numero_cheque", "x": 18, "y": 12, "ancho": 40, "fuente": 10, "alineacion": "left"},
+    {"clave": "monto", "x": 128, "y": 9, "ancho": 40, "fuente": 12, "alineacion": "right"},
+    {"clave": "fecha_emision_dia", "x": 100, "y": 30, "ancho": 10, "fuente": 11, "alineacion": "center"},
+    {"clave": "fecha_emision_mes", "x": 114, "y": 30, "ancho": 10, "fuente": 11, "alineacion": "center"},
+    {"clave": "fecha_emision_anio", "x": 128, "y": 30, "ancho": 16, "fuente": 11, "alineacion": "center"},
+    {"clave": "beneficiario", "x": 45, "y": 40, "ancho": 120, "fuente": 11, "alineacion": "left"},
+    {"clave": "monto_letras", "x": 45, "y": 52, "ancho": 120, "fuente": 10, "alineacion": "left"},
 )
+CHEQUE_PRINT_STANDARD_SIZE = (Decimal("175"), Decimal("80"))
 
 
 def cheque_print_templates_installed():
@@ -3327,9 +3333,10 @@ def cheque_print_templates_installed():
 
 
 def default_cheque_print_template():
+    width, height = CHEQUE_PRINT_STANDARD_SIZE
     return {
-        "ancho_mm": Decimal("180"),
-        "alto_mm": Decimal("85"),
+        "ancho_mm": width,
+        "alto_mm": height,
         "campos": [dict(field) for field in CHEQUE_PRINT_DEFAULT_FIELDS],
         "version": 1,
     }
@@ -3381,17 +3388,29 @@ def load_cheque_print_template(book_id):
     }
 
 
+def cheque_print_amount_text(amount, places):
+    text = format_decimal(amount, places)
+    return f"**{text}.-" if places == 0 else f"**{text}"
+
+
 def cheque_print_values(cheque):
     places = one("SELECT decimales FROM monedas WHERE id=%s", cheque["moneda"])["decimales"]
     amount = cheque["monto"] if cheque["monto"] is not None else Decimal("0")
-    beneficiary = (cheque.get("nombre_receptor") or cheque.get("nombre_proveedor") or "").strip()
+    beneficiary = (cheque.get("nombre_receptor") or cheque.get("nombre_proveedor") or "").strip().upper()
+    issued = cheque.get("fecha_emision")
     date_text = lambda value: value.strftime("%d/%m/%Y") if value else ""
+    words = importe_en_letras(amount, cheque["moneda_codigo"], places).upper()
+    if places == 0 and not words.endswith(".-"):
+        words += ".-"
     return {
-        "fecha_emision": date_text(cheque.get("fecha_emision")),
-        "fecha_vencimiento": date_text(cheque.get("fecha_vencimiento")),
+        "monto": cheque_print_amount_text(amount, places),
+        "fecha_emision_dia": f"{issued.day:02d}" if issued else "",
+        "fecha_emision_mes": f"{issued.month:02d}" if issued else "",
+        "fecha_emision_anio": f"{issued.year}" if issued else "",
+        "fecha_emision": date_text(issued),
         "beneficiario": beneficiary,
-        "monto": format_decimal(amount, places),
-        "monto_letras": importe_en_letras(amount, cheque["moneda_codigo"], places),
+        "monto_letras": words,
+        "fecha_vencimiento": date_text(cheque.get("fecha_vencimiento")),
         "numero_cheque": str(cheque["numero_cheque"]),
     }
 
@@ -3429,12 +3448,21 @@ def cheque_print_template(item):
         g.db.commit()
         flash("Plantilla de impresión guardada.", "ok")
         return redirect(url_for("cheque_print_template", item=item), code=303)
+    today = date.today()
+    sample_amount = Decimal("1500000")
+    sample_places = 0 if book["moneda"] == "PYG" else 2
+    sample_words = importe_en_letras(sample_amount, book["moneda"], sample_places).upper()
+    if sample_places == 0:
+        sample_words += ".-"
     sample = {
-        "fecha_emision": date.today().strftime("%d/%m/%Y"),
-        "fecha_vencimiento": (date.today() + timedelta(days=30)).strftime("%d/%m/%Y"),
-        "beneficiario": "Proveedor de ejemplo S.A.",
-        "monto": format_decimal(Decimal("1500000"), 0 if book["moneda"] == "PYG" else 2),
-        "monto_letras": importe_en_letras(Decimal("1500000"), book["moneda"], 0 if book["moneda"] == "PYG" else 2),
+        "monto": cheque_print_amount_text(sample_amount, sample_places),
+        "fecha_emision_dia": f"{today.day:02d}",
+        "fecha_emision_mes": f"{today.month:02d}",
+        "fecha_emision_anio": f"{today.year}",
+        "fecha_emision": today.strftime("%d/%m/%Y"),
+        "fecha_vencimiento": (today + timedelta(days=30)).strftime("%d/%m/%Y"),
+        "beneficiario": "PROVEEDOR DE EJEMPLO S.A.",
+        "monto_letras": sample_words,
         "numero_cheque": "123456",
     }
     return render_template(
@@ -3443,6 +3471,8 @@ def cheque_print_template(item):
         template=template,
         field_catalog=CHEQUE_PRINT_FIELDS,
         sample=sample,
+        standard_fields=CHEQUE_PRINT_DEFAULT_FIELDS,
+        standard_size=CHEQUE_PRINT_STANDARD_SIZE,
         title=f"Plantilla de impresión · {book['nombre']}",
     )
 

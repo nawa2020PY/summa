@@ -85,6 +85,7 @@ class ChequePrintTemplateTest(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("Plantilla de impresión", text)
         self.assertIn("data-cheque-paper", text)
+        self.assertIn("Modelo estándar", text)
         self.assertIn("beneficiario", text)
         self.assertEqual(version, "1")
 
@@ -120,8 +121,8 @@ class ChequePrintTemplateTest(unittest.TestCase):
         printed = self.client.get(f"/finanzas/cheques-propios/{self.cheque}/imprimir")
         body = printed.get_data(as_text=True)
         self.assertEqual(printed.status_code, 200)
-        self.assertIn("Receptor Demo", body)
-        self.assertIn("250.000", body)
+        self.assertIn("RECEPTOR DEMO", body)
+        self.assertIn("**250.000.-", body)
         self.assertIn("175.50mm", body)
         self.assertIn("left:25.0mm", body)
 

@@ -1422,3 +1422,25 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
     display: block;
     overflow-wrap: anywhere;
 }
+
+.cheque-paper-standard {
+    background:
+        linear-gradient(180deg, rgba(255,255,255,.96), rgba(244,249,250,.98)),
+        repeating-linear-gradient(90deg, transparent, transparent 19px, rgba(20,70,80,.035) 20px);
+}
+.cheque-guide {
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    color: #7a9399;
+    font: 8px/1.1 sans-serif;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    border: 1px dashed rgba(47, 111, 122, .35);
+    background: rgba(126, 200, 209, .08);
+    padding: .15rem .3rem;
+}
+.cheque-guide-amount { left: 128mm; top: 6mm; width: 40mm; height: 10mm; text-align: right; }
+.cheque-guide-date { left: 98mm; top: 27mm; width: 48mm; height: 9mm; text-align: center; }
+.cheque-guide-payee { left: 45mm; top: 38mm; width: 120mm; height: 9mm; }
+.cheque-guide-words { left: 45mm; top: 50mm; width: 120mm; height: 12mm; }

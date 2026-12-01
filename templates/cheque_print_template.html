@@ -4,6 +4,7 @@
 <header class="editor-heading"><h1>{{ title }}</h1></header>
 <div class="record-toolbar">
     <button class="action-save" form="cheque-template-form">Guardar</button>
+    <button type="button" class="secondary" data-standard-model>Modelo estándar</button>
     <a class="button action-cancel" href="{{ url_for('catalog_view', table='chequeras', item=book.id) }}">Volver a la chequera</a>
 </div>
 <form id="cheque-template-form" method="post" class="card editor-card cheque-template-form">
@@ -18,7 +19,7 @@
         <label>Ancho (mm)<input name="ancho_mm" type="number" min="20" max="400" step="0.1" required value="{{ template.ancho_mm }}" data-template-width></label>
         <label>Alto (mm)<input name="alto_mm" type="number" min="20" max="300" step="0.1" required value="{{ template.alto_mm }}" data-template-height></label>
     </div>
-    <p class="cheque-template-hint">Arrastrá los campos sobre el cheque. Marcá o desmarcá para mostrarlos u ocultarlos. Las medidas están en milímetros desde la esquina superior izquierda.</p>
+    <p class="cheque-template-hint">Modelo estándar paraguayo: importe arriba a la derecha, fecha en DD / MM / AAAA, beneficiario e importe en letras. Arrastrá los campos hasta alinearlos con el papel del banco. El banco ya imprime logo, cuenta, serie y banda MICR.</p>
     <div class="cheque-template-workspace">
         <aside class="cheque-template-palette">
             <h2>Campos</h2>
@@ -48,13 +49,20 @@
             </div>
         </aside>
         <div class="cheque-template-stage">
-            <div class="cheque-paper" data-cheque-paper
+            <div class="cheque-paper cheque-paper-standard" data-cheque-paper
                  style="--cheque-width: {{ template.ancho_mm }}mm; --cheque-height: {{ template.alto_mm }}mm;"
                  data-sample="{{ sample|tojson|forceescape }}"
-                 data-labels="{{ dict(field_catalog)|tojson|forceescape }}">
+                 data-labels="{{ dict(field_catalog)|tojson|forceescape }}"
+                 data-standard-fields="{{ standard_fields|list|tojson|forceescape }}"
+                 data-standard-width="{{ standard_size[0] }}"
+                 data-standard-height="{{ standard_size[1] }}">
+                <div class="cheque-guide cheque-guide-amount" aria-hidden="true">Importe</div>
+                <div class="cheque-guide cheque-guide-date" aria-hidden="true">DD · MM · AAAA</div>
+                <div class="cheque-guide cheque-guide-payee" aria-hidden="true">Páguese a la orden de</div>
+                <div class="cheque-guide cheque-guide-words" aria-hidden="true">La suma de</div>
             </div>
         </div>
     </div>
 </form>
-<script src="{{ url_for('static', filename='cheque-print-template.js', v='1.20.243') }}" defer></script>
+<script src="{{ url_for('static', filename='cheque-print-template.js', v='1.20.244') }}" defer></script>
 {% endblock %}

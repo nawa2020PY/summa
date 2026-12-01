@@ -963,9 +963,9 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 
 ## Plantillas de impresión de cheques
 
-Cada chequera puede tener una plantilla propia para imprimir el papel del cheque. En la ficha de la chequera, **Acciones → Diseñar impresión** abre el diseñador: se define el tamaño en milímetros y se arrastran los campos (fecha de emisión, vencimiento, beneficiario, importe, importe en letras y número de cheque).
+Cada chequera puede tener una plantilla propia para imprimir el papel del cheque. En la ficha de la chequera, **Acciones → Diseñar impresión** abre el diseñador. El botón **Modelo estándar** carga el layout paraguayo habitual: importe arriba a la derecha, fecha en DD / MM / AAAA, beneficiario e importe en letras. El banco ya imprime logo, cuenta, serie y MICR; solo se posicionan los datos variables.
 
-Desde la ficha de un cheque propio, **Acciones → Imprimir cheque** abre la vista de impresión con las posiciones guardadas. El beneficiario usa `nombre_receptor` o, si falta, `nombre_proveedor`.
+Desde la ficha de un cheque propio, **Acciones → Imprimir cheque** abre la vista de impresión. El importe sale con formato `**1.500.000.-`, el beneficiario y el importe en letras en mayúsculas. El beneficiario usa `nombre_receptor` o, si falta, `nombre_proveedor`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-plantillas-impresion-cheques

@@ -13,14 +13,15 @@
     const positionText = form.querySelector('[data-prop-position]');
     const sample = JSON.parse(paper.dataset.sample || '{}');
     const labels = JSON.parse(paper.dataset.labels || '{}');
-    const defaults = {
-        fecha_emision: { x: 130, y: 12, ancho: 40, fuente: 10, alineacion: 'left' },
-        fecha_vencimiento: { x: 130, y: 22, ancho: 40, fuente: 10, alineacion: 'left' },
-        beneficiario: { x: 18, y: 34, ancho: 120, fuente: 11, alineacion: 'left' },
-        monto: { x: 140, y: 34, ancho: 30, fuente: 11, alineacion: 'right' },
-        monto_letras: { x: 18, y: 48, ancho: 152, fuente: 9, alineacion: 'left' },
-        numero_cheque: { x: 18, y: 12, ancho: 40, fuente: 10, alineacion: 'left' },
-    };
+    const standardFields = JSON.parse(paper.dataset.standardFields || '[]');
+    const defaults = Object.fromEntries(standardFields.map((field) => [field.clave, {
+        x: field.x, y: field.y, ancho: field.ancho, fuente: field.fuente, alineacion: field.alineacion,
+    }]));
+    Object.assign(defaults, {
+        fecha_emision: { x: 100, y: 30, ancho: 44, fuente: 11, alineacion: 'left' },
+        fecha_vencimiento: { x: 100, y: 22, ancho: 44, fuente: 10, alineacion: 'left' },
+        numero_cheque: { x: 78, y: 8, ancho: 36, fuente: 10, alineacion: 'left' },
+    });
 
     let fields = JSON.parse(fieldsInput.value || '[]');
     let selected = null;
@@ -36,12 +37,19 @@
     };
 
     const syncSize = () => {
-        paper.style.setProperty('--cheque-width', `${widthInput.value || 180}mm`);
-        paper.style.setProperty('--cheque-height', `${heightInput.value || 85}mm`);
+        paper.style.setProperty('--cheque-width', `${widthInput.value || 175}mm`);
+        paper.style.setProperty('--cheque-height', `${heightInput.value || 80}mm`);
     };
 
     const persist = () => {
         fieldsInput.value = JSON.stringify(fields);
+    };
+
+    const syncToggles = () => {
+        const active = new Set(fields.map((item) => item.clave));
+        for (const toggle of form.querySelectorAll('[data-field-toggle]')) {
+            toggle.checked = active.has(toggle.value);
+        }
     };
 
     const select = (key) => {
@@ -59,7 +67,7 @@
     };
 
     const render = () => {
-        paper.replaceChildren();
+        for (const node of [...paper.querySelectorAll('[data-field]')]) node.remove();
         for (const field of fields) {
             const node = document.createElement('div');
             node.className = 'cheque-field-box';
@@ -80,6 +88,7 @@
             paper.appendChild(node);
         }
         persist();
+        syncToggles();
         if (selected && fields.some((item) => item.clave === selected)) select(selected);
         else {
             selected = null;
@@ -123,7 +132,7 @@
             const key = toggle.value;
             if (toggle.checked) {
                 if (!fields.some((item) => item.clave === key)) {
-                    fields.push({ clave: key, ...defaults[key] });
+                    fields.push({ clave: key, ...(defaults[key] || { x: 20, y: 20, ancho: 40, fuente: 10, alineacion: 'left' }) });
                 }
             } else {
                 fields = fields.filter((item) => item.clave !== key);
@@ -133,6 +142,16 @@
         });
     }
 
+    const applyStandard = () => {
+        widthInput.value = paper.dataset.standardWidth || '175';
+        heightInput.value = paper.dataset.standardHeight || '80';
+        fields = standardFields.map((field) => ({ ...field }));
+        selected = null;
+        syncSize();
+        render();
+    };
+
+    document.querySelector('[data-standard-model]')?.addEventListener('click', applyStandard);
     widthInput.addEventListener('input', syncSize);
     heightInput.addEventListener('input', syncSize);
     fontInput.addEventListener('change', () => {
