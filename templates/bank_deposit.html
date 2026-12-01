@@ -43,10 +43,10 @@
         {{ csrf() }}<input type="hidden" name="version" value="{{ header.version }}">
         {% if header.aprobado %}
         <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar este depósito?">Desaprobar</button>
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular este depósito?">Anular</button>
         {% else %}
         <button class="action-save" name="accion" value="aprobar">Aprobar</button>
         {% endif %}
-        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular este depósito?">Anular</button>
     </form>
     {% endif %}
     <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">

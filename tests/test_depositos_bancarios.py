@@ -98,6 +98,13 @@ class BankDepositTest(unittest.TestCase):
         return self.client.post(path, data={"csrf": token, "accion": action, "version": version})
 
     @staticmethod
+    def discard(item):
+        with application.connection() as db:
+            db.execute("DELETE FROM depositos_bancarios_valores WHERE deposito=%s", (item,))
+            db.execute("DELETE FROM depositos_bancarios WHERE id=%s", (item,))
+            db.commit()
+
+    @staticmethod
     def item_from(response):
         return int(response.headers["Location"].rstrip("/").split("/")[-1].split("?")[0])
 
@@ -137,6 +144,44 @@ class BankDepositTest(unittest.TestCase):
         self.assertIsNone(self.cheque_state(self.cheque_a)["fecha_deposito"])
         self.assertEqual({row["estado"] for row in self.journal(item)}, {"anulado"})
 
+    def test_solo_se_anula_un_deposito_aprobado_sin_cheques_que_cambiaron_de_estado(self):
+        item = self.item_from(self.save([(self.cash_pyg, None, 5000), (self.cheque_pyg, self.cheque_a, None)]))
+        try:
+            pending = self.client.get(f"/finanzas/depositos/{item}").get_data(as_text=True)
+            self.assertIn('value="aprobar"', pending)
+            self.assertNotIn('value="anular"', pending)
+            rejected = self.act(item, "anular")
+            self.assertEqual(rejected.status_code, 400)
+            self.assertIn("Solo se puede anular un registro aprobado", rejected.get_data(as_text=True))
+            with application.connection() as db:
+                self.assertFalse(db.execute("SELECT anulado FROM depositos_bancarios WHERE id=%s", (item,)).fetchone()["anulado"])
+
+            self.assertEqual(self.act(item, "aprobar").status_code, 303)
+            approved = self.client.get(f"/finanzas/depositos/{item}").get_data(as_text=True)
+            self.assertIn('value="anular"', approved)
+
+            with application.connection() as db:
+                db.execute("UPDATE cheques_clientes SET estado='Acreditado' WHERE id=%s", (self.cheque_a,))
+                db.commit()
+            blocked = self.act(item, "anular")
+            self.assertEqual(blocked.status_code, 400)
+            self.assertIn("ya figura Acreditado", blocked.get_data(as_text=True))
+            self.assertEqual(self.act(item, "desaprobar").status_code, 400)
+            with application.connection() as db:
+                state = db.execute("SELECT aprobado,anulado FROM depositos_bancarios WHERE id=%s", (item,)).fetchone()
+                self.assertEqual((state["aprobado"], state["anulado"]), (True, False))
+                db.execute("UPDATE cheques_clientes SET estado='Depositado' WHERE id=%s", (self.cheque_a,))
+                db.commit()
+
+            self.assertEqual(self.act(item, "anular").status_code, 303)
+            self.assertEqual(self.cheque_state(self.cheque_a)["estado"], "En Cartera")
+            again = self.act(item, "anular")
+            self.assertEqual(again.status_code, 400)
+        finally:
+            with application.connection() as db:
+                db.execute("UPDATE cheques_clientes SET estado='En Cartera',fecha_deposito=NULL WHERE id=%s", (self.cheque_a,))
+                db.commit()
+
     def test_cheque_de_otra_moneda_no_entra_al_deposito(self):
         response = self.save([(self.cheque_pyg, self.cheque_usd, None)])
         self.assertEqual(response.status_code, 400)
@@ -153,7 +198,7 @@ class BankDepositTest(unittest.TestCase):
         second = self.save([(self.cheque_pyg, self.cheque_b, None)], comment="Segundo")
         self.assertEqual(second.status_code, 400)
         self.assertIn("ya está en otro depósito bancario", second.get_data(as_text=True))
-        self.act(self.item_from(first), "anular")
+        self.discard(self.item_from(first))
 
     def test_linea_de_cheque_sin_cheque_o_efectivo_con_cheque_se_rechaza(self):
         self.assertEqual(self.save([(self.cheque_pyg, None, None)]).status_code, 400)
@@ -188,7 +233,7 @@ class BankDepositTest(unittest.TestCase):
 
         self.act(item, "desaprobar")
         self.assertEqual(self.cheque_state(self.cheque_b)["estado"], "En Cartera")
-        self.act(item, "anular")
+        self.discard(item)
 
     def test_edicion_muestra_efectivo_y_cheques_del_deposito(self):
         response = self.save([(self.cash_pyg, None, 1234), (self.cheque_pyg, self.cheque_b, None)], comment="Editable")
@@ -197,7 +242,7 @@ class BankDepositTest(unittest.TestCase):
         self.assertIn('data-deposit-template', page)
         self.assertIn(f'value="{self.cheque_b}" data-currency="{self.pyg}"', page)
         self.assertRegex(page, r'value="1234(\.0+)?"')
-        self.act(item, "anular")
+        self.discard(item)
 
     def test_guardado_en_linea_devuelve_el_error_sin_cambiar_de_pagina(self):
         ajax = {"Accept": "application/json"}
@@ -222,7 +267,7 @@ class BankDepositTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         url = response.get_json()["url"]
         self.assertRegex(url, r"/finanzas/depositos/\d+")
-        self.act(int(re.search(r"/depositos/(\d+)", url).group(1)), "anular")
+        self.discard(int(re.search(r"/depositos/(\d+)", url).group(1)))
 
     def test_numero_de_boleta_se_guarda_y_no_se_repite_en_la_cuenta(self):
         first = self.save([(self.cash_pyg, None, 1000)], boleta=" 998877 ")
@@ -243,10 +288,10 @@ class BankDepositTest(unittest.TestCase):
         self.assertEqual(self.save([(self.cash_pyg, None, 500)], boleta="   ").status_code, 400)
         self.assertEqual(self.save([(self.cash_pyg, None, 500)], boleta="x" * 41).status_code, 400)
 
-        self.act(item, "anular")
+        self.discard(item)
         again = self.save([(self.cash_pyg, None, 500)], boleta="998877")
         self.assertEqual(again.status_code, 303)
-        self.act(self.item_from(again), "anular")
+        self.discard(self.item_from(again))
 
     def test_pestanas_pagos_y_auditoria(self):
         page = self.client.get("/finanzas/depositos/nuevo").get_data(as_text=True)
@@ -275,7 +320,7 @@ class BankDepositTest(unittest.TestCase):
         edit = self.client.get(f"/finanzas/depositos/{item}?editar=1").get_data(as_text=True)
         self.assertIn("entry-table", edit)
         self.assertIn('data-add-deposit', edit)
-        self.act(item, "anular")
+        self.discard(item)
 
         data = self.client.get(f"/finanzas/depositos/datos?cuenta={self.bank_pyg}&fecha={date.today().isoformat()}")
         self.assertEqual(data.status_code, 200)
@@ -289,7 +334,7 @@ class BankDepositTest(unittest.TestCase):
         self.assertIn('class="record-actions">Acciones<', page)
         self.assertIn(f'href="/finanzas/depositos/{item}"', page)
         self.assertIn("Ver depósito bancario", page)
-        self.act(item, "anular")
+        self.discard(item)
 
     def delete_cheques(self, *ids):
         token, _ = self.form("/listado/cheques_clientes")

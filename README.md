@@ -923,3 +923,10 @@ Al **aprobar**, aparece el aviso «Registro aprobado correctamente.» y el depó
 la cuenta de cada tipo de pago (`cuenta_forma_pago`), y los cheques pasan a **Depositado**. **Desaprobar** o **Anular**
 revierten el asiento y devuelven los cheques a **En Cartera**. Un cheque en un depósito no puede cambiar su monto o
 moneda desde el catálogo de cheques.
+
+## Anulación de registros transaccionales
+
+Todo registro con botón **Aprobar** solo se puede **anular** si está aprobado: un registro pendiente, desaprobado o ya
+anulado no muestra **Anular** y el servidor rechaza la acción. Tampoco se anula un registro del que ya se generaron otras
+transacciones vigentes (recibos, pagos, salidas o entradas de stock, notas de crédito), ni uno cuyos cheques ya cambiaron de
+estado (por ejemplo, cheques de clientes Depositados en un depósito bancario). La directiva completa está en `AGENTS.md`.

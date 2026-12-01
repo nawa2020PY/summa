@@ -1,3 +1,12 @@
 # Formularios de Colossus
 
 Al agregar campos, ajustar su ancho al tipo y a la longitud esperada del dato. Usar anchos compactos para fechas, códigos e importes, y más espacio para nombres y descripciones. Alinear los campos a la izquierda y permitir que pasen a la siguiente fila en ventanas estrechas. Evitar que un campo se estire para llenar el ancho de la ventana.
+
+# Anulación de registros transaccionales
+
+Esta directiva rige para todo registro transaccional que tenga botón **Aprobar** (facturas de compra y de venta, notas de crédito, órdenes de compra y de venta, documentos y conteos de stock, recibos, pagos a proveedores, movimientos financieros, depósitos bancarios, cambios de divisas, asientos manuales, chequeras, etc.), presente o futuro.
+
+1. **Solo se anula lo aprobado.** Un registro que no está Aprobado (pendiente, desaprobado o ya anulado) no admite **Anular**. El botón no se muestra y el servidor rechaza la acción con el mensaje «Solo se puede anular un registro aprobado. Aprobalo primero.». Para ello, toda ruta de anulación llama a `require_approved_to_annul(action, aprobado)` antes de actuar. Un registro pendiente se edita, se borra (si su pantalla lo permite) o se aprueba, pero no se anula.
+2. **Sin transacciones posteriores.** No se puede anular un registro si de él se generaron otras transacciones vigentes (no anuladas): por ejemplo, una factura con recibos, salidas o entradas de stock, notas de crédito o pagos aplicados. Primero hay que revertir esas transacciones.
+3. **Sin datos que ya cambiaron de estado.** No se puede anular un registro cuyos datos vinculados ya avanzaron de estado. Ejemplo: si una factura de venta, un recibo o un movimiento financiero de entrada tiene cheques de clientes que ya figuran Depositados (por ejemplo, en un depósito bancario), Acreditados, Rechazados o Vendidos, no se anula. Lo mismo vale para cheques propios que ya no están Emitidos. La anulación debe devolver los cheques al estado en que estaban antes de aprobar, y si no están en ese estado, se rechaza con un mensaje que indique el cheque y su estado actual.
+4. Al agregar un registro transaccional nuevo, o un vínculo nuevo entre registros (por ejemplo, un movimiento financiero que genere o consuma cheques), aplicar las tres reglas y cubrirlas con pruebas.

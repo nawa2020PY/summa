@@ -37,12 +37,10 @@
         <button class="action-save" data-confirm="¿Aprobar esta Nota de Crédito?">Aprobar</button>
     </form>
     {% endif %}
-    {% if section == 'notas' and sale_detail and g.user.rol == 'Administrador' and not d.anulado and (d.aprobado or d.numero_legal) %}
+    {% if section == 'notas' and sale_detail and g.user.rol == 'Administrador' and d.aprobado and not d.anulado %}
     <form method="post" action="{{ url_for('credit_state',item=d.id) }}">
         {{csrf()}}<input type="hidden" name="version" value="{{d.version_compra}}">
-        {% if d.aprobado %}
         <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar esta Nota de Crédito y revertir sus movimientos?">Desaprobar</button>
-        {% endif %}
         <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular esta Nota de Crédito?">Anular</button>
     </form>
     {% endif %}

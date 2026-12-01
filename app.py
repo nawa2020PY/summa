@@ -330,6 +330,11 @@ def required(record, message):
     return record
 
 
+def require_approved_to_annul(action, approved):
+    if action == "anular" and not approved:
+        raise ValueError("Solo se puede anular un registro aprobado. Aprobalo primero.")
+
+
 def field(name):
     return request.form.get(name, "").strip() or None
 
@@ -1442,9 +1447,10 @@ def manual_journal(item):
                 "moneda_principal":currency["moneda_principal"],"tasa_secundaria":rate},currency)
             if not journal or journal["numero"] is None:
                 sql("UPDATE asientos_contables SET numero=%s WHERE id=%s",next_journal_number(company),item)
+        elif action == "anular" and journal and journal["estado"] != "aprobado":
+            require_approved_to_annul(action, False)
         elif journal and (journal["estado"],action) in {
-            ("pendiente","aprobar"),("aprobado","desaprobar"),
-            ("pendiente","anular"),("aprobado","anular")
+            ("pendiente","aprobar"),("aprobado","desaprobar"),("aprobado","anular")
         }:
             sql("SELECT public.validar_fecha_contable(%s,%s,%s)",company,journal["transaccion_origen"],journal["fecha"])
             state, audit_field = {"aprobar":("aprobado","aprobado"),"desaprobar":("pendiente","desaprobado"),
@@ -3193,6 +3199,7 @@ def cheque_book_state(item):
         JOIN bancos b ON b.id=c.banco WHERE q.id=%s FOR UPDATE OF q""",item), "Chequera inexistente.")
     action = field("accion")
     state = book["estado_generacion"]
+    require_approved_to_annul(action, state == "aprobado")
     if action == "aprobar" and state == "pendiente":
         if not (book["cuenta_activa"] and book["banco_activo"] and book["tipo_cheque"]):
             raise ValueError("La chequera requiere una cuenta y un banco activos y un tipo de cheque.")
@@ -3204,7 +3211,7 @@ def cheque_book_state(item):
             book["empresa_id"],item,book["cuenta_bancaria"],book["banco"],book["moneda"],book["tipo_cheque"],
             g.user["usuario"],book["numero_inicial"],book["numero_final"],item)
         target, last = "aprobado", book["numero_final"]
-    elif (action == "desaprobar" and state == "aprobado") or (action == "anular" and state != "anulado"):
+    elif action in ("desaprobar", "anular") and state == "aprobado":
         cheques = rows("""SELECT id,numero_cheque,estado FROM cheques_propios
             WHERE chequera=%s ORDER BY id FOR UPDATE""",item)
         for cheque in cheques:
@@ -5151,6 +5158,7 @@ def financial_movement(item):
                 abort(400)
             if (action == "aprobar" and doc["aprobado"]) or (action == "desaprobar" and not doc["aprobado"]):
                 raise ValueError("El estado actual no permite esta acción.")
+            require_approved_to_annul(action, doc["aprobado"])
             if action == "aprobar":
                 validate_financial_movement(doc, [(r["concepto"], r["comentario"], r["importe"]) for r in concepts],
                                             [(r["tipo_pago"], r["comentario"], r["numero_cheque"], r["importe"]) for r in payments],
@@ -7086,6 +7094,7 @@ def credit_state(item):
     note = load_credit_note(item, lock=True)
     if note["anulado"] or (action == "desaprobar" and not note["aprobado"]):
         raise ValueError("La Nota de Crédito ya cambió de estado.")
+    require_approved_to_annul(action, note["aprobado"])
     if request.form.get("version", type=int) != note["version_compra"]:
         raise ValueError("La Nota de Crédito cambió. Volvé a abrirla antes de continuar.")
     label = f"Nota de crédito #{item} · {'Anulación' if action == 'anular' else 'Desaprobación'}"
@@ -8995,13 +9004,7 @@ def post_financial_journal(doc, action):
         raise ValueError("Ejecutá actualizar-contabilidad-finanzas antes de aprobar.")
     item, issued, branch = doc["id"], doc["fecha"], doc["sucursal"]
     if action != "aprobar":
-        if action == "anular" and not doc["aprobado"]:
-            sql("SELECT public.validar_fecha_contable(%s,'MF',%s)", g.user["empresa"], issued)
-            sql("""UPDATE asientos_contables SET estado='anulado',anulado_en=now(),
-                anulado_por=%s,version=version+1 WHERE empresa_id=%s AND transaccion_origen='MF'
-                AND numero_origen=%s AND estado='pendiente'""", g.user["usuario"], g.user["empresa"], item)
-        else:
-            apply_automatic_purchase_journal("MF", item, action, issued, branch)
+        apply_automatic_purchase_journal("MF", item, action, issued, branch)
         return
     currency = required(journal_currencies(g.user["empresa"], None), "Configurá las dos monedas contables.")
     origin = doc["moneda"]
@@ -9117,6 +9120,9 @@ def move_bank_deposit_cheques(item, current, target, issued=None):
     for cheque in rows("""SELECT c.id,c.numero_cheque,c.estado FROM depositos_bancarios_valores v
         JOIN cheques_clientes c ON c.id=v.cheque_cliente WHERE v.deposito=%s ORDER BY c.id FOR UPDATE OF c""", item):
         if cheque["estado"] != current:
+            if current == "Depositado":
+                raise ValueError(f"El cheque N.º {cheque['numero_cheque']} ya figura {cheque['estado']}. "
+                                 "No se puede revertir un depósito con cheques que cambiaron de estado.")
             raise ValueError(f"El cheque N.º {cheque['numero_cheque']} debe estar en estado {current}.")
         sql("UPDATE cheques_clientes SET estado=%s,fecha_deposito=%s WHERE id=%s", target, issued, cheque["id"])
 
@@ -9124,13 +9130,7 @@ def move_bank_deposit_cheques(item, current, target, issued=None):
 def post_bank_deposit_journal(doc, prepared, action):
     item, issued, branch = doc["id"], doc["fecha"], doc["sucursal"]
     if action != "aprobar":
-        if action == "anular" and not doc["aprobado"]:
-            sql("SELECT public.validar_fecha_contable(%s,'DB',%s)", g.user["empresa"], issued)
-            sql("""UPDATE asientos_contables SET estado='anulado',anulado_en=now(),
-                anulado_por=%s,version=version+1 WHERE empresa_id=%s AND transaccion_origen='DB'
-                AND numero_origen=%s AND estado='pendiente'""", g.user["usuario"], g.user["empresa"], item)
-        else:
-            apply_automatic_purchase_journal("DB", item, action, issued, branch)
+        apply_automatic_purchase_journal("DB", item, action, issued, branch)
         return
     if not financial_accounting_installed():
         raise ValueError("Ejecutá actualizar-contabilidad-finanzas antes de aprobar.")
@@ -9223,6 +9223,7 @@ def bank_deposit(item):
                 raise ValueError("Ingresá el número de boleta.")
             if (action == "aprobar" and doc["aprobado"]) or (action == "desaprobar" and not doc["aprobado"]):
                 raise ValueError("El estado actual no permite esta acción.")
+            require_approved_to_annul(action, doc["aprobado"])
             prepared = None
             if action == "aprobar":
                 prepared = prepare_bank_deposit(doc, [dict(tipo_pago=r["tipo_pago"], cheque_cliente=r["cheque_cliente"],
@@ -9366,13 +9367,8 @@ def currency_exchange(item=None):
         if action in ("desaprobar","anular"):
             if not record or record["estado"] == "anulado" or (action == "desaprobar" and record["estado"] != "aprobado"):
                 raise ValueError("El estado del canje no permite esta acción.")
-            if record["estado"] == "aprobado":
-                apply_automatic_purchase_journal("CD",item,action,record["fecha"],record["sucursal"])
-            else:
-                sql("SELECT public.validar_fecha_contable(%s,'CD',%s)", company, record["fecha"])
-                sql("""UPDATE asientos_contables SET estado='anulado',anulado_en=now(),anulado_por=%s,version=version+1
-                       WHERE empresa_id=%s AND transaccion_origen='CD' AND numero_origen=%s AND estado='pendiente'""",
-                    g.user["usuario"],company,item)
+            require_approved_to_annul(action, record["estado"] == "aprobado")
+            apply_automatic_purchase_journal("CD",item,action,record["fecha"],record["sucursal"])
             state = "pendiente" if action == "desaprobar" else "anulado"
             sql("UPDATE cambios_divisas SET estado=%s,version=version+1 WHERE id=%s", state,item)
             g.db.commit()
@@ -9611,6 +9607,9 @@ def transition_sale_cheques(item, expected, target):
         JOIN documento_pagos p ON p.cheque_cliente=c.id WHERE p.documento=%s
         ORDER BY c.id FOR UPDATE OF c""", item):
         if cheque["estado"] != expected:
+            if expected == "En Cartera":
+                raise ValueError(f"El cheque N.º {cheque['numero_cheque']} ya figura {cheque['estado']}. "
+                                 "No se puede revertir una factura con cheques que cambiaron de estado.")
             raise ValueError(f"El cheque N.º {cheque['numero_cheque']} debe estar en estado {expected}.")
         sql("UPDATE cheques_clientes SET estado=%s WHERE id=%s", target, cheque["id"])
 
@@ -10032,17 +10031,8 @@ def change_supplier_payment_state(receipt,action,actor):
     elif state=="aprobado" and action in ("anular","desaprobar"):
         apply_automatic_purchase_journal(*args)
         target = "anulado" if action=="anular" else "pendiente"
-    elif state=="pendiente" and action=="anular":
-        sql("DELETE FROM pagos_proveedores_cheques WHERE pago=%s",item)
-        if transaction_journal("PP",item):
-            sql("""UPDATE asientos_contables SET estado='anulado',anulado_en=now(),anulado_por=%s,version=version+1
-                WHERE empresa_id=%s AND transaccion_origen='PP' AND numero_origen=%s AND estado='pendiente'""",
-                actor,company,item)
-        sql("SELECT public.validar_fecha_contable(%s,'PP',%s)",company,receipt["fecha"])
-        sql("""UPDATE pagos_proveedores SET estado='anulado',actualizado_en=now(),actualizado_por=%s,
-               version=version+1 WHERE id=%s""",actor,item)
-        return
     else:
+        require_approved_to_annul(action, state=="aprobado")
         raise ValueError("El estado del pago no permite esta acción.")
     if cheque_ids:
         sql("""UPDATE cheques_propios SET estado=%s,
@@ -10364,6 +10354,9 @@ def save_sales_receipt(receipt, actor):
 
 def validate_receipt_cheque(cheque,client,currency,amount,expected):
     row = required(one("SELECT * FROM cheques_clientes WHERE id=%s FOR UPDATE",cheque),"Cheque inexistente.")
+    if expected == "En Cartera" and row["estado"] != expected:
+        raise ValueError(f"El cheque {row['numero_cheque']} ya figura {row['estado']}. "
+                         "No se puede revertir un recibo con cheques que cambiaron de estado.")
     if (row["cliente"],row["moneda"],row["monto"],row["estado"]) != (client,currency,amount,expected):
         raise ValueError(f"El cheque {row['numero_cheque']} debe coincidir con el cliente, moneda e importe y estar en {expected}.")
     if expected=="Registrado" and sale_cheques_installed() and one(
@@ -10387,17 +10380,8 @@ def change_sales_receipt_state(receipt,action,actor):
     elif state=="aprobado" and action in ("anular","desaprobar"):
         apply_automatic_purchase_journal(*args)
         target = "anulado" if action=="anular" else "pendiente"
-    elif state=="pendiente" and action=="anular":
-        if transaction_journal("RV",item):
-            sql("""UPDATE asientos_contables SET estado='anulado',anulado_en=now(),anulado_por=%s,version=version+1
-                WHERE empresa_id=%s AND transaccion_origen='RV' AND numero_origen=%s AND estado='pendiente'""",
-                actor,company,item)
-        sql("SELECT public.validar_fecha_contable(%s,'RV',%s)",company,receipt["fecha"])
-        sql("DELETE FROM recibos_cheques WHERE recibo=%s",item)
-        sql("""UPDATE recibos_venta SET estado='anulado',actualizado_en=now(),actualizado_por=%s,
-               version=version+1 WHERE id=%s""",actor,item)
-        return
     else:
+        require_approved_to_annul(action, state=="aprobado")
         raise ValueError("El estado del recibo no permite esta acción.")
     for payment in sorted((p for p in payments if p["cheque"]),key=lambda p:p["cheque"]):
         expected, next_state = ("Registrado","En Cartera") if action=="aprobar" else ("En Cartera","Registrado")

@@ -18,8 +18,8 @@
 {% if permits('aprobar') %}<button name="accion" value="aprobar" class="action-save" data-confirm="¿Aprobar este pago?">Aprobar</button>{% endif %}
 {% else %}
 {% if permits('desaprobar') %}<button name="accion" value="desaprobar" class="secondary" data-confirm="¿Desaprobar este pago?">Desaprobar</button>{% endif %}
-{% endif %}
 {% if permits('anular') %}<button name="accion" value="anular" class="action-delete" data-confirm="¿Anular este pago?">Anular</button>{% endif %}
+{% endif %}
 </form>
 {% endif %}
 <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
