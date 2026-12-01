@@ -1,0 +1,60 @@
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf with context %}
+{% block body %}
+<header class="editor-heading"><h1>{{ title }}</h1></header>
+<div class="record-toolbar">
+    <button class="action-save" form="cheque-template-form">Guardar</button>
+    <a class="button action-cancel" href="{{ url_for('catalog_view', table='chequeras', item=book.id) }}">Volver a la chequera</a>
+</div>
+<form id="cheque-template-form" method="post" class="card editor-card cheque-template-form">
+    {{ csrf() }}
+    <input type="hidden" name="version" value="{{ template.version }}">
+    <input type="hidden" name="campos" data-template-fields value='{{ template.campos|tojson }}'>
+    <div class="grid cheque-template-meta">
+        <label>Chequera<input readonly value="{{ book.nombre }}"></label>
+        <label>Banco<input readonly value="{{ book.banco }}"></label>
+        <label>Cuenta<input readonly value="{{ book.cuenta }}"></label>
+        <label>Moneda<input readonly value="{{ book.moneda }}"></label>
+        <label>Ancho (mm)<input name="ancho_mm" type="number" min="20" max="400" step="0.1" required value="{{ template.ancho_mm }}" data-template-width></label>
+        <label>Alto (mm)<input name="alto_mm" type="number" min="20" max="300" step="0.1" required value="{{ template.alto_mm }}" data-template-height></label>
+    </div>
+    <p class="cheque-template-hint">Arrastrá los campos sobre el cheque. Marcá o desmarcá para mostrarlos u ocultarlos. Las medidas están en milímetros desde la esquina superior izquierda.</p>
+    <div class="cheque-template-workspace">
+        <aside class="cheque-template-palette">
+            <h2>Campos</h2>
+            <ul data-template-palette>
+                {% for key, label in field_catalog %}
+                <li>
+                    <label>
+                        <input type="checkbox" value="{{ key }}" data-field-toggle
+                            {% if template.campos|selectattr('clave','equalto',key)|list %}checked{% endif %}>
+                        {{ label }}
+                    </label>
+                </li>
+                {% endfor %}
+            </ul>
+            <div class="cheque-template-props" data-field-props hidden>
+                <h2>Campo seleccionado</h2>
+                <label>Fuente (pt)<input type="number" min="6" max="36" data-prop-font></label>
+                <label>Ancho (mm)<input type="number" min="5" max="400" step="0.1" data-prop-width></label>
+                <label>Alineación
+                    <select data-prop-align>
+                        <option value="left">Izquierda</option>
+                        <option value="center">Centro</option>
+                        <option value="right">Derecha</option>
+                    </select>
+                </label>
+                <p data-prop-position></p>
+            </div>
+        </aside>
+        <div class="cheque-template-stage">
+            <div class="cheque-paper" data-cheque-paper
+                 style="--cheque-width: {{ template.ancho_mm }}mm; --cheque-height: {{ template.alto_mm }}mm;"
+                 data-sample="{{ sample|tojson|forceescape }}"
+                 data-labels="{{ dict(field_catalog)|tojson|forceescape }}">
+            </div>
+        </div>
+    </div>
+</form>
+<script src="{{ url_for('static', filename='cheque-print-template.js', v='1.20.243') }}" defer></script>
+{% endblock %}

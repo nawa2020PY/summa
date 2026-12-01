@@ -89,7 +89,8 @@ for module, reports in REPORTS.items():
 RECORD_ENDPOINTS = {
     "accounting_closure":"cierres_contables", "manual_journal":"asientos_contables", "journal_quote":"asientos_contables",
     "supplier_credit_requests":"solicitudes_nc", "my_box":"mi_caja", "box_movements":"movimientos_caja",
-    "opening":"mi_caja", "shift":"mi_caja", "cheque_book_state":"chequeras", "article_options":"opciones_generales",
+    "opening":"mi_caja", "shift":"mi_caja", "cheque_book_state":"chequeras", "cheque_print_template":"chequeras",
+    "own_cheque_print":"cheques_propios", "article_options":"opciones_generales",
     "financial_movement":"movimientos_financieros", "bank_deposit":"depositos_bancarios",
     "bank_reconciliation":"conciliaciones_bancarias", "bank_reconciliation_lines":"conciliaciones_bancarias", "purchase_edit":"compras", "purchase_state":"compras",
     "sale_order":"ordenes_venta", "purchase_order":"ordenes_compra", "quick_sale":"pos",
@@ -108,7 +109,7 @@ FIXED_ACTIONS = {"catalog_delete":"borrar","delete_sale":"borrar","delete_credit
                  "currency_exchange_new":"crear","document_new":"crear"}
 CREATE_ENDPOINTS = {"accounting_closure","manual_journal","financial_movement","bank_deposit","bank_reconciliation","sale_order","purchase_order",
                     "sales_receipt","stock_document"}
-EDIT_ENDPOINTS = {"edit","purchase_edit","sale_edit","credit_edit","article_options"}
+EDIT_ENDPOINTS = {"edit","purchase_edit","sale_edit","credit_edit","article_options","cheque_print_template"}
 # Only hard-coded table names and columns are used for matching individual records.
 OWNERSHIP = {
     "ventas": ("documentos","sucursal","creado_por"), "compras": ("documentos","sucursal","creado_por"),

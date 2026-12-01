@@ -1339,3 +1339,86 @@ html:has(:is(.purchase-document, .sale-document)) { scrollbar-gutter: stable; }
 .history-options-table :is(th, td) { white-space: nowrap; }
 .history-options-table td { padding-block: 2px; }
 .history-options-table td:last-child select { width: 19ch; margin: 0; }
+
+.cheque-template-meta label { width: 14rem; }
+.cheque-template-meta label:has([name="ancho_mm"]),
+.cheque-template-meta label:has([name="alto_mm"]) { width: 9rem; }
+.cheque-template-hint { margin: .4rem 0 1rem; max-width: 52rem; color: #35555c; }
+.cheque-template-workspace {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: flex-start;
+}
+.cheque-template-palette {
+    width: 15rem;
+    flex: 0 0 auto;
+}
+.cheque-template-palette h2 {
+    margin: 0 0 .5rem;
+    font-size: 1rem;
+}
+.cheque-template-palette ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.cheque-template-palette li { margin: .35rem 0; }
+.cheque-template-palette label { display: flex; gap: .4rem; align-items: center; width: auto; }
+.cheque-template-palette input[type="checkbox"] { width: auto; }
+.cheque-template-props {
+    margin-top: 1rem;
+    padding-top: .75rem;
+    border-top: 1px solid #c5d2d5;
+}
+.cheque-template-props label { width: 100%; margin-bottom: .5rem; }
+.cheque-template-stage {
+    flex: 1 1 22rem;
+    overflow: auto;
+    padding: .75rem;
+    background:
+        linear-gradient(180deg, #e8f1f2 0%, #d5e3e6 100%);
+    border: 1px solid #b7c8cc;
+}
+.cheque-paper {
+    position: relative;
+    width: var(--cheque-width);
+    height: var(--cheque-height);
+    background:
+        linear-gradient(135deg, rgba(255,255,255,.9), rgba(236,244,245,.95)),
+        repeating-linear-gradient(0deg, transparent, transparent 7px, rgba(20,70,80,.04) 8px);
+    border: 1px dashed #6f8a90;
+    box-shadow: 0 8px 18px rgba(20, 47, 54, .12);
+    cursor: default;
+    user-select: none;
+    touch-action: none;
+}
+.cheque-field-box {
+    position: absolute;
+    box-sizing: border-box;
+    min-height: 1.2em;
+    padding: .1rem .25rem;
+    border: 1px solid #2f6f7a;
+    background: rgba(255, 255, 255, .88);
+    color: #142f36;
+    cursor: grab;
+    overflow: hidden;
+    line-height: 1.15;
+    font-family: "Courier New", Courier, monospace;
+}
+.cheque-field-box.is-selected {
+    border-color: #0b4d57;
+    outline: 2px solid #7ec8d1;
+    z-index: 2;
+}
+.cheque-field-caption {
+    display: block;
+    font-size: 8px;
+    letter-spacing: .02em;
+    color: #4d6b72;
+    text-transform: uppercase;
+}
+.cheque-field-value {
+    display: block;
+    overflow-wrap: anywhere;
+}

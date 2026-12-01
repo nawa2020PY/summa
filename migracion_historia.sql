@@ -128,6 +128,7 @@ BEGIN
   ('movimiento_financiero_pagos','movimientos_financieros','movimiento'),
   ('depositos_bancarios_valores','depositos_bancarios','deposito'),
   ('conciliacion_partidas','conciliaciones_bancarias','conciliacion'),
+  ('plantillas_impresion_cheques','chequeras','chequera'),
   ('asiento_partidas','asientos_contables','asiento'),('conteo_articulos','conteos','conteo'),
   ('recibos_cheques','recibos_venta','recibo'),('pagos_proveedores_cheques','pagos_proveedores','pago'),
   ('descuento_articulos','descuentos','descuento'),('seguridad_asignaciones','seguridad_perfiles','perfil')

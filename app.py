@@ -1,6 +1,7 @@
 from base64 import b64encode
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -521,6 +522,9 @@ def authenticate():
     g.bank_reconciliations = g.finance_masters and one(
         "SELECT to_regclass('public.conciliaciones_bancarias') IS NOT NULL AS instalada"
     )["instalada"]
+    g.cheque_print_templates = g.finance_masters and one(
+        "SELECT to_regclass('public.plantillas_impresion_cheques') IS NOT NULL AS instalada"
+    )["instalada"]
     reservation = browser_reservation()
     if reservation:
         g.box = available_box(None,g.user["sucursal"],browser=reservation)
@@ -737,6 +741,17 @@ def update_bank_deposit_schema():
         apply_finance_master_schema(db)
         apply_bank_deposit_schema(db)
     click.echo("Depósitos bancarios habilitados. Ejecutá actualizar-historia para registrar su historia.")
+
+
+@app.cli.command("actualizar-plantillas-impresion-cheques")
+def update_cheque_print_template_schema():
+    with connection() as db:
+        ready = db.execute("SELECT to_regclass('public.chequeras') IS NOT NULL AS lista").fetchone()
+        if not ready["lista"]:
+            raise click.ClickException("Ejecutá actualizar-maestros-finanzas primero.")
+        db.execute("SELECT pg_advisory_xact_lock(29132302)")
+        db.execute(Path(__file__).with_name("migracion_plantillas_impresion_cheques.sql").read_text(encoding="utf-8"))
+    click.echo("Plantillas de impresión de cheques habilitadas. Ejecutá actualizar-historia para registrar su historia.")
 
 
 def apply_schema(db):
@@ -3287,6 +3302,169 @@ def cheque_book_state(item):
     sql("UPDATE chequeras SET estado_generacion=%s,ultimo_cheque=%s WHERE id=%s",target,last,item)
     g.db.commit()
     return redirect(url_for("catalog_view",table="chequeras",item=item),code=303)
+
+
+CHEQUE_PRINT_FIELDS = (
+    ("fecha_emision", "Fecha de emisión"),
+    ("fecha_vencimiento", "Fecha de vencimiento"),
+    ("beneficiario", "Beneficiario"),
+    ("monto", "Importe"),
+    ("monto_letras", "Importe en letras"),
+    ("numero_cheque", "Número de cheque"),
+)
+CHEQUE_PRINT_DEFAULT_FIELDS = (
+    {"clave": "fecha_emision", "x": 130, "y": 12, "ancho": 40, "fuente": 10, "alineacion": "left"},
+    {"clave": "fecha_vencimiento", "x": 130, "y": 22, "ancho": 40, "fuente": 10, "alineacion": "left"},
+    {"clave": "beneficiario", "x": 18, "y": 34, "ancho": 120, "fuente": 11, "alineacion": "left"},
+    {"clave": "monto", "x": 140, "y": 34, "ancho": 30, "fuente": 11, "alineacion": "right"},
+    {"clave": "monto_letras", "x": 18, "y": 48, "ancho": 152, "fuente": 9, "alineacion": "left"},
+    {"clave": "numero_cheque", "x": 18, "y": 12, "ancho": 40, "fuente": 10, "alineacion": "left"},
+)
+
+
+def cheque_print_templates_installed():
+    return bool(g.get("cheque_print_templates"))
+
+
+def default_cheque_print_template():
+    return {
+        "ancho_mm": Decimal("180"),
+        "alto_mm": Decimal("85"),
+        "campos": [dict(field) for field in CHEQUE_PRINT_DEFAULT_FIELDS],
+        "version": 1,
+    }
+
+
+def sanitize_cheque_print_fields(raw):
+    known = {key for key, _label in CHEQUE_PRINT_FIELDS}
+    if not isinstance(raw, list):
+        raise ValueError("La plantilla de campos no es válida.")
+    cleaned, seen = [], set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("Cada campo de la plantilla debe ser un objeto.")
+        key = str(item.get("clave") or "")
+        if key not in known:
+            raise ValueError(f"Campo de impresión no admitido: {key}.")
+        if key in seen:
+            raise ValueError(f"El campo {key} está duplicado en la plantilla.")
+        seen.add(key)
+        try:
+            x = Decimal(str(item.get("x", 0)))
+            y = Decimal(str(item.get("y", 0)))
+            width = Decimal(str(item.get("ancho", 40)))
+            size = int(item.get("fuente", 10))
+        except (InvalidOperation, TypeError, ValueError) as error:
+            raise ValueError("Las posiciones y tamaños de la plantilla deben ser numéricos.") from error
+        align = str(item.get("alineacion") or "left")
+        if align not in ("left", "center", "right"):
+            raise ValueError("La alineación debe ser left, center o right.")
+        if width <= 0 or width > 400 or size < 6 or size > 36:
+            raise ValueError("Revisá el ancho y el tamaño de fuente de los campos.")
+        if x < -20 or y < -20 or x > 400 or y > 300:
+            raise ValueError("Las coordenadas de los campos están fuera de rango.")
+        cleaned.append({"clave": key, "x": float(x), "y": float(y), "ancho": float(width),
+                        "fuente": size, "alineacion": align})
+    return cleaned
+
+
+def load_cheque_print_template(book_id):
+    row = one("""SELECT ancho_mm,alto_mm,campos,version FROM plantillas_impresion_cheques WHERE chequera=%s""", book_id)
+    if not row:
+        return default_cheque_print_template()
+    fields = row["campos"] if isinstance(row["campos"], list) else []
+    return {
+        "ancho_mm": row["ancho_mm"],
+        "alto_mm": row["alto_mm"],
+        "campos": sanitize_cheque_print_fields(fields) if fields else [dict(f) for f in CHEQUE_PRINT_DEFAULT_FIELDS],
+        "version": row["version"],
+    }
+
+
+def cheque_print_values(cheque):
+    places = one("SELECT decimales FROM monedas WHERE id=%s", cheque["moneda"])["decimales"]
+    amount = cheque["monto"] if cheque["monto"] is not None else Decimal("0")
+    beneficiary = (cheque.get("nombre_receptor") or cheque.get("nombre_proveedor") or "").strip()
+    date_text = lambda value: value.strftime("%d/%m/%Y") if value else ""
+    return {
+        "fecha_emision": date_text(cheque.get("fecha_emision")),
+        "fecha_vencimiento": date_text(cheque.get("fecha_vencimiento")),
+        "beneficiario": beneficiary,
+        "monto": format_decimal(amount, places),
+        "monto_letras": importe_en_letras(amount, cheque["moneda_codigo"], places),
+        "numero_cheque": str(cheque["numero_cheque"]),
+    }
+
+
+@app.route("/finanzas/chequeras/<int:item>/plantilla-impresion", methods=["GET", "POST"])
+def cheque_print_template(item):
+    administrator()
+    if not can_list("chequeras") or not cheque_print_templates_installed():
+        abort(404)
+    book = required(one("""SELECT q.id,q.nombre,q.estado_generacion,c.nombre AS cuenta,b.nombre AS banco,m.codigo AS moneda
+        FROM chequeras q JOIN cuentas_bancarias c ON c.id=q.cuenta_bancaria
+        JOIN bancos b ON b.id=c.banco JOIN monedas m ON m.id=c.moneda WHERE q.id=%s""", item),
+                    "Chequera inexistente.")
+    template = load_cheque_print_template(item)
+    if request.method == "POST":
+        expected = int(field("version") or 0)
+        if expected != template["version"] and one("SELECT 1 FROM plantillas_impresion_cheques WHERE chequera=%s", item):
+            raise ValueError("La plantilla cambió en otra sesión. Recargá e intentá de nuevo.")
+        try:
+            width = Decimal(field("ancho_mm"))
+            height = Decimal(field("alto_mm"))
+        except (InvalidOperation, TypeError):
+            raise ValueError("Ingresá el ancho y el alto del cheque en milímetros.")
+        if width <= 20 or height <= 20 or width > 400 or height > 300:
+            raise ValueError("El tamaño del cheque debe estar entre 20 y 400 mm de ancho y 20 y 300 mm de alto.")
+        fields = sanitize_cheque_print_fields(json.loads(field("campos") or "[]"))
+        if one("SELECT 1 FROM plantillas_impresion_cheques WHERE chequera=%s FOR UPDATE", item):
+            sql("""UPDATE plantillas_impresion_cheques
+                SET ancho_mm=%s,alto_mm=%s,campos=%s,version=version+1,editado_en=now(),editado_por=%s
+                WHERE chequera=%s""", width, height, Jsonb(fields), g.user["usuario"], item)
+        else:
+            sql("""INSERT INTO plantillas_impresion_cheques
+                (chequera,empresa_id,ancho_mm,alto_mm,campos,creado_por)
+                VALUES (%s,%s,%s,%s,%s,%s)""", item, g.user["empresa"], width, height, Jsonb(fields), g.user["usuario"])
+        g.db.commit()
+        flash("Plantilla de impresión guardada.", "ok")
+        return redirect(url_for("cheque_print_template", item=item), code=303)
+    sample = {
+        "fecha_emision": date.today().strftime("%d/%m/%Y"),
+        "fecha_vencimiento": (date.today() + timedelta(days=30)).strftime("%d/%m/%Y"),
+        "beneficiario": "Proveedor de ejemplo S.A.",
+        "monto": format_decimal(Decimal("1500000"), 0 if book["moneda"] == "PYG" else 2),
+        "monto_letras": importe_en_letras(Decimal("1500000"), book["moneda"], 0 if book["moneda"] == "PYG" else 2),
+        "numero_cheque": "123456",
+    }
+    return render_template(
+        "cheque_print_template.html",
+        book=book,
+        template=template,
+        field_catalog=CHEQUE_PRINT_FIELDS,
+        sample=sample,
+        title=f"Plantilla de impresión · {book['nombre']}",
+    )
+
+
+@app.get("/finanzas/cheques-propios/<int:item>/imprimir")
+def own_cheque_print(item):
+    administrator()
+    if not can_list("cheques_propios") or not cheque_print_templates_installed():
+        abort(404)
+    cheque = required(one("""SELECT c.*,m.codigo AS moneda_codigo,m.decimales,q.nombre AS chequera_nombre
+        FROM cheques_propios c JOIN monedas m ON m.id=c.moneda
+        JOIN chequeras q ON q.id=c.chequera WHERE c.id=%s""", item), "Cheque inexistente.")
+    template = load_cheque_print_template(cheque["chequera"])
+    values = cheque_print_values(cheque)
+    return render_template(
+        "own_cheque_form_print.html",
+        cheque=cheque,
+        template=template,
+        values=values,
+        field_labels=dict(CHEQUE_PRINT_FIELDS),
+        title=f"Cheque N.º {cheque['numero_cheque']}",
+    )
 
 
 @app.route("/catalogo/<table>/editar", defaults={"item": None}, methods=["GET", "POST"])

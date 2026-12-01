@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>
+@page {
+    size: {{ template.ancho_mm }}mm {{ template.alto_mm }}mm;
+    margin: 0;
+}
+html, body {
+    margin: 0;
+    color: #111;
+    font-family: "Courier New", Courier, monospace;
+}
+.controls {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    background: #fff;
+    border-bottom: 1px solid #c5d2d5;
+}
+.cheque-sheet {
+    position: relative;
+    width: {{ template.ancho_mm }}mm;
+    height: {{ template.alto_mm }}mm;
+    margin: 12px auto;
+    background: #fff;
+    box-shadow: 0 0 0 1px #c5d2d5;
+    overflow: hidden;
+}
+.cheque-field {
+    position: absolute;
+    box-sizing: border-box;
+    white-space: pre-wrap;
+    overflow: hidden;
+    line-height: 1.15;
+}
+@media print {
+    .controls { display: none; }
+    .cheque-sheet {
+        margin: 0;
+        box-shadow: none;
+    }
+}
+</style>
+<div class="controls">
+    <button type="button" onclick="window.print()">Imprimir</button>
+    <span>{{ title }} · {{ cheque.chequera_nombre }}</span>
+</div>
+<main class="cheque-sheet">
+{% for field in template.campos %}
+    <div class="cheque-field" style="left:{{ field.x }}mm;top:{{ field.y }}mm;width:{{ field.ancho }}mm;font-size:{{ field.fuente }}pt;text-align:{{ field.alineacion }};">{{ values.get(field.clave, '') }}</div>
+{% endfor %}
+</main>
+</html>

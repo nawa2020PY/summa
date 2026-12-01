@@ -960,3 +960,14 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 .\.venv\Scripts\python.exe -m flask --app app actualizar-conciliaciones-bancarias
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
+
+## Plantillas de impresión de cheques
+
+Cada chequera puede tener una plantilla propia para imprimir el papel del cheque. En la ficha de la chequera, **Acciones → Diseñar impresión** abre el diseñador: se define el tamaño en milímetros y se arrastran los campos (fecha de emisión, vencimiento, beneficiario, importe, importe en letras y número de cheque).
+
+Desde la ficha de un cheque propio, **Acciones → Imprimir cheque** abre la vista de impresión con las posiciones guardadas. El beneficiario usa `nombre_receptor` o, si falta, `nombre_proveedor`.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-plantillas-impresion-cheques
+.\.venv\Scripts\python.exe -m flask --app app actualizar-historia
+```

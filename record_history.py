@@ -38,6 +38,7 @@ DETAILS = {
     "movimiento_financiero_conceptos": ("Conceptos", "movimiento"), "movimiento_financiero_pagos": ("Pagos", "movimiento"),
     "depositos_bancarios_valores": ("Valores depositados", "deposito"),
     "conciliacion_partidas": ("Partidas conciliadas", "conciliacion"),
+    "plantillas_impresion_cheques": ("Plantilla de impresión", "chequera"),
     "asiento_partidas": ("Partidas", "asiento"), "conteo_articulos": ("Artículos contados", "conteo"),
     "recibos_cheques": ("Cheques", "recibo"), "pagos_proveedores_cheques": ("Cheques", "pago"),
     "descuento_articulos": ("Artículos del descuento", "descuento"),
