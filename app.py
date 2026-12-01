@@ -9220,8 +9220,11 @@ def bank_deposit(item):
                     {mark}_en=now(),{mark}_por=%s WHERE id=%s""", action == "aprobar",
                 action == "anular", actor, item)
         g.db.commit()
-        flash({"guardar": "Depósito guardado.", "aprobar": "Depósito aprobado.",
-               "desaprobar": "Depósito desaprobado.", "anular": "Depósito anulado."}[action], "saved")
+        if action == "aprobar":
+            flash("Registro aprobado correctamente.", "success")
+        else:
+            flash({"guardar": "Depósito guardado.", "desaprobar": "Depósito desaprobado.",
+                   "anular": "Depósito anulado."}[action], "saved")
         destination = url_for("bank_deposit", item=item, refrescar_listado="depositos_bancarios")
         if g.inline_save:
             return {"url": destination}

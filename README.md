@@ -919,7 +919,7 @@ cotización vigente a la fecha del depósito y las guarda con el registro. Los i
 los decimales de la moneda de la cuenta. Si un dato no
 pasa los controles al guardar, el aviso aparece en una ventana y el formulario conserva todo lo cargado.
 
-Al **aprobar**, el depósito genera el asiento: debita la cuenta contable de la cuenta bancaria por el total y acredita
+Al **aprobar**, aparece el aviso «Registro aprobado correctamente.» y el depósito genera el asiento: debita la cuenta contable de la cuenta bancaria por el total y acredita
 la cuenta de cada tipo de pago (`cuenta_forma_pago`), y los cheques pasan a **Depositado**. **Desaprobar** o **Anular**
 revierten el asiento y devuelven los cheques a **En Cartera**. Un cheque en un depósito no puede cambiar su monto o
 moneda desde el catálogo de cheques.
