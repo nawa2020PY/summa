@@ -441,8 +441,8 @@
 <dialog id="pos-payment-types" aria-labelledby="pos-payment-types-title"
         data-cheques-url="{{ url_for('sale_cheque_choices') if pos_cheques else '' }}"
         data-cheque-new-url="{{ url_for('edit',table='cheques_clientes') if pos_cheques else '' }}">
-    <div class="quick-dialog-heading"><h2 id="pos-payment-types-title">Tipos de Pago</h2><button type="button" class="secondary" data-close-payment>Volver</button></div>
-    <p class="pos-key-hint">↑ / ↓ para moverte · Enter para elegir</p>
+    <div class="quick-dialog-heading"><h2 id="pos-payment-types-title">Tipos de Pago</h2><button type="button" class="secondary" data-close-payment data-payment-types-back>Volver</button></div>
+    <p id="pos-payment-types-hint" class="pos-key-hint">↑ / ↓ para moverte · Enter para elegir</p>
     <ul id="pos-payment-type-list"></ul>
     <form id="pos-payment-entry" hidden>
         <strong id="pos-payment-selected"></strong>
@@ -453,10 +453,21 @@
         </label>
         <p id="pos-payment-cheque-status" role="status" hidden></p>
         <a id="pos-payment-cheque-new" class="button secondary" hidden target="_blank" rel="noopener">+ Cheque</a>
-        <label>Importe<input id="pos-payment-amount" type="number" required></label>
+        <div id="pos-payment-cash-panel" class="pos-cash-panel" hidden>
+            <label class="pos-cash-total">Total
+                <input id="pos-payment-total" type="text" readonly tabindex="-1" aria-label="Total a pagar">
+            </label>
+            <label class="pos-cash-tendered">Monto entregado
+                <input id="pos-payment-tendered" type="number" inputmode="decimal" aria-label="Monto entregado">
+            </label>
+            <label class="pos-cash-change">Vuelto
+                <input id="pos-payment-change" type="text" readonly tabindex="-1" aria-label="Vuelto">
+            </label>
+        </div>
+        <label id="pos-payment-amount-field">Importe<input id="pos-payment-amount" type="number" required></label>
         <label id="pos-payment-reference-field"><span id="pos-payment-reference-label">Referencia</span><input id="pos-payment-reference"></label>
         <p id="pos-payment-entry-status" role="status"></p>
-        <button type="submit">Agregar pago</button>
+        <button type="submit" id="pos-payment-submit">Pagar</button>
     </form>
 </dialog>
 <dialog id="pos-payment-review" class="pos-payment-review" aria-labelledby="pos-payment-review-title">
@@ -528,8 +539,9 @@
 {% if pos_saved %}
 <dialog id="pos-sale-saved" class="pos-saved-dialog" aria-labelledby="pos-sale-saved-title"
         data-next-url="{{ url_for('quick_sale') }}">
-    <h2 id="pos-sale-saved-title">Factura guardada</h2>
+    <h2 id="pos-sale-saved-title">Factura confirmada</h2>
     <p>Se guardó y aprobó la factura <strong>{{ pos_saved.numero_legal or pos_saved.numero or pos_saved.id }}</strong>.</p>
+    <p id="pos-sale-saved-change" hidden></p>
     <p>El ticket se envió a la impresora del puesto. Si no salió papel, revisá POS-58 y la página de códigos.</p>
     <form method="dialog">
         <button id="pos-sale-saved-accept" class="action-save" value="accept">Aceptar</button>
@@ -578,5 +590,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.258')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.24.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.21.1')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.25.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.22.0')}}" defer></script>{% endif %}
 {% endblock %}

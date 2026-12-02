@@ -7,15 +7,21 @@
     const deleteDialog = byId('pos-payment-delete-confirm');
     const entry = byId('pos-payment-entry');
     const typeList = byId('pos-payment-type-list');
+    const typeHint = byId('pos-payment-types-hint');
     const panel = byId('payment-panel');
     const rows = byId('payments');
     const amount = byId('pos-payment-amount');
+    const amountField = byId('pos-payment-amount-field');
     const reference = byId('pos-payment-reference');
     const referenceField = byId('pos-payment-reference-field');
     const chequeField = byId('pos-payment-cheque-field');
     const chequeSelect = byId('pos-payment-cheque');
     const chequeStatus = byId('pos-payment-cheque-status');
     const chequeNew = byId('pos-payment-cheque-new');
+    const cashPanel = byId('pos-payment-cash-panel');
+    const totalField = byId('pos-payment-total');
+    const tendered = byId('pos-payment-tendered');
+    const changeField = byId('pos-payment-change');
     const entryStatus = byId('pos-payment-entry-status');
     const status = byId('pos-payment-status');
     const reviewRows = byId('pos-payment-review-rows');
@@ -26,13 +32,20 @@
         .map(option => Number(option.value)));
     const chequesUrl = typeModal.dataset.chequesUrl || '';
     const chequeNewUrl = typeModal.dataset.chequeNewUrl || '';
+    const CHANGE_KEY = 'posUltimoVuelto';
     let chosen;
     let activeMedium;
     let reviewIndex = 0;
     let pendingDeleteRow = null;
+    let enteringPayment = false;
+    let autoConfirmSale = false;
+    let cashTotal = 0;
 
     const balance = () => Number(pos.dataset.balance);
-    const display = value => pos.dataset.currencyCode + ' ' + numericPrecision.format(value, Math.log10(Number(pos.dataset.scale)));
+    const scalePlaces = () => Math.log10(Number(pos.dataset.scale));
+    const display = value => pos.dataset.currencyCode + ' ' + numericPrecision.format(value, scalePlaces());
+    const displayChange = value => numericPrecision.format(value, scalePlaces()) + ' ' + pos.dataset.currencyCode;
+
     function typesForMedium(medium) {
         return types.filter(type => type.medio === Number(medium.dataset.mediumId));
     }
@@ -47,6 +60,7 @@
     function needsCoupon(type) { return Boolean(type?.requiere_cupon); }
     function needsTransaction(type) { return Boolean(type?.requiere_transaccion); }
     function needsCheque(type) { return Boolean(type?.requiere_cheque); }
+    function isCash(type) { return (type?.medio_nombre || '') === 'Efectivo'; }
 
     function paymentLabel(row) {
         const payment = row.querySelector('[name="tipo_pago"]');
@@ -67,26 +81,78 @@
         node.toggleAttribute('hidden', hide);
     }
 
+    function cashChange() {
+        const given = Number(tendered.value);
+        if (!(given > 0) || !(cashTotal > 0) || given <= cashTotal) return 0;
+        return given - cashTotal;
+    }
+
+    function refreshCashChange() {
+        if (!chosen || !isCash(chosen)) return;
+        const change = cashChange();
+        changeField.value = change > 0 ? displayChange(change) : '';
+    }
+
+    function storeLastChange(change) {
+        try {
+            if (change > 0) {
+                sessionStorage.setItem(CHANGE_KEY, JSON.stringify({texto: displayChange(change)}));
+            } else {
+                sessionStorage.removeItem(CHANGE_KEY);
+            }
+        } catch {
+            /* ignore quota / private mode */
+        }
+    }
+
+    function showTypeList() {
+        enteringPayment = false;
+        chosen = undefined;
+        typeModal.classList.remove('is-entering-payment');
+        setHidden(typeList, false);
+        setHidden(typeHint, false);
+        setHidden(entry, true);
+        entry.classList.remove('is-cash-payment', 'is-cheque-payment');
+    }
+
+    function showEntry() {
+        enteringPayment = true;
+        typeModal.classList.add('is-entering-payment');
+        setHidden(typeList, true);
+        setHidden(typeHint, true);
+        setHidden(entry, false);
+    }
+
     function syncReferenceRules(type) {
         entryStatus.textContent = '';
         const coupon = needsCoupon(type);
         const transfer = needsTransaction(type);
         const cheque = needsCheque(type);
+        const cash = isCash(type);
         entry.classList.toggle('is-cheque-payment', cheque);
+        entry.classList.toggle('is-cash-payment', cash);
         setHidden(chequeField, !cheque);
         setHidden(chequeStatus, !cheque);
         setHidden(chequeNew, !cheque || !chequeNewUrl);
         if (chequeNewUrl) chequeNew.href = chequeNewUrl;
-        setHidden(referenceField, cheque);
+        setHidden(cashPanel, !cash);
+        setHidden(amountField, cash);
+        setHidden(referenceField, cheque || cash);
         reference.required = coupon || transfer;
         reference.readOnly = false;
         reference.placeholder = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : '';
         const label = byId('pos-payment-reference-label');
         if (label) label.textContent = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : 'Referencia';
-        amount.readOnly = cheque;
+        amount.readOnly = cheque || cash;
+        amount.required = !cash;
         if (!cheque) {
             chequeSelect.replaceChildren(new Option('Seleccionar cheque', ''));
             chequeStatus.textContent = '';
+        }
+        if (!cash) {
+            tendered.value = '';
+            changeField.value = '';
+            totalField.value = '';
         }
     }
 
@@ -197,14 +263,26 @@
     function choose(type) {
         chosen = type;
         byId('pos-payment-selected').textContent = type.descripcion;
+        byId('pos-payment-types-title').textContent = type.descripcion;
         amount.step = pos.dataset.amountStep;
         amount.min = amount.step;
-        amount.max = String(balance());
+        cashTotal = balance();
+        amount.max = String(cashTotal);
         amount.value = amount.max;
         reference.value = '';
         chequeSelect.value = '';
         syncReferenceRules(type);
-        entry.hidden = false;
+        showEntry();
+        if (isCash(type)) {
+            totalField.value = displayChange(cashTotal);
+            tendered.step = pos.dataset.amountStep;
+            tendered.min = amount.step;
+            tendered.value = amount.max;
+            refreshCashChange();
+            tendered.focus();
+            tendered.select();
+            return;
+        }
         if (needsCheque(type)) {
             if (!chequesUrl) {
                 entryStatus.textContent = 'Este puesto no puede seleccionar cheques de cliente.';
@@ -217,6 +295,11 @@
         amount.focus();
         amount.select();
     }
+
+    tendered?.addEventListener('input', () => {
+        entryStatus.textContent = '';
+        refreshCashChange();
+    });
 
     chequeSelect?.addEventListener('change', () => {
         entryStatus.textContent = '';
@@ -236,8 +319,7 @@
     for (const medium of media) {
         medium.addEventListener('click', () => {
             activeMedium = medium;
-            chosen = undefined;
-            entry.hidden = true;
+            showTypeList();
             typeList.replaceChildren();
             byId('pos-payment-types-title').textContent = medium.textContent.trim();
             for (const type of typesForMedium(medium)) {
@@ -253,7 +335,7 @@
                 typeList.append(li);
             }
             typeModal.showModal();
-            (typeList.querySelector('button:not(:disabled)') || typeModal.querySelector('[data-close-payment]')).focus();
+            (typeList.querySelector('button:not(:disabled)') || typeModal.querySelector('[data-payment-types-back]')).focus();
         });
     }
 
@@ -280,11 +362,40 @@
     entry.addEventListener('submit', event => {
         event.preventDefault();
         entryStatus.textContent = '';
-        if (!chosen || !amount.checkValidity() || !(Number(amount.value) > 0 && Number(amount.value) <= balance())) {
+        if (!chosen) {
+            entryStatus.textContent = 'Seleccioná un tipo de pago.';
+            return;
+        }
+
+        let payAmount = Number(amount.value);
+        let change = 0;
+        if (isCash(chosen)) {
+            payAmount = cashTotal;
+            const given = Number(tendered.value);
+            if (!(payAmount > 0) || payAmount > balance()) {
+                entryStatus.textContent = 'Revisá el total a pagar.';
+                return;
+            }
+            if (!(given > 0)) {
+                entryStatus.textContent = 'Ingresá el monto entregado.';
+                tendered.focus();
+                return;
+            }
+            if (given < payAmount) {
+                entryStatus.textContent = 'El monto entregado no cubre el total a pagar.';
+                tendered.focus();
+                tendered.select();
+                return;
+            }
+            change = given - payAmount;
+            amount.value = String(payAmount);
+            reference.value = '';
+        } else if (!amount.checkValidity() || !(payAmount > 0 && payAmount <= balance())) {
             entryStatus.textContent = 'Revisá el importe del pago.';
             amount.focus();
             return;
         }
+
         if (needsCheque(chosen)) {
             if (!chequeSelect.value) {
                 entryStatus.textContent = 'Seleccioná un cheque de cliente para el pago.';
@@ -303,6 +414,7 @@
             reference.focus();
             return;
         }
+
         const row = [...rows.children].find(line => !line.querySelector('[name="tipo_pago"]').value
             && !line.querySelector('[name="importe"]').value && !line.querySelector('[name="referencia"]').value) || add('payments');
         row.querySelector('[name="tipo_pago"]').value = String(chosen.id);
@@ -310,19 +422,40 @@
         row.querySelector('[name="referencia"]').value = reference.value.trim();
         sync();
         const paid = balance() === 0;
+        if (isCash(chosen)) storeLastChange(change);
+        else storeLastChange(0);
+        enteringPayment = false;
+        if (paid) autoConfirmSale = true;
         typeModal.close();
         if (paid) modal.close();
     });
 
-    for (const dialog of [modal, typeModal]) {
-        dialog.querySelector('[data-close-payment]').addEventListener('click', () => dialog.close());
-    }
+    modal.querySelector('[data-close-payment]').addEventListener('click', () => modal.close());
+    typeModal.querySelector('[data-payment-types-back]').addEventListener('click', () => {
+        if (enteringPayment) {
+            showTypeList();
+            byId('pos-payment-types-title').textContent = activeMedium?.textContent.trim() || 'Tipos de Pago';
+            (typeList.querySelector('button:not(:disabled)') || typeModal.querySelector('[data-payment-types-back]')).focus();
+            return;
+        }
+        typeModal.close();
+    });
     typeModal.addEventListener('close', () => {
+        showTypeList();
         if (!modal.open) return;
+        if (autoConfirmSale) return;
         (activeMedium && !activeMedium.disabled ? activeMedium : media.find(button => !button.disabled)
             || modal.querySelector('[data-close-payment]'))?.focus();
     });
     modal.addEventListener('close', () => {
+        if (autoConfirmSale) {
+            autoConfirmSale = false;
+            setTimeout(() => {
+                const confirm = byId('confirm-pos-sale');
+                if (confirm && !confirm.disabled) pos.requestSubmit(confirm);
+            }, 0);
+            return;
+        }
         const paid = balance() === 0 && paymentRows().length > 0;
         const target = paid ? byId('confirm-pos-sale') : byId('pos-barcode');
         setTimeout(() => target?.focus(), 0);

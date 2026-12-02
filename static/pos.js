@@ -406,6 +406,23 @@
     const savedDialog = document.getElementById('pos-sale-saved');
     if (savedDialog) {
         const nextUrl = savedDialog.dataset.nextUrl || '/pos';
+        const title = document.getElementById('pos-sale-saved-title');
+        if (title) title.textContent = 'Factura confirmada';
+        const changeLine = document.getElementById('pos-sale-saved-change');
+        try {
+            const raw = sessionStorage.getItem('posUltimoVuelto');
+            sessionStorage.removeItem('posUltimoVuelto');
+            if (raw && changeLine) {
+                const data = JSON.parse(raw);
+                if (data?.texto) {
+                    changeLine.hidden = false;
+                    changeLine.toggleAttribute('hidden', false);
+                    changeLine.innerHTML = '<strong>Último vuelto:</strong> ' + data.texto;
+                }
+            }
+        } catch {
+            /* ignore */
+        }
         savedDialog.addEventListener('close', () => {
             window.location.assign(nextUrl);
         });
