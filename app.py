@@ -6290,14 +6290,30 @@ def article_search():
     exact = request.args.get("exacto") == "1"
     if not value or len(value) > 120:
         return {"articulos": [], "precios": []}
+    scale = None
+    found = []
     query = """SELECT id,codigo,nombre,barras,unidad,iva, (SELECT decimales FROM unidades_medida u WHERE u.codigo=articulos.unidad) decimales_cantidad FROM articulos
                WHERE activo AND CASE %s WHEN 'stock' THEN controla_stock WHEN 'notas' THEN NOT controla_stock ELSE true END AND """
-    if exact:
+    if exact and scope == "ventas" and scale_barcode_type_installed() and looks_like_scale_barcode(value):
+        scale = parse_scale_barcode(value)
+        if scale:
+            found = find_scale_articles(scope, scale["plu"])
+            if found:
+                article = dict(found[0])
+                article["balanza_tipo"] = scale["tipo"]
+                article["balanza_plu"] = scale["plu"]
+                article["balanza_codigo"] = scale["codigo"]
+                if scale["cantidad"] is not None:
+                    article["balanza_cantidad"] = format(scale["cantidad"], "f")
+                if scale["importe"] is not None:
+                    article["balanza_importe"] = format(scale["importe"], "f")
+                found = [article]
+    if exact and not found:
         found = rows(query + "(barras=%s OR codigo=%s) ORDER BY (barras=%s) DESC NULLS LAST,id LIMIT 1",
                      scope, value, value, value)
         if not found:
             found = rows(query + "lower(codigo)=lower(%s) ORDER BY id LIMIT 1", scope, value)
-    else:
+    elif not exact:
         pattern = "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
         found = rows(query + """(codigo ILIKE %s ESCAPE '!' OR nombre ILIKE %s ESCAPE '!' OR barras ILIKE %s ESCAPE '!')
                                ORDER BY CASE WHEN codigo=%s OR barras=%s THEN 0 ELSE 1 END,nombre,id LIMIT 30""",
@@ -8202,13 +8218,95 @@ def sale_scale_barcode_type(branch=None):
     if not scale_barcode_type_installed():
         return "peso"
     if sale_scale_config_scope() == "sucursal":
-        branch_id = branch if branch is not None else (g.user or {}).get("sucursal")
+        branch_id = branch if branch is not None else (
+            (g.box or {}).get("sucursal") or (g.user or {}).get("sucursal"))
         if branch_id:
             row = one("SELECT tipo_codigo_balanza FROM sucursales WHERE id=%s", branch_id)
             if row and row["tipo_codigo_balanza"] in CHOICES["tipo_codigo_balanza"]:
                 return row["tipo_codigo_balanza"]
         return "peso"
     return company_scale_barcode_type()
+
+
+def ean13_check_digit(digits12):
+    total = sum(int(digit) * (1 if index % 2 == 0 else 3) for index, digit in enumerate(digits12))
+    return str((10 - total % 10) % 10)
+
+
+def looks_like_scale_barcode(value):
+    digits = re.sub(r"\D", "", value or "")
+    return len(digits) == 13 and digits.startswith("2")
+
+
+def parse_scale_barcode(value, barcode_type=None):
+    """Decodifica EAN-13 de balanza según tipo Por Peso o Por Importe.
+
+    Por Peso: prefijo 20/21 + PLU(5) + peso(5, milésimas de kg) + DV.
+    Por Importe: prefijo 22/23 (o 2+PLU6) + importe(5) + DV.
+    """
+    digits = re.sub(r"\D", "", value or "")
+    if len(digits) != 13 or not digits.startswith("2"):
+        return None
+    if digits[12] != ean13_check_digit(digits[:12]):
+        return None
+    barcode_type = barcode_type or sale_scale_barcode_type()
+    if barcode_type == "peso":
+        if digits[:2] not in ("20", "21"):
+            return None
+        plu = digits[2:7]
+        weight = (Decimal(digits[7:12]) / Decimal(1000)).quantize(Decimal("0.001"))
+        if weight <= 0:
+            return None
+        return {"tipo": "peso", "plu": plu, "cantidad": weight, "importe": None,
+                "codigo": digits}
+    if barcode_type == "importe":
+        if digits[:2] in ("22", "23"):
+            plu = digits[2:7]
+        elif digits[:2] not in ("20", "21"):
+            # Prefijo 2 con PLU de 6 dígitos (misma trama que 22+PLU5).
+            plu = digits[1:7]
+        else:
+            return None
+        amount = Decimal(digits[7:12])
+        if amount <= 0:
+            return None
+        return {"tipo": "importe", "plu": plu, "cantidad": None, "importe": amount,
+                "codigo": digits}
+    return None
+
+
+def article_plu_candidates(plu):
+    text = (plu or "").strip()
+    if not text:
+        return []
+    variants = [text]
+    stripped = text.lstrip("0") or "0"
+    if stripped != text:
+        variants.append(stripped)
+    for width in (4, 5, 6):
+        padded = stripped.zfill(width)
+        if padded not in variants:
+            variants.append(padded)
+    return variants
+
+
+def find_scale_articles(scope, plu):
+    candidates = article_plu_candidates(plu)
+    if not candidates:
+        return []
+    return rows("""SELECT id,codigo,nombre,barras,unidad,iva,
+                          (SELECT decimales FROM unidades_medida u WHERE u.codigo=articulos.unidad) decimales_cantidad
+                   FROM articulos
+                   WHERE activo AND CASE %s WHEN 'stock' THEN controla_stock WHEN 'notas' THEN NOT controla_stock ELSE true END
+                     AND (barras=ANY(%s) OR codigo=ANY(%s))
+                   ORDER BY CASE
+                       WHEN barras=%s THEN 0 WHEN codigo=%s THEN 1
+                       WHEN barras=%s THEN 2 WHEN codigo=%s THEN 3
+                       ELSE 4 END, id LIMIT 5""",
+                scope, candidates, candidates,
+                candidates[0], candidates[0],
+                candidates[1] if len(candidates) > 1 else candidates[0],
+                candidates[1] if len(candidates) > 1 else candidates[0])
 
 
 @app.cli.command("cargar-costos-articulos-2000")

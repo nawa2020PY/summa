@@ -1100,6 +1100,13 @@ En **Opciones Generales → Ventas → Legales**:
 
 Si el alcance es Por Sucursal, definí el tipo también en **Catálogos → Sucursales**.
 
+En el **POS**, al escanear un EAN-13 de balanza (13 dígitos que empiezan con `2`):
+
+- **Por Peso**: busca el artículo por PLU y carga la **cantidad** leída.
+- **Por Importe**: busca por PLU y calcula la cantidad como importe ÷ precio de lista.
+
+El PLU debe coincidir con el **código de barras** o el **código** del artículo.
+
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-config-balanza
 ```

@@ -139,6 +139,27 @@
 
     let scanQueue = Promise.resolve();
     let pendingScans = 0;
+    function scaleQuantity(article) {
+        const places = article.decimales_cantidad ?? 3;
+        if (article.balanza_cantidad != null && article.balanza_cantidad !== '') {
+            const qty = Number(article.balanza_cantidad);
+            return Number.isFinite(qty) && qty > 0 ? qty : null;
+        }
+        if (article.balanza_importe != null && article.balanza_importe !== '') {
+            const amount = Number(article.balanza_importe);
+            const listId = pos.elements.lista?.value;
+            const price = (article.precios || []).find(item => String(item.lista) === String(listId))
+                || (article.precios || [])[0];
+            const unit = Number(price?.precio);
+            if (!Number.isFinite(amount) || amount <= 0) return null;
+            if (!Number.isFinite(unit) || unit <= 0) return null;
+            const qty = amount / unit;
+            const scale = 10 ** places;
+            return Math.round((qty + Number.EPSILON) * scale) / scale;
+        }
+        return null;
+    }
+
     function addBarcode() {
         const value = scan.value.trim();
         if (!value) return;
@@ -150,7 +171,16 @@
             try {
                 const [article] = await articlePicker.lookup(value, true);
                 if (article) {
-                    addArticle(article);
+                    const qty = scaleQuantity(article);
+                    if (article.balanza_tipo === 'importe' && qty == null) {
+                        scanStatus.textContent = 'Código de balanza leído, pero el artículo no tiene precio activo para calcular la cantidad.';
+                        return;
+                    }
+                    if (article.balanza_tipo === 'peso' && qty == null) {
+                        scanStatus.textContent = 'Código de balanza inválido: peso cero o no reconocido.';
+                        return;
+                    }
+                    addArticle(article, qty == null ? 1 : qty);
                 } else {
                     scanStatus.textContent = 'No se encontró un artículo activo con ese código.';
                 }
@@ -162,7 +192,7 @@
         });
     }
 
-    function addArticle(article) {
+    function addArticle(article, quantityToAdd = 1) {
         const rows = Array.from(pos.querySelectorAll('#articles .article'));
         let row = rows.find(entry => entry.querySelector('[name="articulo"]').value === String(article.id));
         if (!row) {
@@ -178,9 +208,21 @@
         }
         const articleField = row.querySelector('[name="articulo"]');
         const quantity = row.querySelector('[name="cantidad"]');
-        quantity.value = String(((Number(quantity.value) || 0) + 1).toFixed(article.decimales_cantidad ?? 3));
+        const places = article.decimales_cantidad ?? 3;
+        const added = Number(quantityToAdd);
+        const next = (Number(quantity.value) || 0) + (Number.isFinite(added) && added > 0 ? added : 1);
+        quantity.value = String(next.toFixed(places));
+        if (article.balanza_codigo) {
+            article = {...article, barras: article.balanza_codigo};
+        }
         articlePicker.assign(articleField, article);
-        scanStatus.textContent = row.dataset.articleError || article.codigo + ' · ' + article.nombre + ' · Cantidad ' + Number(quantity.value);
+        const mode = article.balanza_tipo === 'peso' ? 'peso'
+            : article.balanza_tipo === 'importe' ? 'importe' : null;
+        const detail = mode
+            ? ` · Balanza ${mode}` + (article.balanza_importe ? ` ${article.balanza_importe}` : '')
+            : '';
+        scanStatus.textContent = (row.dataset.articleError || article.codigo + ' · ' + article.nombre
+            + ' · Cantidad ' + Number(quantity.value) + detail);
     }
 
     function openArticles() {
