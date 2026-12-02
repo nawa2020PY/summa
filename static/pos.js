@@ -93,6 +93,9 @@
             li.append(button);
             resultList.append(li);
         }
+        // Tras buscar con Enter, el foco queda en la primera fila encontrada.
+        const first = resultList.querySelector('button');
+        if (first) first.focus();
     }
 
     async function search(kind, value) {
