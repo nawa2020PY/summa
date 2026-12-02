@@ -80,13 +80,13 @@ class PosLayoutCustomerTest(unittest.TestCase):
         self.assertIn('id="confirm-pos-sale"', scan_block)
         self.assertIn("pos-action-primary", scan_block)
         self.assertNotIn("Volver a facturas", page)
-        self.assertNotIn("Volver al menú", page)
         self.assertNotIn("Factura tradicional", page)
         self.assertIn("Punto de Venta", page)
-        self.assertIn('data-pos-window="close"', page)
-        self.assertIn('data-pos-window="maximize"', page)
-        self.assertIn('data-pos-window="minimize"', page)
-        self.assertIn("pos-window-controls", page)
+        self.assertIn('class="pos-menu-link"', page)
+        self.assertIn("Volver al menú", page)
+        self.assertIn("/modulos", page)
+        self.assertNotIn("pos-window-controls", page)
+        self.assertNotIn('data-pos-window="close"', page)
 
     def test_create_customer_uses_sale_defaults(self):
         page = self.client.get("/pos")

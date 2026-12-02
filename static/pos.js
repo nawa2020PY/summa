@@ -5,40 +5,31 @@
     const customerStatus = document.getElementById('pos-customer-status');
     const scanStatus = document.getElementById('pos-scan-status');
     const customers = pos.elements.cliente;
+    const initialCustomer = customers.selectedOptions[0]?.value ? customers.selectedOptions[0].cloneNode(true) : null;
 
-    function parentRecordWindow() {
+    function focusArticleField() {
+        scan?.focus();
+        scan?.select?.();
+    }
+
+    // Pantalla completa estilo F11. Sin gesto del usuario el navegador lo bloquea;
+    // se reintenta en la primera interacción.
+    async function enterPosFullscreen() {
+        if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
         try {
-            return window.frameElement?.closest('.record-window') || null;
+            await document.documentElement.requestFullscreen();
         } catch {
-            return null;
+            /* ignorar: sin permiso del navegador */
         }
     }
-    document.querySelector('.pos-window-controls')?.addEventListener('click', event => {
-        const action = event.target.closest('[data-pos-window]')?.dataset.posWindow;
-        if (!action) return;
-        const panel = parentRecordWindow();
-        if (panel) {
-            const labels = {
-                close: ['Cerrar ventana'],
-                maximize: ['Maximizar ventana', 'Restaurar tamaño de ventana'],
-                minimize: ['Minimizar ventana'],
-            }[action] || [];
-            const button = [...panel.querySelectorAll('.record-window-bar button')]
-                .find(node => labels.includes(node.getAttribute('aria-label') || ''));
-            button?.click();
-            return;
-        }
-        if (action === 'close' || action === 'minimize') {
-            location.assign('/modulos');
-            return;
-        }
-        if (action === 'maximize') {
-            const node = document.documentElement;
-            if (!document.fullscreenElement) void node.requestFullscreen?.();
-            else void document.exitFullscreen?.();
-        }
-    });
-    const initialCustomer = customers.selectedOptions[0]?.value ? customers.selectedOptions[0].cloneNode(true) : null;
+    void enterPosFullscreen();
+    const requestFullscreenOnce = () => {
+        void enterPosFullscreen();
+        document.removeEventListener('pointerdown', requestFullscreenOnce, true);
+        document.removeEventListener('keydown', requestFullscreenOnce, true);
+    };
+    document.addEventListener('pointerdown', requestFullscreenOnce, true);
+    document.addEventListener('keydown', requestFullscreenOnce, true);
     const dialog = document.getElementById('customer-search');
     const nameInput = document.getElementById('customer-name');
     const resultList = document.getElementById('customer-results');
@@ -78,7 +69,7 @@
         displayCustomer();
         notifyForm(customers);
         if (dialog.open) dialog.close();
-        scan.focus();
+        focusArticleField();
     }
 
     function showResults(records) {
@@ -185,7 +176,7 @@
         articlePicker.open(article => {
             scan.value = '';
             addArticle(article);
-            scan.focus();
+            focusArticleField();
         }, scan);
     }
 
@@ -231,6 +222,7 @@
     document.getElementById('close-customer-search').addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => {
         if (pendingSearch) pendingSearch.abort();
+        focusArticleField();
     });
     document.getElementById('clear-customer').addEventListener('click', () => selectCustomer(null));
 
@@ -252,8 +244,9 @@
     }
     function closeCreateCustomer() {
         if (createDialog.open) createDialog.close();
-        scan.focus();
+        focusArticleField();
     }
+    createDialog.addEventListener('close', () => focusArticleField());
     createDocType.addEventListener('change', syncCreateExempt);
     document.getElementById('create-customer').addEventListener('click', openCreateCustomer);
     document.getElementById('close-create-customer').addEventListener('click', closeCreateCustomer);
@@ -380,9 +373,10 @@
     });
     document.addEventListener('keydown', event => {
         if (document.querySelector('dialog[open]') || event.altKey || event.metaKey || event.repeat || event.isComposing) return;
-        if (event.ctrlKey && event.key === 'Enter') {
+        if ((event.ctrlKey && event.key === 'Enter') ||
+            (event.key === 'Enter' && event.target?.id === 'confirm-pos-sale')) {
             event.preventDefault();
-            if (!pendingSearch) pos.requestSubmit();
+            if (!pendingSearch) pos.requestSubmit(document.getElementById('confirm-pos-sale'));
             return;
         }
         if (event.ctrlKey || event.shiftKey) return;

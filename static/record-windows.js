@@ -92,12 +92,11 @@
     }
 
     function recordUrl(url) {
-        return /^\/(?:pos|catalogo\/[^/]+\/(?:vista|editar)(?:\/\d+)?|ficha\/[^/]+|documento\/\d+(?:\/comprobante)?|nuevo\/[^/]+(?:\/\d+)?|ventas\/(?:recibos\/(?:nuevo|\d+(?:\/imprimir)?)|\d+\/editar|ordenes\/(?:nueva|\d+))|compras\/(?:\d+\/editar|ordenes\/(?:nueva|\d+))|inventario\/(?:documentos\/[^/]+\/(?:nuevo|\d+)|conteos\/nuevo|[^/]+\/\d+)|seguridad\/historia\/(?:opciones|reportes|[a-z_]+\/\d+)|seguridad\/perfiles\/(?:nuevo|\d+)|configuracion\/opciones|contabilidad\/asientos\/\d+|caja\/(?:abrir|\d+)|finanzas\/(?:movimientos|cambio-divisas|pagos-proveedores|depositos|conciliaciones)\/(?:nuevo|\d+(?:\/imprimir)?)|finanzas\/chequeras\/\d+\/plantilla-impresion|finanzas\/cheques-propios\/\d+\/imprimir)\/?$/.test(url.pathname);
+        return /^\/(?:catalogo\/[^/]+\/(?:vista|editar)(?:\/\d+)?|ficha\/[^/]+|documento\/\d+(?:\/comprobante)?|nuevo\/[^/]+(?:\/\d+)?|ventas\/(?:recibos\/(?:nuevo|\d+(?:\/imprimir)?)|\d+\/editar|ordenes\/(?:nueva|\d+))|compras\/(?:\d+\/editar|ordenes\/(?:nueva|\d+))|inventario\/(?:documentos\/[^/]+\/(?:nuevo|\d+)|conteos\/nuevo|[^/]+\/\d+)|seguridad\/historia\/(?:opciones|reportes|[a-z_]+\/\d+)|seguridad\/perfiles\/(?:nuevo|\d+)|configuracion\/opciones|contabilidad\/asientos\/\d+|caja\/(?:abrir|\d+)|finanzas\/(?:movimientos|cambio-divisas|pagos-proveedores|depositos|conciliaciones)\/(?:nuevo|\d+(?:\/imprimir)?)|finanzas\/chequeras\/\d+\/plantilla-impresion|finanzas\/cheques-propios\/\d+\/imprimir)\/?$/.test(url.pathname);
     }
 
     function identity(url) {
         const path = url.pathname;
-        if (path === '/pos') return '/pos';
         const documentEdit = path.match(/^\/(?:compras|ventas)\/(\d+)\/editar$/);
         if (documentEdit) return '/documento/' + documentEdit[1];
         const master = path.match(/^\/catalogo\/([^/]+)\/(?:vista|editar)\/(\d+)$/);
@@ -370,30 +369,6 @@
             currentPage.searchParams.delete('abrir_opciones');
             history.replaceState(history.state, '', currentPage.href);
             open(optionsUrl, identity(optionsUrl), optionsLink, null);
-        }
-    }
-
-    // POS a pantalla completa se abre como ventana de registro (cerrar/maximizar).
-    if (currentPage.pathname === '/pos') {
-        const home = new URL(document.querySelector('.app-name').href);
-        home.searchParams.set('abrir_pos', currentPage.search || '1');
-        location.replace(home.href);
-        return;
-    }
-    if (currentPage.searchParams.has('abrir_pos')) {
-        const posUrl = new URL('/pos', location.origin);
-        const raw = currentPage.searchParams.get('abrir_pos');
-        if (raw && raw !== '1') posUrl.search = raw.startsWith('?') ? raw : raw;
-        currentPage.searchParams.delete('abrir_pos');
-        history.replaceState(history.state, '', currentPage.href);
-        const posLink = document.querySelector('a[href="/pos"], a[href$="/pos"]') || document.querySelector('.app-name');
-        const existing = windows.find(record => record.key === '/pos');
-        if (existing) restore(existing);
-        else open(posUrl, '/pos', posLink, null);
-        const opened = windows.find(record => record.key === '/pos');
-        if (opened) {
-            setMaximized(opened, true);
-            layout();
         }
     }
 

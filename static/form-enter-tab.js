@@ -26,6 +26,8 @@
         const control = event.target;
         const form = control.form || control.closest('form');
         if (form?.method !== 'post' || form.matches('.login-card, [data-viewing]')) return;
+        // Enter en un submit debe confirmar (p. ej. Confirmar venta en POS), no saltar al siguiente control.
+        if (control.matches('button[type="submit"], input[type="submit"]')) return;
 
         event.preventDefault();
         if (event.repeat) return;
