@@ -6627,7 +6627,10 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
 
     def saved_document(item):
         refresh_sections = ["ventas", "notas"] if section == "notas" else section
-        target = url_for("document_view", item=item, refrescar_listado=refresh_sections)
+        if kind == "Venta":
+            target = sale_after_save_url(item, refresh=refresh_sections, force_receipt=quick)
+        else:
+            target = url_for("document_view", item=item, refrescar_listado=refresh_sections)
         if g.get("inline_sale_save"):
             return {"url": target}
         return redirect(target)
@@ -7585,7 +7588,7 @@ def approve_sale(item):
                VALUES(%s,%s,%s,'Cobro',%s)""", cash["id"], payment["id"], g.user["id"], payment["importe"])
     g.db.commit()
     flash("Registro aprobado correctamente.", "success")
-    return redirect(url_for("document_view", item=item, refrescar_listado="ventas"), code=303)
+    return redirect(sale_after_save_url(item, refresh="ventas"), code=303)
 
 
 def load_credit_note(item, lock=False):
@@ -7768,6 +7771,9 @@ def computer_print_model_installed():
         g.computer_print_model_installed = bool(one("""SELECT EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema='public' AND table_name='computadoras' AND column_name='modelo_documento'
+        ) AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='computadoras' AND column_name='modo_impresion'
         ) AS ok""")["ok"])
     return g.computer_print_model_installed
 
@@ -7803,7 +7809,8 @@ def sale_document_paper_model(doc):
     return None
 
 
-def sale_document_print_mode(doc):
+def sale_document_print_mode(doc=None):
+    doc = doc or {}
     current = computer_print_settings()
     if current and current["modo_impresion"] in MODO_IMPRESION_LABELS:
         return current["modo_impresion"]
@@ -7816,6 +7823,17 @@ def sale_document_print_mode(doc):
         if issued and issued["modo_impresion"] in MODO_IMPRESION_LABELS:
             return issued["modo_impresion"]
     return "vista_previa"
+
+
+def sale_after_save_url(item, *, refresh=None, force_receipt=False):
+    """Factura tradicional / POS: directo o POS abren el comprobante; vista previa queda en la factura."""
+    kwargs = {"item": item}
+    if refresh is not None:
+        kwargs["refrescar_listado"] = refresh
+    mode = sale_document_print_mode()
+    if force_receipt or mode == "directo":
+        return url_for("document_receipt", **kwargs)
+    return url_for("document_view", **kwargs)
 
 
 def sale_print_options():

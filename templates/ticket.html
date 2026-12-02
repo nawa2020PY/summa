@@ -52,7 +52,7 @@
     {% if section == "ventas" and sale_detail and d.aprobado and not d.anulado and g.user.rol == "Administrador" %}
     <form method="post" action="{{ url_for('sale_state',item=d.id) }}">{{ csrf() }}<input type="hidden" name="version" value="{{ d.version_compra }}">{% if can_disapprove_sale %}<button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar esta factura?">Desaprobar</button>{% endif %}<button class="action-delete" name="accion" value="anular" data-confirm="¿Anular esta factura?">Anular</button></form>
     {% endif %}
-    {% if sale_detail and d.aprobado and not d.anulado %}<a class="button" href="{{ url_for('document_receipt', item=d.id) }}" target="_blank" rel="noopener">{{'Imprimir nota de crédito' if section == 'notas' else 'Imprimir factura'}}</a>{% endif %}
+    {% if sale_detail and d.aprobado and not d.anulado %}<a class="button" href="{{ url_for('document_receipt', item=d.id) }}">{{'Imprimir nota de crédito' if section == 'notas' else 'Imprimir factura'}}</a>{% endif %}
     <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
         {% if section=='ventas' or (section == 'notas' and d.origen and g.user.rol=='Administrador') or (section != 'notas' and g.user.rol=='Administrador') %}
         <a href="{{url_for('document_new',source=d.origen,copiar=d.id) if d.origen else url_for('document_new',section=section,copiar=d.id)}}">Copiar</a>

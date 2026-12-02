@@ -970,7 +970,11 @@ En **Catálogo → Computadoras** configurá:
 - **Modelo documento:** ticket 58 mm, ticket 80 mm u hoja A4.
 - **Modo impresión:** *Previsualizar y luego imprimir* u *Imprimir al abrir* (dispara el diálogo de impresión al abrir el comprobante; para salir sin diálogo hace falta Chrome en modo kiosk-printing y la térmica como predeterminada de Windows).
 
-Al imprimir una factura, Colossus usa el modelo/modo de la computadora del puesto asignado; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
+**Factura de venta y POS** toman ese modo del puesto asignado:
+- **POS:** al confirmar la venta abre el comprobante; si el modo es directo, dispara imprimir.
+- **Factura tradicional:** con modo directo, al guardar/aprobar también abre el comprobante e imprime; con vista previa quedás en la factura y usás **Imprimir factura**.
+
+Al imprimir, Colossus usa el modelo/modo de la computadora del puesto; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-modelo-impresion-computadoras

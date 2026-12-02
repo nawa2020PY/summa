@@ -114,6 +114,31 @@ class ComputerPrintModelTest(unittest.TestCase):
                 "sesion": None,
             }), "ticket80")
 
+    def test_after_save_url_respects_print_mode(self):
+        with application.app.test_request_context():
+            application.g.box = None
+            application.g.computer_print_model_installed = True
+            preview = application.sale_after_save_url(99, refresh="ventas")
+            self.assertIn("/documento/99", preview)
+            self.assertNotIn("/comprobante", preview)
+            direct = application.sale_after_save_url(99, refresh="ventas", force_receipt=True)
+            self.assertIn("/documento/99/comprobante", direct)
+            application.g.box = {"id": -1}
+
+            class FakeSettings(dict):
+                pass
+
+            original = application.computer_print_settings
+
+            def fake_settings():
+                return {"modelo_documento": "ticket58", "modo_impresion": "directo", "impresora": "RPT001"}
+
+            application.computer_print_settings = fake_settings
+            try:
+                self.assertIn("/comprobante", application.sale_after_save_url(77, refresh="ventas"))
+            finally:
+                application.computer_print_settings = original
+
 
 if __name__ == "__main__":
     unittest.main()

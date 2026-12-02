@@ -71,7 +71,7 @@
         <p>Confirmá cuando se haya completado la impresión.</p>
         <button type="submit">Confirmar impresión</button>
       </form>
-      {% if print_mode == 'directo' %}
+      {% if (print_mode|default('vista_previa')) == 'directo' %}
       <script>
         window.addEventListener('load', function () {
           document.getElementById('print-button').click();
