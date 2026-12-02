@@ -12391,6 +12391,16 @@ def update_pos_defer_journals():
         db.execute(Path(__file__).with_name("migracion_pos_diferir_asientos.sql").read_text(encoding="utf-8"))
     click.echo("Diferir asientos POS e indicador asiento_generado instalados.")
 
+
+@app.cli.command("actualizar-pos-ux")
+@click.pass_context
+def update_pos_ux_bundle(ctx):
+    """Instala en orden: tipos de pago POS, diferir asientos y causa salida por venta."""
+    for name in ("actualizar-tipos-pago-pos", "actualizar-pos-diferir-asientos", "actualizar-causa-salida-venta"):
+        ctx.invoke(app.cli.commands[name])
+    click.echo("Actualización POS UX completa (tipos de pago, asientos y stock).")
+
+
 def customer_posting_installed():
     return bool(g.get("multi_company") and one("""SELECT EXISTS (
         SELECT 1 FROM information_schema.columns WHERE table_schema='public'

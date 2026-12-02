@@ -1006,18 +1006,34 @@ Los campos del talón y del cheque se arrastran para el ajuste fino. Desde un ch
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
 
-## Tipos de pago en factura POS
+## Actualizar a v1.25 · POS UX (tipos de pago, asientos y stock)
+
+Detené Waitress con Ctrl+C. Extraé el ZIP en `C:\NAWA` (o `C:\NAWA_PRUEBAS`) y
+reemplazá los archivos de `POS_NAWA`, conservando `.venv` y `pos-nawa.env`. Ejecutá:
+
+```powershell
+Set-Location C:\NAWA\POS_NAWA
+.\.venv\Scripts\python.exe -m flask --app app actualizar-pos-ux
+.\.venv\Scripts\waitress-serve.exe --listen=127.0.0.1:8080 app:app
+```
+
+`actualizar-pos-ux` aplica, en orden e idempotente:
+
+1. `actualizar-tipos-pago-pos` — casilla **Mostrar en factura POS** en Tipos de Pago
+2. `actualizar-pos-diferir-asientos` — diferir asientos del POS + marca **Asiento generado**
+3. `actualizar-causa-salida-venta` — causa **Salida por venta** en Opciones → Stock
+
+Si alguna ya estaba aplicada, se puede repetir sin problema. También podés correr cada
+comando por separado.
+
+### Tipos de pago en factura POS
 
 En **Configuración → Tipos de Pago** cada tipo tiene la casilla **Mostrar en factura POS**.
 Si está desmarcada, ese tipo (y su medio, si no quedan otros visibles) no aparece en
 la ventana de pagos del POS. La factura de venta completa sigue mostrando todos los
 tipos activos. Por defecto los tipos existentes quedan visibles en el POS.
 
-```powershell
-.\.venv\Scripts\python.exe -m flask --app app actualizar-tipos-pago-pos
-```
-
-## Diferir asientos contables del POS
+### Diferir asientos contables del POS
 
 En **Opciones Generales → Contabilidad** podés marcar **No generar asiento al aprobar
 ventas del POS**. Con esa opción activa, al confirmar una venta en la ventana POS la
@@ -1025,11 +1041,7 @@ factura se aprueba sin crear el asiento; queda con **Asiento generado** desmarca
 para reprocesarlo al cierre de caja. Las facturas aprobadas fuera del POS siguen
 generando el asiento al aprobar. Al desaprobar o anular, la marca se limpia.
 
-```powershell
-.\.venv\Scripts\python.exe -m flask --app app actualizar-pos-diferir-asientos
-```
-
-## POS con faltante de stock
+### POS con faltante de stock
 
 En **Opciones Generales → Stock** configurá **Causa salida por venta** (por defecto
 queda *Salida por Venta* si existe en el catálogo).
@@ -1043,7 +1055,3 @@ desmarcado y el sistema genera automáticamente, con origen Factura de Venta:
 
 Ambas usan la causa configurada y el tipo *Salida por Ventas*. Si todo el stock alcanza,
 el POS sigue descontando en la factura como hasta ahora.
-
-```powershell
-.\.venv\Scripts\python.exe -m flask --app app actualizar-causa-salida-venta
-```
