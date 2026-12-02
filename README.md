@@ -1005,3 +1005,14 @@ Los campos del talón y del cheque se arrastran para el ajuste fino. Desde un ch
 .\.venv\Scripts\python.exe -m flask --app app actualizar-plantillas-impresion-cheques
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
+
+## Tipos de pago en factura POS
+
+En **Configuración → Tipos de Pago** cada tipo tiene la casilla **Mostrar en factura POS**.
+Si está desmarcada, ese tipo (y su medio, si no quedan otros visibles) no aparece en
+la ventana de pagos del POS. La factura de venta completa sigue mostrando todos los
+tipos activos. Por defecto los tipos existentes quedan visibles en el POS.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-tipos-pago-pos
+```

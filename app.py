@@ -55,7 +55,7 @@ CAT = {
     "monedas": ("Monedas", "codigo descripcion local para_convertir decimales activo", {}),
     "terminos_pago": ("Términos de Pago","codigo nombre activo tipo plazo_dias cantidad_cuotas",{}),
     "tasas_cambio": ("Tasas de Cambio","empresa fecha moneda tasa_compra tasa_venta tasa_caja activo",{"empresa":"empresas","moneda":"monedas"}),
-    "tipos_pago": ("Tipos de Pago", "codigo descripcion medio moneda activo", {"medio": "medios_pago", "moneda": "monedas"}),
+    "tipos_pago": ("Tipos de Pago", "codigo descripcion medio moneda activo mostrar_en_pos", {"medio": "medios_pago", "moneda": "monedas"}),
     "bancos": ("Bancos", "nombre ruc direccion telefono contacto activo", {}),
     "cuentas_bancarias": ("Cuentas Bancarias", "banco moneda nombre numero_cuenta tipo_cuenta activo",
                          {"banco": "bancos", "moneda": "monedas"}),
@@ -251,7 +251,7 @@ def sales_listing_balance():
 
 
 STOCK_CAUSE_FLAGS = {"Entrada": "permite_entrada", "Salida": "permite_salida", "Traslado": "permite_traslado"}
-BOOL = set(STOCK_CAUSE_FLAGS.values()) | {"requiere_tercero", "requiere_centro_costo", "requiere_centro_beneficio", "imputable", "activo", "controla_stock", "efectivo", "habilitado", "local", "usar_salidas", "usar_entradas"}
+BOOL = set(STOCK_CAUSE_FLAGS.values()) | {"requiere_tercero", "requiere_centro_costo", "requiere_centro_beneficio", "imputable", "activo", "controla_stock", "efectivo", "habilitado", "local", "usar_salidas", "usar_entradas", "mostrar_en_pos"}
 CHOICES = {"rol": ["Administrador", "Cajero"], "iva": ["0", "5", "10"], "papel": ["58", "80"], "tipo_documento": ["CI", "RUC", "Diplomático"]}
 CHOICES["tipo_costeo"] = ARTICLE_COST_METHODS
 CHOICES["modelo_documento"] = ["ticket58", "ticket80", "a4"]
@@ -352,7 +352,7 @@ MOVED_COMPANY_PARAMS = ("moneda_local", "moneda_secundaria",
 DEFAULTS = {"activo": True, "controla_stock": True, "habilitado": True, "papel": 80,
             "modelo_documento": "ticket80", "modo_impresion": "vista_previa",
             "mostrar_comprobante": "si", "pagina_codigo_ticket": "cp850",
-            "iva": 10, "unidad": "UN"}
+            "mostrar_en_pos": True, "iva": 10, "unidad": "UN"}
 
 
 def connection(web=False):
@@ -7347,9 +7347,12 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         for payment_type,amount,ref in ([] if fixed_cash else payments):
             if not payment_type or not amount:
                 raise PaymentValidationError("Cada pago debe tener un medio e importe mayor que cero.")
-            payment = required(one("""SELECT t.medio,m.nombre AS medio_nombre FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
+            payment = required(one("""SELECT t.medio,m.nombre AS medio_nombre,t.mostrar_en_pos
+                                       FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
                                        WHERE t.id=%s AND t.moneda=%s AND t.activo AND m.activo FOR SHARE OF t""",
                                    payment_type,currency["id"]), "El tipo de pago debe estar activo y usar la moneda del documento.")
+            if quick and not payment["mostrar_en_pos"]:
+                raise PaymentValidationError("Ese tipo de pago no está habilitado para la factura POS.")
             if payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito"):
                 ref = (ref or "").strip()
                 if not ref:
@@ -7515,9 +7518,13 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
     options["tipos_pago"] = rows("""SELECT t.id,t.descripcion nombre,t.moneda,t.medio,
                                            m.nombre IN ('Tarjeta de crédito','Tarjeta de débito') AS requiere_cupon,
                                            m.nombre = 'Transferencia' AS requiere_transaccion
-                                    FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio WHERE ((t.activo AND m.activo AND t.moneda=ANY(%s::bigint[])) OR t.id=ANY(%s))
+                                    FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio
+                                    WHERE ((t.activo AND m.activo AND t.moneda=ANY(%s::bigint[])
+                                            AND (NOT %s OR t.mostrar_en_pos)) OR t.id=ANY(%s))
                                     AND (NOT %s OR EXISTS(SELECT 1 FROM arqueos a WHERE a.tipo_pago=t.id AND a.sesion=%s))
-                                    ORDER BY t.descripcion,t.id""",enabled_currency_ids(),[p["tipo_pago"] for p in copy_payments],quick,options["sesiones"][0]["id"] if quick and options["sesiones"] else None)
+                                    ORDER BY t.descripcion,t.id""",
+                                 enabled_currency_ids(), quick, [p["tipo_pago"] for p in copy_payments],
+                                 quick, options["sesiones"][0]["id"] if quick and options["sesiones"] else None)
     if quick:
         options["catalogo_tipos_pago"] = rows("""SELECT t.id,t.descripcion,t.medio,t.moneda,c.codigo moneda_codigo,
             m.nombre AS medio_nombre,
@@ -7525,8 +7532,13 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             m.nombre = 'Transferencia' AS requiere_transaccion,
             m.nombre = 'Cheque' AS requiere_cheque
             FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio JOIN monedas c ON c.id=t.moneda
-            WHERE t.activo AND m.activo AND c.id=ANY(%s::bigint[]) ORDER BY t.descripcion,t.id""", enabled_currency_ids())
-        options["medios_pago"] = rows("SELECT id,nombre FROM medios_pago WHERE activo ORDER BY id")
+            WHERE t.activo AND m.activo AND t.mostrar_en_pos AND c.id=ANY(%s::bigint[])
+            ORDER BY t.descripcion,t.id""", enabled_currency_ids())
+        options["medios_pago"] = rows("""SELECT m.id,m.nombre FROM medios_pago m
+            WHERE m.activo AND EXISTS (
+                SELECT 1 FROM tipos_pago t
+                WHERE t.medio=m.id AND t.activo AND t.mostrar_en_pos AND t.moneda=ANY(%s::bigint[])
+            ) ORDER BY m.id""", enabled_currency_ids())
         options["clientes"] = rows("""SELECT id,nombre,documento,tipo_documento,exento,lista_precio FROM clientes
                                       WHERE activo AND id=%s""",(copied.get("cliente") or defaults["cliente_ocasional"]) if copied else defaults["cliente"])
     else:
@@ -11157,6 +11169,14 @@ def update_sale_cheques():
             CREATE UNIQUE INDEX IF NOT EXISTS documento_pagos_cheque_cliente
             ON public.documento_pagos(cheque_cliente) WHERE cheque_cliente IS NOT NULL""")
     click.echo("Selección de cheques en ventas instalada.")
+
+
+@app.cli.command("actualizar-tipos-pago-pos")
+def update_payment_types_pos():
+    """Agrega la opción Mostrar en factura POS a Tipos de Pago."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_tipos_pago_pos.sql").read_text(encoding="utf-8"))
+    click.echo("Tipos de Pago: opción Mostrar en factura POS instalada.")
 
 def transition_sale_cheques(item, expected, target):
     if not sale_cheques_installed():

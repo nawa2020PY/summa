@@ -183,7 +183,8 @@ INSERT INTO monedas(codigo,descripcion,local) VALUES ('PYG','Guaraní',true) ON 
 CREATE TABLE IF NOT EXISTS tipos_pago (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, codigo text UNIQUE NOT NULL, descripcion text NOT NULL,
  medio bigint NOT NULL REFERENCES medios_pago, moneda bigint NOT NULL REFERENCES monedas,
- activo boolean NOT NULL DEFAULT true, version bigint NOT NULL DEFAULT 1, creado_en timestamptz, creado_por text,
+ activo boolean NOT NULL DEFAULT true, mostrar_en_pos boolean NOT NULL DEFAULT true,
+ version bigint NOT NULL DEFAULT 1, creado_en timestamptz, creado_por text,
  editado_en timestamptz, editado_por text, inactivado_en timestamptz, inactivado_por text,
  UNIQUE(id,medio)
 );
