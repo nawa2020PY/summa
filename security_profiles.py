@@ -31,7 +31,8 @@ RECORDS = {
     "stock": {"articulos":"Artículos","stock":"Existencias","costos_articulos":"Costo de Artículos",
               "entradas_stock":"Entradas de Stock","salidas_stock":"Salidas de Stock","traslados_stock":"Traslados de Stock",
               "grupos_articulos":"Grupos de Artículos","tipos_clasificacion":"Tipos de Clasificación",
-              "clasificaciones":"Clasificaciones","causas_stock":"Causas de Stock","conteos":"Conteos de Stock",
+              "clasificaciones":"Clasificaciones","causas_stock":"Causas de Stock",
+              "unidades_medida":"Unidades de Medida","conteos":"Conteos de Stock",
               "movimientos_stock":"Movimientos de Stock","cierre_stock":"Cierre logístico mensual"},
     "compras": {"ordenes_compra":"Órdenes de Compra","compras":"Facturas de Compra",
                 "solicitudes_nc":"Solicitudes de Notas de Crédito","grupos_proveedores":"Grupos de Proveedores","proveedores":"Proveedores"},
@@ -44,7 +45,7 @@ RECORDS = {
     "configuracion": {"opciones_generales":"Opciones Generales","empresas":"Empresas","sucursales":"Sucursales",
                       "depositos":"Depósitos","computadoras":"Computadoras","cajas":"Cajas",
                       "rangos_seriales":"Rangos Seriales","usuarios":"Usuarios","monedas":"Monedas",
-                      "unidades_medida":"Unidades de Medida","medios_pago":"Medios de Pago","tipos_pago":"Tipos de Pago",
+                      "medios_pago":"Medios de Pago","tipos_pago":"Tipos de Pago",
                       "medios_sucursal":"Medios por Sucursal","terminos_pago":"Términos de Pago"},
 }
 TRANSACTIONS = set("recibos_venta ventas ordenes_venta notas entradas_stock salidas_stock traslados_stock conteos cierre_stock ordenes_compra compras solicitudes_nc chequeras movimientos_financieros depositos_bancarios conciliaciones_bancarias cambio_divisas asientos_contables cierres_contables".split())

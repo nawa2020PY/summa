@@ -103,6 +103,7 @@
             {{nav_link('tipos_clasificacion','Tipos de Clasificación','≡')}}
             {{nav_link('clasificaciones','Clasificaciones','≡')}}
             {{nav_link('causas_stock','Causas de Stock','≡')}}
+            {{nav_link('unidades_medida','Unidades de Medida','▤')}}
             {{nav_link('conteos','Conteos de Stock','✓')}}
             {% if can_list('cierre_stock') %}<a href="{{ url_for('logistics_closure') }}">Cierre logístico mensual</a>{% endif %}
         </details>
@@ -177,7 +178,7 @@
             <summary data-module="configuracion"><span class="nav-symbol" aria-hidden="true">⚙</span>Configuración</summary>
             {% if g.multi_company and security_allowed('rutinas','limpieza_datos','ejecutar') %}<a href="{{ url_for('cleanup_data') }}"><span class="nav-symbol" aria-hidden="true">🧹</span>Limpieza de datos</a>{% endif %}
             {% if g.article_options and can_list('empresas') %}<a data-options-window href="{{ url_for('article_options') }}" {% if request.endpoint == 'article_options' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">⚙</span>Opciones Generales</a>{% endif %}
-            {% for key,symbol in [('empresas','▥'),('sucursales','⌂'),('depositos','▦'),('computadoras','▣'),('cajas','▣'),('rangos_seriales','▤'),('usuarios','◉'),('monedas','¤'),('unidades_medida','▤'),('medios_pago','▤'),('tipos_pago','▤'),('medios_sucursal','▤'),('terminos_pago','◷')] %}
+            {% for key,symbol in [('empresas','▥'),('sucursales','⌂'),('depositos','▦'),('computadoras','▣'),('cajas','▣'),('rangos_seriales','▤'),('usuarios','◉'),('monedas','¤'),('medios_pago','▤'),('tipos_pago','▤'),('medios_sucursal','▤'),('terminos_pago','◷')] %}
             {% if can_list(key) %}
             {{nav_link(key,cat[key][0],symbol)}}
             {% endif %}

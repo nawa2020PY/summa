@@ -352,14 +352,14 @@ usuarios y sus permisos. El comando revierte la transacción tanto si pasa como
 si falla. La asignación automática requiere una sola empresa registrada. Si la
 copia tiene más de una, hace falta un mapa explícito de propiedad y accesos.
 
-Las monedas, unidades de medida y el diccionario de transacciones se consideran
-globales. Los usuarios conservan su identidad global y los permisos operativos
-se asignan por empresa. El ensayo todavía no cambia las restricciones únicas
-de los códigos comerciales ni activa políticas de seguridad por fila. La
-activación necesita el selector de empresa al ingresar, el contexto obligatorio
-de empresa en servidor y pruebas con dos empresas en Compras, Stock, POS,
-listados y exportaciones. Este comando no forma parte de la actualización
-habitual.
+Las monedas y el diccionario de transacciones se consideran globales. Las
+**unidades de medida** son por empresa (módulo Stock). Los usuarios conservan
+su identidad global y los permisos operativos se asignan por empresa. El ensayo
+todavía no cambia las restricciones únicas de los códigos comerciales ni activa
+políticas de seguridad por fila. La activación necesita el selector de empresa
+al ingresar, el contexto obligatorio de empresa en servidor y pruebas con dos
+empresas en Compras, Stock, POS, listados y exportaciones. Este comando no
+forma parte de la actualización habitual.
 
 El ensayo reconoce `costos_articulos_anterior` como el respaldo histórico
 que conserva la migración de costos. La validación de costos operativos usa
@@ -424,16 +424,28 @@ configura las sucursales y depósitos, y crea sus cuentas desde
 nombre de usuario puede repetirse en otra empresa con otra contraseña.
 
 En dos empresas de prueba, validá el ingreso con credenciales distintas y el
-acceso a listados, exportaciones, Compras, Stock y POS. Monedas y unidades
-siguen siendo catálogos globales de solo lectura para el servidor web.
+acceso a listados, exportaciones, Compras, Stock y POS. Las monedas siguen
+siendo catálogo global de solo lectura para el servidor web; las unidades de
+medida se administran por empresa en **Stock → Unidades de Medida**.
 
 ## Administración general
 
 El enlace del formulario principal abre un ingreso independiente sin empresa.
 El panel muestra empresas (incluidas las inactivas), monedas, unidades de
-medida y registros transaccionales. El botón **Nuevo registro** permite crear
-empresas con su primer administrador, monedas, unidades y los tipos de
-transacción que el POS implementa y que todavía falten en el catálogo.
+medida (semilla para todas las empresas) y registros transaccionales. El botón
+**Nuevo registro** permite crear empresas con su primer administrador, monedas,
+unidades (replicadas a cada empresa) y los tipos de transacción que el POS
+implementa y que todavía falten en el catálogo.
+
+## Unidades de medida por empresa
+
+En **Stock → Unidades de Medida** cada empresa crea y mantiene sus propias
+unidades. Al crear una empresa se copian las unidades de la plantilla (o al
+menos `UN`). Ejecutá:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-unidades-por-empresa
+```
 
 1. En el mismo PostgreSQL, creá desde pgAdmin el rol LOGIN `pos_nawa_admin_web`
    con contraseña, sin membresías ni privilegios administrativos. Si CONNECT

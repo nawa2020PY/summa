@@ -677,7 +677,7 @@ def can_list(section):
         return False
     if section in ARTICLE_GROUP_CATALOGS and not g.get("article_options"):
         return False
-    if g.get("multi_company") and section in {"unidades_medida", "monedas"}:
+    if g.get("multi_company") and section == "monedas":
         return False
     if not is_admin() and security_installed():
         return security_record_allowed(section) or (
@@ -2489,9 +2489,14 @@ def update_purchase_schema():
 
 def precision_for(table, code, fallback):
     cache = g.setdefault("precisions", {})
-    key = (table, code)
+    company = (g.user or {}).get("empresa") if g.get("user") else None
+    key = (table, code, company)
     if key not in cache:
-        result = one(f"SELECT decimales FROM {table} WHERE codigo=%s", code)
+        if table == "unidades_medida" and company:
+            result = one("SELECT decimales FROM unidades_medida WHERE codigo=%s AND empresa_id=%s",
+                         code, company)
+        else:
+            result = one(f"SELECT decimales FROM {table} WHERE codigo=%s", code)
         cache[key] = result["decimales"] if result else fallback
     return cache[key]
 
@@ -2589,7 +2594,8 @@ GENERAL_CATALOGS = {
     "monedas": ("Monedas", "SELECT codigo,descripcion,decimales,local,activo FROM public.monedas ORDER BY codigo",
                 ("Código", "Descripción", "Decimales", "Local", "Activa")),
     "unidades": ("Unidades de medida",
-                 "SELECT codigo,descripcion,decimales,activo FROM public.unidades_medida ORDER BY codigo",
+                 "SELECT DISTINCT ON (codigo) codigo,descripcion,decimales,activo "
+                 "FROM public.unidades_medida ORDER BY codigo, empresa_id",
                  ("Código", "Descripción", "Decimales", "Activa")),
     "transacciones": ("Registros transaccionales",
                       "SELECT codigo,nombre FROM public.registros_transaccionales ORDER BY codigo",
@@ -2710,7 +2716,8 @@ def save_general_record(catalog):
 
 GENERAL_EDIT_QUERIES = {
     "monedas": "SELECT codigo,descripcion,decimales,para_convertir,activo FROM public.monedas WHERE codigo=%s",
-    "unidades": "SELECT codigo,descripcion,decimales,activo FROM public.unidades_medida WHERE codigo=%s",
+    "unidades": "SELECT DISTINCT ON (codigo) codigo,descripcion,decimales,activo "
+                "FROM public.unidades_medida WHERE codigo=%s ORDER BY codigo, empresa_id",
     "transacciones": "SELECT codigo,nombre AS descripcion FROM public.registros_transaccionales WHERE codigo=%s",
 }
 
@@ -3192,6 +3199,11 @@ def catalog_delete(table):
         return redirect(url_for("listing", section=table))
     if table == "monedas" and one("SELECT id FROM monedas WHERE codigo='PYG' AND id=ANY(%s)", identifiers):
         flash("La moneda base PYG debe conservarse.")
+        return redirect(url_for("listing", section=table))
+    if table == "unidades_medida" and one(
+        "SELECT id FROM unidades_medida WHERE codigo='UN' AND id=ANY(%s)", identifiers
+    ):
+        flash("La unidad UN debe conservarse.")
         return redirect(url_for("listing", section=table))
     if table == "usuarios" and g.user["id"] in identifiers:
         flash("Tu cuenta actual debe conservar su acceso.")
@@ -3831,16 +3843,25 @@ def edit(table, item, viewing=False):
                 validate_catalog_classification_change(item, record, data)
         if table in ("monedas", "unidades_medida"):
             limit = 2 if table == "monedas" else 3
-            default = 0 if data.get("codigo") == "PYG" else limit
+            default = 0 if data.get("codigo") in ("PYG", "UN") else limit
             value = data["decimales"]
             if value is None:
                 data["decimales"] = record.get("decimales", default)
             elif value not in {str(n) for n in range(limit + 1)}:
                 raise ValueError(f"Ingresá entre 0 y {limit} decimales.")
+        if table == "unidades_medida":
+            data["codigo"] = (data.get("codigo") or "").upper()
+            if not data["codigo"]:
+                raise ValueError("Ingresá el código de la unidad de medida.")
+            if item is not None and record.get("codigo") == "UN" and (
+                data["codigo"] != "UN" or not data.get("activo")
+            ):
+                raise ValueError("La unidad UN debe permanecer activa.")
         if table == "articulos":
             data["unidad"] = data["unidad"] or "UN"
-            if not one("SELECT 1 FROM unidades_medida WHERE codigo=%s AND (activo OR codigo=%s)",
-                       data["unidad"], record.get("unidad")):
+            if not one("""SELECT 1 FROM unidades_medida
+                          WHERE codigo=%s AND empresa_id=%s AND (activo OR codigo=%s)""",
+                       data["unidad"], g.user["empresa"], record.get("unidad")):
                 raise ValueError("Seleccioná una unidad de medida activa.")
         if table == "clientes" and (data["tipo_documento"] not in CHOICES["tipo_documento"] or not data["documento"]):
             raise ValueError("Seleccioná un tipo de documento e ingresá su número.")
@@ -3974,6 +3995,8 @@ def edit(table, item, viewing=False):
             validate_finance_master(table, data, record, item)
         if table in FINANCE_MASTERS and item is None:
             data["empresa_id"] = g.user.get("empresa")
+        if table == "unidades_medida" and item is None:
+            data["empresa_id"] = g.user["empresa"]
         if item is None:
             item = one(f"INSERT INTO {table} ({','.join(data)},creado_en,creado_por) "
                        f"VALUES ({','.join(['%s']*len(data))},now(),%s) RETURNING id",
@@ -4018,7 +4041,9 @@ def edit(table, item, viewing=False):
                            cancel_item=item, company_params=(MOVED_COMPANY_PARAMS if g.company_parameters else COMPANY_PARAMS) if table=="empresas" else (),
                            classification_groups=classification_groups(item, table)
                            if table == "clasificaciones" or table in ACCOUNTING_TREES else None,
-                           units=rows("SELECT codigo,descripcion FROM unidades_medida WHERE activo OR codigo=%s ORDER BY codigo",record.get("unidad")) if table=="articulos" else [],
+                           units=rows("""SELECT codigo,descripcion FROM unidades_medida
+                                         WHERE empresa_id=%s AND (activo OR codigo=%s) ORDER BY codigo""",
+                                      g.user["empresa"], record.get("unidad")) if table=="articulos" else [],
                            price_decimals=one("SELECT m.decimales FROM listas_precios l JOIN monedas m ON m.id=l.moneda WHERE l.id=%s",record.get("lista")) if table=="precios" and record.get("lista") else None,
                            optional_refs=OPTIONAL_REFS | {"canal_venta","ceco_costo_ventas"} | {"cuenta_contable"} | ({"moneda"} if table == "cuentas_contables" else set()),
                            article_classification_choices=article_classification_choices() if g.article_options and table == "articulos" and not viewing else None,
@@ -5414,7 +5439,7 @@ def invoice_listing_report(section):
         select += f""",l.codigo,l.descripcion,l.unidad,l.cantidad,l.precio {unit_price},l.descuento,l.iva,l.total importe,
                      coalesce(u.decimales,3) decimales_unidad"""
         joins += """ LEFT JOIN documento_articulos l ON l.documento=d.id
-                      LEFT JOIN unidades_medida u ON u.codigo=l.unidad"""
+                      LEFT JOIN unidades_medida u ON u.codigo=l.unidad AND u.empresa_id=d.empresa_id"""
         ordering += ",l.id"
     base = joins + " WHERE " + " AND ".join(criteria)
 
@@ -6319,7 +6344,10 @@ def article_search():
         return {"articulos": [], "precios": []}
     scale = None
     found = []
-    query = """SELECT id,codigo,nombre,barras,unidad,iva, (SELECT decimales FROM unidades_medida u WHERE u.codigo=articulos.unidad) decimales_cantidad FROM articulos
+    query = """SELECT id,codigo,nombre,barras,unidad,iva,
+                      (SELECT decimales FROM unidades_medida u
+                        WHERE u.codigo=articulos.unidad AND u.empresa_id=articulos.empresa_id) decimales_cantidad
+               FROM articulos
                WHERE activo AND CASE %s WHEN 'stock' THEN controla_stock WHEN 'notas' THEN NOT controla_stock ELSE true END AND """
     if exact and scope == "ventas" and scale_barcode_type_installed() and looks_like_scale_barcode(value):
         scale = parse_scale_barcode(value)
@@ -7612,7 +7640,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                                     chosen.unidad, coalesce(u.decimales,3) decimales_cantidad
                              FROM documento_articulos l JOIN articulos a ON a.id=l.articulo
                              CROSS JOIN LATERAL (SELECT CASE WHEN %s THEN l.unidad ELSE a.unidad END unidad) chosen
-                             LEFT JOIN unidades_medida u ON u.codigo=chosen.unidad
+                             LEFT JOIN unidades_medida u ON u.codigo=chosen.unidad AND u.empresa_id=a.empresa_id
                              WHERE l.documento=%s ORDER BY l.id""", bool(edited), bool(purchase or purchase_source), copy_id)
     if kind=="Compra" and g.get("purchase_accounting") and copy_id is not None:
         accounting_lines=rows("""SELECT centro_costo_compra,iva::text FROM documento_articulos
@@ -7631,7 +7659,9 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
     if credit:
         saved_lines = rows("""SELECT l.*,l.cantidad::text cantidad_texto,l.precio::text costo,l.iva::text tasa,
                               coalesce(u.decimales,3) decimales_cantidad FROM documento_articulos l
-                              LEFT JOIN unidades_medida u ON u.codigo=l.unidad WHERE l.documento=%s ORDER BY l.id""", credit_id)
+                              LEFT JOIN unidades_medida u ON u.codigo=l.unidad
+                                AND u.empresa_id=(SELECT empresa_id FROM documentos WHERE id=%s)
+                              WHERE l.documento=%s ORDER BY l.id""", credit_id, credit_id)
         prior_by_id = {line["id"]:line for line in prior}
         for line in saved_lines:
             if line["origen"] in prior_by_id:
@@ -7643,7 +7673,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         copied = dict(order, actualiza_stock=False)
         copy_lines = rows("""SELECT l.id orden_compra_linea,l.articulo,l.codigo,l.nombre,l.unidad,l.costo::text,
                                     l.pendiente::text cantidad,a.barras,a.iva::text,coalesce(u.decimales,3) decimales_cantidad
-                             FROM orden_compra_avance l JOIN articulos a ON a.id=l.articulo LEFT JOIN unidades_medida u ON u.codigo=l.unidad
+                             FROM orden_compra_avance l JOIN articulos a ON a.id=l.articulo
+                             LEFT JOIN unidades_medida u ON u.codigo=l.unidad AND u.empresa_id=a.empresa_id
                              WHERE l.orden=%s AND l.pendiente>0 ORDER BY l.id""",order["id"])
         if not copy_lines:
             raise ValueError("La orden ya está totalmente facturada.")
@@ -7652,7 +7683,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         copy_lines = rows("""SELECT l.articulo,l.codigo,l.nombre,l.unidad,l.pendiente::text cantidad,
                                      l.costo::text,a.barras,coalesce(u.decimales,3) decimales_cantidad
                               FROM orden_venta_avance l JOIN articulos a ON a.id=l.articulo
-                              LEFT JOIN unidades_medida u ON u.codigo=l.unidad
+                              LEFT JOIN unidades_medida u ON u.codigo=l.unidad AND u.empresa_id=a.empresa_id
                               WHERE l.orden=%s AND l.pendiente>0 ORDER BY l.id""", selling_order["id"])
         if not copy_lines:
             raise ValueError("La orden de venta ya está totalmente facturada.")
@@ -8207,6 +8238,14 @@ def update_scale_config_scope():
     click.echo("Configuración de balanza instalada (alcance Empresa/Sucursal y tipo Por Peso/Por Importe).")
 
 
+@app.cli.command("actualizar-unidades-por-empresa")
+def update_units_per_company():
+    """Pasa unidades de medida al módulo Stock, con catálogo propio por empresa."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_unidades_por_empresa.sql").read_text(encoding="utf-8"))
+    click.echo("Unidades de medida por empresa instaladas (módulo Stock).")
+
+
 def scale_config_scope_installed():
     if "scale_config_scope_installed" not in g:
         g.scale_config_scope_installed = bool(g.get("article_options") and one("""SELECT EXISTS (
@@ -8326,7 +8365,8 @@ def find_scale_articles(scope, plu):
     primary = candidates[0]
     lowered = [value.lower() for value in candidates]
     return rows("""SELECT id,codigo,nombre,barras,unidad,iva,
-                          (SELECT decimales FROM unidades_medida u WHERE u.codigo=articulos.unidad) decimales_cantidad
+                          (SELECT decimales FROM unidades_medida u
+                            WHERE u.codigo=articulos.unidad AND u.empresa_id=articulos.empresa_id) decimales_cantidad
                    FROM articulos
                    WHERE activo AND CASE %s WHEN 'stock' THEN controla_stock WHEN 'notas' THEN NOT controla_stock ELSE true END
                      AND (
@@ -9274,7 +9314,7 @@ def count_article_rows(filters, article_ids=None, search=None):
     articles = rows("""SELECT a.id,a.codigo,a.barras,a.nombre,a.unidad,coalesce(u.decimales,3) decimales,
                               coalesce(s.cantidad,0)::text referencia,coalesce(s.revision,0)::text revision
                        FROM articulos a LEFT JOIN stock s ON s.articulo=a.id AND s.deposito=%s
-                       LEFT JOIN unidades_medida u ON u.codigo=a.unidad
+                       LEFT JOIN unidades_medida u ON u.codigo=a.unidad AND u.empresa_id=a.empresa_id
                        WHERE a.activo AND a.controla_stock""" + stock_filter + "".join(conditions)
                     + " ORDER BY a.codigo,a.id", *params)
     return depot, articles
