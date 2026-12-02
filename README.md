@@ -1008,8 +1008,14 @@ Los campos del talón y del cheque se arrastran para el ajuste fino. Desde un ch
 
 ## Actualizar a v1.25 · POS UX (tipos de pago, asientos y stock)
 
-Detené Waitress con Ctrl+C. Extraé el ZIP en `C:\NAWA` (o `C:\NAWA_PRUEBAS`) y
-reemplazá los archivos de `POS_NAWA`, conservando `.venv` y `pos-nawa.env`. Ejecutá:
+Detené Waitress con Ctrl+C. Extraé el ZIP: los archivos de la app están dentro de la
+carpeta `POS_NAWA\` (no hay un segundo `.zip` adentro). Copiá/reemplazá sobre
+`C:\NAWA\POS_NAWA` o `C:\NAWA_PRUEBAS\POS_NAWA`, conservando `.venv` y `pos-nawa.env`.
+
+Si solo necesitás las migraciones de esta versión, usá el paquete chico
+`POS_NAWA_migraciones_v125.zip` y copiá sus 4 archivos en la raíz de `POS_NAWA`.
+
+Ejecutá:
 
 ```powershell
 Set-Location C:\NAWA_PRUEBAS\POS_NAWA
