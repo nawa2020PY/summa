@@ -1107,6 +1107,14 @@ En el **POS**, al escanear un EAN-13 de balanza (13 dígitos que empiezan con `2
 
 El PLU debe coincidir con el **código de barras** o el **código** del artículo.
 
+También podés fijar la cantidad antes del artículo con `*`:
+
+1. Ingresá `0,310*` o `0.310*` y Enter → queda la cantidad pendiente.
+2. Ingresá o escaneá el código del artículo → se inserta con esa cantidad.
+3. Si la **unidad de medida** del artículo no admite decimales (p. ej. solo enteros)
+   y la cantidad pendiente es decimal, se alerta y se limpia la cantidad.
+4. Para unidades enteras usá `7*` y luego el código del artículo.
+
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-config-balanza
 ```

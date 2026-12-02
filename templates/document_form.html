@@ -63,7 +63,7 @@
 {% if not pos_depot %}<p class="alert">Configurá un depósito activo de esta sucursal en la ficha del usuario para facturar.</p>{% endif %}
 <div class="pos-scan">
     <div class="pos-scan-input"><label for="pos-barcode">Código de artículo <kbd>F2</kbd></label>
-    <input id="pos-barcode" autocomplete="off" autofocus placeholder="Tipeá o escaneá un código"></div>
+    <input id="pos-barcode" autocomplete="off" autofocus placeholder="Código, o cantidad* y luego el artículo"></div>
     <div class="pos-scan-actions">
         <button type="button" id="find-article" class="pos-action">Buscar artículo <kbd>F3</kbd></button>
         <button type="button" id="find-name" class="pos-action">Buscar cliente <kbd>F4</kbd></button>
@@ -614,5 +614,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.30.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.26.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.31.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.26.0')}}" defer></script>{% endif %}
 {% endblock %}

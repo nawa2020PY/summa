@@ -139,6 +139,64 @@
 
     let scanQueue = Promise.resolve();
     let pendingScans = 0;
+    let pendingQuantity = null;
+
+    function formatQty(value) {
+        return Number(value).toLocaleString('es-PY', {maximumFractionDigits: 6});
+    }
+
+    function parseQuantityPrefix(value) {
+        const trimmed = (value || '').trim();
+        if (!trimmed.endsWith('*')) return null;
+        const raw = trimmed.slice(0, -1).trim().replace(/\s+/g, '');
+        if (!raw) return null;
+        const normalized = raw.replace(',', '.');
+        if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
+        const qty = Number(normalized);
+        if (!Number.isFinite(qty) || qty <= 0) return null;
+        return qty;
+    }
+
+    function clearPendingQuantity(message) {
+        pendingQuantity = null;
+        if (message) scanStatus.textContent = message;
+    }
+
+    function pendingQuantityLabel() {
+        if (pendingQuantity == null) return '';
+        return 'Cantidad pendiente: ' + formatQty(pendingQuantity) + ' — escaneá o ingresá el artículo.';
+    }
+
+    function validateQuantityForUnit(article, qty) {
+        const places = Number(article.decimales_cantidad ?? 3);
+        const unit = article.unidad || 'la unidad';
+        if (!Number.isFinite(qty) || qty <= 0) {
+            return {ok: false, message: 'La cantidad debe ser mayor que cero.'};
+        }
+        const scale = 10 ** Math.max(0, places);
+        const quantized = Math.round((qty + Number.EPSILON) * scale) / scale;
+        if (quantized <= 0) {
+            return {ok: false, message: 'La cantidad debe ser mayor que cero.'};
+        }
+        if (places <= 0) {
+            if (Math.abs(qty - Math.round(qty)) > 1e-9) {
+                return {
+                    ok: false,
+                    message: 'La unidad ' + unit + ' solo admite cantidades enteras. Se limpió la cantidad pendiente.',
+                };
+            }
+            return {ok: true, qty: Math.round(qty)};
+        }
+        if (Math.abs(qty * scale - Math.round(qty * scale)) > 1e-6) {
+            return {
+                ok: false,
+                message: 'La unidad ' + unit + ' admite hasta ' + places
+                    + ' decimal' + (places === 1 ? '' : 'es') + '. Se limpió la cantidad pendiente.',
+            };
+        }
+        return {ok: true, qty: quantized};
+    }
+
     function scaleQuantity(article) {
         const places = article.decimales_cantidad ?? 3;
         if (article.balanza_cantidad != null && article.balanza_cantidad !== '') {
@@ -160,32 +218,72 @@
         return null;
     }
 
+    function resolveArticleQuantity(article) {
+        if (pendingQuantity != null) {
+            const checked = validateQuantityForUnit(article, pendingQuantity);
+            if (!checked.ok) {
+                clearPendingQuantity(checked.message);
+                return null;
+            }
+            clearPendingQuantity();
+            return checked.qty;
+        }
+        const qty = scaleQuantity(article);
+        if (article.balanza_tipo === 'importe' && qty == null) {
+            scanStatus.textContent = 'Código de balanza leído, pero el artículo no tiene precio activo para calcular la cantidad.';
+            return null;
+        }
+        if (article.balanza_tipo === 'peso' && qty == null) {
+            scanStatus.textContent = 'Código de balanza inválido: peso cero o no reconocido.';
+            return null;
+        }
+        if (qty != null) {
+            const checked = validateQuantityForUnit(article, qty);
+            if (!checked.ok) {
+                scanStatus.textContent = checked.message;
+                return null;
+            }
+            return checked.qty;
+        }
+        return 1;
+    }
+
     function addBarcode() {
         const value = scan.value.trim();
         if (!value) return;
+        const prefixed = parseQuantityPrefix(value);
+        if (prefixed != null) {
+            scan.value = '';
+            scan.focus();
+            pendingQuantity = prefixed;
+            scanStatus.textContent = pendingQuantityLabel();
+            return;
+        }
         scan.value = '';
         scan.focus();
         pendingScans++;
         scanStatus.textContent = 'Buscando artículo…';
+        const code = value;
         scanQueue = scanQueue.then(async () => {
             try {
-                const [article] = await articlePicker.lookup(value, true);
+                const [article] = await articlePicker.lookup(code, true);
                 if (article) {
-                    const qty = scaleQuantity(article);
-                    if (article.balanza_tipo === 'importe' && qty == null) {
-                        scanStatus.textContent = 'Código de balanza leído, pero el artículo no tiene precio activo para calcular la cantidad.';
-                        return;
-                    }
-                    if (article.balanza_tipo === 'peso' && qty == null) {
-                        scanStatus.textContent = 'Código de balanza inválido: peso cero o no reconocido.';
-                        return;
-                    }
-                    addArticle(article, qty == null ? 1 : qty);
+                    const qty = resolveArticleQuantity(article);
+                    if (qty == null) return;
+                    addArticle(article, qty);
                 } else {
-                    scanStatus.textContent = 'No se encontró un artículo activo con ese código.';
+                    if (pendingQuantity != null) {
+                        clearPendingQuantity('No se encontró un artículo activo con ese código. Se limpió la cantidad pendiente.');
+                    } else {
+                        scanStatus.textContent = 'No se encontró un artículo activo con ese código.';
+                    }
                 }
             } catch {
-                scanStatus.textContent = 'No se pudo buscar el artículo.';
+                if (pendingQuantity != null) {
+                    clearPendingQuantity('No se pudo buscar el artículo. Se limpió la cantidad pendiente.');
+                } else {
+                    scanStatus.textContent = 'No se pudo buscar el artículo.';
+                }
             } finally {
                 pendingScans--;
             }
@@ -222,13 +320,18 @@
             ? ` · Balanza ${mode}` + (article.balanza_importe ? ` ${article.balanza_importe}` : '')
             : '';
         scanStatus.textContent = (row.dataset.articleError || article.codigo + ' · ' + article.nombre
-            + ' · Cantidad ' + Number(quantity.value) + detail);
+            + ' · Cantidad ' + formatQty(quantity.value) + detail);
     }
 
     function openArticles() {
         articlePicker.open(article => {
             scan.value = '';
-            addArticle(article);
+            const qty = resolveArticleQuantity(article);
+            if (qty == null) {
+                focusArticleField();
+                return;
+            }
+            addArticle(article, qty);
             focusArticleField();
         }, scan);
     }
