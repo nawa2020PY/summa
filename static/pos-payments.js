@@ -95,42 +95,69 @@
         }
     }
 
+    function paymentRows() {
+        return [...rows.children].filter(row => row.querySelector('[name="tipo_pago"]')?.value);
+    }
+
     function sync() {
         rows.dispatchEvent(new Event('input',{bubbles:true}));
         repaint();
+    }
+
+    function removePayment(row) {
+        row.remove();
+        sync();
+        const firstRemove = byId('pos-payment-rows').querySelector('.pos-payment-remove');
+        (firstRemove || media.find(button => !button.disabled) || byId('show-pos-payments'))?.focus();
     }
 
     function repaint() {
         const remaining = balance();
         byId('pos-payments-balance').textContent = remaining < 0 ? display(-remaining) + ' de excedente' : display(remaining);
         const list = byId('pos-payment-rows');
+        const clearAll = byId('pos-clear-payments');
         list.replaceChildren();
-        for (const row of rows.children) {
+        for (const row of paymentRows()) {
             const payment = row.querySelector('[name="tipo_pago"]');
-            if (!payment.value) continue;
             const li = document.createElement('li');
             const title = document.createElement('span');
             const refValue = row.querySelector('[name="referencia"]').value;
-            title.textContent = payment.selectedOptions[0].textContent + (refValue ? ' · ' + refValue : '');
+            const shownRef = refValue.startsWith('CHQ:') ? '' : refValue;
+            title.textContent = payment.selectedOptions[0].textContent + (shownRef ? ' · ' + shownRef : '');
             const value = document.createElement('strong');
             value.textContent = display(Number(row.querySelector('[name="importe"]').value));
             const remove = document.createElement('button');
             remove.type = 'button';
-            remove.className = 'secondary';
+            remove.className = 'pos-payment-remove';
             remove.textContent = 'Quitar';
-            remove.addEventListener('click', () => {
-                row.remove();
-                sync();
-                media.find(button => !button.disabled)?.focus();
-            });
-            li.append(title,value,remove);
+            remove.setAttribute('aria-label', 'Quitar pago ' + payment.selectedOptions[0].textContent);
+            remove.addEventListener('click', () => removePayment(row));
+            li.append(title, value, remove);
             list.append(li);
         }
+        if (clearAll) clearAll.hidden = !list.children.length;
         for (const medium of media) medium.disabled = remaining <= 0 || typesForMedium(medium).length === 0;
         status.textContent = remaining < 0 ? 'Quitá un pago y volvé a cargar el importe correcto.'
-            : remaining === 0 && list.children.length ? 'El total está cubierto.'
+            : remaining === 0 && list.children.length ? 'El total está cubierto. Podés quitar un pago para corregirlo.'
             : media.every(button => button.disabled) && remaining > 0 ? 'No hay tipos de pago activos.'
-            : remaining > 0 ? 'Elegí un medio de pago.' : 'Agregá artículos para cobrar.';
+            : remaining > 0 ? 'Elegí un medio de pago o quitá uno aplicado.' : 'Agregá artículos para cobrar.';
+    }
+
+    function openPayments(focusRemove = false) {
+        if (modal.open) {
+            repaint();
+            return;
+        }
+        repaint();
+        modal.showModal();
+        const firstRemove = byId('pos-payment-rows').querySelector('.pos-payment-remove');
+        if (focusRemove && firstRemove) {
+            firstRemove.focus();
+            return;
+        }
+        (media.find(button => !button.disabled)
+            || firstRemove
+            || modal.querySelector('[data-close-payment]'))?.focus();
     }
 
     function choose(type) {
@@ -254,9 +281,12 @@
         row.querySelector('[name="importe"]').value = amount.value;
         row.querySelector('[name="referencia"]').value = reference.value.trim();
         sync();
-        const paid = balance() === 0;
         typeModal.close();
-        if (paid) modal.close();
+        // Dejá abierta la ventana de pagos para revisar o quitar filas si hace falta corregir.
+        if (balance() === 0) {
+            status.textContent = 'El total está cubierto. Revisá los pagos o volvé a la venta para confirmar.';
+            byId('pos-payment-rows').querySelector('.pos-payment-remove')?.focus();
+        }
     });
 
     for (const dialog of [modal,typeModal]) {
@@ -264,19 +294,29 @@
     }
     typeModal.addEventListener('close', () => {
         if (!modal.open) return;
-        (activeMedium?.disabled ? byId('pos-payment-rows').querySelector('button') : activeMedium)?.focus();
+        (byId('pos-payment-rows').querySelector('.pos-payment-remove')
+            || (activeMedium && !activeMedium.disabled ? activeMedium : null)
+            || media.find(button => !button.disabled)
+            || modal.querySelector('[data-close-payment]'))?.focus();
     });
     modal.addEventListener('close', () => {
-        const paid = balance() === 0 &&
-            [...rows.querySelectorAll('select[name="tipo_pago"]')].some(select => select.value);
+        const paid = balance() === 0 && paymentRows().length > 0;
         const target = paid ? byId('confirm-pos-sale') : byId('pos-barcode');
         // Tras cerrar el dialog el navegador restaura el foco; aplazar para ganar a esa restauración.
         setTimeout(() => target?.focus(), 0);
     });
-    byId('show-pos-payments').addEventListener('click', () => {
-        if (panel.hidden || modal.open) return;
-        repaint();
-        modal.showModal();
-        (media.find(button => !button.disabled) || modal.querySelector('[data-close-payment]')).focus();
+    byId('pos-clear-payments')?.addEventListener('click', () => {
+        for (const row of paymentRows()) row.remove();
+        sync();
+        media.find(button => !button.disabled)?.focus();
     });
+    byId('show-pos-payments').addEventListener('click', () => {
+        if (panel.hidden) return;
+        openPayments(paymentRows().length > 0 && balance() === 0);
+    });
+    byId('pos-payment-summary')?.addEventListener('click', () => {
+        if (panel.hidden) return;
+        openPayments(paymentRows().length > 0);
+    });
+    window.addEventListener('pos:review-payments', () => openPayments(true));
 })();

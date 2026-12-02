@@ -69,6 +69,8 @@ class PosLayoutCustomerTest(unittest.TestCase):
         self.assertIn('id="create-customer"', page)
         self.assertIn('id="pos-create-customer"', page)
         self.assertIn('id="show-pos-payments"', page)
+        self.assertIn('id="pos-payment-summary"', page)
+        self.assertIn('id="pos-clear-payments"', page)
         self.assertIn("pos-scan-actions", page)
         # Acciones operativas arriba, junto al código
         scan_block = page.split('class="pos-scan"', 1)[1].split('id="pos-scan-status"', 1)[0]

@@ -293,6 +293,12 @@
             const text = validationDialog.querySelector('p');
             if (text) text.textContent = message;
             if (!validationDialog.open) validationDialog.showModal();
+            const paymentIssue = /cup[oó]n|transacci[oó]n|cheque|pago|referencia/i.test(message || '');
+            if (paymentIssue) {
+                validationDialog.addEventListener('close', () => {
+                    window.dispatchEvent(new Event('pos:review-payments'));
+                }, {once: true});
+            }
         }
     }
     function setConfirmEnabled(enabled) {

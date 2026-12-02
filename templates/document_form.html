@@ -355,7 +355,7 @@
 {% endif %}
 {% if local_code %}<p>Conversión registrada: {{purchase.conversion|lower}} por {{purchase.tasa_aplicada.normalize()|string}} · {{local_code.codigo}} {{purchase.total_local|amount(local_code.codigo)}}</p>{% endif %}
 {% if quick %}
-<p id="pos-payment-summary">Pagos · Sin pagos registrados</p>
+<button type="button" id="pos-payment-summary" class="pos-payment-summary" aria-haspopup="dialog" aria-controls="pos-payments">Pagos · Sin pagos registrados · Ver / quitar</button>
 <section class="pos-checkout" aria-label="Totales">
     <div><span>Unidades</span><strong id="pos-units">0</strong></div>
     <div><span>IVA incluido</span><strong id="pos-tax">PYG 0</strong></div>
@@ -431,6 +431,10 @@
         </div>
         <section aria-label="Pagos cargados">
             <div class="pos-payment-balance"><span>Saldo pendiente</span><strong id="pos-payments-balance"></strong></div>
+            <div class="pos-payment-rows-head">
+                <strong>Pagos aplicados</strong>
+                <button type="button" id="pos-clear-payments" class="secondary" hidden>Quitar todos</button>
+            </div>
             <p id="pos-payment-status" role="status"></p>
             <ul id="pos-payment-rows"></ul>
         </section>
@@ -556,8 +560,8 @@
 <script id="prices" type="application/json">{{catalog|tojson}}</script>
 {% if tabbed_sale %}<script src="{{url_for('static',filename='sale-discounts.js',v='1.20.148')}}" defer></script>{% endif %}
 {% if sale_cheques %}<script src="{{ url_for('static',filename='sale-cheques.js',v='4') }}" data-invoice="{{ sale.id if sale else '' }}" data-cheques-url="{{ url_for('sale_cheque_choices') }}" data-new-url="{{ url_for('edit',table='cheques_clientes') }}" data-medium="{{ cheque_medium }}" defer></script>{% endif %}
-<script src="{{url_for('static',filename='document.js', v='1.20.251')}}" defer></script>
+<script src="{{url_for('static',filename='document.js', v='1.20.257')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.22.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.19.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.23.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.20.0')}}" defer></script>{% endif %}
 {% endblock %}
