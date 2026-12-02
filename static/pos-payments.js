@@ -9,11 +9,19 @@
     const rows = byId('payments');
     const amount = byId('pos-payment-amount');
     const reference = byId('pos-payment-reference');
+    const referenceField = byId('pos-payment-reference-field');
+    const chequeField = byId('pos-payment-cheque-field');
+    const chequeSelect = byId('pos-payment-cheque');
+    const chequeStatus = byId('pos-payment-cheque-status');
+    const chequeNew = byId('pos-payment-cheque-new');
+    const entryStatus = byId('pos-payment-entry-status');
     const status = byId('pos-payment-status');
     const media = [...modal.querySelectorAll('[data-medium-id]')];
     const types = JSON.parse(byId('pos-payment-catalog').textContent);
     const shiftTypes = new Set([...byId('payments-row').content.querySelectorAll('[data-medium]')]
         .map(option => Number(option.value)));
+    const chequesUrl = typeModal.dataset.chequesUrl || '';
+    const chequeNewUrl = typeModal.dataset.chequeNewUrl || '';
     let chosen;
     let activeMedium;
 
@@ -27,6 +35,64 @@
         if (!shiftTypes.has(type.id)) return 'No habilitado en el turno';
         if (type.moneda !== Number(pos.elements.moneda.value)) return 'Requiere factura en ' + type.moneda_codigo;
         return '';
+    }
+
+    function needsCoupon(type) {
+        return Boolean(type?.requiere_cupon);
+    }
+    function needsTransaction(type) {
+        return Boolean(type?.requiere_transaccion);
+    }
+    function needsCheque(type) {
+        return Boolean(type?.requiere_cheque);
+    }
+
+    function syncReferenceRules(type) {
+        entryStatus.textContent = '';
+        const coupon = needsCoupon(type);
+        const transfer = needsTransaction(type);
+        const cheque = needsCheque(type);
+        chequeField.hidden = !cheque;
+        chequeStatus.hidden = !cheque;
+        chequeNew.hidden = !cheque || !chequeNewUrl;
+        if (chequeNewUrl) chequeNew.href = chequeNewUrl;
+        referenceField.hidden = cheque;
+        reference.required = coupon || transfer;
+        reference.readOnly = false;
+        reference.placeholder = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : '';
+        const label = byId('pos-payment-reference-label');
+        if (label) label.textContent = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : 'Referencia';
+        amount.readOnly = cheque;
+        if (!cheque) {
+            chequeSelect.replaceChildren(new Option('Seleccionar cheque', ''));
+            chequeStatus.textContent = '';
+        }
+    }
+
+    async function loadCheques() {
+        if (!chequesUrl || !chosen || !needsCheque(chosen)) return;
+        chequeStatus.textContent = 'Buscando cheques…';
+        chequeSelect.replaceChildren(new Option('Seleccionar cheque', ''));
+        const url = new URL(chequesUrl, location.href);
+        url.searchParams.set('cliente', pos.elements.cliente.value || '');
+        url.searchParams.set('moneda', pos.elements.moneda.value || '');
+        try {
+            const response = await fetch(url, {cache: 'no-store'});
+            if (!response.ok) throw new Error();
+            const payload = await response.json();
+            const cheques = payload.cheques || [];
+            for (const cheque of cheques) {
+                const option = new Option(cheque.numero_cheque + ' · ' + cheque.monto, 'CHQ:' + cheque.id);
+                option.dataset.amount = cheque.monto;
+                option.dataset.number = cheque.numero_cheque;
+                chequeSelect.append(option);
+            }
+            chequeStatus.textContent = cheques.length
+                ? 'Seleccioná un cheque del cliente con la misma moneda e importe.'
+                : 'Sin cheques disponibles para el cliente y la moneda.';
+        } catch {
+            chequeStatus.textContent = 'No se pudieron consultar los cheques.';
+        }
     }
 
     function sync() {
@@ -44,7 +110,8 @@
             if (!payment.value) continue;
             const li = document.createElement('li');
             const title = document.createElement('span');
-            title.textContent = payment.selectedOptions[0].textContent;
+            const refValue = row.querySelector('[name="referencia"]').value;
+            title.textContent = payment.selectedOptions[0].textContent + (refValue ? ' · ' + refValue : '');
             const value = document.createElement('strong');
             value.textContent = display(Number(row.querySelector('[name="importe"]').value));
             const remove = document.createElement('button');
@@ -74,10 +141,42 @@
         amount.max = String(balance());
         amount.value = amount.max;
         reference.value = '';
+        chequeSelect.value = '';
+        syncReferenceRules(type);
         entry.hidden = false;
+        if (needsCheque(type)) {
+            if (!chequesUrl) {
+                entryStatus.textContent = 'Este puesto no puede seleccionar cheques de cliente.';
+                amount.focus();
+                return;
+            }
+            void loadCheques().then(() => chequeSelect.focus());
+            return;
+        }
+        if (reference.required) {
+            amount.focus();
+            amount.select();
+            return;
+        }
         amount.focus();
         amount.select();
     }
+
+    chequeSelect?.addEventListener('change', () => {
+        entryStatus.textContent = '';
+        const option = chequeSelect.selectedOptions[0];
+        if (!option?.value) {
+            reference.value = '';
+            amount.value = amount.max;
+            return;
+        }
+        reference.value = option.value;
+        amount.value = option.dataset.amount || amount.max;
+        const chequeAmount = Number(option.dataset.amount);
+        if (chequeAmount > balance()) {
+            entryStatus.textContent = 'El cheque supera el saldo pendiente.';
+        }
+    });
 
     for (const medium of media) {
         medium.addEventListener('click', () => {
@@ -125,12 +224,35 @@
 
     entry.addEventListener('submit', event => {
         event.preventDefault();
-        if (!chosen || !amount.checkValidity() || !(Number(amount.value) > 0 && Number(amount.value) <= balance())) return;
+        entryStatus.textContent = '';
+        if (!chosen || !amount.checkValidity() || !(Number(amount.value) > 0 && Number(amount.value) <= balance())) {
+            entryStatus.textContent = 'Revisá el importe del pago.';
+            amount.focus();
+            return;
+        }
+        if (needsCheque(chosen)) {
+            if (!chequeSelect.value) {
+                entryStatus.textContent = 'Seleccioná un cheque de cliente para el pago.';
+                chequeSelect.focus();
+                return;
+            }
+            if (Number(amount.value) > balance()) {
+                entryStatus.textContent = 'El cheque supera el saldo pendiente.';
+                return;
+            }
+            reference.value = chequeSelect.value;
+        } else if ((needsCoupon(chosen) || needsTransaction(chosen)) && !reference.value.trim()) {
+            entryStatus.textContent = needsTransaction(chosen)
+                ? 'Ingresá el número de transacción bancaria.'
+                : 'Ingresá el número de cupón del voucher.';
+            reference.focus();
+            return;
+        }
         const row = [...rows.children].find(line => !line.querySelector('[name="tipo_pago"]').value
             && !line.querySelector('[name="importe"]').value && !line.querySelector('[name="referencia"]').value) || add('payments');
         row.querySelector('[name="tipo_pago"]').value = String(chosen.id);
         row.querySelector('[name="importe"]').value = amount.value;
-        row.querySelector('[name="referencia"]').value = reference.value;
+        row.querySelector('[name="referencia"]').value = reference.value.trim();
         sync();
         const paid = balance() === 0;
         typeModal.close();

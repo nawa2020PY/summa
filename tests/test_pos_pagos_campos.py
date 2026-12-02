@@ -1,0 +1,83 @@
+"""POS: pagos con tarjeta/transferencia/cheque exigen los mismos campos que la factura.
+
+Requiere pos_nawa_pruebas en 5433.
+python -m unittest tests.test_pos_pagos_campos
+"""
+import hashlib
+import os
+import secrets
+import time
+import unittest
+
+os.environ.setdefault("DATABASE_URL", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa password=devpass")
+os.environ.setdefault("DATABASE_URL_APP", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa_web password=devpass")
+os.environ.setdefault("POS_SECRET", "clave-de-prueba-para-tests")
+
+import app as application
+from werkzeug.security import generate_password_hash
+
+COMPANY = 1
+PASSWORD = "PruebaNawa2026"
+
+
+class PosPaymentFieldsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        application.app.config["TESTING"] = True
+        cls.client = application.app.test_client()
+        cls.token = secrets.token_urlsafe(32)
+        cls.browser = hashlib.sha256(cls.token.encode()).hexdigest()
+        with application.connection() as db:
+            user = db.execute("""SELECT id,sucursal,usuario FROM usuarios
+                WHERE empresa_id=%s AND sucursal IS NOT NULL AND rol='Administrador'
+                ORDER BY id LIMIT 1""", (COMPANY,)).fetchone()
+            cls.username = user["usuario"]
+            db.execute("UPDATE usuarios SET clave_hash=%s WHERE id=%s",
+                       (generate_password_hash(PASSWORD), user["id"]))
+            box = db.execute("""SELECT c.id FROM cajas c
+                JOIN computadoras e ON e.id=c.computadora
+                WHERE e.empresa_id=%s AND e.sucursal=%s AND c.activo
+                ORDER BY c.id LIMIT 1""", (COMPANY, user["sucursal"])).fetchone()
+            cls.box_id = box["id"]
+            db.execute("""UPDATE cajas SET navegador_reserva=%s,reservada_en=now(),reservada_por=%s
+                          WHERE id=%s""", (cls.browser, cls.username, cls.box_id))
+            db.commit()
+
+    @classmethod
+    def tearDownClass(cls):
+        with application.connection() as db:
+            db.execute("""UPDATE cajas SET navegador_reserva=NULL,reservada_en=NULL,reservada_por=NULL
+                          WHERE id=%s AND navegador_reserva=%s""", (cls.box_id, cls.browser))
+            db.commit()
+
+    def setUp(self):
+        page = self.client.get("/login")
+        token = page.get_data(as_text=True).split('name="csrf" value="')[1].split('"')[0]
+        self.client.post("/login", data={
+            "csrf": token, "empresa": COMPANY, "usuario": self.username, "clave": PASSWORD
+        })
+        self.client.set_cookie(application.BOX_COOKIE, self.token)
+
+    def test_pos_catalog_marks_required_payment_fields(self):
+        page = self.client.get("/pos").get_data(as_text=True)
+        self.assertIn("requiere_cupon", page)
+        self.assertIn("requiere_transaccion", page)
+        self.assertIn("requiere_cheque", page)
+        self.assertIn('id="pos-payment-cheque"', page)
+        self.assertIn('id="pos-payment-reference-label"', page)
+        self.assertIn("pos-payments.js?v=1.19.0", page)
+
+    def test_backend_cheque_path_applies_to_pos(self):
+        with open(application.__file__, encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertIn('payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito")', source)
+        self.assertIn('payment["medio_nombre"] == "Transferencia"', source)
+        self.assertIn('Seleccioná un cheque de cliente para el pago.', source)
+        self.assertNotIn(
+            'kind == "Venta" and not quick and condition == "Contado" and payment["medio_nombre"] == "Cheque"',
+            source,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

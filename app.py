@@ -7361,7 +7361,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             cash = payment_count_for_shift(shift_id,payment_type,currency["id"]) if shift_id and not draft_sale else None
             operation = "Reintegro" if supplier_note else {"Venta":"Cobro","Compra":"Pago","Nota de crédito":"Reintegro"}[kind]
             cheque = None
-            if kind == "Venta" and not quick and condition == "Contado" and payment["medio_nombre"] == "Cheque" and can_list("cheques_clientes") and sale_cheques_installed():
+            if kind == "Venta" and condition == "Contado" and payment["medio_nombre"] == "Cheque" and can_list("cheques_clientes") and sale_cheques_installed():
                 if not ref or not ref.startswith("CHQ:") or not ref[4:].isascii() or not ref[4:].isdecimal():
                     raise PaymentValidationError("Seleccioná un cheque de cliente para el pago.")
                 cheque = required(one("""SELECT id,numero_cheque FROM cheques_clientes
@@ -7519,7 +7519,11 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                                     AND (NOT %s OR EXISTS(SELECT 1 FROM arqueos a WHERE a.tipo_pago=t.id AND a.sesion=%s))
                                     ORDER BY t.descripcion,t.id""",enabled_currency_ids(),[p["tipo_pago"] for p in copy_payments],quick,options["sesiones"][0]["id"] if quick and options["sesiones"] else None)
     if quick:
-        options["catalogo_tipos_pago"] = rows("""SELECT t.id,t.descripcion,t.medio,t.moneda,c.codigo moneda_codigo
+        options["catalogo_tipos_pago"] = rows("""SELECT t.id,t.descripcion,t.medio,t.moneda,c.codigo moneda_codigo,
+            m.nombre AS medio_nombre,
+            m.nombre IN ('Tarjeta de crédito','Tarjeta de débito') AS requiere_cupon,
+            m.nombre = 'Transferencia' AS requiere_transaccion,
+            m.nombre = 'Cheque' AS requiere_cheque
             FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio JOIN monedas c ON c.id=t.moneda
             WHERE t.activo AND m.activo AND c.id=ANY(%s::bigint[]) ORDER BY t.descripcion,t.id""", enabled_currency_ids())
         options["medios_pago"] = rows("SELECT id,nombre FROM medios_pago WHERE activo ORDER BY id")
@@ -7649,7 +7653,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                            WHERE id=%s AND tipo='Venta' AND sucursal=%s AND aprobado AND NOT anulado""",
                         saved_id, branch)
     pos_customer_defaults = pos_customer_create_defaults() if quick else {}
-    return render_template("document_form.html", benefit_installed=benefit_installed, benefit_choices=benefit_choices, benefit_default=benefit_default, cheque_medium=(one("SELECT id FROM medios_pago WHERE nombre='Cheque'") or {}).get("id"), sale_cheques=kind == "Venta" and not quick and not viewing and sale_cheques_installed() and can_list("cheques_clientes"), sales_channels=sales_channel_options() if kind == "Venta" else [],
+    pos_cheques = bool(quick and sale_cheques_installed() and can_list("cheques_clientes"))
+    return render_template("document_form.html", benefit_installed=benefit_installed, benefit_choices=benefit_choices, benefit_default=benefit_default, cheque_medium=(one("SELECT id FROM medios_pago WHERE nombre='Cheque'") or {}).get("id"), sale_cheques=kind == "Venta" and not quick and not viewing and sale_cheques_installed() and can_list("cheques_clientes"), pos_cheques=pos_cheques, sales_channels=sales_channel_options() if kind == "Venta" else [],
                            sales_channel_default=(sale or {}).get("canal_venta") or default_sales_channel((sale or {}).get("sucursal") or (g.box or {}).get("sucursal") or g.user["sucursal"])
                            if kind == "Venta" and sales_channels_installed() else None,
                            request_options=request_options,nc_origin=nc_origin if g.get("supplier_credits") else None,
@@ -11132,7 +11137,7 @@ def sale_cheques_installed():
 
 @app.get("/ventas/cheques-disponibles")
 def sale_cheque_choices():
-    if not can_list("ventas") or not can_list("cheques_clientes") or not sale_cheques_installed():
+    if not (can_list("ventas") or can_list("pos")) or not can_list("cheques_clientes") or not sale_cheques_installed():
         abort(403)
     choices = rows("""SELECT c.id,c.numero_cheque,c.monto::text AS monto
         FROM cheques_clientes c WHERE c.cliente=%s AND c.moneda=%s

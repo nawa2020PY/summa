@@ -437,14 +437,24 @@
     </div>
 </dialog>
 <script id="pos-payment-catalog" type="application/json">{{opt.catalogo_tipos_pago|tojson}}</script>
-<dialog id="pos-payment-types" aria-labelledby="pos-payment-types-title">
+<dialog id="pos-payment-types" aria-labelledby="pos-payment-types-title"
+        data-cheques-url="{{ url_for('sale_cheque_choices') if pos_cheques else '' }}"
+        data-cheque-new-url="{{ url_for('edit',table='cheques_clientes') if pos_cheques else '' }}">
     <div class="quick-dialog-heading"><h2 id="pos-payment-types-title">Tipos de Pago</h2><button type="button" class="secondary" data-close-payment>Volver</button></div>
     <p class="pos-key-hint">↑ / ↓ para moverte · Enter para elegir</p>
     <ul id="pos-payment-type-list"></ul>
     <form id="pos-payment-entry" hidden>
         <strong id="pos-payment-selected"></strong>
+        <label id="pos-payment-cheque-field" hidden>Cheque de cliente
+            <select id="pos-payment-cheque" aria-label="Cheque de cliente">
+                <option value="">Seleccionar cheque</option>
+            </select>
+        </label>
+        <p id="pos-payment-cheque-status" role="status" hidden></p>
+        <a id="pos-payment-cheque-new" class="button secondary" hidden target="_blank" rel="noopener">+ Cheque</a>
         <label>Importe<input id="pos-payment-amount" type="number" required></label>
-        <label>Referencia<input id="pos-payment-reference"></label>
+        <label id="pos-payment-reference-field"><span id="pos-payment-reference-label">Referencia</span><input id="pos-payment-reference"></label>
+        <p id="pos-payment-entry-status" role="status"></p>
         <button type="submit">Agregar pago</button>
     </form>
 </dialog>
@@ -549,5 +559,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.251')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.22.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.18.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.22.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.19.0')}}" defer></script>{% endif %}
 {% endblock %}
