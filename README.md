@@ -57,6 +57,7 @@ Cargá artículos, proveedores, clientes cuando corresponda y una lista de preci
 - **Nota de crédito.** Como administrador, abrí la venta y elegí Emitir nota de crédito. Ingresá el motivo, cantidad acreditada y si repone stock. Para devoluciones de contado con reintegro, seleccioná la caja donde se efectúa y los medios del reintegro.
 - **Cierre.** En el turno abierto, ingresá el arqueo de cada medio, incluso cero. Al cerrar se guarda el esperado y la diferencia. Podés consultar el cierre después desde Turnos de caja.
 - **Ticket.** Abrí el documento y pulsá Imprimir comprobante. Seleccioná la impresora y el tamaño de papel en el diálogo del navegador, sin encabezados ni pies de página. El nombre de impresora del catálogo es una referencia para configurar el equipo.
+- **Modelo por computadora.** En Catálogo → Computadoras elegí Ticket 58 mm, Ticket 80 mm u Hoja A4. Así, en la misma sucursal un puesto puede imprimir A4 y otro ticket. La opción de empresa queda como valor por defecto cuando el equipo no define uno.
 
 ## Alcance inicial
 
@@ -959,6 +960,14 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-conciliaciones-bancarias
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
+```
+
+## Modelo de impresión por computadora
+
+En **Catálogo → Computadoras** configurá el **modelo de documento** de cada equipo: ticket 58 mm, ticket 80 mm u hoja A4. Al imprimir una factura, Colossus usa el modelo de la computadora del puesto asignado; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-modelo-impresion-computadoras
 ```
 
 ## Impresión A4 de recibos y pagos

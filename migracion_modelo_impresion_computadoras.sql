@@ -1,0 +1,14 @@
+-- Modelo de impresión de facturas por computadora (A4 / ticket 58 / ticket 80).
+ALTER TABLE public.computadoras
+    ADD COLUMN IF NOT EXISTS modelo_documento text
+        CHECK (modelo_documento IS NULL OR modelo_documento IN ('ticket80', 'ticket58', 'a4'));
+
+UPDATE public.computadoras
+SET modelo_documento = CASE papel WHEN 58 THEN 'ticket58' ELSE 'ticket80' END
+WHERE modelo_documento IS NULL;
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN modelo_documento SET DEFAULT 'ticket80';
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN modelo_documento SET NOT NULL;

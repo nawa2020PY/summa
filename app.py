@@ -253,8 +253,15 @@ STOCK_CAUSE_FLAGS = {"Entrada": "permite_entrada", "Salida": "permite_salida", "
 BOOL = set(STOCK_CAUSE_FLAGS.values()) | {"requiere_tercero", "requiere_centro_costo", "requiere_centro_beneficio", "imputable", "activo", "controla_stock", "efectivo", "habilitado", "local", "usar_salidas", "usar_entradas"}
 CHOICES = {"rol": ["Administrador", "Cajero"], "iva": ["0", "5", "10"], "papel": ["58", "80"], "tipo_documento": ["CI", "RUC", "Diplomático"]}
 CHOICES["tipo_costeo"] = ARTICLE_COST_METHODS
+CHOICES["modelo_documento"] = ["ticket58", "ticket80", "a4"]
 CHOICES.update(tipo=["Crédito","Cuotas"], condicion_venta=["Contado","Crédito","Cuotas"],
                para_convertir=["Multiplicar","Dividir"])
+MODEL_DOCUMENTO_LABELS = {
+    "ticket58": "Ticket térmico · 58 mm",
+    "ticket80": "Ticket térmico · 80 mm",
+    "a4": "Hoja A4",
+}
+PAPER_WIDTH_BY_MODEL = {"ticket58": 58, "ticket80": 80, "a4": 80}
 
 ARTICLE_CLASSIFICATIONS = ("clasificacion_area", "clasificacion_rubro", "clasificacion_subrubro")
 ARTICLE_TYPE_OPTIONS = ("tipo_area", "tipo_rubro", "tipo_subrubro")
@@ -268,6 +275,8 @@ def catalog_spec(table):
             AND table_name='cuentas_bancarias' AND column_name='cuenta_contable') AS existe""")["existe"]:
         names += " cuenta_contable"
         refs = {**refs, "cuenta_contable": "cuentas_contables"}
+    if table == "computadoras" and computer_print_model_installed():
+        names = " ".join("modelo_documento" if name == "papel" else name for name in names.split())
     if table in ("computadoras", "sucursales") and sales_channels_installed():
         names += " canal_venta"
         refs = {**refs, "canal_venta": "canales_venta"}
@@ -302,7 +311,8 @@ OPTIONAL_REFS = {"cuenta_cobrar_ventas","cuenta_anticipo_clientes","cuenta_contr
 COMPANY_PARAMS = ("moneda_venta","condicion_venta","moneda_local","lista_precio","tipo_costeo")
 MOVED_COMPANY_PARAMS = ("moneda_local", "moneda_secundaria",
                         "venta_tipo_contribuyente", "venta_actividad_economica")
-DEFAULTS = {"activo": True, "controla_stock": True, "habilitado": True, "papel": 80, "iva": 10, "unidad": "UN"}
+DEFAULTS = {"activo": True, "controla_stock": True, "habilitado": True, "papel": 80,
+            "modelo_documento": "ticket80", "iva": 10, "unidad": "UN"}
 
 
 def connection(web=False):
@@ -3791,6 +3801,11 @@ def edit(table, item, viewing=False):
                 if not re.fullmatch(r"https://[^\s]+|/static/[A-Za-z0-9_./-]+", legacy_url):
                     raise ValueError("El logo debe ser una URL HTTPS o una ruta de imagen bajo /static/.")
                 data["logo_url"] = legacy_url
+        if table == "computadoras" and computer_print_model_installed():
+            model = data.get("modelo_documento")
+            if model not in MODEL_DOCUMENTO_LABELS:
+                raise ValueError("Seleccioná el modelo de documento de la computadora.")
+            data["papel"] = PAPER_WIDTH_BY_MODEL[model]
         if table == "usuarios" and data.get("deposito_venta") and not one(
             "SELECT id FROM depositos WHERE id=%s AND sucursal=%s AND activo",data["deposito_venta"],data["sucursal"]
         ):
@@ -5313,7 +5328,9 @@ def payment_count_for_shift(shift, payment_type, currency):
 
 def lock_session(sid):
     box = require_box(lock=True)
-    info = required(one("""SELECT s.*, t.sucursal,t.papel,t.impresora,c.codigo,c.punto_expedicion
+    info = required(one("""SELECT s.*, t.sucursal,t.papel,t.impresora,"""
+                         + ("t.modelo_documento," if computer_print_model_installed() else "")
+                         + """c.codigo,c.punto_expedicion
                          FROM sesiones s JOIN cajas c ON c.id=s.caja JOIN computadoras t ON t.id=c.computadora
                          WHERE s.id=%s FOR UPDATE OF s""", sid), "Seleccioná una sesión de caja.")
     if info["caja"] != box["id"] or info["sucursal"] != g.user["sucursal"]:
@@ -7040,6 +7057,19 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         snapshot.update(cliente=client, papel=purchase["copia_ticket"].get("papel",80) if fixed_cash else shift_info["papel"] if shift_info else 80,
                         caja=purchase["copia_ticket"].get("caja") if fixed_cash else shift_info["codigo"] if shift_info else None)
         if kind in ("Venta", "Nota de crédito"):
+            if computer_print_model_installed():
+                model = None
+                if fixed_cash:
+                    model = purchase["copia_ticket"].get("modelo_documento")
+                elif shift_info:
+                    model = shift_info.get("modelo_documento")
+                if not model and g.box:
+                    model = one("""SELECT t.modelo_documento FROM cajas c
+                                   JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
+                    model = model["modelo_documento"] if model else None
+                if model in MODEL_DOCUMENTO_LABELS:
+                    snapshot["modelo_documento"] = model
+                    snapshot["papel"] = PAPER_WIDTH_BY_MODEL[model]
             snapshot["datos_fiscales"] = {key: value for key, value in sale_print_options().items() if value and key not in ("venta_genera_cdc", "venta_tipo_contribuyente", "venta_copias", "venta_papel", "venta_imprime_actividades")}
         if credit:
             if credit["numero_legal"] and issue_date != credit["emision"]:
@@ -7700,6 +7730,48 @@ def update_sale_printing():
     click.echo("Impresión de facturas de venta instalada.")
 
 
+@app.cli.command("actualizar-modelo-impresion-computadoras")
+def update_computer_print_model():
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_modelo_impresion_computadoras.sql").read_text(encoding="utf-8"))
+    click.echo("Modelo de impresión por computadora instalado.")
+
+
+def computer_print_model_installed():
+    if "computer_print_model_installed" not in g:
+        g.computer_print_model_installed = bool(one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='computadoras' AND column_name='modelo_documento'
+        ) AS ok""")["ok"])
+    return g.computer_print_model_installed
+
+
+def sale_document_paper_model(doc):
+    """Prioridad: computadora del puesto actual, snapshot/caja de emisión, opción de empresa."""
+    if computer_print_model_installed() and g.box:
+        current = one("""SELECT t.modelo_documento FROM cajas c
+                         JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
+        if current and current["modelo_documento"] in MODEL_DOCUMENTO_LABELS:
+            return current["modelo_documento"]
+    snapshot = doc.get("copia_ticket") or {}
+    if snapshot.get("modelo_documento") in MODEL_DOCUMENTO_LABELS:
+        return snapshot["modelo_documento"]
+    if computer_print_model_installed() and doc.get("sesion"):
+        issued = one("""SELECT t.modelo_documento FROM sesiones s JOIN cajas c ON c.id=s.caja
+                        JOIN computadoras t ON t.id=c.computadora WHERE s.id=%s""", doc["sesion"])
+        if issued and issued["modelo_documento"] in MODEL_DOCUMENTO_LABELS:
+            return issued["modelo_documento"]
+    company_model = sale_print_options().get("venta_papel")
+    if company_model in MODEL_DOCUMENTO_LABELS:
+        return company_model
+    width = snapshot.get("papel")
+    if width == 58:
+        return "ticket58"
+    if width == 80:
+        return "ticket80"
+    return None
+
+
 def sale_print_options():
     if not g.article_options:
         return {}
@@ -7990,9 +8062,9 @@ def show_document(item, receipt=False):
         subtotals = {rate: sum(line["total"] for line in lines if line["iva"] == rate) for rate in (0, 5, 10)}
         taxes = {rate: sum(line["importe_iva"] for line in lines if line["iva"] == rate) for rate in (5, 10)}
         electronic = settings.get("venta_modalidad_fiscal") == "sifen"
-        paper_model = settings.get("venta_papel")
+        paper_model = sale_document_paper_model(doc)
         copies = settings.get("venta_copias") or (1 if electronic else 2)
-        paper_width = {"ticket58": 58, "ticket80": 80}.get(paper_model, doc["copia_ticket"].get("papel"))
+        paper_width = PAPER_WIDTH_BY_MODEL.get(paper_model, doc["copia_ticket"].get("papel"))
         a4 = paper_model == "a4" or (paper_model is None and electronic)
         ticket_branch = one("SELECT codigo,nombre FROM sucursales WHERE id=%s", doc["sucursal"]) if not a4 and not problem else None
         invoice_logo = None
