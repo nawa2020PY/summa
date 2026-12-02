@@ -19,6 +19,25 @@ const articlePicker = (() => {
         }));
     }
 
+    function salePriceLabel(article) {
+        const form = document.querySelector('#document');
+        const listId = form?.elements?.lista?.value;
+        const price = (article.precios || []).find(item => String(item.lista) === String(listId))
+            || (article.precios || [])[0];
+        if (!price?.precio && price?.precio !== 0) return '';
+        const currency = form?.elements?.moneda?.selectedOptions?.[0]?.dataset?.code || 'PYG';
+        const places = Number(form?.elements?.moneda?.selectedOptions?.[0]?.dataset?.precision ?? 0);
+        const amount = typeof numericPrecision !== 'undefined'
+            ? numericPrecision.format(Number(price.precio), places)
+            : Number(price.precio).toLocaleString('es-PY');
+        return currency + ' ' + amount;
+    }
+
+    function resultLabel(article) {
+        const parts = [article.codigo, article.nombre, article.barras || null, salePriceLabel(article) || null];
+        return parts.filter(Boolean).join(' · ');
+    }
+
     function assign(field, article) {
         const codeField = field.closest('[data-article-picker]')?.querySelector('[data-article-code]');
         if (codeField) searchableCombobox.dismiss(codeField);
@@ -76,7 +95,7 @@ const articlePicker = (() => {
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'secondary';
-                    button.textContent = article.codigo + ' · ' + article.nombre;
+                    button.textContent = resultLabel(article);
                     button.addEventListener('click', () => {
                         dialog.close();
                         choose(article);
@@ -84,6 +103,8 @@ const articlePicker = (() => {
                     li.append(button);
                     results.append(li);
                 }
+                results.querySelector('button')?.focus();
+
             } catch {
                 if (!request.signal.aborted) status.textContent = 'No se pudo buscar.';
             }
