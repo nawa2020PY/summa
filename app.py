@@ -265,7 +265,7 @@ MODEL_DOCUMENTO_LABELS = {
 }
 MODO_IMPRESION_LABELS = {
     "vista_previa": "Previsualizar y luego imprimir",
-    "directo": "Imprimir al abrir (sin diálogo, impresora del puesto)",
+    "directo": "Imprimir al abrir (sin diálogo, impresora predeterminada)",
 }
 PAPER_WIDTH_BY_MODEL = {"ticket58": 58, "ticket80": 80, "a4": 80}
 
@@ -8270,7 +8270,7 @@ def document_print_direct(item):
         "agent_url": "http://127.0.0.1:19158",
         "printers": windows_printer.list_printers() if windows_printer.available() else [],
     }
-    action = (request.form.get("accion") or "preparar").strip().lower()
+    action = (request.form.get("accion") or "servidor").strip().lower()
     if action == "preparar":
         return public_job
     try:

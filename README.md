@@ -966,17 +966,17 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 
 En **Catálogo → Computadoras** configurá:
 
-- **Impresora:** nombre exacto de la cola en Windows (*Dispositivos e impresoras*), por ejemplo `POS-58`. Vacío = impresora predeterminada de Windows.
+- **Impresora:** opcional. Nombre exacto de la cola (`POS-58`) o vacío para usar **siempre la predeterminada de Windows**.
 - **Modelo documento:** ticket 58 mm, ticket 80 mm u hoja A4.
-- **Modo impresión:** *Previsualizar y luego imprimir* (diálogo de Chrome) u *Imprimir al abrir* (sin diálogo: envía el ticket a Windows).
+- **Modo impresión:** *Previsualizar y luego imprimir* (diálogo de Chrome) u *Imprimir al abrir* (Colossus envía el ticket a Windows **sin diálogo**).
 
-**Impresión directa (sin diálogo de Chrome)**  
-Chrome no puede usar sola la impresora predeterminada ni siempre lista térmicas USB. Para modo *Imprimir al abrir*:
+**Impresión directa (definitiva, sin .bat de impresión)**  
+Con modo *Imprimir al abrir*, el servidor Waitress manda el ticket a la impresora predeterminada (o a la del campo Impresora). Chrome no interviene.
 
-1. En *Computadoras*: Impresora `POS-58`, Ticket 58 mm, modo *Imprimir al abrir*.
-2. Antes de vender, ejecutá `herramientas\Iniciar_agente_impresion.bat` y **dejá esa ventana abierta** (usa tu sesión de Windows, donde sí está POS-58).
-3. Al confirmar la venta o pulsar Imprimir, el ticket va al agente → POS-58, **sin** abrir el diálogo de Chrome.
-4. Si el agente no está corriendo, Colossus muestra un error claro (ya no abre Chrome como respaldo).
+1. POS-58 como predeterminada en Windows (y “Permitir que Windows administre…” desactivado).
+2. En *Computadoras*: Ticket 58 mm, modo *Imprimir al abrir*; Impresora vacío o `POS-58`.
+3. Iniciá Waitress **en tu sesión de usuario** (consola o acceso directo), no como servicio SYSTEM: así ve las mismas impresoras que vos.
+4. Al confirmar la venta o pulsar Imprimir, el ticket sale en la térmica sin diálogo.
 
 **Factura de venta y POS** toman ese modo del puesto. A4 sigue usando el diálogo del navegador.
 

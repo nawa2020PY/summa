@@ -65,11 +65,11 @@
     {% else %}
       <p>Impresiones confirmadas · {{ d.impresiones }}</p>
       {% if direct_print %}
-      <p id="print-status" role="status">Preparando envío a {% if printer_name %}{{ printer_name }}{% else %}la impresora predeterminada{% endif %} (sin diálogo de Chrome)…</p>
+      <p id="print-status" role="status">Enviando a {% if printer_name %}{{ printer_name }}{% else %}la impresora predeterminada de Windows{% endif %}…</p>
       {% endif %}
       <button type="button" id="print-button"
-        {% if direct_print %}data-direct-print="{{ url_for('document_print_direct', item=d.id) }}" data-csrf="{{ session.csrf }}" data-agent-url="http://127.0.0.1:19158"{% endif %}
-        >{{ "Imprimir A4" if a4 else ("Imprimir en impresora" if direct_print else "Imprimir ticket") }}</button>
+        {% if direct_print %}data-direct-print="{{ url_for('document_print_direct', item=d.id) }}" data-csrf="{{ session.csrf }}"{% endif %}
+        >{{ "Imprimir A4" if a4 else "Imprimir ticket" }}</button>
       <form id="confirm-print" action="{{ url_for('confirm_sale_print', item=d.id, section=section) }}" method="post" hidden>
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <input type="hidden" name="impresiones" value="{{ d.impresiones }}">
@@ -87,7 +87,6 @@
             confirm.hidden = false;
             if (status) {
               status.textContent = 'Ticket enviado' + (printer ? ' a ' + printer : '') + '. Confirmá cuando salga el papel.';
-              status.removeAttribute('role');
               status.setAttribute('role', 'status');
             }
           }
@@ -103,71 +102,34 @@
             showConfirm();
           }
 
-          async function postJob(url, csrf, accion) {
-            const response = await fetch(url, {
-              method: 'POST',
-              headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/x-www-form-urlencoded',
-              },
-              body: new URLSearchParams({csrf: csrf || '', accion: accion}),
-            });
-            const result = await response.json().catch(() => ({}));
-            return {response, result};
-          }
-
-          async function agentPrint(job, agentUrl) {
-            const health = await fetch(agentUrl + '/salud', {method: 'GET'}).then(r => r.json()).catch(() => null);
-            if (!health || !health.ok) return {ok: false, missing: true};
-            const printed = await fetch(agentUrl + '/imprimir', {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-              body: JSON.stringify({
-                printer: job.printer || null,
-                title: job.title || 'Colossus',
-                data_base64: job.data_base64,
-              }),
-            }).then(async (r) => ({ok: r.ok, body: await r.json().catch(() => ({}))})).catch(() => null);
-            if (!printed) return {ok: false, missing: true};
-            if (!printed.ok) {
-              return {ok: false, error: printed.body.error || 'El agente no pudo imprimir.', printers: printed.body.printers};
-            }
-            return {ok: true, printer: printed.body.printer};
-          }
-
           async function directPrint() {
             const url = button.dataset.directPrint;
-            const agentUrl = button.dataset.agentUrl || 'http://127.0.0.1:19158';
             if (!url || busy) return;
             busy = true;
             button.disabled = true;
-            if (status) status.textContent = 'Preparando ticket…';
+            if (status) status.textContent = 'Enviando a la impresora de Windows…';
             try {
-              const prepared = await postJob(url, button.dataset.csrf, 'preparar');
-              if (!prepared.response.ok || !prepared.result.data_base64) {
-                showError(prepared.result.error || 'No se pudo preparar el ticket.');
+              const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: new URLSearchParams({csrf: button.dataset.csrf || '', accion: 'servidor'}),
+              });
+              const result = await response.json().catch(() => ({}));
+              if (response.ok && result.printed) {
+                showConfirm(result.printer);
                 return;
               }
-              if (status) status.textContent = 'Enviando al agente local…';
-              const viaAgent = await agentPrint(prepared.result, agentUrl);
-              if (viaAgent.ok) {
-                showConfirm(viaAgent.printer);
-                return;
-              }
-              if (status) status.textContent = 'Agente no disponible; intentando desde el servidor…';
-              const viaServer = await postJob(url, button.dataset.csrf, 'servidor');
-              if (viaServer.response.ok && viaServer.result.printed) {
-                showConfirm(viaServer.result.printer);
-                return;
-              }
-              const printers = (viaAgent.printers || viaServer.result.printers || []).join(', ');
+              const printers = (result.printers || []).join(', ');
               showError(
-                (viaServer.result.error || viaAgent.error || 'No se pudo imprimir en Windows.') +
-                ' Abrí la carpeta herramientas y ejecutá Iniciar_agente_impresion.bat; dejalo abierto y volvé a pulsar Imprimir.' +
-                (printers ? ' Colas visibles: ' + printers + '.' : '')
+                (result.error || 'No se pudo imprimir en la impresora de Windows.') +
+                (printers ? ' Colas visibles: ' + printers + '.' : '') +
+                ' Verificá que Waitress esté iniciado en tu sesión de usuario y que POS-58 sea la predeterminada.'
               );
             } catch (error) {
-              showError('No se pudo completar la impresión directa. Ejecutá Iniciar_agente_impresion.bat (carpeta herramientas) y reintentá.');
+              showError('No se pudo contactar al servidor para imprimir.');
             } finally {
               busy = false;
               button.disabled = false;

@@ -1,4 +1,4 @@
-"""Impresión RAW a una cola de Windows sin diálogo del navegador."""
+"""Impresión directa a una cola de Windows (predeterminada o nombrada), sin diálogo del navegador."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def default_printer_name():
 
 
 def list_printers():
-    """Nombres de colas visibles para el proceso actual (puede diferir de tu sesión si Waitress corre como servicio)."""
+    """Colas visibles para el proceso de Colossus (el mismo usuario que inició Waitress)."""
     if not available():
         return []
     winspool = ctypes.WinDLL("winspool.drv")
@@ -67,14 +67,60 @@ def list_printers():
 
 
 def resolve_printer_name(preferred=None):
+    """Usa el nombre indicado o, si está vacío, la predeterminada de Windows."""
     name = (preferred or "").strip()
     if name:
         return name
     return default_printer_name()
 
 
+def _match_printer(target, names):
+    if not names:
+        return target
+    if target in names:
+        return target
+    match = next((item for item in names if item.casefold() == target.casefold()), None)
+    return match or target
+
+
+def _write_job(target, payload, document_title, datatype):
+    winspool = ctypes.WinDLL("winspool.drv")
+    handle = wintypes.HANDLE()
+    if not winspool.OpenPrinterW(target, ctypes.byref(handle), None):
+        return False, ctypes.GetLastError()
+
+    class DOC_INFO_1(ctypes.Structure):
+        _fields_ = [
+            ("pDocName", wintypes.LPWSTR),
+            ("pOutputFile", wintypes.LPWSTR),
+            ("pDatatype", wintypes.LPWSTR),
+        ]
+
+    info = DOC_INFO_1(document_title, None, datatype)
+    try:
+        job = winspool.StartDocPrinterW(handle, 1, ctypes.byref(info))
+        if not job:
+            return False, ctypes.GetLastError()
+        try:
+            if not winspool.StartPagePrinter(handle):
+                return False, ctypes.GetLastError()
+            written = wintypes.DWORD(0)
+            if not winspool.WritePrinter(handle, payload, len(payload), ctypes.byref(written)):
+                return False, ctypes.GetLastError()
+            if not winspool.EndPagePrinter(handle):
+                return False, ctypes.GetLastError()
+        finally:
+            winspool.EndDocPrinter(handle)
+    finally:
+        winspool.ClosePrinter(handle)
+    return True, 0
+
+
 def print_raw(data, printer_name=None, document_title="Colossus"):
-    """Envía bytes RAW a la cola de Windows (típico para térmicas POS-58/POS-80)."""
+    """Envía el ticket a la impresora de Windows sin diálogo.
+
+    Si Impresora está vacío en la computadora, usa la predeterminada del sistema.
+    """
     if not available():
         raise WindowsPrintError("La impresión directa solo funciona en Windows.")
     if isinstance(data, str):
@@ -84,55 +130,32 @@ def print_raw(data, printer_name=None, document_title="Colossus"):
     if not payload:
         raise WindowsPrintError("No hay contenido para imprimir.")
 
-    target = resolve_printer_name(printer_name)
     names = list_printers()
-    if names and target not in names:
-        # Coincidencia sin distinguir mayúsculas; evita fallar por "pos-58" vs "POS-58".
-        match = next((item for item in names if item.casefold() == target.casefold()), None)
-        if match:
-            target = match
-        else:
-            listed = ", ".join(names[:12]) + ("…" if len(names) > 12 else "")
-            raise WindowsPrintError(
-                f'No se encontró la impresora "{target}" en este proceso. '
-                f"Colas visibles: {listed or 'ninguna'}. "
-                "Si POS-58 no está en la lista, Waitress no está corriendo en tu sesión de Windows: "
-                "abrí herramientas\\Iniciar_agente_impresion.bat y volvé a imprimir."
-            )
-
-    winspool = ctypes.WinDLL("winspool.drv")
-    handle = wintypes.HANDLE()
-    if not winspool.OpenPrinterW(target, ctypes.byref(handle), None):
-        listed = ", ".join(names[:12]) + ("…" if len(names) > 12 else "")
-        raise WindowsPrintError(
-            f'No se pudo abrir la impresora "{target}". '
-            f"Colas visibles: {listed or 'ninguna'}. "
-            "Usá el nombre exacto en Catálogo → Computadoras → Impresora (ej. POS-58) "
-            "o iniciá el agente de impresión en tu sesión."
-        )
-
-    class DOC_INFO_1(ctypes.Structure):
-        _fields_ = [
-            ("pDocName", wintypes.LPWSTR),
-            ("pOutputFile", wintypes.LPWSTR),
-            ("pDatatype", wintypes.LPWSTR),
-        ]
-
-    info = DOC_INFO_1(document_title, None, "RAW")
+    preferred = (printer_name or "").strip()
+    candidates = []
+    if preferred:
+        candidates.append(_match_printer(preferred, names))
     try:
-        job = winspool.StartDocPrinterW(handle, 1, ctypes.byref(info))
-        if not job:
-            _raise_last(f'iniciar el trabajo en "{target}"')
-        try:
-            if not winspool.StartPagePrinter(handle):
-                _raise_last(f'iniciar la página en "{target}"')
-            written = wintypes.DWORD(0)
-            if not winspool.WritePrinter(handle, payload, len(payload), ctypes.byref(written)):
-                _raise_last(f'enviar datos a "{target}"')
-            if not winspool.EndPagePrinter(handle):
-                _raise_last(f'cerrar la página en "{target}"')
-        finally:
-            winspool.EndDocPrinter(handle)
-    finally:
-        winspool.ClosePrinter(handle)
-    return target
+        default = default_printer_name()
+    except WindowsPrintError:
+        default = None
+    if default and default not in candidates:
+        candidates.append(default)
+
+    errors = []
+    for target in candidates:
+        for datatype in ("RAW", "TEXT"):
+            ok, code = _write_job(target, payload, document_title, datatype)
+            if ok:
+                return target
+            errors.append(f"{target}/{datatype}={code}")
+
+    listed = ", ".join(names[:12]) + ("…" if len(names) > 12 else "")
+    wanted = preferred or default or "(sin nombre)"
+    raise WindowsPrintError(
+        f'No se pudo imprimir en "{wanted}". '
+        f"Colas visibles para Colossus: {listed or 'ninguna'}. "
+        "Iniciá Waitress en la misma sesión de Windows donde está POS-58 "
+        "(no como servicio SYSTEM) y dejá POS-58 como predeterminada."
+        + (f" Detalle: {'; '.join(errors)}." if errors else "")
+    )
