@@ -425,8 +425,46 @@
         amount.select();
     }
 
+    function focusCardManualButton() {
+        const manual = byId('pos-card-manual');
+        if (manual && !manual.disabled) {
+            manual.focus();
+            return;
+        }
+        cardMethods.find(button => !button.disabled && !button.hidden)?.focus();
+    }
+
+    function focusNextCardField(from) {
+        if (from === 'amount') {
+            focusCardManualButton();
+            return;
+        }
+        if (from === 'method') {
+            cardInstallments?.focus();
+            cardInstallments?.select?.();
+            return;
+        }
+        if (from === 'installments') {
+            cardLast4?.focus();
+            cardLast4?.select?.();
+            return;
+        }
+        if (from === 'last4') {
+            cardCoupon?.focus();
+            cardCoupon?.select?.();
+            return;
+        }
+        byId('pos-payment-submit')?.focus();
+    }
+
     for (const button of cardMethods) {
         button.addEventListener('click', () => setCardMethod(button.dataset.cardMethod));
+        button.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (setCardMethod(button.dataset.cardMethod)) focusNextCardField('method');
+        });
     }
 
     tendered?.addEventListener('input', () => {
@@ -445,7 +483,25 @@
         if (event.key !== 'Enter' || event.isComposing) return;
         event.preventDefault();
         event.stopPropagation();
-        byId('pos-payment-submit')?.focus();
+        focusNextCardField('amount');
+    });
+    cardInstallments?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        focusNextCardField('installments');
+    });
+    cardLast4?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        focusNextCardField('last4');
+    });
+    cardCoupon?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        focusNextCardField('coupon');
     });
 
     chequeSelect?.addEventListener('change', () => {
@@ -558,23 +614,29 @@
                 cardInstallments.focus();
                 return;
             }
-            if (cardMethod === 'Manual') {
-                if (!/^\d{4}$/.test(cardLast4.value.trim())) {
-                    entryStatus.textContent = 'Ingresá los 4 últimos números de la tarjeta.';
-                    cardLast4.focus();
-                    return;
-                }
-                if (!cardCoupon.value.trim()) {
-                    entryStatus.textContent = 'Ingresá el número de cupón.';
-                    cardCoupon.focus();
-                    return;
-                }
-                if (cardCoupon.value.trim().length > 10) {
-                    entryStatus.textContent = 'El cupón admite hasta 10 dígitos.';
-                    cardCoupon.focus();
-                    return;
-                }
-            } else {
+            if (!cardLast4.value.trim()) {
+                entryStatus.textContent = 'Campo obligatorio.';
+                cardLast4.focus();
+                return;
+            }
+            if (!/^\d{4}$/.test(cardLast4.value.trim())) {
+                entryStatus.textContent = 'Ingresá los 4 últimos números de la tarjeta.';
+                cardLast4.focus();
+                cardLast4.select();
+                return;
+            }
+            if (!cardCoupon.value.trim()) {
+                entryStatus.textContent = 'Campo obligatorio.';
+                cardCoupon.focus();
+                return;
+            }
+            if (cardCoupon.value.trim().length > 10) {
+                entryStatus.textContent = 'El cupón admite hasta 10 dígitos.';
+                cardCoupon.focus();
+                cardCoupon.select();
+                return;
+            }
+            if (cardMethod !== 'Manual') {
                 entryStatus.textContent = 'Confirmando cobro en POS ' + cardMethod + '…';
                 const result = await confirmExternalPos(cardMethod);
                 if (!result?.ok) {

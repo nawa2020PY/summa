@@ -70,7 +70,7 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('id="pos-payment-delete-confirm"', page)
         self.assertNotIn('id="pos-clear-payments"', page)
         self.assertNotIn("Ver / quitar", page)
-        self.assertIn("pos-payments.js?v=1.25.0", page)
+        self.assertIn("pos-payments.js?v=1.26.0", page)
         self.assertIn("1.20.262-pos-pie", page)
         self.assertIn('id="pos-sale-saved"', page)
         self.assertIn('id="pos-sale-saved-number"', page)
@@ -97,6 +97,9 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn("formatTenderedInput", js)
         self.assertIn("parseGroupedAmount", js)
         self.assertIn('id="pos-payment-tendered" type="text"', page)
+        self.assertIn("focusNextCardField", js)
+        self.assertIn("focusCardManualButton", js)
+        self.assertIn("Campo obligatorio.", js)
 
     def test_backend_cheque_path_applies_to_pos(self):
         with open(application.__file__, encoding="utf-8") as handle:
