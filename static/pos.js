@@ -200,28 +200,55 @@
         if (pendingSearch) pendingSearch.abort();
     });
     document.getElementById('clear-customer').addEventListener('click', () => selectCustomer(null));
+    const confirmStatus = document.getElementById('pos-confirm-status');
+    function showConfirmStatus(message) {
+        if (confirmStatus) confirmStatus.textContent = message || '';
+        if (scanStatus && message) scanStatus.textContent = message;
+    }
+
     pos.addEventListener('invalid', event => {
         const details = event.target.closest('details');
         if (details) details.open = true;
+        showConfirmStatus('Completá ' + (event.target.labels?.[0]?.textContent || event.target.name || 'los datos requeridos') + '.');
     }, true);
     pos.addEventListener('submit', event => {
         if (pendingScans || pos.querySelector('.article[data-article-error]:not([data-article-error=""])')) {
             event.preventDefault();
-            scanStatus.textContent = pendingScans ? 'Esperá a que termine la búsqueda del artículo.'
-                : 'Revisá los artículos sin precio antes de confirmar.';
+            showConfirmStatus(pendingScans ? 'Esperá a que termine la búsqueda del artículo.'
+                : 'Revisá los artículos sin precio antes de confirmar.');
             scan.focus();
+            return;
+        }
+        const hasArticles = [...pos.querySelectorAll('.article')].some(row =>
+            !row.hidden && row.querySelector('[name="articulo"]')?.value);
+        if (!hasArticles) {
+            event.preventDefault();
+            showConfirmStatus('Agregá al menos un artículo antes de confirmar.');
+            scan.focus();
+            return;
+        }
+        if (Number(pos.dataset.balance) !== 0) {
+            event.preventDefault();
+            showConfirmStatus('Completá los pagos hasta cubrir el total (F8).');
+            if (!paymentsButton.hidden) paymentsButton.click();
             return;
         }
         const selectedDocument = customers.selectedOptions[0]?.dataset.document || '';
         if (pendingSearch || documentInput.value.trim() !== selectedDocument) {
             event.preventDefault();
+            showConfirmStatus('Buscá y seleccioná el cliente, o dejá Consumidor final.');
             customerStatus.textContent = 'Buscá y seleccioná el cliente, o elegí Consumidor final.';
             documentInput.closest('details').open = true;
             documentInput.focus();
+            return;
         }
+        showConfirmStatus('Guardando y aprobando venta…');
+        document.getElementById('confirm-pos-sale')?.setAttribute('disabled', 'disabled');
+        document.querySelector('.record-toolbar .action-save')?.setAttribute('disabled', 'disabled');
     });
     pos.addEventListener('input', () => {
         paymentsButton.hidden = document.getElementById('payment-panel').hidden;
+        if (confirmStatus) confirmStatus.textContent = '';
     });
     document.addEventListener('keydown', event => {
         if (document.querySelector('dialog[open]') || event.altKey || event.metaKey || event.repeat || event.isComposing) return;
@@ -239,4 +266,14 @@
     });
     paymentsButton.hidden = document.getElementById('payment-panel').hidden;
     displayCustomer();
+
+    const savedDialog = document.getElementById('pos-sale-saved');
+    if (savedDialog) {
+        const nextUrl = savedDialog.dataset.nextUrl || '/pos';
+        savedDialog.addEventListener('close', () => {
+            window.location.assign(nextUrl);
+        });
+        if (!savedDialog.open) savedDialog.showModal();
+        document.getElementById('pos-sale-saved-accept')?.focus();
+    }
 })();

@@ -387,6 +387,16 @@ body:has(.quick-pos) .app-main { max-width:none; width:100%; padding:0; }
 .pos-checkout span { color:#526a70; font-size:12px; }
 .pos-grand-total strong { font-size:26px; }
 .pos-actions { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:12px; padding:8px 0; }
+#pos-confirm-status { flex:1; min-width:12rem; margin:0; color:#8a1f1f; font-size:14px; }
+.pos-saved-dialog {
+    border:0; border-radius:12px; padding:24px; max-width:min(420px, 92vw);
+    box-shadow:0 12px 40px #0004;
+}
+.pos-saved-dialog::backdrop { background:#17343bcc; }
+.pos-saved-dialog h2 { margin:0 0 8px; font-size:24px; }
+.pos-saved-dialog p { margin:0 0 10px; line-height:1.4; }
+.pos-saved-dialog form { display:flex; justify-content:flex-end; margin-top:18px; }
+.pos-saved-dialog .action-save { min-width:8rem; }
 #article-search { width:min(540px,92vw); border:1px solid #a9c4bf; border-radius:6px; padding:16px; }
 #article-search::backdrop { background:#172e36aa; }
 #article-results { margin:0; padding:0; list-style:none; max-height:48vh; overflow:auto; }

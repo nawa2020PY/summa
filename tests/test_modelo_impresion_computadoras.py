@@ -132,6 +132,7 @@ class ComputerPrintModelTest(unittest.TestCase):
             self.assertNotIn("/comprobante", preview)
             direct = application.sale_after_save_url(99, refresh="ventas", force_receipt=True)
             self.assertIn("/documento/99/comprobante", direct)
+            # POS ya no usa sale_after_save_url: vuelve a /pos?guardada=
             application.g.box = {"id": -1}
 
             original = application.computer_print_settings
@@ -153,6 +154,12 @@ class ComputerPrintModelTest(unittest.TestCase):
                 self.assertNotIn("/comprobante", hidden)
             finally:
                 application.computer_print_settings = original
+
+    def test_pos_redirect_uses_guardada_query(self):
+        with application.app.test_request_context():
+            target = application.url_for("quick_sale", guardada=1234)
+            self.assertEqual(target, "/pos?guardada=1234")
+            self.assertEqual(application.url_for("quick_sale"), "/pos")
 
 
 if __name__ == "__main__":

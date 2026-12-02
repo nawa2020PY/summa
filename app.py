@@ -6667,8 +6667,10 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
 
     def saved_document(item):
         refresh_sections = ["ventas", "notas"] if section == "notas" else section
-        if kind == "Venta":
-            target = sale_after_save_url(item, refresh=refresh_sections, force_receipt=quick)
+        if kind == "Venta" and quick:
+            target = url_for("quick_sale", guardada=item)
+        elif kind == "Venta":
+            target = sale_after_save_url(item, refresh=refresh_sections)
         else:
             target = url_for("document_view", item=item, refrescar_listado=refresh_sections)
         if g.get("inline_sale_save"):
@@ -7342,11 +7344,15 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     benefit = int(chosen)
                 sql("UPDATE documentos SET cebe_costo_ventas=%s WHERE id=%s",
                     benefit or sale_benefit_from_center(center), doc)
+        # POS (quick) no guarda borrador: al confirmar se aprueba en el mismo POST.
         if kind != "Compra" and not draft_sale:
             approve_issued_document(doc)
         g.db.commit()
         if kind == "Venta" and not draft_sale:
-            maybe_silent_print_after_sale(doc)
+            if quick:
+                print_pos_sale_ticket(doc)
+            else:
+                maybe_silent_print_after_sale(doc)
         return saved_document(doc)
     copy_id = purchase_source["id"] if purchase_source else request.args.get("copiar", type=int)
     copied = {}
@@ -7569,6 +7575,12 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         center = (sale or {}).get("ceco_costo_ventas") or resolve_sale_cost_center(branch, channel)
         benefit_choices = sale_benefit_options(branch)
         benefit_default = (sale or {}).get("cebe_costo_ventas")
+    pos_saved = None
+    if quick and request.method == "GET" and (saved_id := request.args.get("guardada", type=int)):
+        branch = (g.box or {}).get("sucursal") or g.user["sucursal"]
+        pos_saved = one("""SELECT id,numero_legal,numero,total,aprobado FROM documentos
+                           WHERE id=%s AND tipo='Venta' AND sucursal=%s AND aprobado AND NOT anulado""",
+                        saved_id, branch)
     return render_template("document_form.html", benefit_installed=benefit_installed, benefit_choices=benefit_choices, benefit_default=benefit_default, cheque_medium=(one("SELECT id FROM medios_pago WHERE nombre='Cheque'") or {}).get("id"), sale_cheques=kind == "Venta" and not quick and not viewing and sale_cheques_installed() and can_list("cheques_clientes"), sales_channels=sales_channel_options() if kind == "Venta" else [],
                            sales_channel_default=(sale or {}).get("canal_venta") or default_sales_channel((sale or {}).get("sucursal") or (g.box or {}).get("sucursal") or g.user["sucursal"])
                            if kind == "Venta" and sales_channels_installed() else None,
@@ -7582,6 +7594,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                            if purchase_accounting else {},
                            schedule=schedule,local_code=local_code,cash_link=cash_link,kind=kind,section=section,original=original,prior=prior,opt=options,
                            nonce=uuid.uuid4(),catalog=catalog,copied=copied,copy_lines=copy_lines,defaults=defaults,quick=quick,pos_depot=pos_depot,
+                           pos_saved=pos_saved,
                            purchase=purchase,viewing=viewing,linked_receipt=linked_receipt,
                            supplier_return=supplier_return,can_generate_supplier_return=can_generate_supplier_return,can_generate_receipt=can_generate_receipt,copy_payments=copy_payments,audit=audit,
                            can_disapprove=bool(viewing and purchase and purchase["aprobado"] and not purchase["anulado"] and not has_purchase_followup(purchase["id"])),
@@ -8225,6 +8238,17 @@ def maybe_silent_print_after_sale(item):
         flash(f"Ticket enviado a {printer}.", "saved")
     except windows_printer.WindowsPrintError as error:
         flash(str(error), "error")
+
+
+def print_pos_sale_ticket(item):
+    """POS: imprime el ticket tras guardar y aprobar la factura."""
+    try:
+        printer = silent_print_sale_ticket(item)
+        flash(f"Ticket enviado a {printer}.", "saved")
+        return printer
+    except windows_printer.WindowsPrintError as error:
+        flash(f"La factura se guardó y aprobó, pero no se pudo imprimir el ticket: {error}", "error")
+        return None
 
 
 def sale_print_options():
