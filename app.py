@@ -8102,20 +8102,27 @@ def update_pos_card_payments():
 
 @app.cli.command("cargar-costos-articulos-2000")
 def load_article_costs_2000():
-    """Carga costo 2000 PYG a artículos que aún no tienen registro en costos_articulos."""
+    """Asegura costo 2000 PYG: alta de faltantes y update de costos en 0/NULL."""
     with connection() as db:
-        before = db.execute("""SELECT count(*) AS n FROM articulos a
+        missing = db.execute("""SELECT count(*) AS n FROM articulos a
             WHERE NOT EXISTS (
                 SELECT 1 FROM costos_articulos c
                 WHERE c.empresa=a.empresa_id AND c.articulo=a.id AND c.unidad=a.unidad
             )""").fetchone()["n"]
+        zero = db.execute("""SELECT count(*) AS n FROM costos_articulos
+            WHERE coalesce(costo_actual,0)=0""").fetchone()["n"]
         db.execute(Path(__file__).with_name("carga_costos_articulos_2000.sql").read_text(encoding="utf-8"))
-        after = db.execute("""SELECT count(*) AS n FROM articulos a
+        missing_after = db.execute("""SELECT count(*) AS n FROM articulos a
             WHERE NOT EXISTS (
                 SELECT 1 FROM costos_articulos c
                 WHERE c.empresa=a.empresa_id AND c.articulo=a.id AND c.unidad=a.unidad
             )""").fetchone()["n"]
-    click.echo(f"Costos iniciales 2000 PYG: {before - after} alta(s). Quedan sin costo: {after}.")
+        zero_after = db.execute("""SELECT count(*) AS n FROM costos_articulos
+            WHERE coalesce(costo_actual,0)=0""").fetchone()["n"]
+    click.echo(
+        f"Sin registro: {missing}→{missing_after}. "
+        f"Costo 0/NULL: {zero}→{zero_after}."
+    )
 
 
 def computer_print_settings():

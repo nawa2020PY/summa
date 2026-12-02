@@ -1,6 +1,6 @@
-r"""Inserta costo 2000 PYG en costos_articulos para artículos sin registro.
+r"""Asegura costo 2000 PYG: alta de faltantes y update de costos en 0/NULL.
 
-Uso (PowerShell, desde POS_NAWA con DATABASE_URL cargado):
+Uso (PowerShell, desde POS_NAWA):
 
     .\.venv\Scripts\python.exe .\cargar_costos_articulos_2000.py
 """
@@ -19,23 +19,27 @@ SQL = (ROOT / "carga_costos_articulos_2000.sql").read_text(encoding="utf-8")
 
 def main():
     with app.connection() as db:
-        before = db.execute("""SELECT count(*) AS n FROM articulos a
+        missing = db.execute("""SELECT count(*) AS n FROM articulos a
             WHERE NOT EXISTS (
                 SELECT 1 FROM costos_articulos c
                 WHERE c.empresa=a.empresa_id AND c.articulo=a.id AND c.unidad=a.unidad
             )""").fetchone()["n"]
+        zero = db.execute("""SELECT count(*) AS n FROM costos_articulos
+            WHERE coalesce(costo_actual,0)=0""").fetchone()["n"]
         db.execute(SQL)
-        after = db.execute("""SELECT count(*) AS n FROM articulos a
+        missing_after = db.execute("""SELECT count(*) AS n FROM articulos a
             WHERE NOT EXISTS (
                 SELECT 1 FROM costos_articulos c
                 WHERE c.empresa=a.empresa_id AND c.articulo=a.id AND c.unidad=a.unidad
             )""").fetchone()["n"]
-        loaded = db.execute("""SELECT count(*) AS n FROM costos_articulos
-            WHERE costo_promedio=2000 AND costo_fifo=2000 AND costo_lifo=2000""").fetchone()["n"]
-    print(f"Artículos sin costo antes: {before}")
-    print(f"Artículos sin costo después: {after}")
-    print(f"Registros con costo 2000 PYG (promedio/fifo/lifo): {loaded}")
-    print("Carga de costos iniciales finalizada.")
+        zero_after = db.execute("""SELECT count(*) AS n FROM costos_articulos
+            WHERE coalesce(costo_actual,0)=0""").fetchone()["n"]
+        with_cost = db.execute("""SELECT count(*) AS n FROM costos_articulos
+            WHERE coalesce(costo_actual,0)>0""").fetchone()["n"]
+    print(f"Sin registro: {missing} → {missing_after}")
+    print(f"Con costo 0/NULL: {zero} → {zero_after}")
+    print(f"Con costo > 0: {with_cost}")
+    print("Ningún artículo debería quedar sin costo.")
 
 
 if __name__ == "__main__":
