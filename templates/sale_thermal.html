@@ -64,13 +64,20 @@
       <p role="alert">{{ problem }}</p>
     {% else %}
       <p>Impresiones confirmadas · {{ d.impresiones }}</p>
-      <button type="button" onclick="window.print(); document.getElementById('confirm-print').hidden = false;">{{ "Imprimir A4" if a4 else "Imprimir ticket" }}</button>
+      <button type="button" id="print-button" onclick="window.print(); document.getElementById('confirm-print').hidden = false;">{{ "Imprimir A4" if a4 else "Imprimir ticket" }}</button>
       <form id="confirm-print" action="{{ url_for('confirm_sale_print', item=d.id, section=section) }}" method="post" hidden>
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <input type="hidden" name="impresiones" value="{{ d.impresiones }}">
         <p>Confirmá cuando se haya completado la impresión.</p>
         <button type="submit">Confirmar impresión</button>
       </form>
+      {% if print_mode == 'directo' %}
+      <script>
+        window.addEventListener('load', function () {
+          document.getElementById('print-button').click();
+        });
+      </script>
+      {% endif %}
     {% endif %}
   </div>
   {% if not problem %}

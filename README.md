@@ -964,7 +964,13 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 
 ## Modelo de impresión por computadora
 
-En **Catálogo → Computadoras** configurá el **modelo de documento** de cada equipo: ticket 58 mm, ticket 80 mm u hoja A4. Al imprimir una factura, Colossus usa el modelo de la computadora del puesto asignado; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
+En **Catálogo → Computadoras** configurá:
+
+- **Impresora:** nombre de la impresora en Windows (referencia para el puesto; por ejemplo `3nStar RPT001`). Colossus aún no la selecciona sola: el navegador usa la impresora que elijas en el diálogo o la predeterminada del equipo.
+- **Modelo documento:** ticket 58 mm, ticket 80 mm u hoja A4.
+- **Modo impresión:** *Previsualizar y luego imprimir* u *Imprimir al abrir* (dispara el diálogo de impresión al abrir el comprobante; para salir sin diálogo hace falta Chrome en modo kiosk-printing y la térmica como predeterminada de Windows).
+
+Al imprimir una factura, Colossus usa el modelo/modo de la computadora del puesto asignado; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-modelo-impresion-computadoras

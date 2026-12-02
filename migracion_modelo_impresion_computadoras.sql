@@ -12,3 +12,18 @@ ALTER TABLE public.computadoras
 
 ALTER TABLE public.computadoras
     ALTER COLUMN modelo_documento SET NOT NULL;
+
+-- Vista previa en pantalla o disparar impresión al abrir el comprobante.
+ALTER TABLE public.computadoras
+    ADD COLUMN IF NOT EXISTS modo_impresion text
+        CHECK (modo_impresion IS NULL OR modo_impresion IN ('vista_previa', 'directo'));
+
+UPDATE public.computadoras
+SET modo_impresion = 'vista_previa'
+WHERE modo_impresion IS NULL;
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN modo_impresion SET DEFAULT 'vista_previa';
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN modo_impresion SET NOT NULL;

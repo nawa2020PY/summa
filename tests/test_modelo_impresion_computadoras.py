@@ -65,8 +65,11 @@ class ComputerPrintModelTest(unittest.TestCase):
         body = page.get_data(as_text=True)
         self.assertEqual(page.status_code, 200)
         self.assertIn('name="modelo_documento"', body)
+        self.assertIn('name="modo_impresion"', body)
         self.assertIn("Ticket térmico · 58 mm", body)
         self.assertIn("Hoja A4", body)
+        self.assertIn("Previsualizar y luego imprimir", body)
+        self.assertIn("Imprimir al abrir", body)
 
     def test_save_syncs_papel_width(self):
         page = self.client.get(f"/catalogo/computadoras/editar/{self.computer_a4}")
@@ -81,16 +84,19 @@ class ComputerPrintModelTest(unittest.TestCase):
             "nombre": row["nombre"],
             "impresora": "Laser",
             "modelo_documento": "ticket58",
+            "modo_impresion": "directo",
             "activo": "on",
             "version": row["version"],
         })
         self.assertIn(response.status_code, (302, 303))
         with application.connection() as db:
-            saved = db.execute("SELECT papel,modelo_documento FROM computadoras WHERE id=%s",
+            saved = db.execute("SELECT papel,modelo_documento,modo_impresion FROM computadoras WHERE id=%s",
                                (self.computer_a4,)).fetchone()
             self.assertEqual(saved["modelo_documento"], "ticket58")
             self.assertEqual(saved["papel"], 58)
-            db.execute("UPDATE computadoras SET modelo_documento='a4', papel=80, version=version+1 WHERE id=%s",
+            self.assertEqual(saved["modo_impresion"], "directo")
+            db.execute("""UPDATE computadoras SET modelo_documento='a4', papel=80,
+                          modo_impresion='vista_previa', version=version+1 WHERE id=%s""",
                        (self.computer_a4,))
             db.commit()
 
