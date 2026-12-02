@@ -217,6 +217,8 @@ function refresh() {
             if (article) {
                 row.querySelector('.pos-line-code').textContent = articleInput.dataset.code;
                 row.querySelector('.pos-line-name').textContent = articleInput.dataset.description;
+                const barcodeCell = row.querySelector('.pos-line-barcode');
+                if (barcodeCell) barcodeCell.textContent = articleInput.dataset.barcode || '—';
                 row.querySelector('.pos-line-unit').textContent = articleInput.dataset.unit;
                 row.querySelector('.pos-line-discount').textContent = formatMoney(discount);
                 row.querySelector('.pos-line-total').textContent = formatMoney(net);
@@ -295,12 +297,6 @@ function refresh() {
         document.querySelector('#pos-current-list').textContent = saleList.value
             ? saleList.selectedOptions[0].textContent : 'Sin lista asignada';
         document.querySelector('#pos-balance-label').textContent = Number(form.dataset.balance) < 0 ? 'Excedente' : 'Saldo pendiente';
-        const registered = Array.from(document.querySelectorAll('#payments .line')).filter(row => {
-            return !row.querySelector('select').disabled && row.querySelector('select').value;
-        });
-        document.querySelector('#pos-payment-summary').textContent = 'Pagos · ' + (registered.length
-            ? registered.map(row => row.querySelector('select').selectedOptions[0].textContent + ' ' + code + ' ' + formatMoney(Number(row.querySelector('[name="importe"]').value))).join(' · ')
-            : 'Sin pagos registrados');
     }
     numericPrecision.refresh(form);
     if (storedPurchase) return;

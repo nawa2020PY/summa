@@ -71,7 +71,10 @@ class PosLayoutCustomerTest(unittest.TestCase):
         self.assertIn('id="show-pos-payments"', page)
         self.assertIn('id="show-pos-payment-review"', page)
         self.assertIn("Ver pagos", page)
-        self.assertIn('id="pos-payment-summary"', page)
+        self.assertNotIn('id="pos-payment-summary"', page)
+        self.assertIn("Código de Barra", page)
+        self.assertIn("Monto IVA", page)
+        self.assertIn('class="pos-checkout"', page)
         self.assertNotIn("Ver / quitar", page)
         self.assertIn("pos-scan-actions", page)
         # Acciones operativas arriba, junto al código

@@ -253,7 +253,7 @@
 <div data-purchase-panel="articles" {% if original %}data-panel="articles"{% endif %}>
 {% endif %}
 <section class="card pos-items {{ 'sale-article-list sticky-article-table credit-article-list' if original else 'sale-article-list' if tabbed_sale else 'purchase-article-list' if sticky_articles else 'table-wrap' }}{% if tabbed_details %} invoice-article-list{% endif %}" aria-label="Artículos">{% if not tabbed_details %}<h2>Artículos</h2>{% endif %}
-{% if quick %}<p id="price-warning" class="alert" role="status" hidden>Hay artículos sin precio activo en la lista seleccionada.</p><div class="pos-line-head"><span>Código</span><span>Nombre</span><span>Unidad</span><span>Cantidad</span><span>Precio unitario</span><span>Descuento</span><span>Total línea</span><span>Acciones</span></div><div class="pos-items-scroll">{% endif %}
+{% if quick %}<p id="price-warning" class="alert" role="status" hidden>Hay artículos sin precio activo en la lista seleccionada.</p><div class="pos-line-head"><span>Código</span><span>Nombre</span><span>Código de Barra</span><span>Unidad</span><span>Cantidad</span><span>Precio unitario</span><span>Descuento</span><span>Total línea</span><span>Acciones</span></div><div class="pos-items-scroll">{% endif %}
 {% if original %}
 <div class="sale-article-sticky sale-article-actions credit-article-actions">
     <button type="button" class="secondary" data-add="articles">Agregar artículo sin stock</button>
@@ -274,7 +274,14 @@
 {% if sticky_articles %}<div class="sale-article-sticky">
     {% if not viewing and not order %}<div class="sale-article-actions"><button type="button" class="secondary" data-add="articles">{{ 'Agregar fila' if tabbed_sale else 'Agregar línea' }}</button></div>{% endif %}
 {% endif %}
-{% if not quick %}<div class="entry-line entry-head"><span>Código</span><span>Nombre</span>{% if tabbed_details %}<span>Cod. Barra</span>{% endif %}<span>Unidad</span><span>Cantidad</span><span>{{'Costo unitario con IVA' if kind=='Compra' else 'Precio' if tabbed_sale else 'Precio unitario'}}</span>{% if tabbed_sale %}<span>Desc. (%)</span><span>Total neto</span>{% endif %}{% if kind == "Compra" %}<span>Total de la fila</span>{% endif %}<span>{{"" if viewing else "Acciones"}}</span></div>{% endif %}{% if sticky_articles %}</div>{% endif %}<div id="articles"></div>{% if quick %}<p id="pos-empty-lines">Escaneá un código o buscá un artículo.</p></div>{% elif not viewing and not order and not sticky_articles %}<button type="button" class="secondary" data-add="articles">Agregar línea</button>{% endif %}{% endif %}</section>
+{% if not quick %}<div class="entry-line entry-head"><span>Código</span><span>Nombre</span>{% if tabbed_details %}<span>Cod. Barra</span>{% endif %}<span>Unidad</span><span>Cantidad</span><span>{{'Costo unitario con IVA' if kind=='Compra' else 'Precio' if tabbed_sale else 'Precio unitario'}}</span>{% if tabbed_sale %}<span>Desc. (%)</span><span>Total neto</span>{% endif %}{% if kind == "Compra" %}<span>Total de la fila</span>{% endif %}<span>{{"" if viewing else "Acciones"}}</span></div>{% endif %}{% if sticky_articles %}</div>{% endif %}<div id="articles"></div>{% if quick %}<p id="pos-empty-lines">Escaneá un código o buscá un artículo.</p></div>
+<section class="pos-checkout" aria-label="Totales">
+    <div><span>Unidades</span><strong id="pos-units">0</strong></div>
+    <div><span>Monto IVA</span><strong id="pos-tax">PYG 0</strong></div>
+    <div><span id="pos-balance-label">Saldo pendiente</span><strong id="pending">PYG 0</strong></div>
+    <div class="pos-grand-total"><span>Total</span><strong id="total">PYG 0</strong></div>
+</section>
+{% elif not viewing and not order and not sticky_articles %}<button type="button" class="secondary" data-add="articles">Agregar línea</button>{% endif %}{% endif %}</section>
 {% if quick %}</div>{% endif %}
 {% if tabbed_details %}</div>
 {% if purchase_accounting %}
@@ -355,15 +362,7 @@
 </div>
 {% endif %}
 {% if local_code %}<p>Conversión registrada: {{purchase.conversion|lower}} por {{purchase.tasa_aplicada.normalize()|string}} · {{local_code.codigo}} {{purchase.total_local|amount(local_code.codigo)}}</p>{% endif %}
-{% if quick %}
-<p id="pos-payment-summary">Pagos · Sin pagos registrados</p>
-<section class="pos-checkout" aria-label="Totales">
-    <div><span>Unidades</span><strong id="pos-units">0</strong></div>
-    <div><span>IVA incluido</span><strong id="pos-tax">PYG 0</strong></div>
-    <div><span id="pos-balance-label">Saldo pendiente</span><strong id="pending">PYG 0</strong></div>
-    <div class="pos-grand-total"><span>Total</span><strong id="total">PYG 0</strong></div>
-</section>
-{% elif not tabbed_details %}
+{% if not quick and not tabbed_details %}
 <section class="card total"><div><span>{{"Total" if viewing else "Total estimado"}}</span><strong id="total">{% if viewing %}{% set code = (opt.monedas|selectattr("id","eq",purchase.moneda)|first).codigo %}{{code}} {{purchase.total|amount(code)}}{% else %}Gs. 0{% endif %}</strong><span id="pending"></span></div></section>
 {% endif %}
 {% endmacro %}
@@ -388,7 +387,7 @@
     <td><button type="button" class="row-action edit-record remove" aria-label="Quitar artículo" title="Quitar artículo">⌫</button></td>
 </tr></template>
 {% else %}
-<template id="articles-row"><div class="line article{% if not quick %} entry-line{% endif %}" {% if not quick %}data-article-picker{% endif %}>{% if quick %}<span class="pos-line-code"></span><span class="pos-line-name"></span><span class="pos-line-unit"></span>{% endif %}{% if quick %}<input type="hidden" name="articulo" hidden>{% else %}{{article_columns(show_barcode=tabbed_details)}}{% endif %}
+<template id="articles-row"><div class="line article{% if not quick %} entry-line{% endif %}" {% if not quick %}data-article-picker{% endif %}>{% if quick %}<span class="pos-line-code"></span><span class="pos-line-name"></span><span class="pos-line-barcode"></span><span class="pos-line-unit"></span>{% endif %}{% if quick %}<input type="hidden" name="articulo" hidden>{% else %}{{article_columns(show_barcode=tabbed_details)}}{% endif %}
 {% if order %}<input type="hidden" name="orden_compra_linea">{% endif %}<label><input aria-label="Cantidad" type="number" min=".001" step=".001" name="cantidad"></label><label><input aria-label="Precio unitario" name="costo" type="number" min="0" step="1" {% if kind!='Compra' %}readonly{% endif %}></label>
 {% if kind == "Compra" %}<output class="purchase-line-total" aria-label="Total de la fila"></output>{% endif %}
 {% if quick %}<output class="pos-line-discount"></output><output class="pos-line-total"></output>{% elif tabbed_sale %}<output class="sale-line-discount" aria-label="Porcentaje de descuento"></output><output class="sale-line-total" aria-label="Total de la fila"></output>{% endif %}{% if not viewing %}<button type="button" class="row-action edit-record remove" aria-label="Quitar artículo" title="Quitar artículo">⌫</button>{% endif %}</div></template>
@@ -458,7 +457,7 @@
                 <input id="pos-payment-total" type="text" readonly tabindex="-1" aria-label="Total a pagar">
             </label>
             <label class="pos-cash-tendered">Monto entregado
-                <input id="pos-payment-tendered" type="number" inputmode="decimal" aria-label="Monto entregado">
+                <input id="pos-payment-tendered" type="text" inputmode="numeric" autocomplete="off" aria-label="Monto entregado">
             </label>
             <label class="pos-cash-change">Vuelto
                 <input id="pos-payment-change" type="text" readonly tabindex="-1" aria-label="Vuelto">
@@ -612,8 +611,8 @@
 <script id="prices" type="application/json">{{catalog|tojson}}</script>
 {% if tabbed_sale %}<script src="{{url_for('static',filename='sale-discounts.js',v='1.20.148')}}" defer></script>{% endif %}
 {% if sale_cheques %}<script src="{{ url_for('static',filename='sale-cheques.js',v='4') }}" data-invoice="{{ sale.id if sale else '' }}" data-cheques-url="{{ url_for('sale_cheque_choices') }}" data-new-url="{{ url_for('edit',table='cheques_clientes') }}" data-medium="{{ cheque_medium }}" defer></script>{% endif %}
-<script src="{{url_for('static',filename='document.js', v='1.20.258')}}" defer></script>
+<script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.28.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.24.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.28.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.25.0')}}" defer></script>{% endif %}
 {% endblock %}

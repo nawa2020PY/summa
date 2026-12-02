@@ -150,8 +150,49 @@
         node.toggleAttribute('hidden', hide);
     }
 
+    function parseGroupedAmount(text) {
+        const raw = String(text ?? '').trim();
+        if (!raw) return NaN;
+        let normalized = raw;
+        if (normalized.includes(',')) {
+            normalized = normalized.replaceAll('.', '').replace(',', '.');
+        } else if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(normalized)) {
+            normalized = normalized.replaceAll('.', '').replace(',', '.');
+        } else {
+            normalized = normalized.replace(/[^\d.,]/g, '');
+            if (normalized.includes(',')) normalized = normalized.replaceAll('.', '').replace(',', '.');
+            else if ((normalized.match(/\./g) || []).length > 1) normalized = normalized.replaceAll('.', '');
+        }
+        const value = Number(normalized);
+        return Number.isFinite(value) ? value : NaN;
+    }
+
+    function formatGroupedAmount(value) {
+        if (!(value >= 0) || !Number.isFinite(value)) return '';
+        return numericPrecision.format(value, scalePlaces());
+    }
+
+    function tenderedAmount() {
+        return parseGroupedAmount(tendered?.value);
+    }
+
+    function formatTenderedInput() {
+        if (!tendered) return;
+        const places = scalePlaces();
+        const caretFromEnd = tendered.value.length - (tendered.selectionEnd ?? tendered.value.length);
+        if (places === 0) {
+            const digits = tendered.value.replace(/\D/g, '');
+            tendered.value = digits === '' ? '' : formatGroupedAmount(Number(digits));
+        } else {
+            const given = parseGroupedAmount(tendered.value);
+            if (Number.isFinite(given) && given >= 0) tendered.value = formatGroupedAmount(given);
+        }
+        const pos = Math.max(0, tendered.value.length - caretFromEnd);
+        try { tendered.setSelectionRange(pos, pos); } catch { /* ignore */ }
+    }
+
     function cashChange() {
-        const given = Number(tendered.value);
+        const given = tenderedAmount();
         if (!(given > 0) || !(cashTotal > 0) || given <= cashTotal) return 0;
         return given - cashTotal;
     }
@@ -353,9 +394,7 @@
         showEntry();
         if (isCash(type)) {
             totalField.value = displayChange(cashTotal);
-            tendered.step = pos.dataset.amountStep;
-            tendered.min = amount.step;
-            tendered.value = amount.max;
+            tendered.value = formatGroupedAmount(Number(amount.max));
             refreshCashChange();
             tendered.focus();
             tendered.select();
@@ -392,6 +431,7 @@
 
     tendered?.addEventListener('input', () => {
         entryStatus.textContent = '';
+        formatTenderedInput();
         refreshCashChange();
     });
     tendered?.addEventListener('keydown', event => {
@@ -479,7 +519,7 @@
         let cardMeta = {metodo: '', cuotas: '0', last4: '', cupon: ''};
         if (isCash(chosen)) {
             payAmount = cashTotal;
-            const given = Number(tendered.value);
+            const given = tenderedAmount();
             if (!(payAmount > 0) || payAmount > balance()) {
                 entryStatus.textContent = 'Revisá el total a pagar.';
                 return;

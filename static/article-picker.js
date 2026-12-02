@@ -25,6 +25,7 @@ const articlePicker = (() => {
         field.value = article?.id ?? '';
         field.dataset.code = article?.codigo ?? '';
         field.dataset.description = article?.nombre ?? '';
+        field.dataset.barcode = article?.barras ?? '';
         field.dataset.unit = article?.unidad ?? '';
         const quantity = field.closest('tr, .line')?.querySelector('[name="cantidad"]');
         if (quantity && article) {
