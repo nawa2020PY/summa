@@ -91,6 +91,11 @@ class PosScaleBarcodeTest(unittest.TestCase):
         kretz = application.parse_scale_barcode("2200123155009", "importe")
         self.assertEqual(kretz["plu"], PLU)
         self.assertEqual(kretz["importe"], Decimal("15500"))
+        # Etiqueta real con prefijo 25 (Por Peso).
+        sample = application.parse_scale_barcode("2511698013008", "peso")
+        self.assertEqual(sample["plu"], "11698")
+        self.assertEqual(sample["cantidad"], Decimal("1.300"))
+        self.assertIsNone(application.parse_scale_barcode("2511698013008", "importe"))
 
     def test_search_weight_barcode_uses_company_type(self):
         response = self.client.get("/articulos/buscar", query_string={

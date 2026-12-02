@@ -263,6 +263,9 @@ CHOICES["venta_tipo_codigo_balanza"] = ["peso", "importe"]
 CHOICES["tipo_codigo_balanza"] = ["peso", "importe"]
 SCALE_CONFIG_LABELS = {"empresa": "Por Empresa", "sucursal": "Por Sucursal"}
 SCALE_BARCODE_TYPE_LABELS = {"peso": "Por Peso", "importe": "Por Importe"}
+# Por Peso: 20/21 y otros 2x de peso (p. ej. 25). 22/23 quedan para Por Importe.
+SCALE_WEIGHT_PREFIXES = {"20", "21", "24", "25", "26", "27", "28", "29"}
+SCALE_AMOUNT_PREFIXES = {"22", "23"}
 
 CHOICES.update(tipo=["Crédito","Cuotas"], condicion_venta=["Contado","Crédito","Cuotas"],
                para_convertir=["Multiplicar","Dividir"])
@@ -8241,8 +8244,8 @@ def looks_like_scale_barcode(value):
 def parse_scale_barcode(value, barcode_type=None):
     """Decodifica EAN-13 de balanza según tipo Por Peso o Por Importe.
 
-    Por Peso: prefijo 20/21 + PLU(5) + peso(5, milésimas de kg) + DV.
-    Por Importe: prefijo 22/23 (o 2+PLU6) + importe(5) + DV.
+    Por Peso: prefijo 20/21/24-29 + PLU(5) + peso(5, milésimas de kg) + DV.
+    Por Importe: prefijo 22/23 (o 2+PLU6 si no es prefijo de peso) + importe(5) + DV.
     """
     digits = re.sub(r"\D", "", value or "")
     if len(digits) != 13 or not digits.startswith("2"):
@@ -8250,8 +8253,9 @@ def parse_scale_barcode(value, barcode_type=None):
     if digits[12] != ean13_check_digit(digits[:12]):
         return None
     barcode_type = barcode_type or sale_scale_barcode_type()
+    prefix = digits[:2]
     if barcode_type == "peso":
-        if digits[:2] not in ("20", "21"):
+        if prefix not in SCALE_WEIGHT_PREFIXES:
             return None
         plu = digits[2:7]
         weight = (Decimal(digits[7:12]) / Decimal(1000)).quantize(Decimal("0.001"))
@@ -8260,9 +8264,9 @@ def parse_scale_barcode(value, barcode_type=None):
         return {"tipo": "peso", "plu": plu, "cantidad": weight, "importe": None,
                 "codigo": digits}
     if barcode_type == "importe":
-        if digits[:2] in ("22", "23"):
+        if prefix in SCALE_AMOUNT_PREFIXES:
             plu = digits[2:7]
-        elif digits[:2] not in ("20", "21"):
+        elif prefix not in SCALE_WEIGHT_PREFIXES:
             # Prefijo 2 con PLU de 6 dígitos (misma trama que 22+PLU5).
             plu = digits[1:7]
         else:

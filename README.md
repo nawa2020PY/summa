@@ -1087,8 +1087,9 @@ el POS sigue descontando en la factura como hasta ahora.
 
 Hay dos tipos de código de barras de balanza:
 
-- **Por Peso** — prefijos habituales `20`/`21`; el dato variable es el peso y el
-  POS calcula el importe con el precio del artículo.
+- **Por Peso** — prefijos `20`/`21`/`24`–`29` (p. ej. `25`); el dato variable es
+  el peso y el POS calcula el importe con el precio del artículo
+  (ejemplo `2511698013008` → PLU `11698`, peso `1,300`).
 - **Por Importe** — prefijos habituales `22`/`23`/`2`; el dato variable ya es el
   total (ejemplo Kretz `2200123155009` → PLU `00123`, importe `15500`).
 
