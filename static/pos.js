@@ -28,8 +28,16 @@
         document.removeEventListener('pointerdown', requestFullscreenOnce, true);
         document.removeEventListener('keydown', requestFullscreenOnce, true);
     };
-    document.addEventListener('pointerdown', requestFullscreenOnce, true);
-    document.addEventListener('keydown', requestFullscreenOnce, true);
+    function keepPosFullscreenOnInteraction() {
+        document.addEventListener('pointerdown', requestFullscreenOnce, true);
+        document.addEventListener('keydown', requestFullscreenOnce, true);
+    }
+    keepPosFullscreenOnInteraction();
+    // Si el navegador sale de pantalla completa (p. ej. Escape), volver a pedirla
+    // en la próxima interacción mientras el POS siga abierto.
+    document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement) keepPosFullscreenOnInteraction();
+    });
     const dialog = document.getElementById('customer-search');
     const nameInput = document.getElementById('customer-name');
     const resultList = document.getElementById('customer-results');
@@ -359,7 +367,7 @@
                 return;
             }
             if (result.pos_guardada) {
-                showSaleSaved(result.pos_guardada, result.url || '/pos');
+                showSaleSaved(result.pos_guardada);
                 return;
             }
             if (result.url) {
@@ -408,25 +416,50 @@
     syncCreateExempt();
 
     const savedDialog = document.getElementById('pos-sale-saved');
-    let savedNextUrl = savedDialog?.dataset.nextUrl || '/pos';
     let savedCloseBound = false;
+
+    function closeOpenPosDialogs() {
+        for (const id of ['pos-payments', 'pos-payment-types', 'pos-payment-review', 'pos-payment-delete-confirm', 'customer-search', 'pos-create-customer', 'article-search']) {
+            const openDialog = document.getElementById(id);
+            if (openDialog?.open) openDialog.close();
+        }
+    }
+
+    function resetPosForNextSale() {
+        closeOpenPosDialogs();
+        document.getElementById('articles')?.replaceChildren();
+        document.getElementById('payments')?.replaceChildren();
+        if (pos.elements.solicitud && window.crypto?.randomUUID) {
+            pos.elements.solicitud.value = crypto.randomUUID();
+        }
+        selectCustomer(null);
+        if (scan) scan.value = '';
+        if (scanStatus) scanStatus.textContent = '';
+        if (confirmStatus) confirmStatus.textContent = '';
+        pos.classList.remove('payments-open');
+        paymentsButton.hidden = document.getElementById('payment-panel')?.hidden ?? true;
+        pos.dispatchEvent(new Event('input', {bubbles: true}));
+        const cleanUrl = savedDialog?.dataset.nextUrl || '/pos';
+        if (window.location.pathname + window.location.search !== cleanUrl) {
+            try { history.replaceState(null, '', cleanUrl); } catch { /* ignore */ }
+        }
+        focusArticleField();
+        void enterPosFullscreen();
+        keepPosFullscreenOnInteraction();
+    }
 
     function bindSavedClose() {
         if (!savedDialog || savedCloseBound) return;
         savedCloseBound = true;
         savedDialog.addEventListener('close', () => {
-            // Navegar solo al aceptar: evita salir de pantalla completa durante el mensaje.
-            window.location.assign(savedNextUrl || '/pos');
+            // Sin navegación: recargar /pos sale de F11. Se reinicia la venta en la misma página.
+            resetPosForNextSale();
         });
     }
 
-    function showSaleSaved(info, nextUrl) {
-        if (!savedDialog) {
-            if (nextUrl) window.location.assign(nextUrl);
-            return;
-        }
+    function showSaleSaved(info) {
+        if (!savedDialog) return;
         bindSavedClose();
-        savedNextUrl = nextUrl || savedDialog.dataset.nextUrl || '/pos';
         const title = document.getElementById('pos-sale-saved-title');
         const number = document.getElementById('pos-sale-saved-number');
         const changeLine = document.getElementById('pos-sale-saved-change');
@@ -461,6 +494,6 @@
     if (savedDialog?.dataset.openOnLoad === '1') {
         showSaleSaved({
             numero: document.getElementById('pos-sale-saved-number')?.textContent || ''
-        }, savedDialog.dataset.nextUrl || '/pos');
+        });
     }
 })();
