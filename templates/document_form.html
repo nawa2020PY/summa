@@ -60,9 +60,13 @@
 {% if not pos_depot %}<p class="alert">Configurá un depósito activo de esta sucursal en la ficha del usuario para facturar.</p>{% endif %}
 <div class="pos-scan">
     <div class="pos-scan-input"><label for="pos-barcode">Código de artículo <kbd>F2</kbd></label>
-    <div class="quick-inline"><input id="pos-barcode" autocomplete="off" autofocus placeholder="Tipeá o escaneá un código"><button type="button" id="add-barcode">Agregar</button></div></div>
-    <button type="button" id="find-article" class="secondary">Buscar artículo <kbd>F3</kbd></button>
-    <button type="button" class="secondary" id="find-name">Buscar cliente <kbd>F4</kbd></button>
+    <input id="pos-barcode" autocomplete="off" autofocus placeholder="Tipeá o escaneá un código"></div>
+    <div class="pos-scan-actions">
+        <button type="button" id="find-article" class="secondary">Buscar artículo <kbd>F3</kbd></button>
+        <button type="button" class="secondary" id="find-name">Buscar cliente <kbd>F4</kbd></button>
+        <button type="button" class="secondary" id="create-customer">Crear cliente <kbd>F5</kbd></button>
+        <button id="show-pos-payments" type="button" aria-haspopup="dialog" aria-controls="pos-payments">Pagos <kbd>F8</kbd></button>
+    </div>
 </div>
 <p id="pos-scan-status" role="status"></p>
 <div class="pos-main-grid">
@@ -243,7 +247,7 @@
 <div data-purchase-panel="articles" {% if original %}data-panel="articles"{% endif %}>
 {% endif %}
 <section class="card pos-items {{ 'sale-article-list sticky-article-table credit-article-list' if original else 'sale-article-list' if tabbed_sale else 'purchase-article-list' if sticky_articles else 'table-wrap' }}{% if tabbed_details %} invoice-article-list{% endif %}" aria-label="Artículos">{% if not tabbed_details %}<h2>Artículos</h2>{% endif %}
-{% if quick %}<p id="price-warning" class="alert" role="status" hidden>Hay artículos sin precio activo en la lista seleccionada.</p><div class="pos-line-head"><span>Código</span><span>Nombre</span><span>Unidad</span><span>Cantidad</span><span>Precio unitario</span><span>Descuento</span><span>Total línea</span><span>Acciones</span></div>{% endif %}
+{% if quick %}<p id="price-warning" class="alert" role="status" hidden>Hay artículos sin precio activo en la lista seleccionada.</p><div class="pos-line-head"><span>Código</span><span>Nombre</span><span>Unidad</span><span>Cantidad</span><span>Precio unitario</span><span>Descuento</span><span>Total línea</span><span>Acciones</span></div><div class="pos-items-scroll">{% endif %}
 {% if original %}
 <div class="sale-article-sticky sale-article-actions credit-article-actions">
     <button type="button" class="secondary" data-add="articles">Agregar artículo sin stock</button>
@@ -264,7 +268,7 @@
 {% if sticky_articles %}<div class="sale-article-sticky">
     {% if not viewing and not order %}<div class="sale-article-actions"><button type="button" class="secondary" data-add="articles">{{ 'Agregar fila' if tabbed_sale else 'Agregar línea' }}</button></div>{% endif %}
 {% endif %}
-{% if not quick %}<div class="entry-line entry-head"><span>Código</span><span>Nombre</span>{% if tabbed_details %}<span>Cod. Barra</span>{% endif %}<span>Unidad</span><span>Cantidad</span><span>{{'Costo unitario con IVA' if kind=='Compra' else 'Precio' if tabbed_sale else 'Precio unitario'}}</span>{% if tabbed_sale %}<span>Desc. (%)</span><span>Total neto</span>{% endif %}{% if kind == "Compra" %}<span>Total de la fila</span>{% endif %}<span>{{"" if viewing else "Acciones"}}</span></div>{% endif %}{% if sticky_articles %}</div>{% endif %}<div id="articles"></div>{% if quick %}<p id="pos-empty-lines">Escaneá un código o buscá un artículo.</p>{% elif not viewing and not order and not sticky_articles %}<button type="button" class="secondary" data-add="articles">Agregar línea</button>{% endif %}{% endif %}</section>
+{% if not quick %}<div class="entry-line entry-head"><span>Código</span><span>Nombre</span>{% if tabbed_details %}<span>Cod. Barra</span>{% endif %}<span>Unidad</span><span>Cantidad</span><span>{{'Costo unitario con IVA' if kind=='Compra' else 'Precio' if tabbed_sale else 'Precio unitario'}}</span>{% if tabbed_sale %}<span>Desc. (%)</span><span>Total neto</span>{% endif %}{% if kind == "Compra" %}<span>Total de la fila</span>{% endif %}<span>{{"" if viewing else "Acciones"}}</span></div>{% endif %}{% if sticky_articles %}</div>{% endif %}<div id="articles"></div>{% if quick %}<p id="pos-empty-lines">Escaneá un código o buscá un artículo.</p></div>{% elif not viewing and not order and not sticky_articles %}<button type="button" class="secondary" data-add="articles">Agregar línea</button>{% endif %}{% endif %}</section>
 {% if quick %}</div>{% endif %}
 {% if tabbed_details %}</div>
 {% if purchase_accounting %}
@@ -352,7 +356,6 @@
     <div><span>IVA incluido</span><strong id="pos-tax">PYG 0</strong></div>
     <div><span id="pos-balance-label">Saldo pendiente</span><strong id="pending">PYG 0</strong></div>
     <div class="pos-grand-total"><span>Total</span><strong id="total">PYG 0</strong></div>
-    <button id="show-pos-payments" type="button" aria-haspopup="dialog" aria-controls="pos-payments">Pagos <kbd>F8</kbd></button>
 </section>
 <div class="pos-actions">
     <a data-exit-pos href="{{url_for('listing',section='ventas')}}">Volver a facturas</a>
@@ -456,6 +459,41 @@
     <p id="customer-search-status" role="status"></p>
     <ul id="customer-results"></ul>
 </dialog>
+<dialog id="pos-create-customer" class="pos-create-customer-dialog" data-url="{{url_for('pos_create_customer')}}"
+        aria-labelledby="pos-create-customer-title">
+    <div class="quick-dialog-heading">
+        <h2 id="pos-create-customer-title">Crear cliente</h2>
+        <button type="button" class="secondary" id="close-create-customer" aria-label="Cerrar">×</button>
+    </div>
+    <form id="pos-create-customer-form">
+        <label>Tipo de documento
+            <select id="pos-new-doc-type" name="tipo_documento" required>
+                {% for value in ['CI','RUC','Diplomático'] %}
+                <option value="{{ value }}"{% if value == 'RUC' %} selected{% endif %}>{{ value }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>Documento<input id="pos-new-document" name="documento" required maxlength="80" autocomplete="off"></label>
+        <label>Nombre<input id="pos-new-name" name="nombre" required maxlength="120" autocomplete="organization"></label>
+        <label>Dirección<input id="pos-new-address" name="direccion" maxlength="200" autocomplete="street-address"></label>
+        <label>Correo electrónico<input id="pos-new-email" name="correo" type="email" maxlength="120" autocomplete="email"></label>
+        <label>Teléfono<input id="pos-new-phone" name="telefono" maxlength="40" autocomplete="tel"></label>
+        <label>Exento<input id="pos-new-exempt" readonly tabindex="-1" value="No"></label>
+        <label>Lista de precios
+            <input readonly tabindex="-1" value="{{ pos_customer_defaults.lista_nombre or 'Sin lista en Opciones/Ventas' }}">
+            <input type="hidden" name="lista_precio" value="{{ pos_customer_defaults.lista_id or '' }}">
+        </label>
+        <label>Grupo
+            <input readonly tabindex="-1" value="{{ pos_customer_defaults.grupo_nombre or 'Sin grupo del cliente ocasional' }}">
+            <input type="hidden" name="grupo" value="{{ pos_customer_defaults.grupo_id or '' }}">
+        </label>
+        <p id="pos-create-customer-status" role="status"></p>
+        <div class="pos-create-customer-actions">
+            <button type="submit" class="action-save">Guardar</button>
+            <button type="button" class="action-cancel" id="cancel-create-customer">Cancelar</button>
+        </div>
+    </form>
+</dialog>
 {% if pos_saved %}
 <dialog id="pos-sale-saved" class="pos-saved-dialog" aria-labelledby="pos-sale-saved-title"
         data-next-url="{{ url_for('quick_sale') }}">
@@ -508,5 +546,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.251')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.17.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.16.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.18.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.16.0')}}" defer></script>{% endif %}
 {% endblock %}

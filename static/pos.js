@@ -32,6 +32,7 @@
             option.dataset.exento = customer.exento ? '1' : '0';
             option.dataset.priceList = customer.lista_precio ?? '';
             option.dataset.document = customer.documento ?? '';
+            option.dataset.documentType = customer.tipo_documento ?? '';
             customers.add(option);
         } else if (initialCustomer) {
             const option = initialCustomer.cloneNode(true);
@@ -184,7 +185,6 @@
     enter(scan, addBarcode);
     enter(documentInput, findDocument);
     enter(nameInput, findName);
-    document.getElementById('add-barcode').addEventListener('click', addBarcode);
     document.getElementById('find-document').addEventListener('click', findDocument);
     document.getElementById('find-name').addEventListener('click', () => {
         if (pendingSearch) pendingSearch.abort();
@@ -200,6 +200,54 @@
         if (pendingSearch) pendingSearch.abort();
     });
     document.getElementById('clear-customer').addEventListener('click', () => selectCustomer(null));
+
+    const createDialog = document.getElementById('pos-create-customer');
+    const createForm = document.getElementById('pos-create-customer-form');
+    const createStatus = document.getElementById('pos-create-customer-status');
+    const createDocType = document.getElementById('pos-new-doc-type');
+    const createExempt = document.getElementById('pos-new-exempt');
+    function syncCreateExempt() {
+        createExempt.value = createDocType.value === 'Diplomático' ? 'Sí' : 'No';
+    }
+    function openCreateCustomer() {
+        createStatus.textContent = '';
+        createForm.reset();
+        createDocType.value = 'RUC';
+        syncCreateExempt();
+        createDialog.showModal();
+        document.getElementById('pos-new-document').focus();
+    }
+    function closeCreateCustomer() {
+        if (createDialog.open) createDialog.close();
+        scan.focus();
+    }
+    createDocType.addEventListener('change', syncCreateExempt);
+    document.getElementById('create-customer').addEventListener('click', openCreateCustomer);
+    document.getElementById('close-create-customer').addEventListener('click', closeCreateCustomer);
+    document.getElementById('cancel-create-customer').addEventListener('click', closeCreateCustomer);
+    createForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        createStatus.textContent = 'Guardando…';
+        const body = new URLSearchParams(new FormData(createForm));
+        body.set('csrf', pos.elements.csrf.value);
+        try {
+            const response = await fetch(createDialog.dataset.url, {
+                method: 'POST',
+                headers: {Accept: 'application/json'},
+                body
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                createStatus.textContent = payload.error || 'No se pudo crear el cliente.';
+                return;
+            }
+            selectCustomer(payload.cliente);
+            if (payload.cliente?.aviso) scanStatus.textContent = payload.cliente.aviso;
+            closeCreateCustomer();
+        } catch {
+            createStatus.textContent = 'No se pudo crear el cliente.';
+        }
+    });
     const confirmStatus = document.getElementById('pos-confirm-status');
     function showConfirmStatus(message) {
         if (confirmStatus) confirmStatus.textContent = message || '';
@@ -258,7 +306,13 @@
             return;
         }
         if (event.ctrlKey || event.shiftKey) return;
-        const actions = {F2:() => scan.focus(),F3:openArticles,F4:() => document.getElementById('find-name').click(),F8:() => paymentsButton.click()};
+        const actions = {
+            F2:() => scan.focus(),
+            F3:openArticles,
+            F4:() => document.getElementById('find-name').click(),
+            F5:openCreateCustomer,
+            F8:() => paymentsButton.click()
+        };
         if (actions[event.key]) {
             event.preventDefault();
             actions[event.key]();
@@ -266,6 +320,7 @@
     });
     paymentsButton.hidden = document.getElementById('payment-panel').hidden;
     displayCustomer();
+    syncCreateExempt();
 
     const savedDialog = document.getElementById('pos-sale-saved');
     if (savedDialog) {

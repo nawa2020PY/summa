@@ -6094,6 +6094,72 @@ def pos_customers():
     return response
 
 
+def pos_customer_create_defaults():
+    """Lista desde Opciones/Ventas; grupo desde el cliente ocasional de esas opciones."""
+    sale_options = company_sale_options(branch=(g.box or {}).get("sucursal"))
+    lista_id = sale_options.get("lista_precio") if sale_options else None
+    lista = one("SELECT id,nombre FROM listas_precios WHERE id=%s AND activo", lista_id) if lista_id else None
+    grupo = None
+    occasional_id = occasional_sale_customer()
+    if occasional_id and g.get("article_options"):
+        grupo = one("""SELECT g.id, g.codigo, g.descripcion
+                       FROM clientes c JOIN grupos_clientes g
+                         ON g.id=c.grupo AND (g.empresa_id IS NOT DISTINCT FROM c.empresa_id)
+                       WHERE c.id=%s AND g.activo""", occasional_id)
+    return {
+        "lista_id": lista["id"] if lista else None,
+        "lista_nombre": lista["nombre"] if lista else None,
+        "grupo_id": grupo["id"] if grupo else None,
+        "grupo_nombre": (f"{grupo['codigo']} · {grupo['descripcion']}" if grupo else None),
+    }
+
+
+@app.post("/pos/clientes/crear")
+def pos_create_customer():
+    if not g.box:
+        abort(403)
+    g.inline_save = True
+    defaults = pos_customer_create_defaults()
+    doc_type = field("tipo_documento")
+    document = field("documento")
+    name = field("nombre")
+    if doc_type not in CHOICES["tipo_documento"] or not document or not name:
+        raise ValueError("Completá tipo de documento, documento y nombre.")
+    if len(name) > 120 or len(document) > 80:
+        raise ValueError("Revisá la longitud del nombre o del documento.")
+    corrected_ruc = False
+    if doc_type == "RUC":
+        document, corrected_ruc = normalize_ruc(document)
+    address = (field("direccion") or "")[:200] or None
+    email = (field("correo") or "")[:120] or None
+    phone = (field("telefono") or "")[:40] or None
+    if email and "@" not in email:
+        raise ValueError("Ingresá un correo electrónico válido.")
+    lista_id = defaults["lista_id"]
+    grupo_id = defaults["grupo_id"]
+    if lista_id and not one("SELECT 1 FROM listas_precios WHERE id=%s AND activo", lista_id):
+        raise ValueError("Configurá una lista de precios activa en Opciones → Ventas.")
+    if g.get("article_options") and grupo_id and not one(
+        "SELECT 1 FROM grupos_clientes WHERE id=%s AND activo", grupo_id
+    ):
+        raise ValueError("El grupo del cliente ocasional de Opciones → Ventas no está activo.")
+    if one("SELECT 1 FROM clientes WHERE empresa_id=%s AND documento=%s", g.user["empresa"], document):
+        raise ValueError("Ya existe un cliente con ese documento.")
+    created = one("""INSERT INTO clientes(nombre,tipo_documento,documento,direccion,telefono,correo,
+                         lista_precio,grupo,activo,creado_en,creado_por)
+                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s,true,now(),%s)
+                     RETURNING id,nombre,documento,tipo_documento,exento,lista_precio""",
+                  name, doc_type, document, address, phone, email,
+                  lista_id, grupo_id if g.get("article_options") else None, g.user["usuario"])
+    g.db.commit()
+    payload = dict(created)
+    if corrected_ruc:
+        payload["aviso"] = f"Se corrigió el dígito verificador: {document}."
+    response = make_response({"cliente": payload})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def discount_pending_orders():
     if not g.article_options:
         return False
@@ -7581,6 +7647,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         pos_saved = one("""SELECT id,numero_legal,numero,total,aprobado FROM documentos
                            WHERE id=%s AND tipo='Venta' AND sucursal=%s AND aprobado AND NOT anulado""",
                         saved_id, branch)
+    pos_customer_defaults = pos_customer_create_defaults() if quick else {}
     return render_template("document_form.html", benefit_installed=benefit_installed, benefit_choices=benefit_choices, benefit_default=benefit_default, cheque_medium=(one("SELECT id FROM medios_pago WHERE nombre='Cheque'") or {}).get("id"), sale_cheques=kind == "Venta" and not quick and not viewing and sale_cheques_installed() and can_list("cheques_clientes"), sales_channels=sales_channel_options() if kind == "Venta" else [],
                            sales_channel_default=(sale or {}).get("canal_venta") or default_sales_channel((sale or {}).get("sucursal") or (g.box or {}).get("sucursal") or g.user["sucursal"])
                            if kind == "Venta" and sales_channels_installed() else None,
@@ -7594,7 +7661,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                            if purchase_accounting else {},
                            schedule=schedule,local_code=local_code,cash_link=cash_link,kind=kind,section=section,original=original,prior=prior,opt=options,
                            nonce=uuid.uuid4(),catalog=catalog,copied=copied,copy_lines=copy_lines,defaults=defaults,quick=quick,pos_depot=pos_depot,
-                           pos_saved=pos_saved,
+                           pos_saved=pos_saved,pos_customer_defaults=pos_customer_defaults,
                            purchase=purchase,viewing=viewing,linked_receipt=linked_receipt,
                            supplier_return=supplier_return,can_generate_supplier_return=can_generate_supplier_return,can_generate_receipt=can_generate_receipt,copy_payments=copy_payments,audit=audit,
                            can_disapprove=bool(viewing and purchase and purchase["aprobado"] and not purchase["anulado"] and not has_purchase_followup(purchase["id"])),
