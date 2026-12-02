@@ -36,9 +36,19 @@ def main():
             WHERE coalesce(costo_actual,0)=0""").fetchone()["n"]
         with_cost = db.execute("""SELECT count(*) AS n FROM costos_articulos
             WHERE coalesce(costo_actual,0)>0""").fetchone()["n"]
+        sample = db.execute("""
+            SELECT a.codigo, a.nombre, c.costo_actual, s.nombre sucursal
+            FROM articulos a
+            JOIN sucursales s ON s.empresa=a.empresa_id
+            LEFT JOIN costos_articulos c
+              ON (c.empresa,c.articulo,c.unidad)=(s.empresa,a.id,a.unidad)
+            WHERE a.codigo=%s OR a.nombre ILIKE %s
+            ORDER BY a.id, s.id LIMIT 5""", ("1", "%Coca Cola normal Lata%")).fetchall()
     print(f"Sin registro: {missing} → {missing_after}")
     print(f"Con costo 0/NULL: {zero} → {zero_after}")
     print(f"Con costo > 0: {with_cost}")
+    for row in sample:
+        print(f"Chequeo POS: {row['codigo']} · {row['nombre']} @ {row['sucursal']} → costo={row['costo_actual']}")
     print("Ningún artículo debería quedar sin costo.")
 
 

@@ -8109,6 +8109,14 @@ def update_pos_card_payments():
     click.echo("POS tarjeta (computadoras + detalle de pagos) instalado.")
 
 
+@app.cli.command("actualizar-preservar-costo-seed")
+def preserve_seed_costs():
+    """Evita que el recálculo de stock pise un costo ya cargado cuando no hay capas valuadas."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_preservar_costo_seed.sql").read_text(encoding="utf-8"))
+    click.echo("Recálculo de costos preserva seed cuando no hay capas valuadas.")
+
+
 @app.cli.command("cargar-costos-articulos-2000")
 def load_article_costs_2000():
     """Asegura costo 2000 PYG: alta de faltantes y update de costos en 0/NULL."""
