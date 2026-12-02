@@ -8295,22 +8295,30 @@ def article_plu_candidates(plu):
 
 
 def find_scale_articles(scope, plu):
+    """Busca el PLU de balanza como código interno (codigo) o código de barras."""
     candidates = article_plu_candidates(plu)
     if not candidates:
         return []
+    primary = candidates[0]
+    lowered = [value.lower() for value in candidates]
     return rows("""SELECT id,codigo,nombre,barras,unidad,iva,
                           (SELECT decimales FROM unidades_medida u WHERE u.codigo=articulos.unidad) decimales_cantidad
                    FROM articulos
                    WHERE activo AND CASE %s WHEN 'stock' THEN controla_stock WHEN 'notas' THEN NOT controla_stock ELSE true END
-                     AND (barras=ANY(%s) OR codigo=ANY(%s))
+                     AND (
+                         barras = ANY(%s)
+                         OR codigo = ANY(%s)
+                         OR lower(codigo) = ANY(%s)
+                     )
                    ORDER BY CASE
-                       WHEN barras=%s THEN 0 WHEN codigo=%s THEN 1
-                       WHEN barras=%s THEN 2 WHEN codigo=%s THEN 3
-                       ELSE 4 END, id LIMIT 5""",
-                scope, candidates, candidates,
-                candidates[0], candidates[0],
-                candidates[1] if len(candidates) > 1 else candidates[0],
-                candidates[1] if len(candidates) > 1 else candidates[0])
+                       WHEN codigo = %s THEN 0
+                       WHEN lower(codigo) = lower(%s) THEN 1
+                       WHEN barras = %s THEN 2
+                       WHEN codigo = ANY(%s) OR lower(codigo) = ANY(%s) THEN 3
+                       WHEN barras = ANY(%s) THEN 4
+                       ELSE 5 END, id LIMIT 5""",
+                scope, candidates, candidates, lowered,
+                primary, primary, primary, candidates, lowered, candidates)
 
 
 @app.cli.command("cargar-costos-articulos-2000")

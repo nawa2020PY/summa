@@ -110,6 +110,30 @@ class PosScaleBarcodeTest(unittest.TestCase):
         self.assertEqual(article["balanza_cantidad"], "1.250")
         self.assertEqual(article["balanza_plu"], PLU)
 
+    def test_plu_matches_internal_code_or_barcode(self):
+        # Solo código interno.
+        with application.connection() as db:
+            db.execute("UPDATE articulos SET codigo=%s, barras=%s WHERE id=%s",
+                       (PLU, "BARRA-DISTINTA", self.article_id))
+            db.commit()
+        by_code = self.client.get("/articulos/buscar", query_string={
+            "scope": "ventas", "q": self.weight_code, "exacto": "1"
+        }).get_json()["articulos"]
+        self.assertEqual(by_code[0]["id"], self.article_id)
+        # Solo código de barras.
+        with application.connection() as db:
+            db.execute("UPDATE articulos SET codigo=%s, barras=%s WHERE id=%s",
+                       ("INT-" + PLU, PLU, self.article_id))
+            db.commit()
+        by_barcode = self.client.get("/articulos/buscar", query_string={
+            "scope": "ventas", "q": self.weight_code, "exacto": "1"
+        }).get_json()["articulos"]
+        self.assertEqual(by_barcode[0]["id"], self.article_id)
+        with application.connection() as db:
+            db.execute("UPDATE articulos SET codigo=%s, barras=%s WHERE id=%s",
+                       (PLU, PLU, self.article_id))
+            db.commit()
+
     def test_search_amount_barcode_uses_company_type(self):
         with application.connection() as db:
             db.execute("""UPDATE opciones SET venta_tipo_codigo_balanza='importe'

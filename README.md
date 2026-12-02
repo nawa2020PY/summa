@@ -1106,7 +1106,8 @@ En el **POS**, al escanear un EAN-13 de balanza (13 dígitos que empiezan con `2
 - **Por Peso**: busca el artículo por PLU y carga la **cantidad** leída.
 - **Por Importe**: busca por PLU y calcula la cantidad como importe ÷ precio de lista.
 
-El PLU debe coincidir con el **código de barras** o el **código** del artículo.
+El PLU extraído se busca como **código interno** (`codigo`) o como **código de
+barras** (`barras`) del artículo.
 
 También podés fijar la cantidad antes del artículo con `*`:
 
