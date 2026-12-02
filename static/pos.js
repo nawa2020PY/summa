@@ -271,7 +271,6 @@
     }
     function setConfirmEnabled(enabled) {
         document.getElementById('confirm-pos-sale')?.toggleAttribute('disabled', !enabled);
-        document.querySelector('.record-toolbar .action-save')?.toggleAttribute('disabled', !enabled);
     }
 
     pos.addEventListener('invalid', event => {

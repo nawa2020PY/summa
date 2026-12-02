@@ -147,9 +147,7 @@
     modal.addEventListener('close', () => {
         const paid = balance() === 0 &&
             [...rows.querySelectorAll('select[name="tipo_pago"]')].some(select => select.value);
-        const target = paid
-            ? (byId('confirm-pos-sale') || document.querySelector('.record-toolbar .action-save'))
-            : byId('pos-barcode');
+        const target = paid ? byId('confirm-pos-sale') : byId('pos-barcode');
         // Tras cerrar el dialog el navegador restaura el foco; aplazar para ganar a esa restauración.
         setTimeout(() => target?.focus(), 0);
     });

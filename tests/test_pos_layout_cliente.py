@@ -70,13 +70,18 @@ class PosLayoutCustomerTest(unittest.TestCase):
         self.assertIn('id="pos-create-customer"', page)
         self.assertIn('id="show-pos-payments"', page)
         self.assertIn("pos-scan-actions", page)
-        # Pagos está en la barra superior junto a los buscadores
+        # Acciones operativas arriba, junto al código
         scan_block = page.split('class="pos-scan"', 1)[1].split('id="pos-scan-status"', 1)[0]
         self.assertIn("Buscar artículo", scan_block)
         self.assertIn("Buscar cliente", scan_block)
         self.assertIn("Crear cliente", scan_block)
         self.assertIn("Pagos", scan_block)
-        self.assertNotIn('id="show-pos-payments"', page.split("pos-checkout", 1)[1].split("</section>", 1)[0])
+        self.assertIn("Confirmar venta", scan_block)
+        self.assertIn('id="confirm-pos-sale"', scan_block)
+        self.assertNotIn("Volver a facturas", page)
+        self.assertNotIn("Volver al menú", page)
+        self.assertNotIn("Factura tradicional", page)
+        self.assertIn("Punto de Venta", page)
 
     def test_create_customer_uses_sale_defaults(self):
         page = self.client.get("/pos")

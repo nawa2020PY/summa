@@ -2,7 +2,8 @@
 {% set tabbed_sale = kind == "Venta" and not quick %}
 {% set tabbed_details = kind == "Compra" or tabbed_sale or original %}
 {% set sticky_articles = tabbed_details and not original %}
-{% if not quick %}<header class="editor-heading transaction-heading{% if tabbed_sale or original %} sale-window-heading{% endif %}"><h1>{% if purchase %}{{purchase.tipo_compra|replace("Nota de crédito", "Nota de Crédito") ~ " de Compra" if viewing else "Editar " ~ purchase.tipo_compra|replace("Nota de crédito", "Nota de Crédito") ~ " de Compra"}} · {{purchase.numero_legal or purchase.numero or purchase.id}}{% elif credit %}Editar Nota de Crédito · {{credit.numero or credit.id}}{% elif sale %}Editar Factura de Venta · {{sale.numero or sale.id}}{% elif quick %}Punto de Venta{% else %}{{{'Venta':'Nueva Venta','Compra':'Nueva Factura de Compra','Nota de crédito':'Nueva Nota de Crédito'}[kind]}}{% endif %}</h1></header>
+{% if quick %}<h1 class="pos-window-title" hidden>Punto de Venta</h1>{% else %}
+<header class="editor-heading transaction-heading{% if tabbed_sale or original %} sale-window-heading{% endif %}"><h1>{% if purchase %}{{purchase.tipo_compra|replace("Nota de crédito", "Nota de Crédito") ~ " de Compra" if viewing else "Editar " ~ purchase.tipo_compra|replace("Nota de crédito", "Nota de Crédito") ~ " de Compra"}} · {{purchase.numero_legal or purchase.numero or purchase.id}}{% elif credit %}Editar Nota de Crédito · {{credit.numero or credit.id}}{% elif sale %}Editar Factura de Venta · {{sale.numero or sale.id}}{% else %}{{{'Venta':'Nueva Venta','Compra':'Nueva Factura de Compra','Nota de crédito':'Nueva Nota de Crédito'}[kind]}}{% endif %}</h1></header>
 {% if viewing %}
 <div class="record-toolbar">
     {{list_link(section)}}
@@ -46,7 +47,8 @@
     </div></details>
 </div>
 {% else %}
-<div class="record-toolbar"><button class="action-save" form="document">{{"Confirmar venta" if quick else "Guardar"}}{% if quick %} <kbd>Ctrl+Enter</kbd>{% endif %}</button>{% if quick %}<a class="button" data-exit-pos href="{{url_for('document_new',section='ventas')}}">Factura tradicional</a>{% endif %}<a class="button action-cancel" href="{{url_for('document_view',item=(purchase or sale or credit).id) if purchase or sale or credit else url_for('document_view',item=original.id) if original else url_for('listing',section=section)}}">Cancelar</a>{% if tabbed_sale and not opt.sesiones %}<a class="button secondary" href="{{url_for('opening')}}">Abrir caja</a>{% endif %}</div>{% endif %}{% endif %}
+<div class="record-toolbar"><button class="action-save" form="document">Guardar</button><a class="button action-cancel" href="{{url_for('document_view',item=(purchase or sale or credit).id) if purchase or sale or credit else url_for('document_view',item=original.id) if original else url_for('listing',section=section)}}">Cancelar</a>{% if tabbed_sale and not opt.sesiones %}<a class="button secondary" href="{{url_for('opening')}}">Abrir caja</a>{% endif %}</div>
+{% endif %}{% endif %}
 <form method="post" id="document" {% if nc_origin %}data-supplier-note{% endif %} {% if tabbed_sale %}data-discount-url="{{url_for('sale_discount_preview')}}" data-selling-order="{{selling_order.id if selling_order else ''}}"{% endif %} {% if selling_order %}data-order-sale{% endif %} {% if sale %}data-editing-sale{% endif %} {% if viewing %}data-viewing{% endif %} class="document-editor{{ ' purchase-document' if kind == 'Compra' else ' sale-document' if tabbed_sale or original else '' }}{{' quick-pos' if quick else ''}}" data-default-list="{{defaults.lista or '' if kind=='Venta' else ''}}" data-condition="{{original.condicion if original else ''}}" {% if original %}data-credit-invoice-balance="{{original.saldo_para_nc}}" data-credit-exempt="{{1 if (original.copia_ticket.get('cliente') or {}).get('exento') else 0}}"{% endif %}>{{csrf()}}<input type="hidden" name="solicitud" value="{{nonce}}">{% if purchase or sale or credit %}<input type="hidden" name="version" value="{{(purchase or sale or credit).version_compra}}">{% endif %}
 {% if quick %}
 <div class="pos-context">
@@ -62,12 +64,14 @@
     <div class="pos-scan-input"><label for="pos-barcode">Código de artículo <kbd>F2</kbd></label>
     <input id="pos-barcode" autocomplete="off" autofocus placeholder="Tipeá o escaneá un código"></div>
     <div class="pos-scan-actions">
-        <button type="button" id="find-article" class="secondary">Buscar artículo <kbd>F3</kbd></button>
-        <button type="button" class="secondary" id="find-name">Buscar cliente <kbd>F4</kbd></button>
-        <button type="button" class="secondary" id="create-customer">Crear cliente <kbd>F5</kbd></button>
-        <button id="show-pos-payments" type="button" aria-haspopup="dialog" aria-controls="pos-payments">Pagos <kbd>F8</kbd></button>
+        <button type="button" id="find-article" class="pos-action">Buscar artículo <kbd>F3</kbd></button>
+        <button type="button" id="find-name" class="pos-action">Buscar cliente <kbd>F4</kbd></button>
+        <button type="button" id="create-customer" class="pos-action">Crear cliente <kbd>F5</kbd></button>
+        <button id="show-pos-payments" type="button" class="pos-action" aria-haspopup="dialog" aria-controls="pos-payments">Pagos <kbd>F8</kbd></button>
+        <button id="confirm-pos-sale" class="pos-action pos-action-primary" type="submit">Confirmar venta <kbd>Ctrl+Enter</kbd></button>
     </div>
 </div>
+<p id="pos-confirm-status" role="status"></p>
 <p id="pos-scan-status" role="status"></p>
 <div class="pos-main-grid">
 <section class="card pos-customer-card" aria-label="Cliente de la venta">
@@ -357,13 +361,6 @@
     <div><span id="pos-balance-label">Saldo pendiente</span><strong id="pending">PYG 0</strong></div>
     <div class="pos-grand-total"><span>Total</span><strong id="total">PYG 0</strong></div>
 </section>
-<div class="pos-actions">
-    <a data-exit-pos href="{{url_for('listing',section='ventas')}}">Volver a facturas</a>
-    <a data-exit-pos href="{{url_for('home')}}">Volver al menú</a>
-    <a data-exit-pos href="{{url_for('document_new',section='ventas')}}">Factura tradicional</a>
-    <p id="pos-confirm-status" role="status"></p>
-    <button id="confirm-pos-sale" class="action-save" type="submit">Confirmar venta <kbd>Ctrl+Enter</kbd></button>
-</div>
 {% elif not tabbed_details %}
 <section class="card total"><div><span>{{"Total" if viewing else "Total estimado"}}</span><strong id="total">{% if viewing %}{% set code = (opt.monedas|selectattr("id","eq",purchase.moneda)|first).codigo %}{{code}} {{purchase.total|amount(code)}}{% else %}Gs. 0{% endif %}</strong><span id="pending"></span></div></section>
 {% endif %}
@@ -551,5 +548,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.251')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.19.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.17.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.20.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.18.0')}}" defer></script>{% endif %}
 {% endblock %}

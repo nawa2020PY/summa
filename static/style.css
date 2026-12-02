@@ -309,13 +309,19 @@
     padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px;
     line-height: 1.2; white-space: nowrap;
 }
-body:has(.quick-pos) .app-main > .record-toolbar { display: none; }
-.pos-scan-actions > :is(button, a),
-.pos-actions > :is(button, a),
-#show-pos-payments, #confirm-pos-sale {
+.pos-scan-actions > button.pos-action {
     display: inline-flex; align-items: center; justify-content: center;
     gap: .35em; white-space: nowrap; max-width: 100%;
+    min-height: 34px; padding: .45rem .7rem; border-radius: .4rem;
+    font-size: .92rem; font-weight: 400; line-height: 1.2;
+    background: #e5efef; color: #083c46; border: 1px solid #b9cecb;
 }
+.pos-scan-actions > button.pos-action:hover { filter: brightness(0.97); }
+.pos-scan-actions > button.pos-action-primary {
+    background: #083c46; color: #fff; border-color: #083c46;
+}
+.pos-scan-actions > button.pos-action-primary:hover { filter: brightness(1.08); }
+#pos-confirm-status { min-height: 1.2em; margin: 0 0 8px; color: #8a1f1f; font-size: 14px; }
 #customer-search { width: min(540px, 92vw); border: 1px solid #a9c4bf; border-radius: 6px; padding: 16px; }
 #customer-search::backdrop { background: #172e36aa; }
 .quick-dialog-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -425,8 +431,6 @@ body:has(.quick-pos) .app-main {
 .pos-checkout div { display:grid; gap:2px; }
 .pos-checkout span { color:#526a70; font-size:12px; }
 .pos-grand-total strong { font-size:26px; }
-.pos-actions { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:12px; padding:8px 0; flex:0 0 auto; }
-#pos-confirm-status { flex:1; min-width:12rem; margin:0; color:#8a1f1f; font-size:14px; }
 .pos-saved-dialog {
     border:0; border-radius:12px; padding:24px; max-width:min(420px, 92vw);
     box-shadow:0 12px 40px #0004;
