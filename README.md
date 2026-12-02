@@ -1006,6 +1006,19 @@ Los campos del talón y del cheque se arrastran para el ajuste fino. Desde un ch
 .\.venv\Scripts\python.exe -m flask --app app actualizar-historia
 ```
 
+## Actualizar a v1.26 · POS tarjeta (Bancard / Dinelco / Manual)
+
+Detené Waitress. Extraé el ZIP sobre `POS_NAWA` y ejecutá:
+
+```powershell
+Set-Location C:\NAWA_PRUEBAS\POS_NAWA
+.\.venv\Scripts\python.exe -m flask --app app actualizar-pos-tarjeta
+```
+
+Agrega en **Computadoras** (solo ficha): Utiliza POS, Bancard/Dinelco y sus URLs.
+En el POS, el cobro con **Tarjeta de crédito** usa Saldo/Monto, método Bancard·Dinelco·Manual,
+cuotas, últimos 4 y cupón; el detalle queda visible en la pestaña Pagos de la factura.
+
 ## Actualizar a v1.25 · POS UX (tipos de pago, asientos y stock)
 
 Detené Waitress con Ctrl+C. Extraé el ZIP: los archivos de la app están dentro de la

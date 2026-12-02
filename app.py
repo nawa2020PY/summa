@@ -41,7 +41,7 @@ app.config.update(
 CAT = {
     "empresas": ("Empresas", "nombre comercial ruc direccion telefono correo activo moneda_venta condicion_venta moneda_local lista_precio logo_url tipo_costeo", {"moneda_venta":"monedas","moneda_local":"monedas","lista_precio":"listas_precios"}),
     "sucursales": ("Sucursales", "empresa codigo nombre direccion ciudad activo lista_precio deposito_venta", {"empresa": "empresas","lista_precio":"listas_precios","deposito_venta":"depositos"}),
-    "computadoras": ("Computadoras", "sucursal codigo nombre impresora papel activo", {"sucursal": "sucursales"}),
+    "computadoras": ("Computadoras", "sucursal codigo nombre impresora papel activo utiliza_pos utilizar_pos_bancard url_pos_bancard utilizar_pos_dinelco url_pos_dinelco", {"sucursal": "sucursales"}),
     "depositos": ("Depósitos", "sucursal codigo nombre activo", {"sucursal": "sucursales"}),
     "cajas": ("Cajas", "computadora codigo nombre punto_expedicion activo", {"computadora": "computadoras"}),
     "rangos_seriales": ("Rangos Seriales","caja sucursal tipo_documento fecha_inicio fecha_fin numero_inicial numero_final numero_actual timbrado activo",{"caja":"cajas","sucursal":"sucursales"}),
@@ -251,7 +251,7 @@ def sales_listing_balance():
 
 
 STOCK_CAUSE_FLAGS = {"Entrada": "permite_entrada", "Salida": "permite_salida", "Traslado": "permite_traslado"}
-BOOL = set(STOCK_CAUSE_FLAGS.values()) | {"requiere_tercero", "requiere_centro_costo", "requiere_centro_beneficio", "imputable", "activo", "controla_stock", "efectivo", "habilitado", "local", "usar_salidas", "usar_entradas", "mostrar_en_pos"}
+BOOL = set(STOCK_CAUSE_FLAGS.values()) | {"requiere_tercero", "requiere_centro_costo", "requiere_centro_beneficio", "imputable", "activo", "controla_stock", "efectivo", "habilitado", "local", "usar_salidas", "usar_entradas", "mostrar_en_pos", "utiliza_pos", "utilizar_pos_bancard", "utilizar_pos_dinelco"}
 CHOICES = {"rol": ["Administrador", "Cajero"], "iva": ["0", "5", "10"], "papel": ["58", "80"], "tipo_documento": ["CI", "RUC", "Diplomático"]}
 CHOICES["tipo_costeo"] = ARTICLE_COST_METHODS
 CHOICES["modelo_documento"] = ["ticket58", "ticket80", "a4"]
@@ -315,6 +315,10 @@ def catalog_spec(table):
             insert_at = parts.index("mostrar_comprobante") + 1 if "mostrar_comprobante" in parts else len(parts)
             parts.insert(insert_at, "pagina_codigo_ticket")
         names = " ".join(parts)
+    if table == "computadoras" and not computer_pos_terminal_installed():
+        names = " ".join(name for name in names.split() if name not in {
+            "utiliza_pos", "utilizar_pos_bancard", "url_pos_bancard",
+            "utilizar_pos_dinelco", "url_pos_dinelco"})
     if table in ("computadoras", "sucursales") and sales_channels_installed():
         names += " canal_venta"
         refs = {**refs, "canal_venta": "canales_venta"}
@@ -352,7 +356,8 @@ MOVED_COMPANY_PARAMS = ("moneda_local", "moneda_secundaria",
 DEFAULTS = {"activo": True, "controla_stock": True, "habilitado": True, "papel": 80,
             "modelo_documento": "ticket80", "modo_impresion": "vista_previa",
             "mostrar_comprobante": "si", "pagina_codigo_ticket": "cp850",
-            "mostrar_en_pos": True, "iva": 10, "unidad": "UN"}
+            "mostrar_en_pos": True, "utiliza_pos": False, "utilizar_pos_bancard": False,
+            "utilizar_pos_dinelco": False, "iva": 10, "unidad": "UN"}
 
 
 def connection(web=False):
@@ -4572,7 +4577,9 @@ def listing(section):
         if section == "cheques_clientes":
             hidden_fields.update(("nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"))
         if section == "computadoras":
-            hidden_fields.update(("modo_impresion", "mostrar_comprobante", "pagina_codigo_ticket"))
+            hidden_fields.update(("modo_impresion", "mostrar_comprobante", "pagina_codigo_ticket",
+                                  "utiliza_pos", "utilizar_pos_bancard", "url_pos_bancard",
+                                  "utilizar_pos_dinelco", "url_pos_dinelco"))
         fields = [f for f in fields.split() if f not in hidden_fields and f not in accounting_catalog_fields(section)]
         reference_columns = {"monedas": "codigo", "tipos_clasificacion": "descripcion", "clasificaciones": "codigo",
                              **dict.fromkeys(ACCOUNTING_TREES | set(PLAN_CATALOGS), "codigo"),
@@ -7118,11 +7125,30 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                 pos_stock_split = (available_stock, shortage_stock)
                 prepared = [(*line[:-1], False) for line in prepared]
         total = sum(l[10] for l in prepared)
-        payments = [(medio,money(amount,places),ref) for medio,amount,ref in line_sets("tipo_pago","importe","referencia")
-                    if medio or amount or ref]
+        payment_rows = list(line_sets("tipo_pago", "importe", "referencia"))
+        metodos = request.form.getlist("metodo_tarjeta")
+        cuotas_list = request.form.getlist("cuotas_tarjeta")
+        tarjetas = request.form.getlist("tarjeta_ultimos")
+        cupones = request.form.getlist("cupon_tarjeta")
+        while len(metodos) < len(payment_rows):
+            metodos.append("")
+            cuotas_list.append("0")
+            tarjetas.append("")
+            cupones.append("")
+        payments = []
+        for index, (medio, amount, ref) in enumerate(payment_rows):
+            if not (medio or amount or ref):
+                continue
+            payments.append((
+                medio, money(amount, places), ref,
+                (metodos[index] or "").strip(),
+                (cuotas_list[index] or "0").strip(),
+                (tarjetas[index] or "").strip(),
+                (cupones[index] or "").strip(),
+            ))
         if fixed_cash:
             recorded = rows("SELECT tipo_pago,importe,referencia FROM documento_pagos WHERE documento=%s ORDER BY id", purchase["id"])
-            if payments != [(str(p["tipo_pago"]),p["importe"],p["referencia"]) for p in recorded] or currency["id"] != purchase["moneda"]:
+            if [(p[0], p[1], p[2]) for p in payments] != [(str(p["tipo_pago"]),p["importe"],p["referencia"]) for p in recorded] or currency["id"] != purchase["moneda"]:
                 raise ValueError("La compra con pago registrado en caja debe conservar sus pagos y moneda.")
         paid = sum(p[1] for p in payments)
         apply_credit = request.form.get("credito_proveedor_aplicado",type=int) if (
@@ -7366,7 +7392,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         for article, line_id, quantity, number, code, name in sorted(stock_changes):
             change_stock(depot["id"], article, -quantity if kind == "Venta" else quantity,
                          kind, doc=line_id, invoice_line=(number, code, name))
-        for payment_type,amount,ref in ([] if fixed_cash else payments):
+        for payment_type, amount, ref, metodo_tarjeta, cuotas_tarjeta, tarjeta_ultimos, cupon_tarjeta in (
+                [] if fixed_cash else payments):
             if not payment_type or not amount:
                 raise PaymentValidationError("Cada pago debe tener un medio e importe mayor que cero.")
             payment = required(one("""SELECT t.medio,m.nombre AS medio_nombre,t.mostrar_en_pos
@@ -7375,7 +7402,31 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                                    payment_type,currency["id"]), "El tipo de pago debe estar activo y usar la moneda del documento.")
             if quick and not payment["mostrar_en_pos"]:
                 raise PaymentValidationError("Ese tipo de pago no está habilitado para la factura POS.")
-            if payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito"):
+            cuotas_value = 0
+            metodo_value = None
+            tarjeta_value = None
+            cupon_value = None
+            if payment["medio_nombre"] == "Tarjeta de crédito":
+                metodo_value = (metodo_tarjeta or "Manual").strip()
+                if metodo_value not in ("Bancard", "Dinelco", "Manual"):
+                    raise PaymentValidationError("Seleccioná el método de cobro con tarjeta (Bancard, Dinelco o Manual).")
+                try:
+                    cuotas_value = int(cuotas_tarjeta or 0)
+                except (TypeError, ValueError):
+                    raise PaymentValidationError("Revisá la cantidad de cuotas del pago con tarjeta.") from None
+                if cuotas_value == 1 or cuotas_value < 0:
+                    raise PaymentValidationError("Las cuotas deben ser 0 (sin cuotas) o al menos 2.")
+                tarjeta_value = (tarjeta_ultimos or "").strip()
+                cupon_value = (cupon_tarjeta or ref or "").strip()
+                if metodo_value == "Manual":
+                    if not re.fullmatch(r"\d{4}", tarjeta_value or ""):
+                        raise PaymentValidationError("Ingresá los 4 últimos números de la tarjeta.")
+                    if not cupon_value:
+                        raise PaymentValidationError("Ingresá el número de cupón del voucher.")
+                    if len(cupon_value) > 10:
+                        raise PaymentValidationError("El número de cupón admite hasta 10 dígitos.")
+                ref = cupon_value or ref
+            elif payment["medio_nombre"] == "Tarjeta de débito":
                 ref = (ref or "").strip()
                 if not ref:
                     raise PaymentValidationError("Ingresá el número de cupón del voucher en Referencia para el pago con tarjeta.")
@@ -7401,8 +7452,15 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                 if finance_cheques_installed() and one("SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_cliente=%s",cheque["id"]):
                     raise PaymentValidationError("Ese cheque ya está vinculado a un movimiento financiero.")
                 ref = f'Cheque Nro. {cheque["numero_cheque"]}'
-            p = one("""INSERT INTO documento_pagos(documento,medio,importe,referencia,movimiento,tipo_pago)
-                       VALUES(%s,%s,%s,%s,%s,%s) RETURNING id""",doc,payment["medio"],amount,ref,operation,payment_type)
+            if card_payment_detail_installed() and payment["medio_nombre"] == "Tarjeta de crédito":
+                p = one("""INSERT INTO documento_pagos(documento,medio,importe,referencia,movimiento,tipo_pago,
+                            metodo_tarjeta,cuotas_tarjeta,tarjeta_ultimos,nro_cupon)
+                           VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        doc, payment["medio"], amount, ref, operation, payment_type,
+                        metodo_value, cuotas_value, tarjeta_value or None, cupon_value or None)
+            else:
+                p = one("""INSERT INTO documento_pagos(documento,medio,importe,referencia,movimiento,tipo_pago)
+                           VALUES(%s,%s,%s,%s,%s,%s) RETURNING id""",doc,payment["medio"],amount,ref,operation,payment_type)
             if cheque:
                 sql("UPDATE documento_pagos SET cheque_cliente=%s WHERE id=%s",cheque["id"],p["id"])
             if cash and not draft_sale:
@@ -7555,6 +7613,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         options["catalogo_tipos_pago"] = rows("""SELECT t.id,t.descripcion,t.medio,t.moneda,c.codigo moneda_codigo,
             m.nombre AS medio_nombre,
             m.nombre IN ('Tarjeta de crédito','Tarjeta de débito') AS requiere_cupon,
+            m.nombre = 'Tarjeta de crédito' AS requiere_tarjeta,
             m.nombre = 'Transferencia' AS requiere_transaccion,
             m.nombre = 'Cheque' AS requiere_cheque
             FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio JOIN monedas c ON c.id=t.moneda
@@ -7706,6 +7765,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                            schedule=schedule,local_code=local_code,cash_link=cash_link,kind=kind,section=section,original=original,prior=prior,opt=options,
                            nonce=uuid.uuid4(),catalog=catalog,copied=copied,copy_lines=copy_lines,defaults=defaults,quick=quick,pos_depot=pos_depot,
                            pos_saved=pos_saved,pos_customer_defaults=pos_customer_defaults,
+                           pos_terminal=box_pos_terminal() if quick else None,
                            purchase=purchase,viewing=viewing,linked_receipt=linked_receipt,
                            supplier_return=supplier_return,can_generate_supplier_return=can_generate_supplier_return,can_generate_receipt=can_generate_receipt,copy_payments=copy_payments,audit=audit,
                            can_disapprove=bool(viewing and purchase and purchase["aprobado"] and not purchase["anulado"] and not has_purchase_followup(purchase["id"])),
@@ -7996,6 +8056,48 @@ def computer_ticket_codepage_installed():
             WHERE table_schema='public' AND table_name='computadoras' AND column_name='pagina_codigo_ticket'
         ) AS ok""")["ok"])
     return g.computer_ticket_codepage_installed
+
+
+def computer_pos_terminal_installed():
+    if "computer_pos_terminal_installed" not in g:
+        g.computer_pos_terminal_installed = bool(one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='computadoras' AND column_name='utiliza_pos'
+        ) AS ok""")["ok"])
+    return g.computer_pos_terminal_installed
+
+
+def card_payment_detail_installed():
+    if "card_payment_detail_installed" not in g:
+        g.card_payment_detail_installed = bool(one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='documento_pagos' AND column_name='metodo_tarjeta'
+        ) AS ok""")["ok"])
+    return g.card_payment_detail_installed
+
+
+def box_pos_terminal():
+    """Configuración POS de la computadora ligada a la caja del puesto."""
+    if not g.box or not computer_pos_terminal_installed():
+        return {
+            "utiliza_pos": False, "utilizar_pos_bancard": False, "url_pos_bancard": "",
+            "utilizar_pos_dinelco": False, "url_pos_dinelco": "",
+        }
+    row = one("""SELECT t.utiliza_pos,t.utilizar_pos_bancard,coalesce(t.url_pos_bancard,'') AS url_pos_bancard,
+                        t.utilizar_pos_dinelco,coalesce(t.url_pos_dinelco,'') AS url_pos_dinelco
+                 FROM cajas c JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
+    return row or {
+        "utiliza_pos": False, "utilizar_pos_bancard": False, "url_pos_bancard": "",
+        "utilizar_pos_dinelco": False, "url_pos_dinelco": "",
+    }
+
+
+@app.cli.command("actualizar-pos-tarjeta")
+def update_pos_card_payments():
+    """Campos POS en Computadoras y detalle de pagos con tarjeta."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_pos_tarjeta.sql").read_text(encoding="utf-8"))
+    click.echo("POS tarjeta (computadoras + detalle de pagos) instalado.")
 
 
 def computer_print_settings():

@@ -419,7 +419,7 @@
 {% endif %}
 </div></template>
 {% endif %}
-<template id="payments-row"><div class="line payment-line"><label><select aria-label="Tipo de pago" name="tipo_pago"><option value="">Seleccionar</option>{% for t in opt.tipos_pago %}<option value="{{t.id}}" data-currency="{{t.moneda}}" data-medium="{{t.medio}}" data-requiere-cupon="{{ 1 if t.requiere_cupon else 0 }}" data-requiere-transaccion="{{ 1 if t.requiere_transaccion else 0 }}">{{t.nombre}}</option>{% endfor %}</select></label><label><input aria-label="Importe" name="importe" type="number" min="1" step="1"></label><label><input aria-label="Referencia" name="referencia"></label>{% if not viewing %}<button type="button" class="row-action edit-record remove" aria-label="Quitar pago" title="Quitar pago">⌫</button>{% endif %}</div></template>
+<template id="payments-row"><div class="line payment-line"><label><select aria-label="Tipo de pago" name="tipo_pago"><option value="">Seleccionar</option>{% for t in opt.tipos_pago %}<option value="{{t.id}}" data-currency="{{t.moneda}}" data-medium="{{t.medio}}" data-requiere-cupon="{{ 1 if t.requiere_cupon else 0 }}" data-requiere-transaccion="{{ 1 if t.requiere_transaccion else 0 }}">{{t.nombre}}</option>{% endfor %}</select></label><label><input aria-label="Importe" name="importe" type="number" min="1" step="1"></label><label><input aria-label="Referencia" name="referencia"></label><input type="hidden" name="metodo_tarjeta" value=""><input type="hidden" name="cuotas_tarjeta" value="0"><input type="hidden" name="tarjeta_ultimos" value=""><input type="hidden" name="cupon_tarjeta" value="">{% if not viewing %}<button type="button" class="row-action edit-record remove" aria-label="Quitar pago" title="Quitar pago">⌫</button>{% endif %}</div></template>
 {% if quick %}
 <dialog id="pos-payments" aria-labelledby="pos-payments-title">
     <div class="quick-dialog-heading"><h2 id="pos-payments-title">Pagos</h2><button type="button" class="secondary" data-close-payment>Volver a la venta</button></div>
@@ -464,12 +464,38 @@
                 <input id="pos-payment-change" type="text" readonly tabindex="-1" aria-label="Vuelto">
             </label>
         </div>
+        <div id="pos-payment-card-panel" class="pos-card-panel" hidden>
+            <label class="pos-card-balance">Saldo a pagar
+                <input id="pos-payment-card-balance" type="text" readonly tabindex="-1" aria-label="Saldo a pagar">
+            </label>
+            <label class="pos-card-amount">Monto pago
+                <input id="pos-payment-card-amount" type="number" inputmode="decimal" aria-label="Monto pago">
+            </label>
+            <div class="pos-card-methods" role="group" aria-label="Método de cobro">
+                <button type="button" class="pos-card-method" data-card-method="Bancard" id="pos-card-bancard">Usar POS Bancard</button>
+                <button type="button" class="pos-card-method" data-card-method="Dinelco" id="pos-card-dinelco">Usar POS Dinelco</button>
+                <button type="button" class="pos-card-method is-selected" data-card-method="Manual" id="pos-card-manual">Carga Manual</button>
+            </div>
+            <label class="pos-card-description">Descripción
+                <input id="pos-payment-card-description" type="text" readonly tabindex="-1" aria-label="Descripción del POS">
+            </label>
+            <label class="pos-card-installments">Cuota (sólo T. créditos)
+                <input id="pos-payment-card-installments" type="number" min="0" step="1" value="0" aria-label="Cuotas">
+            </label>
+            <label class="pos-card-last4">Número de tarjeta (4 últimos números)
+                <input id="pos-payment-card-last4" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Últimos 4 de tarjeta">
+            </label>
+            <label class="pos-card-coupon">Nro. cupón (10 últimos números)
+                <input id="pos-payment-card-coupon" type="text" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Número de cupón">
+            </label>
+        </div>
         <label id="pos-payment-amount-field">Importe<input id="pos-payment-amount" type="number" required></label>
         <label id="pos-payment-reference-field"><span id="pos-payment-reference-label">Referencia</span><input id="pos-payment-reference"></label>
         <p id="pos-payment-entry-status" role="status"></p>
         <button type="submit" id="pos-payment-submit">Pagar</button>
     </form>
 </dialog>
+<script id="pos-terminal-config" type="application/json">{{ (pos_terminal or {})|tojson }}</script>
 <dialog id="pos-payment-review" class="pos-payment-review" aria-labelledby="pos-payment-review-title">
     <div class="quick-dialog-heading">
         <h2 id="pos-payment-review-title">Ver pagos</h2>
@@ -590,5 +616,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.258')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.25.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.22.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.26.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.23.0')}}" defer></script>{% endif %}
 {% endblock %}

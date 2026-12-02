@@ -407,9 +407,11 @@
     if (savedDialog) {
         const nextUrl = savedDialog.dataset.nextUrl || '/pos';
         const title = document.getElementById('pos-sale-saved-title');
-        if (title) title.textContent = 'Factura confirmada';
         const changeLine = document.getElementById('pos-sale-saved-change');
         try {
+            const success = sessionStorage.getItem('posMensajeExito');
+            sessionStorage.removeItem('posMensajeExito');
+            if (title) title.textContent = success || 'Factura confirmada';
             const raw = sessionStorage.getItem('posUltimoVuelto');
             sessionStorage.removeItem('posUltimoVuelto');
             if (raw && changeLine) {
@@ -421,7 +423,7 @@
                 }
             }
         } catch {
-            /* ignore */
+            if (title) title.textContent = 'Factura confirmada';
         }
         savedDialog.addEventListener('close', () => {
             window.location.assign(nextUrl);

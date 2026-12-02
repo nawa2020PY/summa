@@ -60,14 +60,21 @@
       <section class="card" aria-label="Formas de pago">
         <div class="table-wrap">
           {% set has_cheques = payments|selectattr('cheque_vinculado')|list|length > 0 %}
-          <div class="payment-line entry-head{% if has_cheques %} saved-cheque-payment{% endif %}"><span>Tipo de pago</span>{% if has_cheques %}<span>Cheque</span>{% endif %}{% if has_cheques %}<span>Referencia</span><span>Importe</span>{% else %}<span>Importe</span><span>Referencia</span><span></span>{% endif %}</div>
+          {% set has_cards = payments|selectattr('metodo_tarjeta')|list|length > 0 %}
+          <div class="payment-line entry-head{% if has_cheques %} saved-cheque-payment{% elif has_cards %} saved-card-payment{% endif %}"><span>Tipo de pago</span>{% if has_cheques %}<span>Cheque</span>{% elif has_cards %}<span>Método</span><span>Cuotas</span><span>Tarjeta</span><span>Cupón</span>{% endif %}{% if has_cheques %}<span>Referencia</span><span>Importe</span>{% elif has_cards %}<span>Importe</span>{% else %}<span>Importe</span><span>Referencia</span><span></span>{% endif %}</div>
           {% for payment in payments %}
-          <div class="payment-line{% if has_cheques %} saved-cheque-payment{% endif %}">
+          <div class="payment-line{% if has_cheques %} saved-cheque-payment{% elif has_cards %} saved-card-payment{% endif %}">
             <input readonly aria-label="Tipo de pago" value="{{ payment.nombre }}">
             {% if has_cheques %}<input readonly aria-label="Cheque" value="{{ (payment.referencia or '')|replace('Cheque Nro. ', '') if payment.cheque_vinculado else '—' }}">{% endif %}
-            {% if not has_cheques %}<input readonly aria-label="Importe" value="{{ payment.importe|amount(currency) }}">{% endif %}
-            <input readonly aria-label="Referencia" value="{{ payment.referencia or '' }}">
-            {% if has_cheques %}<input readonly aria-label="Importe" value="{{ payment.importe|amount(currency) }}">{% else %}<span></span>{% endif %}
+            {% if has_cards and not has_cheques %}
+            <input readonly aria-label="Método" value="{{ payment.metodo_tarjeta or '—' }}">
+            <input readonly aria-label="Cuotas" value="{{ payment.cuotas_tarjeta if payment.cuotas_tarjeta is not none else '—' }}">
+            <input readonly aria-label="Tarjeta" value="{{ payment.tarjeta_ultimos or '—' }}">
+            <input readonly aria-label="Cupón" value="{{ payment.nro_cupon or payment.referencia or '—' }}">
+            {% endif %}
+            {% if not has_cheques and not has_cards %}<input readonly aria-label="Importe" value="{{ payment.importe|amount(currency) }}">{% endif %}
+            {% if has_cheques %}<input readonly aria-label="Referencia" value="{{ payment.referencia or '' }}">{% elif not has_cards %}<input readonly aria-label="Referencia" value="{{ payment.referencia or '' }}">{% endif %}
+            {% if has_cheques or has_cards %}<input readonly aria-label="Importe" value="{{ payment.importe|amount(currency) }}">{% else %}<span></span>{% endif %}
           </div>
           {% else %}<p>{{"Sin reintegros registrados." if credit else "Sin pagos registrados."}}</p>{% endfor %}
         </div>

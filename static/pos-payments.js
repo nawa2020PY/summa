@@ -22,17 +22,32 @@
     const totalField = byId('pos-payment-total');
     const tendered = byId('pos-payment-tendered');
     const changeField = byId('pos-payment-change');
+    const cardPanel = byId('pos-payment-card-panel');
+    const cardBalance = byId('pos-payment-card-balance');
+    const cardAmount = byId('pos-payment-card-amount');
+    const cardDescription = byId('pos-payment-card-description');
+    const cardInstallments = byId('pos-payment-card-installments');
+    const cardLast4 = byId('pos-payment-card-last4');
+    const cardCoupon = byId('pos-payment-card-coupon');
+    const cardMethods = [...(cardPanel?.querySelectorAll('[data-card-method]') || [])];
     const entryStatus = byId('pos-payment-entry-status');
     const status = byId('pos-payment-status');
     const reviewRows = byId('pos-payment-review-rows');
     const reviewStatus = byId('pos-payment-review-status');
     const media = [...modal.querySelectorAll('[data-medium-id]')];
     const types = JSON.parse(byId('pos-payment-catalog').textContent);
+    const terminal = JSON.parse(byId('pos-terminal-config')?.textContent || '{}');
     const shiftTypes = new Set([...byId('payments-row').content.querySelectorAll('[data-medium]')]
         .map(option => Number(option.value)));
     const chequesUrl = typeModal.dataset.chequesUrl || '';
     const chequeNewUrl = typeModal.dataset.chequeNewUrl || '';
     const CHANGE_KEY = 'posUltimoVuelto';
+    const SUCCESS_KEY = 'posMensajeExito';
+    const CARD_TEXT = {
+        Bancard: 'Realizar el cobro por el POS de BANCARD',
+        Dinelco: 'Realizar el cobro por el POS de DINELCO',
+        Manual: 'Carga manual del voucher de tarjeta',
+    };
     let chosen;
     let activeMedium;
     let reviewIndex = 0;
@@ -40,6 +55,7 @@
     let enteringPayment = false;
     let autoConfirmSale = false;
     let cashTotal = 0;
+    let cardMethod = 'Manual';
 
     const balance = () => Number(pos.dataset.balance);
     const scalePlaces = () => Math.log10(Number(pos.dataset.scale));
@@ -57,10 +73,63 @@
         if (type.moneda !== Number(pos.elements.moneda.value)) return 'Requiere factura en ' + type.moneda_codigo;
         return '';
     }
-    function needsCoupon(type) { return Boolean(type?.requiere_cupon); }
+    function needsCoupon(type) { return Boolean(type?.requiere_cupon) && !isCreditCard(type); }
     function needsTransaction(type) { return Boolean(type?.requiere_transaccion); }
     function needsCheque(type) { return Boolean(type?.requiere_cheque); }
     function isCash(type) { return (type?.medio_nombre || '') === 'Efectivo'; }
+    function isCreditCard(type) { return Boolean(type?.requiere_tarjeta) || (type?.medio_nombre || '') === 'Tarjeta de crédito'; }
+
+    function cardMethodAllowed(method) {
+        if (method === 'Manual') return true;
+        if (!terminal.utiliza_pos) return false;
+        if (method === 'Bancard') return Boolean(terminal.utilizar_pos_bancard);
+        if (method === 'Dinelco') return Boolean(terminal.utilizar_pos_dinelco);
+        return false;
+    }
+
+    function setCardMethod(method) {
+        if (!cardMethodAllowed(method)) {
+            entryStatus.textContent = method === 'Bancard'
+                ? 'Esta computadora no tiene habilitado POS Bancard.'
+                : 'Esta computadora no tiene habilitado POS Dinelco.';
+            return false;
+        }
+        cardMethod = method;
+        entryStatus.textContent = '';
+        for (const button of cardMethods) {
+            button.classList.toggle('is-selected', button.dataset.cardMethod === method);
+        }
+        if (cardDescription) cardDescription.value = CARD_TEXT[method] || '';
+        return true;
+    }
+
+    function syncCardMethodButtons() {
+        for (const button of cardMethods) {
+            const method = button.dataset.cardMethod;
+            const allowed = cardMethodAllowed(method);
+            button.disabled = !allowed;
+            button.hidden = method !== 'Manual' && !allowed;
+            button.toggleAttribute('hidden', button.hidden);
+        }
+        if (!cardMethodAllowed(cardMethod)) setCardMethod('Manual');
+        else setCardMethod(cardMethod);
+    }
+
+    /** Stub de integración POS: confirma localmente hasta cablear Bancard/Dinelco. */
+    async function confirmExternalPos(method) {
+        const url = method === 'Bancard' ? terminal.url_pos_bancard : terminal.url_pos_dinelco;
+        if (!url) {
+            return {ok: true, stub: true};
+        }
+        return {ok: true, stub: true, url};
+    }
+
+    function storeSuccessMessage(text) {
+        try {
+            if (text) sessionStorage.setItem(SUCCESS_KEY, text);
+            else sessionStorage.removeItem(SUCCESS_KEY);
+        } catch { /* ignore */ }
+    }
 
     function paymentLabel(row) {
         const payment = row.querySelector('[name="tipo_pago"]');
@@ -112,7 +181,7 @@
         setHidden(typeList, false);
         setHidden(typeHint, false);
         setHidden(entry, true);
-        entry.classList.remove('is-cash-payment', 'is-cheque-payment');
+        entry.classList.remove('is-cash-payment', 'is-cheque-payment', 'is-card-payment');
     }
 
     function showEntry() {
@@ -129,22 +198,25 @@
         const transfer = needsTransaction(type);
         const cheque = needsCheque(type);
         const cash = isCash(type);
+        const card = isCreditCard(type);
         entry.classList.toggle('is-cheque-payment', cheque);
         entry.classList.toggle('is-cash-payment', cash);
+        entry.classList.toggle('is-card-payment', card);
         setHidden(chequeField, !cheque);
         setHidden(chequeStatus, !cheque);
         setHidden(chequeNew, !cheque || !chequeNewUrl);
         if (chequeNewUrl) chequeNew.href = chequeNewUrl;
         setHidden(cashPanel, !cash);
-        setHidden(amountField, cash);
-        setHidden(referenceField, cheque || cash);
+        setHidden(cardPanel, !card);
+        setHidden(amountField, cash || card);
+        setHidden(referenceField, cheque || cash || card);
         reference.required = coupon || transfer;
         reference.readOnly = false;
         reference.placeholder = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : '';
         const label = byId('pos-payment-reference-label');
         if (label) label.textContent = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : 'Referencia';
-        amount.readOnly = cheque || cash;
-        amount.required = !cash;
+        amount.readOnly = cheque || cash || card;
+        amount.required = !(cash || card);
         if (!cheque) {
             chequeSelect.replaceChildren(new Option('Seleccionar cheque', ''));
             chequeStatus.textContent = '';
@@ -153,6 +225,12 @@
             tendered.value = '';
             changeField.value = '';
             totalField.value = '';
+        }
+        if (card) {
+            syncCardMethodButtons();
+            if (cardInstallments) cardInstallments.value = '0';
+            if (cardLast4) cardLast4.value = '';
+            if (cardCoupon) cardCoupon.value = '';
         }
     }
 
@@ -283,6 +361,18 @@
             tendered.select();
             return;
         }
+        if (isCreditCard(type)) {
+            cardBalance.value = displayChange(cashTotal);
+            cardAmount.step = pos.dataset.amountStep;
+            cardAmount.min = amount.step;
+            cardAmount.max = String(cashTotal);
+            cardAmount.value = amount.max;
+            amount.value = amount.max;
+            setCardMethod(cardMethodAllowed(cardMethod) ? cardMethod : 'Manual');
+            cardAmount.focus();
+            cardAmount.select();
+            return;
+        }
         if (needsCheque(type)) {
             if (!chequesUrl) {
                 entryStatus.textContent = 'Este puesto no puede seleccionar cheques de cliente.';
@@ -294,6 +384,10 @@
         }
         amount.focus();
         amount.select();
+    }
+
+    for (const button of cardMethods) {
+        button.addEventListener('click', () => setCardMethod(button.dataset.cardMethod));
     }
 
     tendered?.addEventListener('input', () => {
@@ -359,7 +453,7 @@
         movePaymentFocus(event, [...typeList.querySelectorAll('button')]);
     });
 
-    entry.addEventListener('submit', event => {
+    entry.addEventListener('submit', async event => {
         event.preventDefault();
         entryStatus.textContent = '';
         if (!chosen) {
@@ -369,6 +463,7 @@
 
         let payAmount = Number(amount.value);
         let change = 0;
+        let cardMeta = {metodo: '', cuotas: '0', last4: '', cupon: ''};
         if (isCash(chosen)) {
             payAmount = cashTotal;
             const given = Number(tendered.value);
@@ -390,6 +485,58 @@
             change = given - payAmount;
             amount.value = String(payAmount);
             reference.value = '';
+        } else if (isCreditCard(chosen)) {
+            payAmount = Number(cardAmount.value);
+            const due = balance();
+            if (!(payAmount > 0)) {
+                entryStatus.textContent = 'Ingresá el monto del pago.';
+                cardAmount.focus();
+                return;
+            }
+            if (payAmount > due) {
+                entryStatus.textContent = 'El monto pago no puede ser mayor que el saldo a pagar.';
+                cardAmount.focus();
+                cardAmount.select();
+                return;
+            }
+            const installments = Number(cardInstallments.value || 0);
+            if (installments === 1 || installments < 0 || !Number.isInteger(installments)) {
+                entryStatus.textContent = 'Las cuotas deben ser 0 o al menos 2.';
+                cardInstallments.focus();
+                return;
+            }
+            if (cardMethod === 'Manual') {
+                if (!/^\d{4}$/.test(cardLast4.value.trim())) {
+                    entryStatus.textContent = 'Ingresá los 4 últimos números de la tarjeta.';
+                    cardLast4.focus();
+                    return;
+                }
+                if (!cardCoupon.value.trim()) {
+                    entryStatus.textContent = 'Ingresá el número de cupón.';
+                    cardCoupon.focus();
+                    return;
+                }
+                if (cardCoupon.value.trim().length > 10) {
+                    entryStatus.textContent = 'El cupón admite hasta 10 dígitos.';
+                    cardCoupon.focus();
+                    return;
+                }
+            } else {
+                entryStatus.textContent = 'Confirmando cobro en POS ' + cardMethod + '…';
+                const result = await confirmExternalPos(cardMethod);
+                if (!result?.ok) {
+                    entryStatus.textContent = 'No se pudo confirmar el cobro en el POS.';
+                    return;
+                }
+            }
+            amount.value = String(payAmount);
+            reference.value = cardCoupon.value.trim();
+            cardMeta = {
+                metodo: cardMethod,
+                cuotas: String(installments || 0),
+                last4: cardLast4.value.trim(),
+                cupon: cardCoupon.value.trim(),
+            };
         } else if (!amount.checkValidity() || !(payAmount > 0 && payAmount <= balance())) {
             entryStatus.textContent = 'Revisá el importe del pago.';
             amount.focus();
@@ -420,14 +567,26 @@
         row.querySelector('[name="tipo_pago"]').value = String(chosen.id);
         row.querySelector('[name="importe"]').value = amount.value;
         row.querySelector('[name="referencia"]').value = reference.value.trim();
+        const metodoInput = row.querySelector('[name="metodo_tarjeta"]');
+        const cuotasInput = row.querySelector('[name="cuotas_tarjeta"]');
+        const last4Input = row.querySelector('[name="tarjeta_ultimos"]');
+        const cuponInput = row.querySelector('[name="cupon_tarjeta"]');
+        if (metodoInput) metodoInput.value = cardMeta.metodo;
+        if (cuotasInput) cuotasInput.value = cardMeta.cuotas;
+        if (last4Input) last4Input.value = cardMeta.last4;
+        if (cuponInput) cuponInput.value = cardMeta.cupon;
         sync();
         const paid = balance() === 0;
         if (isCash(chosen)) storeLastChange(change);
         else storeLastChange(0);
+        const confirmCard = isCreditCard(chosen) && paid && (cardMethod === 'Manual' || cardMethod === 'Bancard' || cardMethod === 'Dinelco');
+        if (confirmCard) storeSuccessMessage('Factura guardada correctamente');
+        else storeSuccessMessage('');
         enteringPayment = false;
-        if (paid) autoConfirmSale = true;
+        if (paid && (isCash(chosen) || confirmCard)) autoConfirmSale = true;
         typeModal.close();
-        if (paid) modal.close();
+        if (paid && (isCash(chosen) || confirmCard)) modal.close();
+        else if (paid) modal.close();
     });
 
     modal.querySelector('[data-close-payment]').addEventListener('click', () => modal.close());
@@ -439,6 +598,13 @@
             return;
         }
         typeModal.close();
+    });
+    typeModal.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        enteringPayment = false;
+        typeModal.close();
+        if (modal.open) modal.close();
     });
     typeModal.addEventListener('close', () => {
         showTypeList();
