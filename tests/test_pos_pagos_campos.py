@@ -70,7 +70,11 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('id="pos-payment-delete-confirm"', page)
         self.assertNotIn('id="pos-clear-payments"', page)
         self.assertNotIn("Ver / quitar", page)
-        self.assertIn("pos-payments.js?v=1.21.0", page)
+        self.assertIn("pos-payments.js?v=1.21.1", page)
+        self.assertIn("1.20.259-pos-cheque-hidden", page)
+        css = (application.Path(__file__).resolve().parents[1] / "static" / "style.css").read_text(encoding="utf-8")
+        self.assertIn("#pos-payment-types [hidden]", css)
+        self.assertIn("#pos-payment-entry [hidden]", css)
 
     def test_backend_cheque_path_applies_to_pos(self):
         with open(application.__file__, encoding="utf-8") as handle:

@@ -61,16 +61,23 @@
         if (reviewModal?.open) paintReview();
     }
 
+    function setHidden(node, hide) {
+        if (!node) return;
+        node.hidden = hide;
+        node.toggleAttribute('hidden', hide);
+    }
+
     function syncReferenceRules(type) {
         entryStatus.textContent = '';
         const coupon = needsCoupon(type);
         const transfer = needsTransaction(type);
         const cheque = needsCheque(type);
-        chequeField.hidden = !cheque;
-        chequeStatus.hidden = !cheque;
-        chequeNew.hidden = !cheque || !chequeNewUrl;
+        entry.classList.toggle('is-cheque-payment', cheque);
+        setHidden(chequeField, !cheque);
+        setHidden(chequeStatus, !cheque);
+        setHidden(chequeNew, !cheque || !chequeNewUrl);
         if (chequeNewUrl) chequeNew.href = chequeNewUrl;
-        referenceField.hidden = cheque;
+        setHidden(referenceField, cheque);
         reference.required = coupon || transfer;
         reference.readOnly = false;
         reference.placeholder = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : '';
