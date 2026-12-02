@@ -8117,6 +8117,14 @@ def preserve_seed_costs():
     click.echo("Recálculo de costos preserva seed cuando no hay capas valuadas.")
 
 
+@app.cli.command("actualizar-costo-solo-entradas")
+def update_cost_recalc_entries_only():
+    """Recalcula costo promedio/actual solo con entradas de stock; las salidas no recalculan."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_costo_solo_entradas.sql").read_text(encoding="utf-8"))
+    click.echo("Costos: recálculo solo en entradas de stock.")
+
+
 @app.cli.command("cargar-costos-articulos-2000")
 def load_article_costs_2000():
     """Asegura costo 2000 PYG: alta de faltantes y update de costos en 0/NULL."""
