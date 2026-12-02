@@ -5,6 +5,39 @@
     const customerStatus = document.getElementById('pos-customer-status');
     const scanStatus = document.getElementById('pos-scan-status');
     const customers = pos.elements.cliente;
+
+    function parentRecordWindow() {
+        try {
+            return window.frameElement?.closest('.record-window') || null;
+        } catch {
+            return null;
+        }
+    }
+    document.querySelector('.pos-window-controls')?.addEventListener('click', event => {
+        const action = event.target.closest('[data-pos-window]')?.dataset.posWindow;
+        if (!action) return;
+        const panel = parentRecordWindow();
+        if (panel) {
+            const labels = {
+                close: ['Cerrar ventana'],
+                maximize: ['Maximizar ventana', 'Restaurar tamaño de ventana'],
+                minimize: ['Minimizar ventana'],
+            }[action] || [];
+            const button = [...panel.querySelectorAll('.record-window-bar button')]
+                .find(node => labels.includes(node.getAttribute('aria-label') || ''));
+            button?.click();
+            return;
+        }
+        if (action === 'close' || action === 'minimize') {
+            location.assign('/modulos');
+            return;
+        }
+        if (action === 'maximize') {
+            const node = document.documentElement;
+            if (!document.fullscreenElement) void node.requestFullscreen?.();
+            else void document.exitFullscreen?.();
+        }
+    });
     const initialCustomer = customers.selectedOptions[0]?.value ? customers.selectedOptions[0].cloneNode(true) : null;
     const dialog = document.getElementById('customer-search');
     const nameInput = document.getElementById('customer-name');

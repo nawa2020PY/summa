@@ -373,6 +373,30 @@
         }
     }
 
+    // POS a pantalla completa se abre como ventana de registro (cerrar/maximizar).
+    if (currentPage.pathname === '/pos') {
+        const home = new URL(document.querySelector('.app-name').href);
+        home.searchParams.set('abrir_pos', currentPage.search || '1');
+        location.replace(home.href);
+        return;
+    }
+    if (currentPage.searchParams.has('abrir_pos')) {
+        const posUrl = new URL('/pos', location.origin);
+        const raw = currentPage.searchParams.get('abrir_pos');
+        if (raw && raw !== '1') posUrl.search = raw.startsWith('?') ? raw : raw;
+        currentPage.searchParams.delete('abrir_pos');
+        history.replaceState(history.state, '', currentPage.href);
+        const posLink = document.querySelector('a[href="/pos"], a[href$="/pos"]') || document.querySelector('.app-name');
+        const existing = windows.find(record => record.key === '/pos');
+        if (existing) restore(existing);
+        else open(posUrl, '/pos', posLink, null);
+        const opened = windows.find(record => record.key === '/pos');
+        if (opened) {
+            setMaximized(opened, true);
+            layout();
+        }
+    }
+
     document.addEventListener('click', event => intercept(event));
     new ResizeObserver(layout).observe(main);
     window.addEventListener('resize', layout);
