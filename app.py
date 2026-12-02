@@ -8354,14 +8354,27 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
                 f"Factura origen · {referenced_invoice.get('numero_legal') or '-'}", width))
         out.append("-" * width)
         for line in lines:
-            desc = f"{line.get('codigo') or ''} · {line.get('descripcion') or ''}".strip(" ·")
-            if line.get("iva"):
-                desc = f"{desc} · IVA {format_decimal(line['iva'], 0 if line['iva'] == int(line['iva']) else 2)} %"
-            out.extend(_ticket_wrap(desc, width))
+            barcode = (line.get("barras") or "").strip()
+            name = (line.get("descripcion") or "").strip()
+            out.extend(_ticket_wrap(barcode or "—", width))
+            out.extend(_ticket_wrap(name or (line.get("codigo") or "—"), width))
+            iva = line.get("iva")
+            if iva is None:
+                out.append("IVA —")
+            else:
+                out.append(f"IVA {format_decimal(iva, 0 if iva == int(iva) else 2)} %")
             qty_value = line["cantidad"]
-            qty = f"{format_decimal(qty_value, 0 if qty_value == int(qty_value) else 3)} {line.get('unidad') or ''}".strip()
-            out.append(_ticket_row(qty, format_decimal(line["total"], 0 if line["total"] == int(line["total"]) else 2), width))
-            out.append(_ticket_row("P.unit.", format_decimal(line["precio"], 0 if line["precio"] == int(line["precio"]) else 2), width))
+            qty = format_decimal(qty_value, 0 if qty_value == int(qty_value) else 3)
+            unit = (line.get("unidad") or "").strip()
+            out.append(_ticket_row("Cant.", f"{qty} {unit}".strip(), width))
+            out.append(_ticket_row(
+                "P.unit.",
+                format_decimal(line["precio"], 0 if line["precio"] == int(line["precio"]) else 2),
+                width))
+            out.append(_ticket_row(
+                "Total",
+                format_decimal(line["total"], 0 if line["total"] == int(line["total"]) else 2),
+                width))
             if line.get("descuento"):
                 discount = line["descuento"]
                 out.append(_ticket_row("Descuento", format_decimal(discount, 0 if discount == int(discount) else 2), width))

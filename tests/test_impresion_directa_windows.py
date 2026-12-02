@@ -42,6 +42,7 @@ class DirectWindowsPrintTest(TestCase):
         }
         lines = [{
             "codigo": "AGUA",
+            "barras": "7841234567890",
             "descripcion": "Agua Dasani",
             "unidad": "UN",
             "cantidad": Decimal(1),
@@ -51,22 +52,30 @@ class DirectWindowsPrintTest(TestCase):
             "iva": Decimal(10),
         }]
         payments = [{"nombre": "Efectivo Guaranies", "importe": Decimal(6000), "moneda_codigo": "PYG"}]
-        with application.app.app_context():
-            application.g.article_options = False
-            payload = application.build_sale_ticket_bytes(
-                doc, lines, payments, {0: Decimal(0), 5: Decimal(0), 10: Decimal(2950)},
-                {5: Decimal(0), 10: Decimal(268)},
-                paper_width=58, total_words="SEIS MIL GUARANÍES", copies=1,
-                ticket_branch={"codigo": "001", "nombre": "Casa matriz"},
-                codepage="cp850")
-        self.assertTrue(payload.startswith(b"\x1b\x40\x1b\x74\x02"))  # init + CP850
-        self.assertTrue(payload.endswith(b"\x1d\x56\x00"))
-        text = payload[4:].decode("cp850", errors="replace")
-        self.assertIn("001-001-0000011", text)
-        self.assertIn("Wilma Aquino", text)
-        self.assertIn("Agua Dasani", text)
-        self.assertIn("6000", text.replace(".", "").replace(",", ""))
-        self.assertIn("SEIS MIL GUARAN", text)
+        for paper_width in (58, 80):
+            with self.subTest(paper_width=paper_width), application.app.app_context():
+                application.g.article_options = False
+                payload = application.build_sale_ticket_bytes(
+                    doc, lines, payments, {0: Decimal(0), 5: Decimal(0), 10: Decimal(2950)},
+                    {5: Decimal(0), 10: Decimal(268)},
+                    paper_width=paper_width, total_words="SEIS MIL GUARANÍES", copies=1,
+                    ticket_branch={"codigo": "001", "nombre": "Casa matriz"},
+                    codepage="cp850")
+                self.assertTrue(payload.startswith(b"\x1b\x40\x1b\x74\x02"))  # init + CP850
+                self.assertTrue(payload.endswith(b"\x1d\x56\x00"))
+                text = payload[4:].decode("cp850", errors="replace")
+                self.assertIn("001-001-0000011", text)
+                self.assertIn("Wilma Aquino", text)
+                self.assertIn("7841234567890", text)
+                self.assertIn("Agua Dasani", text)
+                self.assertIn("IVA 10 %", text)
+                self.assertIn("Cant.", text)
+                self.assertIn("P.unit.", text)
+                self.assertIn("Total", text)
+                self.assertIn("UN", text)
+                self.assertIn("2950", text.replace(".", "").replace(",", ""))
+                self.assertIn("6000", text.replace(".", "").replace(",", ""))
+                self.assertIn("SEIS MIL GUARAN", text)
 
     def test_ticket_codepage_options(self):
         guaranies = application.encode_ticket_text("GUARANÍES", "cp850")

@@ -174,11 +174,17 @@
       Condición · {{ 'Contado' if d.condicion == 'Contado' else 'Crédito' }} · Moneda {{ currency }}</p>
     {% if credit_note %}{% include "sale_credit_reference.html" %}{% endif %}
     <table>
-      <thead class="ticket-detail-heading"><tr><th>Cantidad</th><th>Precio unit.</th><th>Total</th></tr></thead>
+      <thead class="ticket-detail-heading"><tr><th>Cant.</th><th>P. unit.</th><th>Total</th></tr></thead>
       <tbody>
         {% for line in lines %}
-        <tr><td colspan="3">{{ line.codigo }} · {{ line.descripcion }}{% if line.iva %} · IVA {{ line.iva|gs }} %{% endif %}</td></tr>
-        <tr><td>{{ line.cantidad|quantity(line.unidad) }} {{ line.unidad }}</td><td>{{ line.precio|amount(currency) }}</td><td>{{ line.total|amount(currency) }}</td></tr>
+        <tr><td colspan="3">{{ line.barras or '—' }}</td></tr>
+        <tr><td colspan="3">{{ line.descripcion or line.codigo or '—' }}</td></tr>
+        <tr><td colspan="3">IVA {% if line.iva is not none %}{{ line.iva|gs }} %{% else %}—{% endif %}</td></tr>
+        <tr>
+          <td>{{ line.cantidad|quantity(line.unidad) }} {{ line.unidad }}</td>
+          <td>{{ line.precio|amount(currency) }}</td>
+          <td>{{ line.total|amount(currency) }}</td>
+        </tr>
         {% if line.descuento %}<tr><td colspan="3">Descuento · {{ line.descuento|amount(currency) }}</td></tr>{% endif %}
         {% endfor %}
       </tbody>
