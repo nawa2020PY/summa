@@ -66,7 +66,7 @@ class PosCardPaymentTest(unittest.TestCase):
         self.assertIn('id="pos-card-bancard"', page)
         self.assertIn('id="pos-card-dinelco"', page)
         self.assertIn('id="pos-card-manual"', page)
-        self.assertIn("pos-payments.js?v=1.23.0", page)
+        self.assertIn("pos-payments.js?v=1.24.0", page)
         self.assertIn("requiere_tarjeta", page)
         listing = self.client.get("/listado/computadoras").get_data(as_text=True)
         if listing.startswith("<!doctype") or "Computadoras" in listing:

@@ -394,6 +394,19 @@
         entryStatus.textContent = '';
         refreshCashChange();
     });
+    tendered?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        // Enter en monto entregado solo salta a Pagar; no confirma la venta.
+        event.preventDefault();
+        event.stopPropagation();
+        byId('pos-payment-submit')?.focus();
+    });
+    cardAmount?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        byId('pos-payment-submit')?.focus();
+    });
 
     chequeSelect?.addEventListener('change', () => {
         entryStatus.textContent = '';

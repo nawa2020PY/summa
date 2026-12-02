@@ -6763,6 +6763,15 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         else:
             target = url_for("document_view", item=item, refrescar_listado=refresh_sections)
         if g.get("inline_sale_save"):
+            if kind == "Venta" and quick:
+                saved = one("SELECT id,numero_legal,numero FROM documentos WHERE id=%s", item) or {"id": item}
+                return {
+                    "url": url_for("quick_sale"),
+                    "pos_guardada": {
+                        "id": saved["id"],
+                        "numero": saved.get("numero_legal") or saved.get("numero") or saved["id"],
+                    },
+                }
             return {"url": target}
         return redirect(target)
 

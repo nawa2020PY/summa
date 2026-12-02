@@ -358,6 +358,10 @@
                 showSaleError(result.error || 'Revisá los datos de la venta. No se aprobó ni se cerró.');
                 return;
             }
+            if (result.pos_guardada) {
+                showSaleSaved(result.pos_guardada, result.url || '/pos');
+                return;
+            }
             if (result.url) {
                 window.location.assign(result.url);
                 return;
@@ -404,9 +408,27 @@
     syncCreateExempt();
 
     const savedDialog = document.getElementById('pos-sale-saved');
-    if (savedDialog) {
-        const nextUrl = savedDialog.dataset.nextUrl || '/pos';
+    let savedNextUrl = savedDialog?.dataset.nextUrl || '/pos';
+    let savedCloseBound = false;
+
+    function bindSavedClose() {
+        if (!savedDialog || savedCloseBound) return;
+        savedCloseBound = true;
+        savedDialog.addEventListener('close', () => {
+            // Navegar solo al aceptar: evita salir de pantalla completa durante el mensaje.
+            window.location.assign(savedNextUrl || '/pos');
+        });
+    }
+
+    function showSaleSaved(info, nextUrl) {
+        if (!savedDialog) {
+            if (nextUrl) window.location.assign(nextUrl);
+            return;
+        }
+        bindSavedClose();
+        savedNextUrl = nextUrl || savedDialog.dataset.nextUrl || '/pos';
         const title = document.getElementById('pos-sale-saved-title');
+        const number = document.getElementById('pos-sale-saved-number');
         const changeLine = document.getElementById('pos-sale-saved-change');
         try {
             const success = sessionStorage.getItem('posMensajeExito');
@@ -414,21 +436,31 @@
             if (title) title.textContent = success || 'Factura confirmada';
             const raw = sessionStorage.getItem('posUltimoVuelto');
             sessionStorage.removeItem('posUltimoVuelto');
-            if (raw && changeLine) {
-                const data = JSON.parse(raw);
-                if (data?.texto) {
-                    changeLine.hidden = false;
-                    changeLine.toggleAttribute('hidden', false);
-                    changeLine.innerHTML = '<strong>Último vuelto:</strong> ' + data.texto;
+            if (changeLine) {
+                changeLine.hidden = true;
+                changeLine.toggleAttribute('hidden', true);
+                changeLine.textContent = '';
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    if (data?.texto) {
+                        changeLine.hidden = false;
+                        changeLine.toggleAttribute('hidden', false);
+                        changeLine.innerHTML = '<strong>Último vuelto:</strong> ' + data.texto;
+                    }
                 }
             }
         } catch {
             if (title) title.textContent = 'Factura confirmada';
         }
-        savedDialog.addEventListener('close', () => {
-            window.location.assign(nextUrl);
-        });
+        if (number && info?.numero != null) number.textContent = String(info.numero);
         if (!savedDialog.open) savedDialog.showModal();
         document.getElementById('pos-sale-saved-accept')?.focus();
+        void enterPosFullscreen();
+    }
+
+    if (savedDialog?.dataset.openOnLoad === '1') {
+        showSaleSaved({
+            numero: document.getElementById('pos-sale-saved-number')?.textContent || ''
+        }, savedDialog.dataset.nextUrl || '/pos');
     }
 })();

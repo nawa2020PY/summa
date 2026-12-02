@@ -562,18 +562,17 @@
         </div>
     </form>
 </dialog>
-{% if pos_saved %}
 <dialog id="pos-sale-saved" class="pos-saved-dialog" aria-labelledby="pos-sale-saved-title"
-        data-next-url="{{ url_for('quick_sale') }}">
+        data-next-url="{{ url_for('quick_sale') }}"
+        {% if pos_saved %}data-open-on-load="1"{% endif %}>
     <h2 id="pos-sale-saved-title">Factura confirmada</h2>
-    <p>Se guardó y aprobó la factura <strong>{{ pos_saved.numero_legal or pos_saved.numero or pos_saved.id }}</strong>.</p>
+    <p>Se guardó y aprobó la factura <strong id="pos-sale-saved-number">{% if pos_saved %}{{ pos_saved.numero_legal or pos_saved.numero or pos_saved.id }}{% endif %}</strong>.</p>
     <p id="pos-sale-saved-change" hidden></p>
     <p>El ticket se envió a la impresora del puesto. Si no salió papel, revisá POS-58 y la página de códigos.</p>
     <form method="dialog">
         <button id="pos-sale-saved-accept" class="action-save" value="accept">Aceptar</button>
     </form>
 </dialog>
-{% endif %}
 {% endif %}
 {% if tabbed_sale and not sale and g.user.rol == 'Administrador' %}
 <dialog id="credit-invoice-dialog" class="approval-dialog" aria-labelledby="credit-invoice-title"
@@ -616,5 +615,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.258')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.26.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.23.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.27.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.24.0')}}" defer></script>{% endif %}
 {% endblock %}
