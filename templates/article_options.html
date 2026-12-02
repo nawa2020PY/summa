@@ -63,6 +63,16 @@
       </select>
     </label>
     {% endfor %}
+    {% if 'causa_salida_venta' in adjustment_options %}
+    <label>Causa salida por venta
+      <select name="causa_salida_venta">
+        <option value="">Sin configurar</option>
+        {% for cause in adjustment_causes['Salida'] %}
+        <option value="{{cause.id}}"{% if adjustment_options.get('causa_salida_venta') == cause.id %} selected{% endif %}>{{cause.nombre}}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
   </div>
   <h2>Clasificación de artículos</h2>
   <div class="grid">

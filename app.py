@@ -4392,6 +4392,11 @@ def save_general_options(selected, types):
         if cause is not None:
             validate_count_cause(kind, cause)
         adjustment_causes[key] = cause
+    if sale_outbound_cause_installed() and "causa_salida_venta" in request.form:
+        sale_cause = request.form.get("causa_salida_venta", type=int)
+        if sale_cause is not None:
+            validate_count_cause("Salida", sale_cause)
+        adjustment_causes["causa_salida_venta"] = sale_cause
 
     company = company_sale_options(lock=True)
     if g.company_parameters:
@@ -6847,6 +6852,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         updates_stock = kind in ("Compra", "Venta") and (
             sale_stock_default() if quick else "actualiza_stock" in request.form
         )
+        pos_stock_split = None
         purchase_kind = field("tipo_compra") or (purchase["tipo_compra"] if purchase else "Factura")
         if purchase_source:
             purchase_kind = "Nota de crédito"
@@ -7105,6 +7111,12 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             ))
         if not prepared:
             raise ValueError("Ingresá al menos una línea con cantidad.")
+        if quick and kind == "Venta" and updates_stock:
+            available_stock, shortage_stock = split_pos_stock_quantities(depot["id"], prepared)
+            if shortage_stock:
+                updates_stock = False
+                pos_stock_split = (available_stock, shortage_stock)
+                prepared = [(*line[:-1], False) for line in prepared]
         total = sum(l[10] for l in prepared)
         payments = [(medio,money(amount,places),ref) for medio,amount,ref in line_sets("tipo_pago","importe","referencia")
                     if medio or amount or ref]
@@ -7427,6 +7439,10 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         # POS (quick) no guarda borrador: al confirmar se aprueba en el mismo POST.
         if kind != "Compra" and not draft_sale:
             approve_issued_document(doc, from_pos=quick)
+        if pos_stock_split:
+            available_stock, shortage_stock = pos_stock_split
+            create_pos_shortage_stock_outbounds(
+                doc, depot["sucursal"], depot["id"], issue_date, available_stock, shortage_stock)
         g.db.commit()
         if kind == "Venta" and not draft_sale:
             if quick:
@@ -8977,8 +8993,24 @@ def update_count_adjustments():
 def count_adjustment_options():
     if not g.article_options:
         return {}
-    return one("SELECT causa_ajuste_entrada,causa_ajuste_salida,conteo_actualiza_stock FROM opciones WHERE empresa_id=%s",
-               g.user["empresa"]) or {}
+    columns = "causa_ajuste_entrada,causa_ajuste_salida,conteo_actualiza_stock"
+    if sale_outbound_cause_installed():
+        columns += ",causa_salida_venta"
+    return one(f"SELECT {columns} FROM opciones WHERE empresa_id=%s", g.user["empresa"]) or {}
+
+
+def sale_outbound_cause_installed():
+    return bool(g.get("article_options") and one("""SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='opciones' AND column_name='causa_salida_venta') AS listo""")["listo"])
+
+
+def required_sale_outbound_cause():
+    options = count_adjustment_options()
+    cause = options.get("causa_salida_venta")
+    required(one("""SELECT id FROM causas_stock WHERE id=%s AND activo AND permite_salida FOR SHARE""", cause),
+             "Configurá la causa Salida por Venta en Opciones Generales → Stock.")
+    return cause
 
 
 def validate_count_cause(kind, cause):
@@ -9319,11 +9351,24 @@ def update_sales_dispatch():
     click.echo("Salida de Stock desde Ventas habilitada.")
 
 
+@app.cli.command("actualizar-causa-salida-venta")
+def update_sale_outbound_cause():
+    """Causa Salida por Venta en Opciones → Stock (POS con faltantes)."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_causa_salida_venta.sql").read_text(encoding="utf-8"))
+    click.echo("Causa Salida por Venta instalada en Opciones → Stock.")
+
+
 def sales_dispatch_balance(order_id=None, invoice_id=None):
-    """Return unshipped quantities for one source, using posted movements."""
+    """Return unshipped quantities for one source, using posted movements.
+
+    For facturas, las salidas vigentes (aprobadas o pendientes) reservan cantidad
+    para no duplicar las salidas automáticas del POS sin stock.
+    """
     if invoice_id is not None:
         source_table, source_key, dispatch_key = "documento_articulos", "documento", "factura_venta"
         invoice_movements = ""
+        shipped_filter = "d.tipo='Salida' AND NOT d.anulado"
         params = (invoice_id, invoice_id)
     else:
         source_table, source_key, dispatch_key = "orden_venta_articulos", "orden", "orden_venta"
@@ -9333,6 +9378,7 @@ def sales_dispatch_balance(order_id=None, invoice_id=None):
             JOIN documentos f ON f.id=l.documento
             WHERE f.orden_venta=%s AND f.tipo='Venta' AND f.aprobado AND NOT f.anulado AND l.repone
         """
+        shipped_filter = "d.tipo='Salida' AND d.aprobado AND NOT d.anulado"
         params = (order_id, order_id, order_id)
     return {(l["articulo"], l["unidad"]): l["cantidad"] for l in rows(f"""
         WITH requested AS (
@@ -9341,7 +9387,7 @@ def sales_dispatch_balance(order_id=None, invoice_id=None):
         ), shipped AS (
             SELECT l.articulo,l.unidad,l.cantidad FROM documentos_stock_detalle l
             JOIN documentos_stock d ON d.id=l.documento
-            WHERE d.{dispatch_key}=%s AND d.tipo='Salida' AND d.aprobado AND NOT d.anulado
+            WHERE d.{dispatch_key}=%s AND {shipped_filter}
             {invoice_movements}
         ), shipped_totals AS (
             SELECT articulo,unidad,sum(cantidad) cantidad FROM shipped GROUP BY articulo,unidad
@@ -9350,6 +9396,69 @@ def sales_dispatch_balance(order_id=None, invoice_id=None):
         FROM requested r LEFT JOIN shipped_totals s USING (articulo,unidad)
         WHERE r.cantidad>coalesce(s.cantidad,0)
     """, *params)}
+
+
+def split_pos_stock_quantities(depot_id, prepared):
+    """Parte líneas POS con control de stock en disponibles vs faltantes."""
+    quantities = {}
+    for line in prepared:
+        article_id, quantity = line[0], line[4]
+        article = one("SELECT id,codigo,nombre,unidad,controla_stock FROM articulos WHERE id=%s", article_id)
+        if not article or not article["controla_stock"]:
+            continue
+        key = article_id
+        if key not in quantities:
+            quantities[key] = dict(articulo=article_id, codigo=article["codigo"], nombre=article["nombre"],
+                                   unidad=article["unidad"], cantidad=Decimal(0))
+        quantities[key]["cantidad"] += quantity
+    if not quantities:
+        return {}, {}
+    available, shortage = {}, {}
+    for article_id, line in quantities.items():
+        stock = one("SELECT cantidad FROM stock WHERE deposito=%s AND articulo=%s FOR UPDATE",
+                    depot_id, article_id)
+        on_hand = stock["cantidad"] if stock else Decimal(0)
+        confirmed = min(line["cantidad"], on_hand) if on_hand > 0 else Decimal(0)
+        missing = line["cantidad"] - confirmed
+        if confirmed:
+            available[article_id] = dict(line, cantidad=confirmed)
+        if missing:
+            shortage[article_id] = dict(line, cantidad=missing)
+    return available, shortage
+
+
+def create_sale_stock_outbound(invoice_id, branch_id, depot_id, issue_date, cause, lines, approve):
+    """Crea una Salida por Ventas vinculada a la factura; opcionalmente la aprueba."""
+    if not lines:
+        return None
+    places = precision_for("monedas", "PYG", 0)
+    costs = {row["articulo"]: row for row in dispatch_article_costs(branch_id, list(lines), places)}
+    detail_rows = []
+    for article_id, line in lines.items():
+        cost_row = costs.get(article_id) or dict(line, costo_sin_iva_pyg=None)
+        detail_rows.append(dict(line, costo_sin_iva_pyg=cost_row.get("costo_sin_iva_pyg")))
+    if approve:
+        validate_dispatch_costs(branch_id, detail_rows)
+    actor = g.user["id"]
+    item = one("""INSERT INTO documentos_stock(tipo,fecha,sucursal,deposito,causa,tipo_transaccion,creado_por,factura_venta)
+                  VALUES('Salida',%s,%s,%s,%s,'Salida por Ventas',%s,%s) RETURNING id""",
+               issue_date, branch_id, depot_id, cause, actor, invoice_id)["id"]
+    for line in detail_rows:
+        sql("""INSERT INTO documentos_stock_detalle(documento,articulo,unidad,cantidad,creado_por,costo_sin_iva_pyg)
+               VALUES(%s,%s,%s,%s,%s,%s)""",
+            item, line["articulo"], line["unidad"], line["cantidad"], actor, line["costo_sin_iva_pyg"])
+    if approve:
+        doc = one("SELECT * FROM documentos_stock WHERE id=%s", item)
+        post_stock_adjustment(doc, "aprobar")
+        sql("""UPDATE documentos_stock SET aprobado=true,aprobado_en=now(),aprobado_por=%s,editado_por=%s
+               WHERE id=%s""", actor, actor, item)
+    return item
+
+
+def create_pos_shortage_stock_outbounds(invoice_id, branch_id, depot_id, issue_date, available, shortage):
+    cause = required_sale_outbound_cause()
+    create_sale_stock_outbound(invoice_id, branch_id, depot_id, issue_date, cause, available, approve=True)
+    create_sale_stock_outbound(invoice_id, branch_id, depot_id, issue_date, cause, shortage, approve=False)
 
 
 def allows_zero_dispatch_cost(company, lock=False):
@@ -11245,10 +11354,8 @@ def sale_state(item):
         raise ValueError("Solo se puede desaprobar una factura electrónica con estado SIFEN Pendiente o Error.")
     if (action == "anular" and doc.get("sifen_cdc")) or one("SELECT 1 FROM documentos WHERE origen=%s AND NOT anulado", item):
         raise ValueError("La factura tiene un CDC o documentos derivados. Revisá sus vínculos antes de revertirla.")
-    if g.get("stock_sales_accounting") and one(
-        "SELECT 1 FROM documentos_stock WHERE factura_venta=%s AND NOT anulado", item
-    ):
-        raise ValueError("La factura tiene una salida de stock vinculada.")
+    if one("SELECT 1 FROM documentos_stock WHERE factura_venta=%s AND NOT anulado", item):
+        raise ValueError("La factura tiene una salida de stock vinculada. Revertí o anulá esas salidas primero.")
     if receipt_multi_installed() and one("SELECT r.id FROM recibos_venta r WHERE r.estado='aprobado' AND (r.factura=%s OR EXISTS (SELECT 1 FROM jsonb_array_elements(r.aplicaciones) a WHERE (a->>'factura')::bigint=%s))", item,item):
         raise ValueError("Revertí primero los recibos aprobados de la factura.")
     transition_sale_cheques(item, "En Cartera", "Registrado")

@@ -1028,3 +1028,22 @@ generando el asiento al aprobar. Al desaprobar o anular, la marca se limpia.
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-pos-diferir-asientos
 ```
+
+## POS con faltante de stock
+
+En **Opciones Generales → Stock** configurá **Causa salida por venta** (por defecto
+queda *Salida por Venta* si existe en el catálogo).
+
+Si en una venta del POS al menos un artículo con control de stock no tiene existencias
+suficientes en el depósito usado, la factura se guarda con **Actualiza stock**
+desmarcado y el sistema genera automáticamente, con origen Factura de Venta:
+
+1. una **Salida de Stock** aprobada por las cantidades con existencia confirmada;
+2. una **Salida de Stock** pendiente (sin aprobar) por las cantidades faltantes.
+
+Ambas usan la causa configurada y el tipo *Salida por Ventas*. Si todo el stock alcanza,
+el POS sigue descontando en la factura como hasta ahora.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-causa-salida-venta
+```
