@@ -4561,6 +4561,8 @@ def listing(section):
             hidden_fields.update(STOCK_CAUSE_FLAGS.values())
         if section == "cheques_clientes":
             hidden_fields.update(("nombre_emisor", "comentario", "fecha_acreditacion", "fecha_deposito"))
+        if section == "computadoras":
+            hidden_fields.update(("modo_impresion", "mostrar_comprobante", "pagina_codigo_ticket"))
         fields = [f for f in fields.split() if f not in hidden_fields and f not in accounting_catalog_fields(section)]
         reference_columns = {"monedas": "codigo", "tipos_clasificacion": "descripcion", "clasificaciones": "codigo",
                              **dict.fromkeys(ACCOUNTING_TREES | set(PLAN_CATALOGS), "codigo"),
