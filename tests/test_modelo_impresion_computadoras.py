@@ -70,6 +70,7 @@ class ComputerPrintModelTest(unittest.TestCase):
         self.assertIn("Hoja A4", body)
         self.assertIn("Previsualizar y luego imprimir", body)
         self.assertIn("Imprimir al abrir", body)
+        self.assertIn("No mostrar pantalla del comprobante", body)
 
     def test_save_syncs_papel_width(self):
         page = self.client.get(f"/catalogo/computadoras/editar/{self.computer_a4}")
@@ -85,18 +86,21 @@ class ComputerPrintModelTest(unittest.TestCase):
             "impresora": "Laser",
             "modelo_documento": "ticket58",
             "modo_impresion": "directo",
+            "mostrar_comprobante": "no",
             "activo": "on",
             "version": row["version"],
         })
         self.assertIn(response.status_code, (302, 303))
         with application.connection() as db:
-            saved = db.execute("SELECT papel,modelo_documento,modo_impresion FROM computadoras WHERE id=%s",
-                               (self.computer_a4,)).fetchone()
+            saved = db.execute("""SELECT papel,modelo_documento,modo_impresion,mostrar_comprobante
+                                  FROM computadoras WHERE id=%s""", (self.computer_a4,)).fetchone()
             self.assertEqual(saved["modelo_documento"], "ticket58")
             self.assertEqual(saved["papel"], 58)
             self.assertEqual(saved["modo_impresion"], "directo")
+            self.assertEqual(saved["mostrar_comprobante"], "no")
             db.execute("""UPDATE computadoras SET modelo_documento='a4', papel=80,
-                          modo_impresion='vista_previa', version=version+1 WHERE id=%s""",
+                          modo_impresion='vista_previa', mostrar_comprobante='si',
+                          version=version+1 WHERE id=%s""",
                        (self.computer_a4,))
             db.commit()
 
@@ -118,6 +122,7 @@ class ComputerPrintModelTest(unittest.TestCase):
         with application.app.test_request_context():
             application.g.box = None
             application.g.computer_print_model_installed = True
+            application.g.computer_show_receipt_installed = True
             preview = application.sale_after_save_url(99, refresh="ventas")
             self.assertIn("/documento/99", preview)
             self.assertNotIn("/comprobante", preview)
@@ -125,17 +130,23 @@ class ComputerPrintModelTest(unittest.TestCase):
             self.assertIn("/documento/99/comprobante", direct)
             application.g.box = {"id": -1}
 
-            class FakeSettings(dict):
-                pass
-
             original = application.computer_print_settings
 
-            def fake_settings():
-                return {"modelo_documento": "ticket58", "modo_impresion": "directo", "impresora": "RPT001"}
+            def fake_settings_show():
+                return {"modelo_documento": "ticket58", "modo_impresion": "directo",
+                        "impresora": "POS-58", "mostrar_comprobante": "si"}
 
-            application.computer_print_settings = fake_settings
+            def fake_settings_hide():
+                return {"modelo_documento": "ticket58", "modo_impresion": "directo",
+                        "impresora": "POS-58", "mostrar_comprobante": "no"}
+
+            application.computer_print_settings = fake_settings_show
             try:
                 self.assertIn("/comprobante", application.sale_after_save_url(77, refresh="ventas"))
+                application.computer_print_settings = fake_settings_hide
+                hidden = application.sale_after_save_url(77, refresh="ventas", force_receipt=True)
+                self.assertIn("/documento/77", hidden)
+                self.assertNotIn("/comprobante", hidden)
             finally:
                 application.computer_print_settings = original
 

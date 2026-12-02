@@ -256,6 +256,7 @@ CHOICES = {"rol": ["Administrador", "Cajero"], "iva": ["0", "5", "10"], "papel":
 CHOICES["tipo_costeo"] = ARTICLE_COST_METHODS
 CHOICES["modelo_documento"] = ["ticket58", "ticket80", "a4"]
 CHOICES["modo_impresion"] = ["vista_previa", "directo"]
+CHOICES["mostrar_comprobante"] = ["si", "no"]
 CHOICES.update(tipo=["Crédito","Cuotas"], condicion_venta=["Contado","Crédito","Cuotas"],
                para_convertir=["Multiplicar","Dividir"])
 MODEL_DOCUMENTO_LABELS = {
@@ -266,6 +267,10 @@ MODEL_DOCUMENTO_LABELS = {
 MODO_IMPRESION_LABELS = {
     "vista_previa": "Previsualizar y luego imprimir",
     "directo": "Imprimir al abrir (sin diálogo, impresora predeterminada)",
+}
+MOSTRAR_COMPROBANTE_LABELS = {
+    "si": "Mostrar pantalla del comprobante",
+    "no": "No mostrar pantalla del comprobante",
 }
 PAPER_WIDTH_BY_MODEL = {"ticket58": 58, "ticket80": 80, "a4": 80}
 
@@ -283,13 +288,16 @@ def catalog_spec(table):
         refs = {**refs, "cuenta_contable": "cuentas_contables"}
     if table == "computadoras" and computer_print_model_installed():
         names = " ".join("modelo_documento" if name == "papel" else name for name in names.split())
-        if "modo_impresion" not in names.split():
-            parts = names.split()
+        parts = names.split()
+        if "modo_impresion" not in parts:
             if "modelo_documento" in parts:
                 parts.insert(parts.index("modelo_documento") + 1, "modo_impresion")
             else:
                 parts.append("modo_impresion")
-            names = " ".join(parts)
+        if computer_show_receipt_installed() and "mostrar_comprobante" not in parts:
+            insert_at = parts.index("modo_impresion") + 1 if "modo_impresion" in parts else len(parts)
+            parts.insert(insert_at, "mostrar_comprobante")
+        names = " ".join(parts)
     if table in ("computadoras", "sucursales") and sales_channels_installed():
         names += " canal_venta"
         refs = {**refs, "canal_venta": "canales_venta"}
@@ -325,7 +333,8 @@ COMPANY_PARAMS = ("moneda_venta","condicion_venta","moneda_local","lista_precio"
 MOVED_COMPANY_PARAMS = ("moneda_local", "moneda_secundaria",
                         "venta_tipo_contribuyente", "venta_actividad_economica")
 DEFAULTS = {"activo": True, "controla_stock": True, "habilitado": True, "papel": 80,
-            "modelo_documento": "ticket80", "modo_impresion": "vista_previa", "iva": 10, "unidad": "UN"}
+            "modelo_documento": "ticket80", "modo_impresion": "vista_previa",
+            "mostrar_comprobante": "si", "iva": 10, "unidad": "UN"}
 
 
 def connection(web=False):
@@ -3822,6 +3831,10 @@ def edit(table, item, viewing=False):
             mode = data.get("modo_impresion")
             if mode not in MODO_IMPRESION_LABELS:
                 raise ValueError("Seleccioná si el puesto previsualiza o imprime al abrir.")
+            if computer_show_receipt_installed():
+                show = data.get("mostrar_comprobante")
+                if show not in MOSTRAR_COMPROBANTE_LABELS:
+                    raise ValueError("Seleccioná si el puesto muestra la pantalla del comprobante.")
         if table == "usuarios" and data.get("deposito_venta") and not one(
             "SELECT id FROM depositos WHERE id=%s AND sucursal=%s AND activo",data["deposito_venta"],data["sucursal"]
         ):
@@ -5346,6 +5359,7 @@ def lock_session(sid):
     box = require_box(lock=True)
     info = required(one("""SELECT s.*, t.sucursal,t.papel,t.impresora,"""
                          + ("t.modelo_documento,t.modo_impresion," if computer_print_model_installed() else "")
+                         + ("t.mostrar_comprobante," if computer_show_receipt_installed() else "")
                          + """c.codigo,c.punto_expedicion
                          FROM sesiones s JOIN cajas c ON c.id=s.caja JOIN computadoras t ON t.id=c.computadora
                          WHERE s.id=%s FOR UPDATE OF s""", sid), "Seleccioná una sesión de caja.")
@@ -7100,6 +7114,18 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     print_mode = box_mode["modo_impresion"] if box_mode else None
                 if print_mode in MODO_IMPRESION_LABELS:
                     snapshot["modo_impresion"] = print_mode
+                if computer_show_receipt_installed():
+                    show_receipt = None
+                    if fixed_cash:
+                        show_receipt = purchase["copia_ticket"].get("mostrar_comprobante")
+                    elif shift_info:
+                        show_receipt = shift_info.get("mostrar_comprobante")
+                    if not show_receipt and g.box:
+                        box_show = one("""SELECT t.mostrar_comprobante FROM cajas c
+                                          JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
+                        show_receipt = box_show["mostrar_comprobante"] if box_show else None
+                    if show_receipt in MOSTRAR_COMPROBANTE_LABELS:
+                        snapshot["mostrar_comprobante"] = show_receipt
                 printer_name = None
                 if fixed_cash:
                     printer_name = purchase["copia_ticket"].get("impresora")
@@ -7282,6 +7308,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         if kind != "Compra" and not draft_sale:
             approve_issued_document(doc)
         g.db.commit()
+        if kind == "Venta" and not draft_sale:
+            maybe_silent_print_after_sale(doc)
         return saved_document(doc)
     copy_id = purchase_source["id"] if purchase_source else request.args.get("copiar", type=int)
     copied = {}
@@ -7600,6 +7628,7 @@ def approve_sale(item):
                VALUES(%s,%s,%s,'Cobro',%s)""", cash["id"], payment["id"], g.user["id"], payment["importe"])
     g.db.commit()
     flash("Registro aprobado correctamente.", "success")
+    maybe_silent_print_after_sale(item)
     return redirect(sale_after_save_url(item, refresh="ventas"), code=303)
 
 
@@ -7790,10 +7819,20 @@ def computer_print_model_installed():
     return g.computer_print_model_installed
 
 
+def computer_show_receipt_installed():
+    if "computer_show_receipt_installed" not in g:
+        g.computer_show_receipt_installed = bool(computer_print_model_installed() and one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='computadoras' AND column_name='mostrar_comprobante'
+        ) AS ok""")["ok"])
+    return g.computer_show_receipt_installed
+
+
 def computer_print_settings():
     if not computer_print_model_installed() or not g.box:
         return None
-    return one("""SELECT t.modelo_documento,t.modo_impresion,t.impresora FROM cajas c
+    extra = ",t.mostrar_comprobante" if computer_show_receipt_installed() else ""
+    return one(f"""SELECT t.modelo_documento,t.modo_impresion,t.impresora{extra} FROM cajas c
                   JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
 
 
@@ -7837,12 +7876,34 @@ def sale_document_print_mode(doc=None):
     return "vista_previa"
 
 
+def sale_document_show_receipt(doc=None):
+    """Si es False, en modo directo no se abre la pantalla del comprobante."""
+    if not computer_show_receipt_installed():
+        return True
+    doc = doc or {}
+    current = computer_print_settings()
+    if current and current.get("mostrar_comprobante") in MOSTRAR_COMPROBANTE_LABELS:
+        return current["mostrar_comprobante"] == "si"
+    snapshot = doc.get("copia_ticket") or {}
+    if snapshot.get("mostrar_comprobante") in MOSTRAR_COMPROBANTE_LABELS:
+        return snapshot["mostrar_comprobante"] == "si"
+    if doc.get("sesion"):
+        issued = one("""SELECT t.mostrar_comprobante FROM sesiones s JOIN cajas c ON c.id=s.caja
+                        JOIN computadoras t ON t.id=c.computadora WHERE s.id=%s""", doc["sesion"])
+        if issued and issued.get("mostrar_comprobante") in MOSTRAR_COMPROBANTE_LABELS:
+            return issued["mostrar_comprobante"] == "si"
+    return True
+
+
 def sale_after_save_url(item, *, refresh=None, force_receipt=False):
-    """Factura tradicional / POS: directo o POS abren el comprobante; vista previa queda en la factura."""
+    """POS/directo abren el comprobante solo si el puesto tiene mostrar_comprobante=si."""
     kwargs = {"item": item}
     if refresh is not None:
         kwargs["refrescar_listado"] = refresh
     mode = sale_document_print_mode()
+    show = sale_document_show_receipt()
+    if mode == "directo" and not show:
+        return url_for("document_view", **kwargs)
     if force_receipt or mode == "directo":
         return url_for("document_receipt", **kwargs)
     return url_for("document_view", **kwargs)
@@ -8028,6 +8089,55 @@ def print_sale_ticket_windows(doc, lines, payments, subtotals, taxes, **ticket_a
     job = sale_ticket_print_job(doc, lines, payments, subtotals, taxes, **ticket_args)
     used = windows_printer.print_raw(job["payload"], printer_name=job["printer"], document_title=job["title"])
     return used
+
+
+def silent_print_sale_ticket(item):
+    """Imprime el ticket en Windows y registra la impresión, sin abrir la pantalla del comprobante."""
+    doc = one("""SELECT d.*, m.codigo moneda_codigo, m.decimales moneda_decimales,
+                        u.nombre cajero_nombre
+                 FROM documentos d JOIN monedas m ON m.id=d.moneda
+                 LEFT JOIN usuarios u ON u.id=d.usuario
+                 WHERE d.id=%s AND d.tipo IN ('Venta','Nota de crédito')""", item)
+    if not doc or not doc["aprobado"] or doc["anulado"]:
+        raise windows_printer.WindowsPrintError("La factura debe estar aprobada y vigente.")
+    settings = {**sale_print_options(), **(doc.get("copia_ticket") or {}).get("datos_fiscales", {})}
+    problem = sale_print_problem(doc, settings)
+    if problem:
+        raise windows_printer.WindowsPrintError(problem)
+    paper_model = sale_document_paper_model(doc)
+    if paper_model == "a4" or (paper_model is None and settings.get("venta_modalidad_fiscal") == "sifen"):
+        raise windows_printer.WindowsPrintError("La impresión sin pantalla aplica a tickets 58/80 mm.")
+    paper_width = PAPER_WIDTH_BY_MODEL.get(paper_model, (doc.get("copia_ticket") or {}).get("papel") or 58)
+    lines = rows("SELECT * FROM documento_articulos WHERE documento=%s ORDER BY id", item)
+    payments = rows("""SELECT p.*,t.descripcion nombre,m.codigo moneda_codigo
+                       FROM documento_pagos p JOIN tipos_pago t ON t.id=p.tipo_pago
+                       JOIN monedas m ON m.id=t.moneda WHERE p.documento=%s ORDER BY p.id""", item)
+    subtotals = {rate: sum(line["total"] for line in lines if line["iva"] == rate) for rate in (0, 5, 10)}
+    taxes = {rate: sum(line["importe_iva"] for line in lines if line["iva"] == rate) for rate in (5, 10)}
+    credit_note = doc["tipo"] == "Nota de crédito"
+    referenced = one("""SELECT numero_legal,emision,timbrado FROM documentos
+                        WHERE id=%s AND tipo='Venta'""", doc["origen"]) if credit_note and doc.get("origen") else None
+    printer = print_sale_ticket_windows(
+        doc, lines, payments, subtotals, taxes,
+        paper_width=paper_width, credit_note=credit_note, referenced_invoice=referenced,
+        ticket_branch=one("SELECT codigo,nombre FROM sucursales WHERE id=%s", doc["sucursal"]),
+        printed_activities=invoice_activities_for_print(settings) or "",
+        total_words=importe_en_letras(doc["total"], doc["moneda_codigo"], doc["moneda_decimales"]),
+        copies=settings.get("venta_copias") or 1)
+    sql("""UPDATE documentos SET impresiones=impresiones+1,impreso_en=now(),impreso_por=%s
+           WHERE id=%s""", g.user["id"], item)
+    g.db.commit()
+    return printer
+
+
+def maybe_silent_print_after_sale(item):
+    if sale_document_print_mode() != "directo" or sale_document_show_receipt():
+        return
+    try:
+        printer = silent_print_sale_ticket(item)
+        flash(f"Ticket enviado a {printer}.", "saved")
+    except windows_printer.WindowsPrintError as error:
+        flash(str(error), "error")
 
 
 def sale_print_options():
@@ -8389,6 +8499,15 @@ def show_document(item, receipt=False):
         copies = settings.get("venta_copias") or (1 if electronic else 2)
         paper_width = PAPER_WIDTH_BY_MODEL.get(paper_model, doc["copia_ticket"].get("papel"))
         a4 = paper_model == "a4" or (paper_model is None and electronic)
+        if (print_mode == "directo" and not sale_document_show_receipt(doc) and not a4 and not problem
+                and doc["aprobado"] and not doc["anulado"]):
+            try:
+                printer = silent_print_sale_ticket(item)
+                flash(f"Ticket enviado a {printer}.", "saved")
+            except windows_printer.WindowsPrintError as error:
+                flash(str(error), "error")
+            return redirect(url_for("document_view", item=item,
+                                    refrescar_listado=["ventas", "notas"] if section == "notas" else "ventas"), code=303)
         ticket_branch = one("SELECT codigo,nombre FROM sucursales WHERE id=%s", doc["sucursal"]) if not a4 and not problem else None
         invoice_logo = None
         if a4 and not problem:

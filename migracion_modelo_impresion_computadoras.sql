@@ -27,3 +27,18 @@ ALTER TABLE public.computadoras
 
 ALTER TABLE public.computadoras
     ALTER COLUMN modo_impresion SET NOT NULL;
+
+-- Mostrar u ocultar la pantalla del comprobante tras imprimir en modo directo.
+ALTER TABLE public.computadoras
+    ADD COLUMN IF NOT EXISTS mostrar_comprobante text
+        CHECK (mostrar_comprobante IS NULL OR mostrar_comprobante IN ('si', 'no'));
+
+UPDATE public.computadoras
+SET mostrar_comprobante = 'si'
+WHERE mostrar_comprobante IS NULL;
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN mostrar_comprobante SET DEFAULT 'si';
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN mostrar_comprobante SET NOT NULL;
