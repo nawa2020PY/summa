@@ -69,6 +69,7 @@
         <button type="button" id="find-name" class="pos-action">Buscar cliente <kbd>F4</kbd></button>
         <button type="button" id="create-customer" class="pos-action">Crear cliente <kbd>F5</kbd></button>
         <button id="show-pos-payments" type="button" class="pos-action" aria-haspopup="dialog" aria-controls="pos-payments">Pagos <kbd>F8</kbd></button>
+        <button id="show-pos-payment-review" type="button" class="pos-action" aria-haspopup="dialog" aria-controls="pos-payment-review">Ver pagos <kbd>F9</kbd></button>
         <button id="confirm-pos-sale" class="pos-action pos-action-primary" type="submit">Confirmar venta <kbd>Enter</kbd></button>
     </div>
 </div>
@@ -355,7 +356,7 @@
 {% endif %}
 {% if local_code %}<p>Conversión registrada: {{purchase.conversion|lower}} por {{purchase.tasa_aplicada.normalize()|string}} · {{local_code.codigo}} {{purchase.total_local|amount(local_code.codigo)}}</p>{% endif %}
 {% if quick %}
-<button type="button" id="pos-payment-summary" class="pos-payment-summary" aria-haspopup="dialog" aria-controls="pos-payments">Pagos · Sin pagos registrados · Ver / quitar</button>
+<p id="pos-payment-summary">Pagos · Sin pagos registrados</p>
 <section class="pos-checkout" aria-label="Totales">
     <div><span>Unidades</span><strong id="pos-units">0</strong></div>
     <div><span>IVA incluido</span><strong id="pos-tax">PYG 0</strong></div>
@@ -431,10 +432,6 @@
         </div>
         <section aria-label="Pagos cargados">
             <div class="pos-payment-balance"><span>Saldo pendiente</span><strong id="pos-payments-balance"></strong></div>
-            <div class="pos-payment-rows-head">
-                <strong>Pagos aplicados</strong>
-                <button type="button" id="pos-clear-payments" class="secondary" hidden>Quitar todos</button>
-            </div>
             <p id="pos-payment-status" role="status"></p>
             <ul id="pos-payment-rows"></ul>
         </section>
@@ -460,6 +457,24 @@
         <label id="pos-payment-reference-field"><span id="pos-payment-reference-label">Referencia</span><input id="pos-payment-reference"></label>
         <p id="pos-payment-entry-status" role="status"></p>
         <button type="submit">Agregar pago</button>
+    </form>
+</dialog>
+<dialog id="pos-payment-review" class="pos-payment-review" aria-labelledby="pos-payment-review-title">
+    <div class="quick-dialog-heading">
+        <h2 id="pos-payment-review-title">Ver pagos</h2>
+        <button type="button" class="secondary" data-close-payment-review>Volver a la venta</button>
+    </div>
+    <p class="pos-key-hint">↑ / ↓ para recorrer · Supr para eliminar · Esc para volver</p>
+    <div class="pos-payment-balance"><span>Saldo pendiente</span><strong id="pos-payment-review-balance"></strong></div>
+    <p id="pos-payment-review-status" role="status"></p>
+    <ul id="pos-payment-review-rows" tabindex="0" aria-label="Pagos aplicados"></ul>
+</dialog>
+<dialog id="pos-payment-delete-confirm" class="approval-dialog" aria-labelledby="pos-payment-delete-title" aria-describedby="pos-payment-delete-message">
+    <h2 id="pos-payment-delete-title">Eliminar pago</h2>
+    <p id="pos-payment-delete-message">¿Eliminar este pago de la venta?</p>
+    <form method="dialog">
+        <button type="submit" class="secondary" value="cancel" autofocus>Cancelar</button>
+        <button type="submit" value="accept">Eliminar</button>
     </form>
 </dialog>
 {% endif %}
@@ -560,8 +575,8 @@
 <script id="prices" type="application/json">{{catalog|tojson}}</script>
 {% if tabbed_sale %}<script src="{{url_for('static',filename='sale-discounts.js',v='1.20.148')}}" defer></script>{% endif %}
 {% if sale_cheques %}<script src="{{ url_for('static',filename='sale-cheques.js',v='4') }}" data-invoice="{{ sale.id if sale else '' }}" data-cheques-url="{{ url_for('sale_cheque_choices') }}" data-new-url="{{ url_for('edit',table='cheques_clientes') }}" data-medium="{{ cheque_medium }}" defer></script>{% endif %}
-<script src="{{url_for('static',filename='document.js', v='1.20.257')}}" defer></script>
+<script src="{{url_for('static',filename='document.js', v='1.20.258')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.23.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.20.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.24.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.21.0')}}" defer></script>{% endif %}
 {% endblock %}

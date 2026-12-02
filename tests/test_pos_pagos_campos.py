@@ -65,9 +65,12 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn("requiere_cheque", page)
         self.assertIn('id="pos-payment-cheque"', page)
         self.assertIn('id="pos-payment-reference-label"', page)
-        self.assertIn('id="pos-clear-payments"', page)
-        self.assertIn('id="pos-payment-summary"', page)
-        self.assertIn("pos-payments.js?v=1.20.0", page)
+        self.assertIn('id="show-pos-payment-review"', page)
+        self.assertIn('id="pos-payment-review"', page)
+        self.assertIn('id="pos-payment-delete-confirm"', page)
+        self.assertNotIn('id="pos-clear-payments"', page)
+        self.assertNotIn("Ver / quitar", page)
+        self.assertIn("pos-payments.js?v=1.21.0", page)
 
     def test_backend_cheque_path_applies_to_pos(self):
         with open(application.__file__, encoding="utf-8") as handle:

@@ -3,6 +3,8 @@
     const byId = id => document.getElementById(id);
     const modal = byId('pos-payments');
     const typeModal = byId('pos-payment-types');
+    const reviewModal = byId('pos-payment-review');
+    const deleteDialog = byId('pos-payment-delete-confirm');
     const entry = byId('pos-payment-entry');
     const typeList = byId('pos-payment-type-list');
     const panel = byId('payment-panel');
@@ -16,6 +18,8 @@
     const chequeNew = byId('pos-payment-cheque-new');
     const entryStatus = byId('pos-payment-entry-status');
     const status = byId('pos-payment-status');
+    const reviewRows = byId('pos-payment-review-rows');
+    const reviewStatus = byId('pos-payment-review-status');
     const media = [...modal.querySelectorAll('[data-medium-id]')];
     const types = JSON.parse(byId('pos-payment-catalog').textContent);
     const shiftTypes = new Set([...byId('payments-row').content.querySelectorAll('[data-medium]')]
@@ -24,27 +28,37 @@
     const chequeNewUrl = typeModal.dataset.chequeNewUrl || '';
     let chosen;
     let activeMedium;
+    let reviewIndex = 0;
+    let pendingDeleteRow = null;
 
     const balance = () => Number(pos.dataset.balance);
     const display = value => pos.dataset.currencyCode + ' ' + numericPrecision.format(value, Math.log10(Number(pos.dataset.scale)));
     function typesForMedium(medium) {
         return types.filter(type => type.medio === Number(medium.dataset.mediumId));
     }
-
+    function paymentRows() {
+        return [...rows.children].filter(row => row.querySelector('[name="tipo_pago"]')?.value);
+    }
     function unavailableReason(type) {
         if (!shiftTypes.has(type.id)) return 'No habilitado en el turno';
         if (type.moneda !== Number(pos.elements.moneda.value)) return 'Requiere factura en ' + type.moneda_codigo;
         return '';
     }
+    function needsCoupon(type) { return Boolean(type?.requiere_cupon); }
+    function needsTransaction(type) { return Boolean(type?.requiere_transaccion); }
+    function needsCheque(type) { return Boolean(type?.requiere_cheque); }
 
-    function needsCoupon(type) {
-        return Boolean(type?.requiere_cupon);
+    function paymentLabel(row) {
+        const payment = row.querySelector('[name="tipo_pago"]');
+        const refValue = row.querySelector('[name="referencia"]').value;
+        const shownRef = refValue.startsWith('CHQ:') ? '' : refValue;
+        return payment.selectedOptions[0].textContent + (shownRef ? ' · ' + shownRef : '');
     }
-    function needsTransaction(type) {
-        return Boolean(type?.requiere_transaccion);
-    }
-    function needsCheque(type) {
-        return Boolean(type?.requiere_cheque);
+
+    function sync() {
+        rows.dispatchEvent(new Event('input', {bubbles: true}));
+        repaint();
+        if (reviewModal?.open) paintReview();
     }
 
     function syncReferenceRules(type) {
@@ -95,69 +109,82 @@
         }
     }
 
-    function paymentRows() {
-        return [...rows.children].filter(row => row.querySelector('[name="tipo_pago"]')?.value);
-    }
-
-    function sync() {
-        rows.dispatchEvent(new Event('input',{bubbles:true}));
-        repaint();
-    }
-
-    function removePayment(row) {
-        row.remove();
-        sync();
-        const firstRemove = byId('pos-payment-rows').querySelector('.pos-payment-remove');
-        (firstRemove || media.find(button => !button.disabled) || byId('show-pos-payments'))?.focus();
-    }
-
     function repaint() {
         const remaining = balance();
         byId('pos-payments-balance').textContent = remaining < 0 ? display(-remaining) + ' de excedente' : display(remaining);
         const list = byId('pos-payment-rows');
-        const clearAll = byId('pos-clear-payments');
         list.replaceChildren();
         for (const row of paymentRows()) {
-            const payment = row.querySelector('[name="tipo_pago"]');
             const li = document.createElement('li');
             const title = document.createElement('span');
-            const refValue = row.querySelector('[name="referencia"]').value;
-            const shownRef = refValue.startsWith('CHQ:') ? '' : refValue;
-            title.textContent = payment.selectedOptions[0].textContent + (shownRef ? ' · ' + shownRef : '');
+            title.textContent = paymentLabel(row);
             const value = document.createElement('strong');
             value.textContent = display(Number(row.querySelector('[name="importe"]').value));
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'pos-payment-remove';
-            remove.textContent = 'Quitar';
-            remove.setAttribute('aria-label', 'Quitar pago ' + payment.selectedOptions[0].textContent);
-            remove.addEventListener('click', () => removePayment(row));
-            li.append(title, value, remove);
+            li.append(title, value);
             list.append(li);
         }
-        if (clearAll) clearAll.hidden = !list.children.length;
         for (const medium of media) medium.disabled = remaining <= 0 || typesForMedium(medium).length === 0;
-        status.textContent = remaining < 0 ? 'Quitá un pago y volvé a cargar el importe correcto.'
-            : remaining === 0 && list.children.length ? 'El total está cubierto. Podés quitar un pago para corregirlo.'
+        status.textContent = remaining < 0 ? 'Quitá un pago desde Ver pagos y volvé a cargar el importe correcto.'
+            : remaining === 0 && list.children.length ? 'El total está cubierto.'
             : media.every(button => button.disabled) && remaining > 0 ? 'No hay tipos de pago activos.'
-            : remaining > 0 ? 'Elegí un medio de pago o quitá uno aplicado.' : 'Agregá artículos para cobrar.';
+            : remaining > 0 ? 'Elegí un medio de pago.' : 'Agregá artículos para cobrar.';
     }
 
-    function openPayments(focusRemove = false) {
-        if (modal.open) {
-            repaint();
+    function paintReview() {
+        const remaining = balance();
+        byId('pos-payment-review-balance').textContent = remaining < 0
+            ? display(-remaining) + ' de excedente' : display(remaining);
+        const applied = paymentRows();
+        reviewRows.replaceChildren();
+        applied.forEach((row, index) => {
+            const li = document.createElement('li');
+            li.className = 'pos-payment-review-row';
+            li.tabIndex = -1;
+            li.dataset.index = String(index);
+            li.setAttribute('role', 'option');
+            li.setAttribute('aria-selected', index === reviewIndex ? 'true' : 'false');
+            const title = document.createElement('span');
+            title.textContent = paymentLabel(row);
+            const value = document.createElement('strong');
+            value.textContent = display(Number(row.querySelector('[name="importe"]').value));
+            li.append(title, value);
+            li.addEventListener('click', () => selectReviewRow(index));
+            reviewRows.append(li);
+        });
+        if (!applied.length) {
+            reviewIndex = 0;
+            reviewStatus.textContent = 'No hay pagos aplicados en esta venta.';
             return;
         }
-        repaint();
-        modal.showModal();
-        const firstRemove = byId('pos-payment-rows').querySelector('.pos-payment-remove');
-        if (focusRemove && firstRemove) {
-            firstRemove.focus();
-            return;
+        if (reviewIndex >= applied.length) reviewIndex = applied.length - 1;
+        if (reviewIndex < 0) reviewIndex = 0;
+        selectReviewRow(reviewIndex, false);
+        reviewStatus.textContent = 'Supr elimina el pago seleccionado (pide confirmación).';
+    }
+
+    function selectReviewRow(index, focusList = true) {
+        const items = [...reviewRows.querySelectorAll('.pos-payment-review-row')];
+        if (!items.length) return;
+        reviewIndex = Math.max(0, Math.min(index, items.length - 1));
+        items.forEach((item, i) => {
+            item.classList.toggle('is-selected', i === reviewIndex);
+            item.setAttribute('aria-selected', i === reviewIndex ? 'true' : 'false');
+        });
+        items[reviewIndex].scrollIntoView({block: 'nearest'});
+        if (focusList) reviewRows.focus();
+    }
+
+    function askDeleteSelected() {
+        const applied = paymentRows();
+        const row = applied[reviewIndex];
+        if (!row) return;
+        pendingDeleteRow = row;
+        const message = deleteDialog.querySelector('#pos-payment-delete-message');
+        if (message) {
+            message.textContent = '¿Eliminar el pago “' + paymentLabel(row) + ' · '
+                + display(Number(row.querySelector('[name="importe"]').value)) + '”?';
         }
-        (media.find(button => !button.disabled)
-            || firstRemove
-            || modal.querySelector('[data-close-payment]'))?.focus();
+        if (!deleteDialog.open) deleteDialog.showModal();
     }
 
     function choose(type) {
@@ -180,11 +207,6 @@
             void loadCheques().then(() => chequeSelect.focus());
             return;
         }
-        if (reference.required) {
-            amount.focus();
-            amount.select();
-            return;
-        }
         amount.focus();
         amount.select();
     }
@@ -199,8 +221,7 @@
         }
         reference.value = option.value;
         amount.value = option.dataset.amount || amount.max;
-        const chequeAmount = Number(option.dataset.amount);
-        if (chequeAmount > balance()) {
+        if (Number(option.dataset.amount) > balance()) {
             entryStatus.textContent = 'El cheque supera el saldo pendiente.';
         }
     });
@@ -231,7 +252,7 @@
 
     function movePaymentFocus(event, buttons) {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-            !['ArrowUp','ArrowDown'].includes(event.key)) return;
+            !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
         event.preventDefault();
         const choices = buttons.filter(button => !button.disabled);
         if (!choices.length) return;
@@ -243,10 +264,10 @@
     }
 
     modal.addEventListener('keydown', event => {
-        if (!typeModal.open) movePaymentFocus(event,media);
+        if (!typeModal.open) movePaymentFocus(event, media);
     });
     typeList.addEventListener('keydown', event => {
-        movePaymentFocus(event,[...typeList.querySelectorAll('button')]);
+        movePaymentFocus(event, [...typeList.querySelectorAll('button')]);
     });
 
     entry.addEventListener('submit', event => {
@@ -281,42 +302,71 @@
         row.querySelector('[name="importe"]').value = amount.value;
         row.querySelector('[name="referencia"]').value = reference.value.trim();
         sync();
+        const paid = balance() === 0;
         typeModal.close();
-        // Dejá abierta la ventana de pagos para revisar o quitar filas si hace falta corregir.
-        if (balance() === 0) {
-            status.textContent = 'El total está cubierto. Revisá los pagos o volvé a la venta para confirmar.';
-            byId('pos-payment-rows').querySelector('.pos-payment-remove')?.focus();
-        }
+        if (paid) modal.close();
     });
 
-    for (const dialog of [modal,typeModal]) {
+    for (const dialog of [modal, typeModal]) {
         dialog.querySelector('[data-close-payment]').addEventListener('click', () => dialog.close());
     }
     typeModal.addEventListener('close', () => {
         if (!modal.open) return;
-        (byId('pos-payment-rows').querySelector('.pos-payment-remove')
-            || (activeMedium && !activeMedium.disabled ? activeMedium : null)
-            || media.find(button => !button.disabled)
+        (activeMedium && !activeMedium.disabled ? activeMedium : media.find(button => !button.disabled)
             || modal.querySelector('[data-close-payment]'))?.focus();
     });
     modal.addEventListener('close', () => {
         const paid = balance() === 0 && paymentRows().length > 0;
         const target = paid ? byId('confirm-pos-sale') : byId('pos-barcode');
-        // Tras cerrar el dialog el navegador restaura el foco; aplazar para ganar a esa restauración.
         setTimeout(() => target?.focus(), 0);
     });
-    byId('pos-clear-payments')?.addEventListener('click', () => {
-        for (const row of paymentRows()) row.remove();
-        sync();
-        media.find(button => !button.disabled)?.focus();
-    });
+
     byId('show-pos-payments').addEventListener('click', () => {
-        if (panel.hidden) return;
-        openPayments(paymentRows().length > 0 && balance() === 0);
+        if (panel.hidden || modal.open) return;
+        repaint();
+        modal.showModal();
+        (media.find(button => !button.disabled) || modal.querySelector('[data-close-payment]')).focus();
     });
-    byId('pos-payment-summary')?.addEventListener('click', () => {
-        if (panel.hidden) return;
-        openPayments(paymentRows().length > 0);
+
+    function openReview() {
+        if (reviewModal.open) {
+            paintReview();
+            reviewRows.focus();
+            return;
+        }
+        reviewIndex = 0;
+        paintReview();
+        reviewModal.showModal();
+        reviewRows.focus();
+    }
+
+    byId('show-pos-payment-review')?.addEventListener('click', openReview);
+    reviewModal?.querySelector('[data-close-payment-review]')?.addEventListener('click', () => reviewModal.close());
+    reviewModal?.addEventListener('close', () => {
+        setTimeout(() => (balance() === 0 && paymentRows().length
+            ? byId('confirm-pos-sale') : byId('pos-barcode'))?.focus(), 0);
     });
-    window.addEventListener('pos:review-payments', () => openPayments(true));
+    reviewRows?.addEventListener('keydown', event => {
+        if (deleteDialog?.open) return;
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            selectReviewRow(reviewIndex + 1);
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            selectReviewRow(reviewIndex - 1);
+        } else if (event.key === 'Delete' || event.key === 'Supr') {
+            event.preventDefault();
+            askDeleteSelected();
+        }
+    });
+    deleteDialog?.addEventListener('close', () => {
+        if (deleteDialog.returnValue === 'accept' && pendingDeleteRow?.isConnected) {
+            pendingDeleteRow.remove();
+            sync();
+            paintReview();
+        }
+        pendingDeleteRow = null;
+        if (reviewModal.open) reviewRows.focus();
+    });
+    window.addEventListener('pos:review-payments', openReview);
 })();

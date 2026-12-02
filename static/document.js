@@ -300,8 +300,7 @@ function refresh() {
         });
         document.querySelector('#pos-payment-summary').textContent = 'Pagos · ' + (registered.length
             ? registered.map(row => row.querySelector('select').selectedOptions[0].textContent + ' ' + code + ' ' + formatMoney(Number(row.querySelector('[name="importe"]').value))).join(' · ')
-                + ' · Ver / quitar'
-            : 'Sin pagos registrados · Ver / quitar');
+            : 'Sin pagos registrados');
     }
     numericPrecision.refresh(form);
     if (storedPurchase) return;

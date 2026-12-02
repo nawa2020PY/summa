@@ -296,7 +296,7 @@
             const paymentIssue = /cup[oó]n|transacci[oó]n|cheque|pago|referencia/i.test(message || '');
             if (paymentIssue) {
                 validationDialog.addEventListener('close', () => {
-                    window.dispatchEvent(new Event('pos:review-payments'));
+                    document.getElementById('show-pos-payment-review')?.click();
                 }, {once: true});
             }
         }
@@ -391,7 +391,8 @@
             F3:openArticles,
             F4:() => document.getElementById('find-name').click(),
             F5:openCreateCustomer,
-            F8:() => paymentsButton.click()
+            F8:() => paymentsButton.click(),
+            F9:() => document.getElementById('show-pos-payment-review')?.click()
         };
         if (actions[event.key]) {
             event.preventDefault();
