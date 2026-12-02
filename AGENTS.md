@@ -14,3 +14,5 @@ Esta directiva rige para todo registro transaccional que tenga botón **Aprobar*
 # Entrega del zip
 
 El zip `Colossus_Enterprise_primera_version.zip` debe tener una única carpeta raíz `POS_NAWA/` con todo el proyecto dentro, porque el usuario lo descomprime en `C:\NAWA_PRUEBAS` y reemplaza la carpeta `POS_NAWA`. No incluir `pos-nawa.env` (solo el `.example`), `.venv` ni `.git`.
+
+**Ubicación de entrega obligatoria:** copiar siempre el ZIP (y cualquier paquete auxiliar como `POS_NAWA_migraciones_v125.zip`) a `/agent/repos/`. Esa es la carpeta desde la que el usuario descarga. No alcanza con dejarlo solo dentro del repo git ni solo en artifacts: actualizar `/agent/repos/` en cada entrega. No anidar el ZIP dentro de sí mismo.
