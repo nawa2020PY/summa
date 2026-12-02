@@ -12393,11 +12393,27 @@ def update_pos_defer_journals():
 
 
 @app.cli.command("actualizar-pos-ux")
-@click.pass_context
-def update_pos_ux_bundle(ctx):
+def update_pos_ux_bundle():
     """Instala en orden: tipos de pago POS, diferir asientos y causa salida por venta."""
-    for name in ("actualizar-tipos-pago-pos", "actualizar-pos-diferir-asientos", "actualizar-causa-salida-venta"):
-        ctx.invoke(app.cli.commands[name])
+    root = Path(__file__).resolve().parent
+    scripts = (
+        ("actualizar-tipos-pago-pos", "migracion_tipos_pago_pos.sql",
+         "Tipos de Pago: opción Mostrar en factura POS instalada."),
+        ("actualizar-pos-diferir-asientos", "migracion_pos_diferir_asientos.sql",
+         "Diferir asientos POS e indicador asiento_generado instalados."),
+        ("actualizar-causa-salida-venta", "migracion_causa_salida_venta.sql",
+         "Causa Salida por Venta instalada en Opciones → Stock."),
+    )
+    with connection() as db:
+        for _name, filename, message in scripts:
+            db.execute((root / filename).read_text(encoding="utf-8"))
+            click.echo(message)
+    try:
+        from migraciones import record
+        for name, _filename, _message in scripts:
+            record(connection, name)
+    except Exception as exc:
+        click.echo(f"Aviso: no se pudo registrar migraciones hijas: {exc}", err=True)
     click.echo("Actualización POS UX completa (tipos de pago, asientos y stock).")
 
 

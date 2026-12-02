@@ -1012,12 +1012,20 @@ Detené Waitress con Ctrl+C. Extraé el ZIP en `C:\NAWA` (o `C:\NAWA_PRUEBAS`) y
 reemplazá los archivos de `POS_NAWA`, conservando `.venv` y `pos-nawa.env`. Ejecutá:
 
 ```powershell
-Set-Location C:\NAWA\POS_NAWA
+Set-Location C:\NAWA_PRUEBAS\POS_NAWA
+# Verificá que el ZIP nuevo esté en esta carpeta:
+Select-String -Path .\app.py -Pattern "actualizar-pos-ux"
+# Preferido (no depende del listado de comandos Flask):
+.\.venv\Scripts\python.exe .\actualizar_pos_ux.py
+# Alternativa:
 .\.venv\Scripts\python.exe -m flask --app app actualizar-pos-ux
 .\.venv\Scripts\waitress-serve.exe --listen=127.0.0.1:8080 app:app
 ```
 
-`actualizar-pos-ux` aplica, en orden e idempotente:
+Si `Select-String` no encuentra `actualizar-pos-ux`, el `app.py` de esa carpeta
+sigue siendo el anterior: volvé a extraer el ZIP completo sobre `POS_NAWA`.
+
+`actualizar-pos-ux` / `actualizar_pos_ux.py` aplican, en orden e idempotente:
 
 1. `actualizar-tipos-pago-pos` — casilla **Mostrar en factura POS** en Tipos de Pago
 2. `actualizar-pos-diferir-asientos` — diferir asientos del POS + marca **Asiento generado**
