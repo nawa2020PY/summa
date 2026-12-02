@@ -71,6 +71,8 @@ class ComputerPrintModelTest(unittest.TestCase):
         self.assertIn("Previsualizar y luego imprimir", body)
         self.assertIn("Imprimir al abrir", body)
         self.assertIn("No mostrar pantalla del comprobante", body)
+        self.assertIn("CP850", body)
+        self.assertIn("Sin acentos", body)
 
     def test_save_syncs_papel_width(self):
         page = self.client.get(f"/catalogo/computadoras/editar/{self.computer_a4}")
@@ -87,20 +89,22 @@ class ComputerPrintModelTest(unittest.TestCase):
             "modelo_documento": "ticket58",
             "modo_impresion": "directo",
             "mostrar_comprobante": "no",
+            "pagina_codigo_ticket": "cp850",
             "activo": "on",
             "version": row["version"],
         })
         self.assertIn(response.status_code, (302, 303))
         with application.connection() as db:
-            saved = db.execute("""SELECT papel,modelo_documento,modo_impresion,mostrar_comprobante
+            saved = db.execute("""SELECT papel,modelo_documento,modo_impresion,mostrar_comprobante,pagina_codigo_ticket
                                   FROM computadoras WHERE id=%s""", (self.computer_a4,)).fetchone()
             self.assertEqual(saved["modelo_documento"], "ticket58")
             self.assertEqual(saved["papel"], 58)
             self.assertEqual(saved["modo_impresion"], "directo")
             self.assertEqual(saved["mostrar_comprobante"], "no")
+            self.assertEqual(saved["pagina_codigo_ticket"], "cp850")
             db.execute("""UPDATE computadoras SET modelo_documento='a4', papel=80,
                           modo_impresion='vista_previa', mostrar_comprobante='si',
-                          version=version+1 WHERE id=%s""",
+                          pagina_codigo_ticket='cp850', version=version+1 WHERE id=%s""",
                        (self.computer_a4,))
             db.commit()
 

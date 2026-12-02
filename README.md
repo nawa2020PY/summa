@@ -976,8 +976,9 @@ Con modo *Imprimir al abrir*, el servidor Waitress manda el ticket a la impresor
 1. POS-58 como predeterminada en Windows (y “Permitir que Windows administre…” desactivado).
 2. En *Computadoras*: Ticket 58 mm, modo *Imprimir al abrir*; Impresora vacío o `POS-58`.
 3. **Mostrar comprobante:** *No* si no querés la pantalla de confirmación tras imprimir; *Sí* para verla.
-4. Iniciá Waitress en tu sesión de usuario (como con PowerShell/`waitress-serve`), no como servicio SYSTEM.
-5. Al confirmar la venta o pulsar Imprimir, el ticket sale en la térmica sin diálogo de Chrome.
+4. **Página código ticket:** elegí la de tu ticketera (p. ej. CP850 para acentos; *Sin acentos* si otra marca imprime mal). No hace falta tocar código.
+5. Iniciá Waitress en tu sesión de usuario (como con PowerShell/`waitress-serve`), no como servicio SYSTEM.
+6. Al confirmar la venta o pulsar Imprimir, el ticket sale en la térmica sin diálogo de Chrome.
 
 **Factura de venta y POS** toman ese modo del puesto. A4 sigue usando el diálogo del navegador.
 

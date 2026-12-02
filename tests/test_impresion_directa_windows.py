@@ -56,15 +56,26 @@ class DirectWindowsPrintTest(TestCase):
             payload = application.build_sale_ticket_bytes(
                 doc, lines, payments, {0: Decimal(0), 5: Decimal(0), 10: Decimal(2950)},
                 {5: Decimal(0), 10: Decimal(268)},
-                paper_width=58, total_words="SEIS MIL GUARANIES", copies=1,
-                ticket_branch={"codigo": "001", "nombre": "Casa matriz"})
-        self.assertTrue(payload.startswith(b"\x1b\x40"))
+                paper_width=58, total_words="SEIS MIL GUARANÍES", copies=1,
+                ticket_branch={"codigo": "001", "nombre": "Casa matriz"},
+                codepage="cp850")
+        self.assertTrue(payload.startswith(b"\x1b\x40\x1b\x74\x02"))  # init + CP850
         self.assertTrue(payload.endswith(b"\x1d\x56\x00"))
-        text = payload.decode("cp850", errors="replace")
+        text = payload[4:].decode("cp850", errors="replace")
         self.assertIn("001-001-0000011", text)
         self.assertIn("Wilma Aquino", text)
         self.assertIn("Agua Dasani", text)
         self.assertIn("6000", text.replace(".", "").replace(",", ""))
+        self.assertIn("SEIS MIL GUARAN", text)
+
+    def test_ticket_codepage_options(self):
+        guaranies = application.encode_ticket_text("GUARANÍES", "cp850")
+        self.assertEqual(guaranies.decode("cp850"), "GUARANÍES")
+        self.assertNotEqual(guaranies, "GUARANÍES".encode("cp437", errors="replace"))
+        plain = application.encode_ticket_text("GUARANÍES", "sin_acentos")
+        self.assertEqual(plain, b"GUARANIES")
+        self.assertTrue(application.ticket_escpos_header("cp850").endswith(b"\x1b\x74\x02"))
+        self.assertEqual(application.ticket_escpos_header("sin_acentos"), b"\x1b\x40")
 
     def test_windows_printer_unavailable_on_linux(self):
         self.assertFalse(windows_printer.available())

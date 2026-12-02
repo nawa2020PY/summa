@@ -42,3 +42,19 @@ ALTER TABLE public.computadoras
 
 ALTER TABLE public.computadoras
     ALTER COLUMN mostrar_comprobante SET NOT NULL;
+
+-- Página de códigos del ticket térmico (ESC/POS), configurable por ticketera.
+ALTER TABLE public.computadoras
+    ADD COLUMN IF NOT EXISTS pagina_codigo_ticket text
+        CHECK (pagina_codigo_ticket IS NULL OR pagina_codigo_ticket IN (
+            'cp850', 'cp437', 'cp858', 'windows_1252', 'sin_acentos'));
+
+UPDATE public.computadoras
+SET pagina_codigo_ticket = 'cp850'
+WHERE pagina_codigo_ticket IS NULL;
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN pagina_codigo_ticket SET DEFAULT 'cp850';
+
+ALTER TABLE public.computadoras
+    ALTER COLUMN pagina_codigo_ticket SET NOT NULL;

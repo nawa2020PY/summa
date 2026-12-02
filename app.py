@@ -257,6 +257,7 @@ CHOICES["tipo_costeo"] = ARTICLE_COST_METHODS
 CHOICES["modelo_documento"] = ["ticket58", "ticket80", "a4"]
 CHOICES["modo_impresion"] = ["vista_previa", "directo"]
 CHOICES["mostrar_comprobante"] = ["si", "no"]
+CHOICES["pagina_codigo_ticket"] = ["cp850", "cp437", "cp858", "windows_1252", "sin_acentos"]
 CHOICES.update(tipo=["Crédito","Cuotas"], condicion_venta=["Contado","Crédito","Cuotas"],
                para_convertir=["Multiplicar","Dividir"])
 MODEL_DOCUMENTO_LABELS = {
@@ -272,7 +273,20 @@ MOSTRAR_COMPROBANTE_LABELS = {
     "si": "Mostrar pantalla del comprobante",
     "no": "No mostrar pantalla del comprobante",
 }
+PAGINA_CODIGO_TICKET = {
+    "cp850": {"label": "CP850 ( Latín / muchas térmicas )", "codec": "cp850", "esc_t": 2},
+    "cp437": {"label": "CP437 (EE.UU. / predeterminada ESC/POS)", "codec": "cp437", "esc_t": 0},
+    "cp858": {"label": "CP858 (Latín con euro)", "codec": "cp858", "esc_t": 19},
+    "windows_1252": {"label": "Windows-1252", "codec": "cp1252", "esc_t": 16},
+    "sin_acentos": {"label": "Sin acentos (ASCII, compatible con todas)", "codec": "ascii", "esc_t": None, "fold": True},
+}
 PAPER_WIDTH_BY_MODEL = {"ticket58": 58, "ticket80": 80, "a4": 80}
+TICKET_ACCENT_FOLD = str.maketrans({
+    "Á": "A", "É": "E", "Í": "I", "Ó": "O", "Ú": "U", "Ü": "U", "Ñ": "N",
+    "á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "ñ": "n",
+    "¿": "?", "¡": "!", "—": "-", "–": "-", "“": '"', "”": '"', "‘": "'", "’": "'",
+    "º": "o", "ª": "a", "€": "EUR",
+})
 
 ARTICLE_CLASSIFICATIONS = ("clasificacion_area", "clasificacion_rubro", "clasificacion_subrubro")
 ARTICLE_TYPE_OPTIONS = ("tipo_area", "tipo_rubro", "tipo_subrubro")
@@ -297,6 +311,9 @@ def catalog_spec(table):
         if computer_show_receipt_installed() and "mostrar_comprobante" not in parts:
             insert_at = parts.index("modo_impresion") + 1 if "modo_impresion" in parts else len(parts)
             parts.insert(insert_at, "mostrar_comprobante")
+        if computer_ticket_codepage_installed() and "pagina_codigo_ticket" not in parts:
+            insert_at = parts.index("mostrar_comprobante") + 1 if "mostrar_comprobante" in parts else len(parts)
+            parts.insert(insert_at, "pagina_codigo_ticket")
         names = " ".join(parts)
     if table in ("computadoras", "sucursales") and sales_channels_installed():
         names += " canal_venta"
@@ -334,7 +351,8 @@ MOVED_COMPANY_PARAMS = ("moneda_local", "moneda_secundaria",
                         "venta_tipo_contribuyente", "venta_actividad_economica")
 DEFAULTS = {"activo": True, "controla_stock": True, "habilitado": True, "papel": 80,
             "modelo_documento": "ticket80", "modo_impresion": "vista_previa",
-            "mostrar_comprobante": "si", "iva": 10, "unidad": "UN"}
+            "mostrar_comprobante": "si", "pagina_codigo_ticket": "cp850",
+            "iva": 10, "unidad": "UN"}
 
 
 def connection(web=False):
@@ -3835,6 +3853,10 @@ def edit(table, item, viewing=False):
                 show = data.get("mostrar_comprobante")
                 if show not in MOSTRAR_COMPROBANTE_LABELS:
                     raise ValueError("Seleccioná si el puesto muestra la pantalla del comprobante.")
+            if computer_ticket_codepage_installed():
+                codepage = data.get("pagina_codigo_ticket")
+                if codepage not in PAGINA_CODIGO_TICKET:
+                    raise ValueError("Seleccioná la página de códigos de la ticketera.")
         if table == "usuarios" and data.get("deposito_venta") and not one(
             "SELECT id FROM depositos WHERE id=%s AND sucursal=%s AND activo",data["deposito_venta"],data["sucursal"]
         ):
@@ -5360,6 +5382,7 @@ def lock_session(sid):
     info = required(one("""SELECT s.*, t.sucursal,t.papel,t.impresora,"""
                          + ("t.modelo_documento,t.modo_impresion," if computer_print_model_installed() else "")
                          + ("t.mostrar_comprobante," if computer_show_receipt_installed() else "")
+                         + ("t.pagina_codigo_ticket," if computer_ticket_codepage_installed() else "")
                          + """c.codigo,c.punto_expedicion
                          FROM sesiones s JOIN cajas c ON c.id=s.caja JOIN computadoras t ON t.id=c.computadora
                          WHERE s.id=%s FOR UPDATE OF s""", sid), "Seleccioná una sesión de caja.")
@@ -7137,6 +7160,18 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     printer_name = box_printer["impresora"] if box_printer else None
                 if (printer_name or "").strip():
                     snapshot["impresora"] = printer_name.strip()
+                if computer_ticket_codepage_installed():
+                    codepage = None
+                    if fixed_cash:
+                        codepage = purchase["copia_ticket"].get("pagina_codigo_ticket")
+                    elif shift_info:
+                        codepage = shift_info.get("pagina_codigo_ticket")
+                    if not codepage and g.box:
+                        box_cp = one("""SELECT t.pagina_codigo_ticket FROM cajas c
+                                        JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
+                        codepage = box_cp["pagina_codigo_ticket"] if box_cp else None
+                    if codepage in PAGINA_CODIGO_TICKET:
+                        snapshot["pagina_codigo_ticket"] = codepage
             snapshot["datos_fiscales"] = {key: value for key, value in sale_print_options().items() if value and key not in ("venta_genera_cdc", "venta_tipo_contribuyente", "venta_copias", "venta_papel", "venta_imprime_actividades")}
         if credit:
             if credit["numero_legal"] and issue_date != credit["emision"]:
@@ -7828,10 +7863,23 @@ def computer_show_receipt_installed():
     return g.computer_show_receipt_installed
 
 
+def computer_ticket_codepage_installed():
+    if "computer_ticket_codepage_installed" not in g:
+        g.computer_ticket_codepage_installed = bool(computer_print_model_installed() and one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='computadoras' AND column_name='pagina_codigo_ticket'
+        ) AS ok""")["ok"])
+    return g.computer_ticket_codepage_installed
+
+
 def computer_print_settings():
     if not computer_print_model_installed() or not g.box:
         return None
-    extra = ",t.mostrar_comprobante" if computer_show_receipt_installed() else ""
+    extra = ""
+    if computer_show_receipt_installed():
+        extra += ",t.mostrar_comprobante"
+    if computer_ticket_codepage_installed():
+        extra += ",t.pagina_codigo_ticket"
     return one(f"""SELECT t.modelo_documento,t.modo_impresion,t.impresora{extra} FROM cajas c
                   JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
 
@@ -7924,6 +7972,42 @@ def sale_computer_printer_name(doc=None):
     return None
 
 
+def sale_computer_ticket_codepage(doc=None):
+    doc = doc or {}
+    current = computer_print_settings()
+    if current and current.get("pagina_codigo_ticket") in PAGINA_CODIGO_TICKET:
+        return current["pagina_codigo_ticket"]
+    snapshot = doc.get("copia_ticket") or {}
+    if snapshot.get("pagina_codigo_ticket") in PAGINA_CODIGO_TICKET:
+        return snapshot["pagina_codigo_ticket"]
+    if computer_ticket_codepage_installed() and doc.get("sesion"):
+        issued = one("""SELECT t.pagina_codigo_ticket FROM sesiones s JOIN cajas c ON c.id=s.caja
+                        JOIN computadoras t ON t.id=c.computadora WHERE s.id=%s""", doc["sesion"])
+        if issued and issued.get("pagina_codigo_ticket") in PAGINA_CODIGO_TICKET:
+            return issued["pagina_codigo_ticket"]
+    return "cp850"
+
+
+def encode_ticket_text(text, codepage="cp850"):
+    """Codifica el texto del ticket según la página elegida en la computadora."""
+    spec = PAGINA_CODIGO_TICKET.get(codepage) or PAGINA_CODIGO_TICKET["cp850"]
+    text = str(text or "").replace("\u00a0", " ")
+    if spec.get("fold"):
+        text = text.translate(TICKET_ACCENT_FOLD)
+    try:
+        return text.encode(spec["codec"], errors="strict")
+    except UnicodeEncodeError:
+        return text.translate(TICKET_ACCENT_FOLD).encode(spec["codec"], errors="replace")
+
+
+def ticket_escpos_header(codepage="cp850"):
+    header = b"\x1b\x40"  # ESC @ init
+    esc_t = (PAGINA_CODIGO_TICKET.get(codepage) or {}).get("esc_t")
+    if esc_t is not None:
+        header += bytes((0x1B, 0x74, int(esc_t)))  # ESC t n
+    return header
+
+
 def _ticket_wrap(text, width):
     text = " ".join(str(text or "").split())
     if not text:
@@ -7958,8 +8042,9 @@ def _ticket_row(left, right, width):
 
 def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_width, credit_note=False,
                             referenced_invoice=None, ticket_branch=None, printed_activities="",
-                            total_words="", copies=1):
+                            total_words="", copies=1, codepage=None):
     width = 32 if int(paper_width or 58) <= 58 else 42
+    codepage = codepage or sale_computer_ticket_codepage(doc)
     issuer = doc.get("copia_ticket") or {}
     customer = issuer.get("cliente") or {}
     currency = doc.get("moneda_codigo") or ""
@@ -7973,7 +8058,7 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
             out.extend(_ticket_wrap(commercial, width))
         if company:
             out.extend(_ticket_wrap(company, width))
-        out.extend(_ticket_wrap(f"RUC {issuer.get('ruc') or '—'}", width))
+        out.extend(_ticket_wrap(f"RUC {issuer.get('ruc') or '-'}", width))
         if printed_activities:
             out.extend(_ticket_wrap(printed_activities, width))
         address = issuer.get("direccion_local") or ""
@@ -7984,7 +8069,7 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
             out.extend(_ticket_wrap(f"Tel. {issuer['telefono']}", width))
         out.append("-" * width)
         out.extend(_ticket_wrap(
-            f"Timbrado N. {doc.get('timbrado') or '—'}", width))
+            f"Timbrado N. {doc.get('timbrado') or '-'}", width))
         if doc.get("inicio_timbrado") and doc.get("fin_timbrado"):
             out.extend(_ticket_wrap(
                 f"Vigencia {doc['inicio_timbrado'].strftime('%d/%m/%Y')} al {doc['fin_timbrado'].strftime('%d/%m/%Y')}",
@@ -7996,7 +8081,7 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
         if approved and getattr(approved, "date", lambda: None)() == doc["emision"]:
             out.append(f"Hora {approved.strftime('%H:%M:%S')}")
         out.extend(_ticket_wrap(
-            f"{customer.get('tipo_documento') or 'RUC/CI'}: {customer.get('documento') or '—'}", width))
+            f"{customer.get('tipo_documento') or 'RUC/CI'}: {customer.get('documento') or '-'}", width))
         out.extend(_ticket_wrap(f"Cliente · {customer.get('nombre') or 'Consumidor final'}", width))
         out.extend(_ticket_wrap(
             f"Condicion · {'Contado' if doc.get('condicion') == 'Contado' else 'Credito'} · Moneda {currency}",
@@ -8004,7 +8089,7 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
         if credit_note and referenced_invoice:
             out.append("-" * width)
             out.extend(_ticket_wrap(
-                f"Factura origen · {referenced_invoice.get('numero_legal') or '—'}", width))
+                f"Factura origen · {referenced_invoice.get('numero_legal') or '-'}", width))
         out.append("-" * width)
         for line in lines:
             desc = f"{line.get('codigo') or ''} · {line.get('descripcion') or ''}".strip(" ·")
@@ -8048,13 +8133,13 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
         out.append(_ticket_row("IVA 10 %", money(taxes.get(10, 0)), width))
         out.append(_ticket_row("Total IVA", money((taxes.get(5, 0) or 0) + (taxes.get(10, 0) or 0)), width))
         out.append("-" * width)
-        out.extend(_ticket_wrap(f"Atendio: {doc.get('cajero_nombre') or doc.get('creado_por') or '—'}", width))
+        out.extend(_ticket_wrap(f"Atendio: {doc.get('cajero_nombre') or doc.get('creado_por') or '-'}", width))
         if ticket_branch:
             branch = f"{ticket_branch.get('codigo') or ''} · {ticket_branch.get('nombre') or ''}".strip(" ·")
         else:
-            branch = issuer.get("local") or "—"
+            branch = issuer.get("local") or "-"
         out.extend(_ticket_wrap(f"Sucursal: {branch}", width))
-        out.extend(_ticket_wrap(f"Turno: {doc.get('sesion') or '—'}", width))
+        out.extend(_ticket_wrap(f"Turno: {doc.get('sesion') or '-'}", width))
         now = datetime.now()
         out.append(f"Impreso: {now.strftime('%d/%m/%Y - %H:%M:%S')}")
         if copy_index or doc.get("impresiones"):
@@ -8069,8 +8154,8 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
         out.append("")
         blocks.append("\r\n".join(out))
     body = "\r\n".join(blocks)
-    # ESC/POS: init + text + partial cut
-    return b"\x1b\x40" + body.encode("cp850", errors="replace") + b"\n\n\n\x1d\x56\x00"
+    # ESC/POS: init + página de códigos del puesto + texto + corte
+    return ticket_escpos_header(codepage) + encode_ticket_text(body, codepage) + b"\n\n\n\x1d\x56\x00"
 
 
 def sale_ticket_print_job(doc, lines, payments, subtotals, taxes, **ticket_args):
