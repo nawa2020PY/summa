@@ -304,7 +304,18 @@
 .quick-inline button { white-space: nowrap; }
 .quick-customer > p, .pos-scan > p { margin: 4px 0; font-size: 12px; }
 .quick-pos .pos-scan { max-width: 480px; margin-bottom: 12px; }
-.quick-pos kbd,.record-toolbar kbd { font-size: 10px; opacity: .8; }
+.quick-pos kbd, .record-toolbar kbd {
+    font-size: 10px; opacity: .85; flex: 0 0 auto; margin-left: .35em;
+    padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px;
+    line-height: 1.2; white-space: nowrap;
+}
+body:has(.quick-pos) .app-main > .record-toolbar { display: none; }
+.pos-scan-actions > :is(button, a),
+.pos-actions > :is(button, a),
+#show-pos-payments, #confirm-pos-sale {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: .35em; white-space: nowrap; max-width: 100%;
+}
 #customer-search { width: min(540px, 92vw); border: 1px solid #a9c4bf; border-radius: 6px; padding: 16px; }
 #customer-search::backdrop { background: #172e36aa; }
 .quick-dialog-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }

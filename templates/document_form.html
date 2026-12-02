@@ -493,7 +493,7 @@
         </label>
         <p id="pos-create-customer-status" role="status"></p>
         <div class="pos-create-customer-actions">
-            <button type="submit" class="action-save">Guardar</button>
+            <button type="button" class="action-save" id="save-create-customer">Guardar</button>
             <button type="button" class="action-cancel" id="cancel-create-customer">Cancelar</button>
         </div>
     </form>
@@ -535,6 +535,7 @@
 <script src="{{ url_for('static', filename='credit-invoice-picker.js', v='1.20.81') }}" defer></script>
 {% endif %}
 {% if tabbed_sale or original %}{{ validation_dialog(behavior='data-sale-validation-dialog') }}{% endif %}
+{% if quick %}{{ validation_dialog(behavior='data-pos-validation-dialog') }}{% endif %}
 {{article_dialog(section)}}
 {% if tabbed_details and not original %}
 <script id="purchase-terms" type="application/json">{{purchase_terms|tojson}}</script>
@@ -550,5 +551,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.251')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.18.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.16.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.19.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.17.0')}}" defer></script>{% endif %}
 {% endblock %}

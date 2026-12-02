@@ -225,8 +225,13 @@
     document.getElementById('create-customer').addEventListener('click', openCreateCustomer);
     document.getElementById('close-create-customer').addEventListener('click', closeCreateCustomer);
     document.getElementById('cancel-create-customer').addEventListener('click', closeCreateCustomer);
-    createForm.addEventListener('submit', async event => {
+    createForm.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
         event.preventDefault();
+    });
+    createForm.addEventListener('submit', event => event.preventDefault());
+    async function saveCreateCustomer() {
+        if (!createForm.reportValidity()) return;
         createStatus.textContent = 'Guardando…';
         const body = new URLSearchParams(new FormData(createForm));
         body.set('csrf', pos.elements.csrf.value);
@@ -247,11 +252,26 @@
         } catch {
             createStatus.textContent = 'No se pudo crear el cliente.';
         }
-    });
+    }
+    document.getElementById('save-create-customer').addEventListener('click', saveCreateCustomer);
     const confirmStatus = document.getElementById('pos-confirm-status');
+    const validationDialog = document.querySelector('[data-pos-validation-dialog]');
+    let confirmingSale = false;
     function showConfirmStatus(message) {
         if (confirmStatus) confirmStatus.textContent = message || '';
         if (scanStatus && message) scanStatus.textContent = message;
+    }
+    function showSaleError(message) {
+        showConfirmStatus(message);
+        if (validationDialog) {
+            const text = validationDialog.querySelector('p');
+            if (text) text.textContent = message;
+            if (!validationDialog.open) validationDialog.showModal();
+        }
+    }
+    function setConfirmEnabled(enabled) {
+        document.getElementById('confirm-pos-sale')?.toggleAttribute('disabled', !enabled);
+        document.querySelector('.record-toolbar .action-save')?.toggleAttribute('disabled', !enabled);
     }
 
     pos.addEventListener('invalid', event => {
@@ -259,9 +279,10 @@
         if (details) details.open = true;
         showConfirmStatus('Completá ' + (event.target.labels?.[0]?.textContent || event.target.name || 'los datos requeridos') + '.');
     }, true);
-    pos.addEventListener('submit', event => {
+    pos.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (confirmingSale) return;
         if (pendingScans || pos.querySelector('.article[data-article-error]:not([data-article-error=""])')) {
-            event.preventDefault();
             showConfirmStatus(pendingScans ? 'Esperá a que termine la búsqueda del artículo.'
                 : 'Revisá los artículos sin precio antes de confirmar.');
             scan.focus();
@@ -270,29 +291,56 @@
         const hasArticles = [...pos.querySelectorAll('.article')].some(row =>
             !row.hidden && row.querySelector('[name="articulo"]')?.value);
         if (!hasArticles) {
-            event.preventDefault();
             showConfirmStatus('Agregá al menos un artículo antes de confirmar.');
             scan.focus();
             return;
         }
         if (Number(pos.dataset.balance) !== 0) {
-            event.preventDefault();
             showConfirmStatus('Completá los pagos hasta cubrir el total (F8).');
             if (!paymentsButton.hidden) paymentsButton.click();
             return;
         }
         const selectedDocument = customers.selectedOptions[0]?.dataset.document || '';
         if (pendingSearch || documentInput.value.trim() !== selectedDocument) {
-            event.preventDefault();
             showConfirmStatus('Buscá y seleccioná el cliente, o dejá Consumidor final.');
             customerStatus.textContent = 'Buscá y seleccioná el cliente, o elegí Consumidor final.';
             documentInput.closest('details').open = true;
             documentInput.focus();
             return;
         }
+        confirmingSale = true;
         showConfirmStatus('Guardando y aprobando venta…');
-        document.getElementById('confirm-pos-sale')?.setAttribute('disabled', 'disabled');
-        document.querySelector('.record-toolbar .action-save')?.setAttribute('disabled', 'disabled');
+        setConfirmEnabled(false);
+        try {
+            const response = await fetch(pos.action || window.location.href, {
+                method: 'POST',
+                headers: {Accept: 'application/json'},
+                body: new FormData(pos, event.submitter || undefined),
+            });
+            const type = response.headers.get('Content-Type') || '';
+            if (response.redirected || !type.includes('application/json')) {
+                showSaleError('No se pudo confirmar la venta. Verificá que tu sesión siga activa e intentá nuevamente.');
+                return;
+            }
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                showSaleError(result.error || 'Revisá los datos de la venta. No se aprobó ni se cerró.');
+                return;
+            }
+            if (result.url) {
+                window.location.assign(result.url);
+                return;
+            }
+            showSaleError('No se pudo confirmar la venta. Intentá nuevamente.');
+        } catch {
+            showSaleError('No se pudo confirmar la venta. Verificá la conexión e intentá nuevamente.');
+        } finally {
+            confirmingSale = false;
+            setConfirmEnabled(true);
+            if (confirmStatus && /Guardando/.test(confirmStatus.textContent || '')) {
+                confirmStatus.textContent = '';
+            }
+        }
     });
     pos.addEventListener('input', () => {
         paymentsButton.hidden = document.getElementById('payment-panel').hidden;

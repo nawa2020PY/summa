@@ -132,8 +132,9 @@
         row.querySelector('[name="importe"]').value = amount.value;
         row.querySelector('[name="referencia"]').value = reference.value;
         sync();
+        const paid = balance() === 0;
         typeModal.close();
-        if (balance() === 0) modal.close();
+        if (paid) modal.close();
     });
 
     for (const dialog of [modal,typeModal]) {
@@ -144,10 +145,13 @@
         (activeMedium?.disabled ? byId('pos-payment-rows').querySelector('button') : activeMedium)?.focus();
     });
     modal.addEventListener('close', () => {
-        const target = balance() === 0 &&
-            [...rows.querySelectorAll('select[name="tipo_pago"]')].some(select => select.value)
-            ? byId('confirm-pos-sale') : byId('pos-barcode');
-        target.focus();
+        const paid = balance() === 0 &&
+            [...rows.querySelectorAll('select[name="tipo_pago"]')].some(select => select.value);
+        const target = paid
+            ? (byId('confirm-pos-sale') || document.querySelector('.record-toolbar .action-save'))
+            : byId('pos-barcode');
+        // Tras cerrar el dialog el navegador restaura el foco; aplazar para ganar a esa restauración.
+        setTimeout(() => target?.focus(), 0);
     });
     byId('show-pos-payments').addEventListener('click', () => {
         if (panel.hidden || modal.open) return;

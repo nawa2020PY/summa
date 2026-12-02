@@ -6728,7 +6728,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
     if section not in TYPES:
         abort(404)
     kind = TYPES[section]
-    if request.method == "POST" and section in ("ventas", "notas") and not quick:
+    if request.method == "POST" and section in ("ventas", "notas"):
+        # POS y factura tradicional: errores JSON para no perder la carga en pantalla.
         g.inline_sale_save = request.headers.get("Accept") == "application/json"
 
     def saved_document(item):
