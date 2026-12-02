@@ -966,15 +966,17 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 
 En **Catálogo → Computadoras** configurá:
 
-- **Impresora:** nombre de la impresora en Windows (referencia para el puesto; por ejemplo `3nStar RPT001`). Colossus aún no la selecciona sola: el navegador usa la impresora que elijas en el diálogo o la predeterminada del equipo.
+- **Impresora:** nombre exacto de la cola en Windows (*Dispositivos e impresoras*), por ejemplo `POS-58`. Con modo directo, Colossus envía el ticket a esa cola sin abrir el diálogo de Chrome. Vacío = impresora predeterminada de Windows.
 - **Modelo documento:** ticket 58 mm, ticket 80 mm u hoja A4.
-- **Modo impresión:** *Previsualizar y luego imprimir* u *Imprimir al abrir* (dispara el diálogo de impresión al abrir el comprobante; para salir sin diálogo hace falta Chrome en modo kiosk-printing y la térmica como predeterminada de Windows).
+- **Modo impresión:** *Previsualizar y luego imprimir* (diálogo del navegador) u *Imprimir al abrir* (ticket RAW a Windows, sin diálogo).
 
 **Factura de venta y POS** toman ese modo del puesto asignado:
-- **POS:** al confirmar la venta abre el comprobante; si el modo es directo, dispara imprimir.
-- **Factura tradicional:** con modo directo, al guardar/aprobar también abre el comprobante e imprime; con vista previa quedás en la factura y usás **Imprimir factura**.
+- **POS:** al confirmar abre el comprobante; con modo directo imprime en la térmica del puesto.
+- **Factura tradicional:** con modo directo, al guardar/aprobar abre el comprobante e imprime; con vista previa usás **Imprimir factura**.
+- En *Computadoras*, poné `POS-58` en **Impresora**, Ticket 58 mm y *Imprimir al abrir*.
+- A4 sigue usando el diálogo del navegador.
 
-Al imprimir, Colossus usa el modelo/modo de la computadora del puesto; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
+Al imprimir, Colossus usa el modelo/modo/impresora de la computadora del puesto; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-modelo-impresion-computadoras

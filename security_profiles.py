@@ -107,7 +107,8 @@ SECTION_ENDPOINTS = {"listing","blank_record","inventory_view","invoice_rate_pre
                      "confirm_sale_print"}
 FIXED_ACTIONS = {"catalog_delete":"borrar","delete_sale":"borrar","delete_credit":"borrar",
                  "approve_sale":"aprobar","approve_credit":"aprobar","opening":"crear","count_new":"crear",
-                 "currency_exchange_new":"crear","document_new":"crear"}
+                 "currency_exchange_new":"crear","document_new":"crear",
+                 "document_print_direct":"ver","confirm_sale_print":"ver"}
 CREATE_ENDPOINTS = {"accounting_closure","manual_journal","financial_movement","bank_deposit","bank_reconciliation","sale_order","purchase_order",
                     "sales_receipt","stock_document"}
 EDIT_ENDPOINTS = {"edit","purchase_edit","sale_edit","credit_edit","article_options","cheque_print_template"}
@@ -243,7 +244,7 @@ def install(app, one, rows, sql, connection, admin, csrf_json):
             key = args.get("section")
         if endpoint in {"catalog_view","catalog_delete","edit"}:
             key = args.get("table")
-        if endpoint in {"document_view","invoice_status","document_receipt"}:
+        if endpoint in {"document_view","invoice_status","document_receipt","document_print_direct"}:
             doc = one("SELECT tipo FROM documentos WHERE id=%s",item)
             key = {"Compra":"compras","Venta":"ventas","Nota de crédito":"notas"}.get(doc["tipo"]) if doc else None
         if endpoint in {"article_search","pos_customers","sale_discount_preview"}:

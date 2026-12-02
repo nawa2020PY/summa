@@ -13,6 +13,7 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 from importe_letras import importe_en_letras
+import windows_printer
 
 import click
 import psycopg
@@ -264,7 +265,7 @@ MODEL_DOCUMENTO_LABELS = {
 }
 MODO_IMPRESION_LABELS = {
     "vista_previa": "Previsualizar y luego imprimir",
-    "directo": "Imprimir al abrir (impresora predeterminada)",
+    "directo": "Imprimir al abrir (sin diálogo, impresora del puesto)",
 }
 PAPER_WIDTH_BY_MODEL = {"ticket58": 58, "ticket80": 80, "a4": 80}
 
@@ -7099,6 +7100,17 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     print_mode = box_mode["modo_impresion"] if box_mode else None
                 if print_mode in MODO_IMPRESION_LABELS:
                     snapshot["modo_impresion"] = print_mode
+                printer_name = None
+                if fixed_cash:
+                    printer_name = purchase["copia_ticket"].get("impresora")
+                elif shift_info:
+                    printer_name = shift_info.get("impresora")
+                if not printer_name and g.box:
+                    box_printer = one("""SELECT t.impresora FROM cajas c
+                                         JOIN computadoras t ON t.id=c.computadora WHERE c.id=%s""", g.box["id"])
+                    printer_name = box_printer["impresora"] if box_printer else None
+                if (printer_name or "").strip():
+                    snapshot["impresora"] = printer_name.strip()
             snapshot["datos_fiscales"] = {key: value for key, value in sale_print_options().items() if value and key not in ("venta_genera_cdc", "venta_tipo_contribuyente", "venta_copias", "venta_papel", "venta_imprime_actividades")}
         if credit:
             if credit["numero_legal"] and issue_date != credit["emision"]:
@@ -7836,6 +7848,178 @@ def sale_after_save_url(item, *, refresh=None, force_receipt=False):
     return url_for("document_view", **kwargs)
 
 
+def sale_computer_printer_name(doc=None):
+    current = computer_print_settings()
+    if current and (current.get("impresora") or "").strip():
+        return current["impresora"].strip()
+    snapshot = (doc or {}).get("copia_ticket") or {}
+    if (snapshot.get("impresora") or "").strip():
+        return snapshot["impresora"].strip()
+    if computer_print_model_installed() and (doc or {}).get("sesion"):
+        issued = one("""SELECT t.impresora FROM sesiones s JOIN cajas c ON c.id=s.caja
+                        JOIN computadoras t ON t.id=c.computadora WHERE s.id=%s""", doc["sesion"])
+        if issued and (issued.get("impresora") or "").strip():
+            return issued["impresora"].strip()
+    return None
+
+
+def _ticket_wrap(text, width):
+    text = " ".join(str(text or "").split())
+    if not text:
+        return [""]
+    lines = []
+    while text:
+        if len(text) <= width:
+            lines.append(text)
+            break
+        cut = text.rfind(" ", 0, width + 1)
+        if cut <= 0:
+            cut = width
+        lines.append(text[:cut].rstrip())
+        text = text[cut:].lstrip()
+    return lines
+
+
+def _ticket_center(text, width):
+    text = str(text or "")[:width]
+    pad = max(0, width - len(text))
+    return (" " * (pad // 2)) + text
+
+
+def _ticket_row(left, right, width):
+    left = str(left or "")
+    right = str(right or "")
+    space = width - len(left) - len(right)
+    if space < 1:
+        return (left[: max(0, width - len(right) - 1)] + " " + right)[:width]
+    return left + (" " * space) + right
+
+
+def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_width, credit_note=False,
+                            referenced_invoice=None, ticket_branch=None, printed_activities="",
+                            total_words="", copies=1):
+    width = 32 if int(paper_width or 58) <= 58 else 42
+    issuer = doc.get("copia_ticket") or {}
+    customer = issuer.get("cliente") or {}
+    currency = doc.get("moneda_codigo") or ""
+    title = ("Nota de crédito" if credit_note else "Factura") + " N. " + str(doc.get("numero_legal") or doc["id"])
+    blocks = []
+    for copy_index in range(max(1, int(copies or 1))):
+        out = []
+        commercial = issuer.get("comercial")
+        company = issuer.get("empresa")
+        if commercial and commercial != company:
+            out.extend(_ticket_wrap(commercial, width))
+        if company:
+            out.extend(_ticket_wrap(company, width))
+        out.extend(_ticket_wrap(f"RUC {issuer.get('ruc') or '—'}", width))
+        if printed_activities:
+            out.extend(_ticket_wrap(printed_activities, width))
+        address = issuer.get("direccion_local") or ""
+        if issuer.get("ciudad"):
+            address = f"{address} · {issuer['ciudad']}" if address else issuer["ciudad"]
+        out.extend(_ticket_wrap(address, width))
+        if issuer.get("telefono"):
+            out.extend(_ticket_wrap(f"Tel. {issuer['telefono']}", width))
+        out.append("-" * width)
+        out.extend(_ticket_wrap(
+            f"Timbrado N. {doc.get('timbrado') or '—'}", width))
+        if doc.get("inicio_timbrado") and doc.get("fin_timbrado"):
+            out.extend(_ticket_wrap(
+                f"Vigencia {doc['inicio_timbrado'].strftime('%d/%m/%Y')} al {doc['fin_timbrado'].strftime('%d/%m/%Y')}",
+                width))
+        out.append(_ticket_center(title, width))
+        out.append("-" * width)
+        out.append(f"Fecha {doc['emision'].strftime('%d/%m/%Y')}")
+        approved = doc.get("compra_aprobado_en")
+        if approved and getattr(approved, "date", lambda: None)() == doc["emision"]:
+            out.append(f"Hora {approved.strftime('%H:%M:%S')}")
+        out.extend(_ticket_wrap(
+            f"{customer.get('tipo_documento') or 'RUC/CI'}: {customer.get('documento') or '—'}", width))
+        out.extend(_ticket_wrap(f"Cliente · {customer.get('nombre') or 'Consumidor final'}", width))
+        out.extend(_ticket_wrap(
+            f"Condicion · {'Contado' if doc.get('condicion') == 'Contado' else 'Credito'} · Moneda {currency}",
+            width))
+        if credit_note and referenced_invoice:
+            out.append("-" * width)
+            out.extend(_ticket_wrap(
+                f"Factura origen · {referenced_invoice.get('numero_legal') or '—'}", width))
+        out.append("-" * width)
+        for line in lines:
+            desc = f"{line.get('codigo') or ''} · {line.get('descripcion') or ''}".strip(" ·")
+            if line.get("iva"):
+                desc = f"{desc} · IVA {format_decimal(line['iva'], 0 if line['iva'] == int(line['iva']) else 2)} %"
+            out.extend(_ticket_wrap(desc, width))
+            qty_value = line["cantidad"]
+            qty = f"{format_decimal(qty_value, 0 if qty_value == int(qty_value) else 3)} {line.get('unidad') or ''}".strip()
+            out.append(_ticket_row(qty, format_decimal(line["total"], 0 if line["total"] == int(line["total"]) else 2), width))
+            out.append(_ticket_row("P.unit.", format_decimal(line["precio"], 0 if line["precio"] == int(line["precio"]) else 2), width))
+            if line.get("descuento"):
+                discount = line["descuento"]
+                out.append(_ticket_row("Descuento", format_decimal(discount, 0 if discount == int(discount) else 2), width))
+        out.append("-" * width)
+        total = doc["total"]
+        out.append(_ticket_row("Total a pagar" if not credit_note else "Total acreditado",
+                               f"{currency} {format_decimal(total, 0 if total == int(total) else 2)}", width))
+        if total_words:
+            out.extend(_ticket_wrap(str(total_words).upper(), width))
+        if payments:
+            out.append("-" * width)
+            out.append("Forma de pago" if not credit_note else "Forma de reintegro")
+            for payment in payments:
+                amount = payment["importe"]
+                out.append(_ticket_row(payment.get("nombre") or "Pago",
+                                       f"{payment.get('moneda_codigo') or currency} "
+                                       f"{format_decimal(amount, 0 if amount == int(amount) else 2)}",
+                                       width))
+        out.append("-" * width)
+
+        def money(value):
+            value = value or 0
+            return format_decimal(value, 0 if value == int(value) else 2)
+
+        out.append(_ticket_row("Exentas", money(subtotals.get(0, 0)), width))
+        out.append(_ticket_row("Gravado 5 %", money(subtotals.get(5, 0)), width))
+        out.append(_ticket_row("Gravado 10 %", money(subtotals.get(10, 0)), width))
+        out.append("-" * width)
+        out.append("Liquidacion del IVA")
+        out.append(_ticket_row("IVA 5 %", money(taxes.get(5, 0)), width))
+        out.append(_ticket_row("IVA 10 %", money(taxes.get(10, 0)), width))
+        out.append(_ticket_row("Total IVA", money((taxes.get(5, 0) or 0) + (taxes.get(10, 0) or 0)), width))
+        out.append("-" * width)
+        out.extend(_ticket_wrap(f"Atendio: {doc.get('cajero_nombre') or doc.get('creado_por') or '—'}", width))
+        if ticket_branch:
+            branch = f"{ticket_branch.get('codigo') or ''} · {ticket_branch.get('nombre') or ''}".strip(" ·")
+        else:
+            branch = issuer.get("local") or "—"
+        out.extend(_ticket_wrap(f"Sucursal: {branch}", width))
+        out.extend(_ticket_wrap(f"Turno: {doc.get('sesion') or '—'}", width))
+        now = datetime.now()
+        out.append(f"Impreso: {now.strftime('%d/%m/%Y - %H:%M:%S')}")
+        if copy_index or doc.get("impresiones"):
+            mark = "Copia · Emisor" if copy_index else ""
+            if doc.get("impresiones"):
+                mark = f"{mark} · Reimpresion" if mark else "Reimpresion"
+            if mark:
+                out.append(mark)
+        out.append("=" * width)
+        out.append(_ticket_center("GRACIAS POR SU PREFERENCIA", width))
+        out.append("")
+        out.append("")
+        blocks.append("\r\n".join(out))
+    body = "\r\n".join(blocks)
+    # ESC/POS: init + text + partial cut
+    return b"\x1b\x40" + body.encode("cp850", errors="replace") + b"\n\n\n\x1d\x56\x00"
+
+
+def print_sale_ticket_windows(doc, lines, payments, subtotals, taxes, **ticket_args):
+    printer = sale_computer_printer_name(doc)
+    payload = build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, **ticket_args)
+    title = f"Factura {doc.get('numero_legal') or doc['id']}"
+    used = windows_printer.print_raw(payload, printer_name=printer, document_title=title)
+    return used
+
+
 def sale_print_options():
     if not g.article_options:
         return {}
@@ -8025,6 +8209,54 @@ def sale_print_problem(doc, settings):
     return None
 
 
+@app.post("/documento/<int:item>/imprimir-directo")
+def document_print_direct(item):
+    """Envía el ticket a la impresora de Windows del puesto, sin diálogo del navegador."""
+    doc = one("""SELECT d.*, m.codigo moneda_codigo, m.decimales moneda_decimales,
+                        u.nombre cajero_nombre
+                 FROM documentos d JOIN monedas m ON m.id=d.moneda
+                 LEFT JOIN usuarios u ON u.id=d.usuario
+                 WHERE d.id=%s AND d.tipo IN ('Venta','Nota de crédito')""", item)
+    if doc is None:
+        abort(404)
+    section = "notas" if doc["tipo"] == "Nota de crédito" else "ventas"
+    if not can_list(section) or (not is_admin() and doc["sucursal"] != g.user["sucursal"]):
+        abort(403)
+    if not doc["aprobado"] or doc["anulado"]:
+        return {"error": "La factura debe estar aprobada y vigente."}, 409
+    settings = {**sale_print_options(), **(doc.get("copia_ticket") or {}).get("datos_fiscales", {})}
+    problem = sale_print_problem(doc, settings)
+    if problem:
+        return {"error": problem}, 409
+    paper_model = sale_document_paper_model(doc)
+    paper_width = PAPER_WIDTH_BY_MODEL.get(paper_model, (doc.get("copia_ticket") or {}).get("papel") or 58)
+    if paper_model == "a4" or (paper_model is None and settings.get("venta_modalidad_fiscal") == "sifen"):
+        return {"error": "La impresión directa sin diálogo aplica a tickets 58/80 mm. Para A4 usá vista previa.",
+                "fallback": "browser"}, 409
+    lines = rows("SELECT * FROM documento_articulos WHERE documento=%s ORDER BY id", item)
+    payments = rows("""SELECT p.*,t.descripcion nombre,m.codigo moneda_codigo
+                       FROM documento_pagos p JOIN tipos_pago t ON t.id=p.tipo_pago
+                       JOIN monedas m ON m.id=t.moneda WHERE p.documento=%s ORDER BY p.id""", item)
+    subtotals = {rate: sum(line["total"] for line in lines if line["iva"] == rate) for rate in (0, 5, 10)}
+    taxes = {rate: sum(line["importe_iva"] for line in lines if line["iva"] == rate) for rate in (5, 10)}
+    credit_note = section == "notas"
+    referenced = one("""SELECT numero_legal,emision,timbrado FROM documentos
+                        WHERE id=%s AND tipo='Venta'""", doc["origen"]) if credit_note and doc.get("origen") else None
+    ticket_branch = one("SELECT codigo,nombre FROM sucursales WHERE id=%s", doc["sucursal"])
+    copies = settings.get("venta_copias") or 1
+    try:
+        printer = print_sale_ticket_windows(
+            doc, lines, payments, subtotals, taxes,
+            paper_width=paper_width, credit_note=credit_note, referenced_invoice=referenced,
+            ticket_branch=ticket_branch,
+            printed_activities=invoice_activities_for_print(settings) or "",
+            total_words=importe_en_letras(doc["total"], doc["moneda_codigo"], doc["moneda_decimales"]),
+            copies=copies)
+    except windows_printer.WindowsPrintError as error:
+        return {"error": str(error), "fallback": "browser"}, 503
+    return {"ok": True, "printer": printer}
+
+
 @app.post("/ventas/<int:item>/confirmar-impresion", defaults={"section": "ventas"})
 @app.post("/notas/<int:item>/confirmar-impresion", defaults={"section": "notas"})
 def confirm_sale_print(item, section):
@@ -8153,7 +8385,9 @@ def show_document(item, receipt=False):
                                total_words=importe_en_letras(doc["total"], doc["moneda_codigo"],
                                                               doc["moneda_decimales"]),
                                a4=a4, ticket_branch=ticket_branch, invoice_logo=invoice_logo,
-                               copies=copies, paper_width=paper_width, print_mode=print_mode)
+                               copies=copies, paper_width=paper_width, print_mode=print_mode,
+                               printer_name=sale_computer_printer_name(doc),
+                               direct_print=print_mode == "directo" and not a4 and not problem)
     invoice_detail = section == "ventas" and not receipt
     sale_detail = section in ("ventas", "notas") and not receipt
     if sale_detail:

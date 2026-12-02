@@ -64,20 +64,85 @@
       <p role="alert">{{ problem }}</p>
     {% else %}
       <p>Impresiones confirmadas · {{ d.impresiones }}</p>
-      <button type="button" id="print-button" onclick="window.print(); document.getElementById('confirm-print').hidden = false;">{{ "Imprimir A4" if a4 else "Imprimir ticket" }}</button>
+      {% if direct_print %}
+      <p id="print-status" role="status">Enviando a la impresora{% if printer_name %} {{ printer_name }}{% else %} predeterminada de Windows{% endif %}…</p>
+      {% endif %}
+      <button type="button" id="print-button"
+        {% if direct_print %}data-direct-print="{{ url_for('document_print_direct', item=d.id) }}" data-csrf="{{ session.csrf }}"{% endif %}
+        >{{ "Imprimir A4" if a4 else "Imprimir ticket" }}</button>
       <form id="confirm-print" action="{{ url_for('confirm_sale_print', item=d.id, section=section) }}" method="post" hidden>
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <input type="hidden" name="impresiones" value="{{ d.impresiones }}">
         <p>Confirmá cuando se haya completado la impresión.</p>
         <button type="submit">Confirmar impresión</button>
       </form>
-      {% if (print_mode|default('vista_previa')) == 'directo' %}
       <script>
-        window.addEventListener('load', function () {
-          document.getElementById('print-button').click();
-        });
+        (function () {
+          const button = document.getElementById('print-button');
+          const confirm = document.getElementById('confirm-print');
+          const status = document.getElementById('print-status');
+          let busy = false;
+
+          function showConfirm() {
+            confirm.hidden = false;
+            if (status) status.textContent = 'Ticket enviado. Confirmá la impresión cuando salga el papel.';
+          }
+
+          function browserPrint() {
+            window.print();
+            showConfirm();
+          }
+
+          async function directPrint() {
+            const url = button.dataset.directPrint;
+            if (!url || busy) return;
+            busy = true;
+            button.disabled = true;
+            if (status) status.textContent = 'Enviando a la impresora…';
+            try {
+              const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: new URLSearchParams({csrf: button.dataset.csrf || ''}),
+              });
+              const result = await response.json().catch(() => ({}));
+              if (!response.ok) {
+                if (status) {
+                  status.textContent = result.error || 'No se pudo imprimir en Windows.';
+                  status.setAttribute('role', 'alert');
+                }
+                if (result.fallback === 'browser') browserPrint();
+                return;
+              }
+              if (status) status.textContent = 'Enviado a ' + (result.printer || 'la impresora') + '.';
+              showConfirm();
+            } catch (error) {
+              if (status) {
+                status.textContent = 'No se pudo contactar al servidor de impresión.';
+                status.setAttribute('role', 'alert');
+              }
+              browserPrint();
+            } finally {
+              busy = false;
+              button.disabled = false;
+            }
+          }
+
+          button.addEventListener('click', function () {
+            if (button.dataset.directPrint) directPrint();
+            else browserPrint();
+          });
+
+          {% if direct_print or (print_mode|default('vista_previa')) == 'directo' %}
+          window.addEventListener('load', function () {
+            button.click();
+          });
+          {% endif %}
+        })();
       </script>
-      {% endif %}
     {% endif %}
   </div>
   {% if not problem %}
