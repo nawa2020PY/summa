@@ -1,8 +1,8 @@
-"""Aplica las migraciones POS UX sin depender del CLI de Flask.
+r"""Aplica las migraciones POS UX sin depender del CLI de Flask.
 
 Uso (PowerShell, desde la carpeta POS_NAWA con DATABASE_URL cargado):
 
-    .\.venv\Scripts\python.exe .\\actualizar_pos_ux.py
+    .\.venv\Scripts\python.exe .\actualizar_pos_ux.py
 """
 from pathlib import Path
 
