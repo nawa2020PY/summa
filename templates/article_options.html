@@ -199,6 +199,18 @@
       <div data-panel="legales"{% if print_active %} hidden{% endif %}>
       <label class="option-checkbox"><input type="checkbox" name="venta_descuento_orden_pendiente"{% if discount_pending_orders %} checked{% endif %}> Aplicar descuento activo a órdenes pendientes sin descuento</label>
       <label class="option-checkbox"><input type="checkbox" name="venta_actualiza_stock"{% if sale_updates_stock %} checked{% endif %}> Actualizar stock por defecto en facturas de venta</label>
+      {% if scale_config_installed %}
+      <div class="grid">
+        <label>Configuración de balanza
+          <select name="venta_config_balanza" required>
+            {% for key, label in scale_config_labels.items() %}
+            <option value="{{ key }}"{% if scale_config_scope == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <small>Indica si la balanza se configura a nivel empresa o por cada sucursal.</small>
+        </label>
+      </div>
+      {% endif %}
       <div class="grid sale-fiscal-options">
         <label>Modalidad fiscal de la factura de venta
           <select name="venta_modalidad_fiscal">

@@ -1082,3 +1082,12 @@ desmarcado y el sistema genera automáticamente, con origen Factura de Venta:
 
 Ambas usan la causa configurada y el tipo *Salida por Ventas*. Si todo el stock alcanza,
 el POS sigue descontando en la factura como hasta ahora.
+
+## Configuración de balanza (Empresa / Sucursal)
+
+En **Opciones Generales → Ventas → Legales** podés elegir si la configuración de
+balanza aplica **Por Empresa** o **Por Sucursal**. Por defecto queda Por Empresa.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-config-balanza
+```

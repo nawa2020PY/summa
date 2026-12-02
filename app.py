@@ -258,6 +258,9 @@ CHOICES["modelo_documento"] = ["ticket58", "ticket80", "a4"]
 CHOICES["modo_impresion"] = ["vista_previa", "directo"]
 CHOICES["mostrar_comprobante"] = ["si", "no"]
 CHOICES["pagina_codigo_ticket"] = ["cp850", "cp437", "cp858", "windows_1252", "sin_acentos"]
+CHOICES["venta_config_balanza"] = ["empresa", "sucursal"]
+SCALE_CONFIG_LABELS = {"empresa": "Por Empresa", "sucursal": "Por Sucursal"}
+
 CHOICES.update(tipo=["Crédito","Cuotas"], condicion_venta=["Contado","Crédito","Cuotas"],
                para_convertir=["Multiplicar","Dividir"])
 MODEL_DOCUMENTO_LABELS = {
@@ -4288,6 +4291,12 @@ def article_options():
         if "guardar_pos_diferir_asientos" in request.form and pos_defer_journals_installed():
             sql("UPDATE opciones SET pos_diferir_asientos=%s WHERE empresa_id=%s",
                 "pos_diferir_asientos" in request.form, g.user["empresa"])
+        if scale_config_scope_installed() and "venta_config_balanza" in request.form:
+            scope = field("venta_config_balanza")
+            if scope not in CHOICES["venta_config_balanza"]:
+                raise ValueError("Seleccioná cómo determinar la configuración de balanza.")
+            sql("UPDATE opciones SET venta_config_balanza=%s WHERE empresa_id=%s",
+                scope, g.user["empresa"])
         if "dnit_cabecera" in request.form and dnit_header_settings().get("cabecera") is not None:
             header = {key: field(f"dnit_{key}") for key in DNIT_HEADER_FIELDS}
             sql("UPDATE opciones SET cabecera_dnit=%s WHERE empresa_id=%s", Jsonb(header), g.user["empresa"])
@@ -4337,6 +4346,9 @@ def article_options():
                                WHERE activo AND tipo_documento='RUC' ORDER BY nombre,id""")
                                if valid_occasional_customer(customer)],
                            invoice_mode=invoice_options.get("venta_modalidad_fiscal"), invoice_options=invoice_options,
+                           scale_config_installed=scale_config_scope_installed(),
+                           scale_config_scope=sale_scale_config_scope(),
+                           scale_config_labels=SCALE_CONFIG_LABELS,
                            sale_updates_stock=sale_stock_default(), purchase_updates_stock=purchase_stock_default(),
                            currencies=rows("""SELECT m.id,m.codigo,m.descripcion,
                                NOT EXISTS (SELECT 1 FROM monedas_no_habilitadas n WHERE n.moneda=m.id) AS habilitada,
@@ -8123,6 +8135,29 @@ def update_cost_recalc_entries_only():
     with connection() as db:
         db.execute(Path(__file__).with_name("migracion_costo_solo_entradas.sql").read_text(encoding="utf-8"))
     click.echo("Costos: recálculo solo en entradas de stock.")
+
+
+@app.cli.command("actualizar-config-balanza")
+def update_scale_config_scope():
+    """Opciones/Ventas: alcance de configuración de balanza (empresa o sucursal)."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_config_balanza.sql").read_text(encoding="utf-8"))
+    click.echo("Configuración de balanza (Por Empresa / Por Sucursal) instalada.")
+
+
+def scale_config_scope_installed():
+    if "scale_config_scope_installed" not in g:
+        g.scale_config_scope_installed = bool(g.get("article_options") and one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+            AND table_name='opciones' AND column_name='venta_config_balanza') AS listo""")["listo"])
+    return g.scale_config_scope_installed
+
+
+def sale_scale_config_scope():
+    if not scale_config_scope_installed():
+        return "empresa"
+    row = one("SELECT venta_config_balanza FROM opciones WHERE empresa_id=%s", g.user["empresa"])
+    return (row and row["venta_config_balanza"]) or "empresa"
 
 
 @app.cli.command("cargar-costos-articulos-2000")
