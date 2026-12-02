@@ -426,16 +426,29 @@ body:has(.quick-pos) .app-main {
 .pos-saved-dialog form { display:flex; justify-content:flex-end; margin-top:18px; }
 .pos-saved-dialog .action-save { min-width:8rem; }
 .pos-create-customer-dialog {
-    border:0; border-radius:12px; padding:18px 20px; width:min(380px, 94vw);
-    box-shadow:0 12px 40px #0004;
+    border:1px solid #b6d4cf; border-radius:12px; padding:16px 18px;
+    width:min(520px, 96vw); max-height:none; overflow:visible;
+    box-shadow:0 8px 28px #0003; background:#fff;
 }
-.pos-create-customer-dialog::backdrop { background:#17343bcc; }
-.pos-create-customer-dialog form { display:grid; gap:8px; margin:0; }
-.pos-create-customer-dialog label { display:grid; gap:3px; font-size:13px; }
+.pos-create-customer-dialog::backdrop { background:transparent; }
+.pos-create-customer-dialog form { display:grid; gap:7px; margin:0; }
+.pos-create-customer-dialog label {
+    display:grid; grid-template-columns:9.5rem minmax(0,1fr); gap:8px 10px;
+    align-items:center; font-size:13px; margin:0;
+}
+.pos-create-customer-dialog label > :is(input,select,.pos-create-field) { width:100%; margin:0; min-width:0; }
+.pos-create-field { display:block; }
+.pos-create-field > input[readonly] { width:100%; }
 .pos-create-customer-dialog input[readonly] { background:#eef3f3; color:#26454a; }
-.pos-create-customer-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
+.pos-create-customer-actions {
+    display:flex; justify-content:flex-end; gap:8px; margin-top:6px;
+    grid-column:1 / -1;
+}
 .pos-create-customer-actions .action-cancel { background:#b42318; color:#fff; border:0; }
 #pos-create-customer-status { min-height:1.2em; margin:0; color:#8a1f1f; font-size:13px; }
+@media (max-width:480px) {
+    .pos-create-customer-dialog label { grid-template-columns:1fr; gap:3px; }
+}
 #article-search { width:min(540px,92vw); border:1px solid #a9c4bf; border-radius:6px; padding:16px; }
 #article-search::backdrop { background:#172e36aa; }
 #article-results { margin:0; padding:0; list-style:none; max-height:48vh; overflow:auto; }

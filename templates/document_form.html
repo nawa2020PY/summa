@@ -466,26 +466,30 @@
         <button type="button" class="secondary" id="close-create-customer" aria-label="Cerrar">×</button>
     </div>
     <form id="pos-create-customer-form">
-        <label>Tipo de documento
+        <label><span>Tipo de documento</span>
             <select id="pos-new-doc-type" name="tipo_documento" required>
                 {% for value in ['CI','RUC','Diplomático'] %}
                 <option value="{{ value }}"{% if value == 'RUC' %} selected{% endif %}>{{ value }}</option>
                 {% endfor %}
             </select>
         </label>
-        <label>Documento<input id="pos-new-document" name="documento" required maxlength="80" autocomplete="off"></label>
-        <label>Nombre<input id="pos-new-name" name="nombre" required maxlength="120" autocomplete="organization"></label>
-        <label>Dirección<input id="pos-new-address" name="direccion" maxlength="200" autocomplete="street-address"></label>
-        <label>Correo electrónico<input id="pos-new-email" name="correo" type="email" maxlength="120" autocomplete="email"></label>
-        <label>Teléfono<input id="pos-new-phone" name="telefono" maxlength="40" autocomplete="tel"></label>
-        <label>Exento<input id="pos-new-exempt" readonly tabindex="-1" value="No"></label>
-        <label>Lista de precios
-            <input readonly tabindex="-1" value="{{ pos_customer_defaults.lista_nombre or 'Sin lista en Opciones/Ventas' }}">
-            <input type="hidden" name="lista_precio" value="{{ pos_customer_defaults.lista_id or '' }}">
+        <label><span>Documento</span><input id="pos-new-document" name="documento" required maxlength="80" autocomplete="off"></label>
+        <label><span>Nombre</span><input id="pos-new-name" name="nombre" required maxlength="120" autocomplete="organization"></label>
+        <label><span>Dirección</span><input id="pos-new-address" name="direccion" maxlength="200" autocomplete="street-address"></label>
+        <label><span>Correo electrónico</span><input id="pos-new-email" name="correo" type="email" maxlength="120" autocomplete="email"></label>
+        <label><span>Teléfono</span><input id="pos-new-phone" name="telefono" maxlength="40" autocomplete="tel"></label>
+        <label><span>Exento</span><input id="pos-new-exempt" readonly tabindex="-1" value="No"></label>
+        <label><span>Lista de precios</span>
+            <span class="pos-create-field">
+                <input readonly tabindex="-1" value="{{ pos_customer_defaults.lista_nombre or 'Sin lista en Opciones/Ventas' }}">
+                <input type="hidden" name="lista_precio" value="{{ pos_customer_defaults.lista_id or '' }}">
+            </span>
         </label>
-        <label>Grupo
-            <input readonly tabindex="-1" value="{{ pos_customer_defaults.grupo_nombre or 'Sin grupo del cliente ocasional' }}">
-            <input type="hidden" name="grupo" value="{{ pos_customer_defaults.grupo_id or '' }}">
+        <label><span>Grupo</span>
+            <span class="pos-create-field">
+                <input readonly tabindex="-1" value="{{ pos_customer_defaults.grupo_nombre or 'Sin grupo del cliente ocasional' }}">
+                <input type="hidden" name="grupo" value="{{ pos_customer_defaults.grupo_id or '' }}">
+            </span>
         </label>
         <p id="pos-create-customer-status" role="status"></p>
         <div class="pos-create-customer-actions">
