@@ -29,6 +29,9 @@
             <details class="action-menu"><summary class="button">Acciones</summary><div class="action-menu-options">
                 <a href="{{url_for('edit',table=table,copiar=item)}}">Copiar</a>
                 {% with history_resource=history_resource_for(table), history_item=item %}{% include '_history_link.html' %}{% endwith %}
+                {% if table == 'articulos' %}
+                <a href="{{ url_for('article_create_price', item=item) }}">Crear Precios</a>
+                {% endif %}
                 {% if table == 'chequeras' %}
                 <a href="{{ url_for('own_cheques_report',chequera=item) }}">Ver Cheques Generados</a>
                 {% if g.cheque_print_templates %}<a href="{{ url_for('cheque_print_template',item=item) }}">Diseñar impresión</a>{% endif %}

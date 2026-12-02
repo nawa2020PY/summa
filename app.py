@@ -3149,6 +3149,23 @@ def catalog_view(table, item):
     return edit(table, item, viewing=True)
 
 
+@app.get("/catalogo/articulos/<int:item>/crear-precios")
+def article_create_price(item):
+    """Desde Artículos → Acciones: editar precio de la lista de Opciones/Ventas o crear uno nuevo."""
+    administrator()
+    required(one("SELECT id FROM articulos WHERE id=%s", item), "Artículo inexistente.")
+    options = company_sale_options() or {}
+    price_list = options.get("lista_precio")
+    if price_list:
+        existing = one("""SELECT id FROM precios
+                          WHERE articulo=%s AND lista=%s
+                          ORDER BY activo DESC, id LIMIT 1""", item, price_list)
+        if existing:
+            return redirect(url_for("edit", table="precios", item=existing["id"]))
+        return redirect(url_for("edit", table="precios", articulo=item, lista=price_list))
+    return redirect(url_for("edit", table="precios", articulo=item))
+
+
 def lock_user_administration():
     sql("SELECT id FROM empresas WHERE id=%s FOR UPDATE", g.user["empresa"])
     if not one("SELECT nawa_admin_empresa() AS autorizado")["autorizado"]:
@@ -3710,6 +3727,13 @@ def edit(table, item, viewing=False):
             record.pop("deposito_venta", None)
         if table == "clientes":
             record["exento"] = origin["tipo_documento"] == "Diplomático"
+    if table == "precios" and item is None and not viewing and request.method == "GET" and copied is None:
+        article_id = request.args.get("articulo", type=int)
+        list_id = request.args.get("lista", type=int)
+        if article_id and one("SELECT id FROM articulos WHERE id=%s", article_id):
+            record["articulo"] = article_id
+        if list_id and one("SELECT id FROM listas_precios WHERE id=%s", list_id):
+            record["lista"] = list_id
     if table == "empresas" and item is None and not viewing and copied is None:
         pyg = one("SELECT id FROM monedas WHERE codigo='PYG'")["id"]
         record.update(moneda_venta=pyg,moneda_local=pyg,condicion_venta="Contado")
