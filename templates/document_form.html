@@ -468,7 +468,7 @@
                 <input id="pos-payment-card-balance" type="text" readonly tabindex="-1" aria-label="Saldo a pagar">
             </label>
             <label class="pos-card-amount">Monto pago
-                <input id="pos-payment-card-amount" type="number" inputmode="decimal" aria-label="Monto pago">
+                <input id="pos-payment-card-amount" type="text" inputmode="decimal" autocomplete="off" aria-label="Monto pago">
             </label>
             <div class="pos-card-methods" role="group" aria-label="Método de cobro">
                 <button type="button" class="pos-card-method" data-card-method="Bancard" id="pos-card-bancard">Usar POS Bancard</button>
@@ -488,7 +488,7 @@
                 <input id="pos-payment-card-coupon" type="text" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Número de cupón">
             </label>
         </div>
-        <label id="pos-payment-amount-field">Importe<input id="pos-payment-amount" type="number" required></label>
+        <label id="pos-payment-amount-field">Importe<input id="pos-payment-amount" type="text" inputmode="decimal" autocomplete="off" required></label>
         <label id="pos-payment-reference-field"><span id="pos-payment-reference-label">Referencia</span><input id="pos-payment-reference"></label>
         <p id="pos-payment-entry-status" role="status"></p>
         <button type="submit" id="pos-payment-submit">Pagar</button>
@@ -614,5 +614,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.31.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.26.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.31.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.27.0')}}" defer></script>{% endif %}
 {% endblock %}

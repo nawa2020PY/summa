@@ -176,19 +176,23 @@
         return parseGroupedAmount(tendered?.value);
     }
 
-    function formatTenderedInput() {
-        if (!tendered) return;
+    function formatAmountInput(input) {
+        if (!input) return;
         const places = scalePlaces();
-        const caretFromEnd = tendered.value.length - (tendered.selectionEnd ?? tendered.value.length);
+        const caretFromEnd = input.value.length - (input.selectionEnd ?? input.value.length);
         if (places === 0) {
-            const digits = tendered.value.replace(/\D/g, '');
-            tendered.value = digits === '' ? '' : formatGroupedAmount(Number(digits));
+            const digits = input.value.replace(/\D/g, '');
+            input.value = digits === '' ? '' : formatGroupedAmount(Number(digits));
         } else {
-            const given = parseGroupedAmount(tendered.value);
-            if (Number.isFinite(given) && given >= 0) tendered.value = formatGroupedAmount(given);
+            const given = parseGroupedAmount(input.value);
+            if (Number.isFinite(given) && given >= 0) input.value = formatGroupedAmount(given);
         }
-        const pos = Math.max(0, tendered.value.length - caretFromEnd);
-        try { tendered.setSelectionRange(pos, pos); } catch { /* ignore */ }
+        const pos = Math.max(0, input.value.length - caretFromEnd);
+        try { input.setSelectionRange(pos, pos); } catch { /* ignore */ }
+    }
+
+    function formatTenderedInput() {
+        formatAmountInput(tendered);
     }
 
     function cashChange() {
@@ -387,14 +391,15 @@
         amount.min = amount.step;
         cashTotal = balance();
         amount.max = String(cashTotal);
-        amount.value = amount.max;
+        amount.value = formatGroupedAmount(cashTotal);
         reference.value = '';
         chequeSelect.value = '';
         syncReferenceRules(type);
         showEntry();
         if (isCash(type)) {
             totalField.value = displayChange(cashTotal);
-            tendered.value = formatGroupedAmount(Number(amount.max));
+            tendered.value = formatGroupedAmount(cashTotal);
+            amount.value = String(cashTotal);
             refreshCashChange();
             tendered.focus();
             tendered.select();
@@ -402,11 +407,8 @@
         }
         if (isCreditCard(type)) {
             cardBalance.value = displayChange(cashTotal);
-            cardAmount.step = pos.dataset.amountStep;
-            cardAmount.min = amount.step;
-            cardAmount.max = String(cashTotal);
-            cardAmount.value = amount.max;
-            amount.value = amount.max;
+            cardAmount.value = formatGroupedAmount(cashTotal);
+            amount.value = String(cashTotal);
             setCardMethod(cardMethodAllowed(cardMethod) ? cardMethod : 'Manual');
             cardAmount.focus();
             cardAmount.select();
@@ -479,11 +481,20 @@
         event.stopPropagation();
         byId('pos-payment-submit')?.focus();
     });
+    cardAmount?.addEventListener('input', () => {
+        entryStatus.textContent = '';
+        formatAmountInput(cardAmount);
+    });
     cardAmount?.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing) return;
         event.preventDefault();
         event.stopPropagation();
         focusNextCardField('amount');
+    });
+    amount?.addEventListener('input', () => {
+        if (amount.readOnly || amountField?.hidden) return;
+        entryStatus.textContent = '';
+        formatAmountInput(amount);
     });
     cardInstallments?.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing) return;
@@ -509,12 +520,13 @@
         const option = chequeSelect.selectedOptions[0];
         if (!option?.value) {
             reference.value = '';
-            amount.value = amount.max;
+            amount.value = formatGroupedAmount(Number(amount.max));
             return;
         }
         reference.value = option.value;
-        amount.value = option.dataset.amount || amount.max;
-        if (Number(option.dataset.amount) > balance()) {
+        const chequeAmount = Number(option.dataset.amount || amount.max);
+        amount.value = formatGroupedAmount(chequeAmount);
+        if (chequeAmount > balance()) {
             entryStatus.textContent = 'El cheque supera el saldo pendiente.';
         }
     });
@@ -570,7 +582,7 @@
             return;
         }
 
-        let payAmount = Number(amount.value);
+        let payAmount = parseGroupedAmount(amount.value);
         let change = 0;
         let cardMeta = {metodo: '', cuotas: '0', last4: '', cupon: ''};
         if (isCash(chosen)) {
@@ -595,7 +607,7 @@
             amount.value = String(payAmount);
             reference.value = '';
         } else if (isCreditCard(chosen)) {
-            payAmount = Number(cardAmount.value);
+            payAmount = parseGroupedAmount(cardAmount.value);
             const due = balance();
             if (!(payAmount > 0)) {
                 entryStatus.textContent = 'Ingresá el monto del pago.';
@@ -652,10 +664,12 @@
                 last4: cardLast4.value.trim(),
                 cupon: cardCoupon.value.trim(),
             };
-        } else if (!amount.checkValidity() || !(payAmount > 0 && payAmount <= balance())) {
+        } else if (!(payAmount > 0 && payAmount <= balance())) {
             entryStatus.textContent = 'Revisá el importe del pago.';
             amount.focus();
             return;
+        } else {
+            amount.value = String(payAmount);
         }
 
         if (needsCheque(chosen)) {
@@ -664,7 +678,7 @@
                 chequeSelect.focus();
                 return;
             }
-            if (Number(amount.value) > balance()) {
+            if (payAmount > balance()) {
                 entryStatus.textContent = 'El cheque supera el saldo pendiente.';
                 return;
             }
@@ -680,7 +694,7 @@
         const row = [...rows.children].find(line => !line.querySelector('[name="tipo_pago"]').value
             && !line.querySelector('[name="importe"]').value && !line.querySelector('[name="referencia"]').value) || add('payments');
         row.querySelector('[name="tipo_pago"]').value = String(chosen.id);
-        row.querySelector('[name="importe"]').value = amount.value;
+        row.querySelector('[name="importe"]').value = String(payAmount);
         row.querySelector('[name="referencia"]').value = reference.value.trim();
         const metodoInput = row.querySelector('[name="metodo_tarjeta"]');
         const cuotasInput = row.querySelector('[name="cuotas_tarjeta"]');
