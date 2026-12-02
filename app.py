@@ -8012,11 +8012,21 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
     return b"\x1b\x40" + body.encode("cp850", errors="replace") + b"\n\n\n\x1d\x56\x00"
 
 
-def print_sale_ticket_windows(doc, lines, payments, subtotals, taxes, **ticket_args):
+def sale_ticket_print_job(doc, lines, payments, subtotals, taxes, **ticket_args):
     printer = sale_computer_printer_name(doc)
     payload = build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, **ticket_args)
     title = f"Factura {doc.get('numero_legal') or doc['id']}"
-    used = windows_printer.print_raw(payload, printer_name=printer, document_title=title)
+    return {
+        "printer": printer,
+        "title": title,
+        "data_base64": b64encode(payload).decode("ascii"),
+        "payload": payload,
+    }
+
+
+def print_sale_ticket_windows(doc, lines, payments, subtotals, taxes, **ticket_args):
+    job = sale_ticket_print_job(doc, lines, payments, subtotals, taxes, **ticket_args)
+    used = windows_printer.print_raw(job["payload"], printer_name=job["printer"], document_title=job["title"])
     return used
 
 
@@ -8211,7 +8221,7 @@ def sale_print_problem(doc, settings):
 
 @app.post("/documento/<int:item>/imprimir-directo")
 def document_print_direct(item):
-    """Envía el ticket a la impresora de Windows del puesto, sin diálogo del navegador."""
+    """Prepara o envía el ticket RAW. El navegador usa el agente local; no abre diálogo de Chrome."""
     doc = one("""SELECT d.*, m.codigo moneda_codigo, m.decimales moneda_decimales,
                         u.nombre cajero_nombre
                  FROM documentos d JOIN monedas m ON m.id=d.moneda
@@ -8223,16 +8233,16 @@ def document_print_direct(item):
     if not can_list(section) or (not is_admin() and doc["sucursal"] != g.user["sucursal"]):
         abort(403)
     if not doc["aprobado"] or doc["anulado"]:
-        return {"error": "La factura debe estar aprobada y vigente."}, 409
+        return {"ok": False, "error": "La factura debe estar aprobada y vigente."}, 409
     settings = {**sale_print_options(), **(doc.get("copia_ticket") or {}).get("datos_fiscales", {})}
     problem = sale_print_problem(doc, settings)
     if problem:
-        return {"error": problem}, 409
+        return {"ok": False, "error": problem}, 409
     paper_model = sale_document_paper_model(doc)
     paper_width = PAPER_WIDTH_BY_MODEL.get(paper_model, (doc.get("copia_ticket") or {}).get("papel") or 58)
     if paper_model == "a4" or (paper_model is None and settings.get("venta_modalidad_fiscal") == "sifen"):
-        return {"error": "La impresión directa sin diálogo aplica a tickets 58/80 mm. Para A4 usá vista previa.",
-                "fallback": "browser"}, 409
+        return {"ok": False,
+                "error": "La impresión directa sin diálogo aplica a tickets 58/80 mm. Para A4 usá vista previa."}, 409
     lines = rows("SELECT * FROM documento_articulos WHERE documento=%s ORDER BY id", item)
     payments = rows("""SELECT p.*,t.descripcion nombre,m.codigo moneda_codigo
                        FROM documento_pagos p JOIN tipos_pago t ON t.id=p.tipo_pago
@@ -8244,17 +8254,33 @@ def document_print_direct(item):
                         WHERE id=%s AND tipo='Venta'""", doc["origen"]) if credit_note and doc.get("origen") else None
     ticket_branch = one("SELECT codigo,nombre FROM sucursales WHERE id=%s", doc["sucursal"])
     copies = settings.get("venta_copias") or 1
+    job = sale_ticket_print_job(
+        doc, lines, payments, subtotals, taxes,
+        paper_width=paper_width, credit_note=credit_note, referenced_invoice=referenced,
+        ticket_branch=ticket_branch,
+        printed_activities=invoice_activities_for_print(settings) or "",
+        total_words=importe_en_letras(doc["total"], doc["moneda_codigo"], doc["moneda_decimales"]),
+        copies=copies)
+    public_job = {
+        "ok": True,
+        "printed": False,
+        "printer": job["printer"],
+        "title": job["title"],
+        "data_base64": job["data_base64"],
+        "agent_url": "http://127.0.0.1:19158",
+        "printers": windows_printer.list_printers() if windows_printer.available() else [],
+    }
+    action = (request.form.get("accion") or "preparar").strip().lower()
+    if action == "preparar":
+        return public_job
     try:
-        printer = print_sale_ticket_windows(
-            doc, lines, payments, subtotals, taxes,
-            paper_width=paper_width, credit_note=credit_note, referenced_invoice=referenced,
-            ticket_branch=ticket_branch,
-            printed_activities=invoice_activities_for_print(settings) or "",
-            total_words=importe_en_letras(doc["total"], doc["moneda_codigo"], doc["moneda_decimales"]),
-            copies=copies)
+        used = windows_printer.print_raw(job["payload"], printer_name=job["printer"], document_title=job["title"])
     except windows_printer.WindowsPrintError as error:
-        return {"error": str(error), "fallback": "browser"}, 503
-    return {"ok": True, "printer": printer}
+        public_job.update(ok=False, error=str(error),
+                          printers=windows_printer.list_printers() if windows_printer.available() else [])
+        return public_job, 503
+    public_job.update(ok=True, printed=True, printer=used)
+    return public_job
 
 
 @app.post("/ventas/<int:item>/confirmar-impresion", defaults={"section": "ventas"})

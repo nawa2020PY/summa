@@ -80,3 +80,13 @@ class DirectWindowsPrintTest(TestCase):
         self.assertEqual(used, "POS-58")
         raw.assert_called_once()
         self.assertEqual(raw.call_args.kwargs["printer_name"], "POS-58")
+
+    def test_sale_ticket_job_includes_base64(self):
+        doc = {"id": 1, "numero_legal": "X", "copia_ticket": {"impresora": "POS-58"}, "sesion": None}
+        with mock.patch.object(application, "build_sale_ticket_bytes", return_value=b"\x1b\x40ticket"), \
+             mock.patch.object(application, "computer_print_settings", return_value=None), \
+             mock.patch.object(application, "computer_print_model_installed", return_value=True):
+            job = application.sale_ticket_print_job(doc, [], [], {}, {}, paper_width=58, copies=1)
+        self.assertEqual(job["printer"], "POS-58")
+        self.assertIn("data_base64", job)
+        self.assertTrue(job["data_base64"])

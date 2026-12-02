@@ -966,15 +966,19 @@ Se concilia por saldos, una cuenta bancaria por mes. El código es `CB-MMAAAA` s
 
 En **Catálogo → Computadoras** configurá:
 
-- **Impresora:** nombre exacto de la cola en Windows (*Dispositivos e impresoras*), por ejemplo `POS-58`. Con modo directo, Colossus envía el ticket a esa cola sin abrir el diálogo de Chrome. Vacío = impresora predeterminada de Windows.
+- **Impresora:** nombre exacto de la cola en Windows (*Dispositivos e impresoras*), por ejemplo `POS-58`. Vacío = impresora predeterminada de Windows.
 - **Modelo documento:** ticket 58 mm, ticket 80 mm u hoja A4.
-- **Modo impresión:** *Previsualizar y luego imprimir* (diálogo del navegador) u *Imprimir al abrir* (ticket RAW a Windows, sin diálogo).
+- **Modo impresión:** *Previsualizar y luego imprimir* (diálogo de Chrome) u *Imprimir al abrir* (sin diálogo: envía el ticket a Windows).
 
-**Factura de venta y POS** toman ese modo del puesto asignado:
-- **POS:** al confirmar abre el comprobante; con modo directo imprime en la térmica del puesto.
-- **Factura tradicional:** con modo directo, al guardar/aprobar abre el comprobante e imprime; con vista previa usás **Imprimir factura**.
-- En *Computadoras*, poné `POS-58` en **Impresora**, Ticket 58 mm y *Imprimir al abrir*.
-- A4 sigue usando el diálogo del navegador.
+**Impresión directa (sin diálogo de Chrome)**  
+Chrome no puede usar sola la impresora predeterminada ni siempre lista térmicas USB. Para modo *Imprimir al abrir*:
+
+1. En *Computadoras*: Impresora `POS-58`, Ticket 58 mm, modo *Imprimir al abrir*.
+2. Antes de vender, ejecutá `herramientas\Iniciar_agente_impresion.bat` y **dejá esa ventana abierta** (usa tu sesión de Windows, donde sí está POS-58).
+3. Al confirmar la venta o pulsar Imprimir, el ticket va al agente → POS-58, **sin** abrir el diálogo de Chrome.
+4. Si el agente no está corriendo, Colossus muestra un error claro (ya no abre Chrome como respaldo).
+
+**Factura de venta y POS** toman ese modo del puesto. A4 sigue usando el diálogo del navegador.
 
 Al imprimir, Colossus usa el modelo/modo/impresora de la computadora del puesto; si no hay puesto, el de la caja de emisión; si tampoco, el valor por defecto de la empresa (Opciones → Impresión).
 

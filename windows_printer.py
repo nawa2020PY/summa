@@ -35,6 +35,37 @@ def default_printer_name():
     return buffer.value
 
 
+def list_printers():
+    """Nombres de colas visibles para el proceso actual (puede diferir de tu sesión si Waitress corre como servicio)."""
+    if not available():
+        return []
+    winspool = ctypes.WinDLL("winspool.drv")
+
+    class PRINTER_INFO_4(ctypes.Structure):
+        _fields_ = [
+            ("pPrinterName", wintypes.LPWSTR),
+            ("pServerName", wintypes.LPWSTR),
+            ("Attributes", wintypes.DWORD),
+        ]
+
+    flags = 2 | 4  # PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS
+    needed = wintypes.DWORD(0)
+    returned = wintypes.DWORD(0)
+    winspool.EnumPrintersW(flags, None, 4, None, 0, ctypes.byref(needed), ctypes.byref(returned))
+    if not needed.value:
+        return []
+    buffer = (ctypes.c_byte * needed.value)()
+    if not winspool.EnumPrintersW(flags, None, 4, buffer, needed, ctypes.byref(needed), ctypes.byref(returned)):
+        return []
+    info_size = ctypes.sizeof(PRINTER_INFO_4)
+    printers = []
+    for index in range(returned.value):
+        info = PRINTER_INFO_4.from_buffer(buffer, index * info_size)
+        if info.pPrinterName:
+            printers.append(info.pPrinterName)
+    return printers
+
+
 def resolve_printer_name(preferred=None):
     name = (preferred or "").strip()
     if name:
@@ -54,13 +85,30 @@ def print_raw(data, printer_name=None, document_title="Colossus"):
         raise WindowsPrintError("No hay contenido para imprimir.")
 
     target = resolve_printer_name(printer_name)
+    names = list_printers()
+    if names and target not in names:
+        # Coincidencia sin distinguir mayúsculas; evita fallar por "pos-58" vs "POS-58".
+        match = next((item for item in names if item.casefold() == target.casefold()), None)
+        if match:
+            target = match
+        else:
+            listed = ", ".join(names[:12]) + ("…" if len(names) > 12 else "")
+            raise WindowsPrintError(
+                f'No se encontró la impresora "{target}" en este proceso. '
+                f"Colas visibles: {listed or 'ninguna'}. "
+                "Si POS-58 no está en la lista, Waitress no está corriendo en tu sesión de Windows: "
+                "abrí herramientas\\Iniciar_agente_impresion.bat y volvé a imprimir."
+            )
+
     winspool = ctypes.WinDLL("winspool.drv")
     handle = wintypes.HANDLE()
     if not winspool.OpenPrinterW(target, ctypes.byref(handle), None):
+        listed = ", ".join(names[:12]) + ("…" if len(names) > 12 else "")
         raise WindowsPrintError(
-            f'No se encontró la impresora "{target}". '
-            "Usá exactamente el nombre que aparece en Dispositivos e impresoras "
-            "(por ejemplo POS-58) en el campo Impresora de la computadora."
+            f'No se pudo abrir la impresora "{target}". '
+            f"Colas visibles: {listed or 'ninguna'}. "
+            "Usá el nombre exacto en Catálogo → Computadoras → Impresora (ej. POS-58) "
+            "o iniciá el agente de impresión en tu sesión."
         )
 
     class DOC_INFO_1(ctypes.Structure):
