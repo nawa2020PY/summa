@@ -33,7 +33,9 @@ class PosConfirmApprovesTest(unittest.TestCase):
         print_body = inspect.getsource(application.print_pos_sale_ticket)
         self.assertIn("guardó y aprobó", print_body)
         new_doc = inspect.getsource(application.document_new)
-        self.assertIn("approve_issued_document(doc)", new_doc)
+        self.assertIn("approve_issued_document(doc, from_pos=quick)", new_doc)
+        self.assertIn("mark_sale_journal_generated", inspect.getsource(application.approve_issued_document))
+        self.assertIn("defer_pos_sale_journals", inspect.getsource(application.approve_issued_document))
         self.assertIn("print_pos_sale_ticket(doc)", new_doc)
         self.assertIn('url_for("quick_sale", guardada=item)', new_doc)
 

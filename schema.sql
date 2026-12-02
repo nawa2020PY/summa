@@ -325,7 +325,8 @@ ALTER TABLE documentos ADD COLUMN IF NOT EXISTS caja_emision bigint REFERENCES c
     ADD COLUMN IF NOT EXISTS numero_legal text,
     ADD COLUMN IF NOT EXISTS inicio_timbrado date,
     ADD COLUMN IF NOT EXISTS fin_timbrado date,
-    ADD COLUMN IF NOT EXISTS aprobado boolean NOT NULL DEFAULT false;
+    ADD COLUMN IF NOT EXISTS aprobado boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS asiento_generado boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS documentos_numero_legal_unico
     ON documentos(sucursal,tipo,timbrado,numero_legal) WHERE rango_serial IS NOT NULL;
 

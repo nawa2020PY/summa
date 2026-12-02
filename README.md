@@ -1016,3 +1016,15 @@ tipos activos. Por defecto los tipos existentes quedan visibles en el POS.
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-tipos-pago-pos
 ```
+
+## Diferir asientos contables del POS
+
+En **Opciones Generales → Contabilidad** podés marcar **No generar asiento al aprobar
+ventas del POS**. Con esa opción activa, al confirmar una venta en la ventana POS la
+factura se aprueba sin crear el asiento; queda con **Asiento generado** desmarcado
+para reprocesarlo al cierre de caja. Las facturas aprobadas fuera del POS siguen
+generando el asiento al aprobar. Al desaprobar o anular, la marca se limpia.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-pos-diferir-asientos
+```

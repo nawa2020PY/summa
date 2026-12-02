@@ -10,7 +10,7 @@
   <div class="record-toolbar"><button type="submit" class="action-save">Guardar</button></div>
 <section class="record-tabs" data-record-tabs>
   <div class="tab-buttons">
-    {% for key, label in [('general', 'General'), ('compras', 'Compras'), ('stock', 'Stock'), ('ventas', 'Ventas'), ('costos', 'Costos'), ('contabilidad', 'Contabilidad'), ('finanzas', 'Finanzas')] if (key != 'costos' or g.company_parameters) and (key != 'contabilidad' or center_options is not none or sales_channel_config) %}
+    {% for key, label in [('general', 'General'), ('compras', 'Compras'), ('stock', 'Stock'), ('ventas', 'Ventas'), ('costos', 'Costos'), ('contabilidad', 'Contabilidad'), ('finanzas', 'Finanzas')] if (key != 'costos' or g.company_parameters) and (key != 'contabilidad' or center_options is not none or sales_channel_config or pos_defer_journals_installed or purchase_account_labels) %}
     <button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if key == active else 'false' }}">{{ label }}</button>
     {% endfor %}
   </div>
@@ -91,7 +91,7 @@
     </div>
   </div>
   {% endif %}
-  {% if center_options is not none or sales_channel_config %}
+  {% if center_options is not none or sales_channel_config or pos_defer_journals_installed or purchase_account_labels %}
   <div data-panel="contabilidad"{% if active != 'contabilidad' %} hidden{% endif %}>
     {% if dnit_header is not none %}
     <h2>Cabecera de estados financieros DNIT</h2>
@@ -118,6 +118,11 @@
     {% endfor %}
     {% endif %}
     {% if center_options is none %}<div class="grid">{% if sales_channel_config %}<label style="inline-size:min(100%, 16rem)">Centro de costo de ventas<select name="criterio_ceco_ventas">{% for key,label in sales_cost_criteria.items() %}<option value="{{ key }}"{% if key == sales_channel_config.criterio_ceco_ventas %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}</div>{% endif %}
+    {% if pos_defer_journals_installed %}
+    <h2>Ventas POS</h2>
+    <input type="hidden" name="guardar_pos_diferir_asientos" value="1">
+    <label class="option-checkbox"><input type="checkbox" name="pos_diferir_asientos"{% if defer_pos_journals %} checked{% endif %}> No generar asiento al aprobar ventas del POS (quedan marcadas sin asiento para reprocesar al cierre de caja)</label>
+    {% endif %}
     {% if purchase_account_labels %}
     <h2>Cuentas contables de Compras y artículos</h2>
     <div class="grid">

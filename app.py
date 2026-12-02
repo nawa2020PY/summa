@@ -4280,6 +4280,9 @@ def article_options():
         if "guardar_tasa_diaria" in request.form:
             sql("UPDATE opciones SET exigir_tasa_diaria=%s WHERE empresa_id=%s",
                 "exigir_tasa_diaria" in request.form, g.user["empresa"])
+        if "guardar_pos_diferir_asientos" in request.form and pos_defer_journals_installed():
+            sql("UPDATE opciones SET pos_diferir_asientos=%s WHERE empresa_id=%s",
+                "pos_diferir_asientos" in request.form, g.user["empresa"])
         if "dnit_cabecera" in request.form and dnit_header_settings().get("cabecera") is not None:
             header = {key: field(f"dnit_{key}") for key in DNIT_HEADER_FIELDS}
             sql("UPDATE opciones SET cabecera_dnit=%s WHERE empresa_id=%s", Jsonb(header), g.user["empresa"])
@@ -4297,6 +4300,8 @@ def article_options():
                                SELECT 1 FROM information_schema.columns WHERE table_schema='public'
                                AND table_name='opciones' AND column_name='exigir_tasa_diaria') AS instalada""")["instalada"],
                            daily_rate=daily_exchange_required(g.user["empresa"]),
+                           pos_defer_journals_installed=pos_defer_journals_installed(),
+                           defer_pos_journals=defer_pos_sale_journals(),
                            dnit_fields=DNIT_HEADER_FIELDS, dnit_header=dnit_header_settings().get("cabecera"),
                            permite_salida_costo_cero=allows_zero_dispatch_cost(g.user["empresa"]),
                            adjustment_options=count_adjustment_options(),
@@ -4610,11 +4615,16 @@ def listing(section):
             params.append(g.user["sucursal"])
         facets = [("sucursal", "Sucursal"), ("condicion", "Condición"), ("moneda","Moneda")]
         if section == "ventas":
+            if sale_journal_flag_installed():
+                query = query.replace("d.aprobado,d.anulado,d.total",
+                                      "d.aprobado,d.anulado,CASE WHEN d.tipo='Venta' THEN d.asiento_generado END AS asiento_generado,d.total")
             query = query.replace("d.total\n", f"CASE WHEN d.tipo='Venta' THEN 'Factura' ELSE d.tipo END tipo_documento,d.total,{sales_listing_balance()} saldo\n")
             if can_list("notas"):
                 query = query.replace("d.tipo=%s", "d.tipo IN (%s,%s)")
                 params.insert(1, TYPES["notas"])
             facets.append(("tipo_documento", "Tipo de documento"))
+            if sale_journal_flag_installed():
+                facets.append(("asiento_generado", "Asiento generado"))
         if section == "compras":
             query = query.replace("d.total\n", f"d.tipo_compra tipo_documento,d.total,{purchase_balance_expression()} saldo\n")
             facets.append(("tipo_documento", "Tipo de documento"))
@@ -7416,7 +7426,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     benefit or sale_benefit_from_center(center), doc)
         # POS (quick) no guarda borrador: al confirmar se aprueba en el mismo POST.
         if kind != "Compra" and not draft_sale:
-            approve_issued_document(doc)
+            approve_issued_document(doc, from_pos=quick)
         g.db.commit()
         if kind == "Venta" and not draft_sale:
             if quick:
@@ -8454,13 +8464,42 @@ def post_direct_sale_cost(item, collect=False):
                                          exchange, description="Costo de venta")
 
 
-def approve_issued_document(item):
+def pos_defer_journals_installed():
+    return bool(g.get("article_options") and one("""SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='opciones' AND column_name='pos_diferir_asientos') AS listo""")["listo"])
+
+
+def sale_journal_flag_installed():
+    return bool(one("""SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='documentos' AND column_name='asiento_generado') AS listo""")["listo"])
+
+
+def defer_pos_sale_journals():
+    """True si Opciones → Contabilidad pide diferir asientos de ventas del POS."""
+    if not pos_defer_journals_installed():
+        return False
+    option = one("SELECT pos_diferir_asientos FROM opciones WHERE empresa_id=%s", g.user["empresa"])
+    return bool(option and option["pos_diferir_asientos"])
+
+
+def mark_sale_journal_generated(item, generated):
+    if sale_journal_flag_installed():
+        sql("UPDATE documentos SET asiento_generado=%s WHERE id=%s AND tipo='Venta'", generated, item)
+
+
+def approve_issued_document(item, from_pos=False):
     if one("SELECT 1 FROM documentos WHERE id=%s AND tipo='Venta'", item):
         transition_sale_cheques(item, "Registrado", "En Cartera")
-        if sales_posting_installed():
-            post_commercial_sale(item)
+        if from_pos and defer_pos_sale_journals():
+            mark_sale_journal_generated(item, False)
         else:
-            post_direct_sale_cost(item)
+            if sales_posting_installed():
+                post_commercial_sale(item)
+            else:
+                post_direct_sale_cost(item)
+            mark_sale_journal_generated(item, True)
     doc = one("""UPDATE documentos SET aprobado=true WHERE id=%s
                  RETURNING tipo, numero_legal, emision, copia_ticket, sifen_cdc, sifen_estado""", item)
     if doc["tipo"] not in ("Venta", "Nota de crédito"):
@@ -11220,6 +11259,7 @@ def sale_state(item):
     reverse_credit_movements(item, f"Factura de venta #{item} · {action.capitalize()}", "Factura de venta")
     if action == "anular" and sale_cheques_installed():
         sql("UPDATE documento_pagos SET cheque_cliente=NULL WHERE documento=%s", item)
+    mark_sale_journal_generated(item, False)
     stamp = "anulado" if action == "anular" else "desaprobado"
     sql(f"""UPDATE documentos SET aprobado=false,anulado=%s,version_compra=version_compra+1,
         compra_{stamp}_en=now(),compra_{stamp}_por=%s WHERE id=%s""",
@@ -12235,6 +12275,14 @@ def update_sales_posting():
             db.execute(f"ALTER TABLE public.opciones ADD COLUMN IF NOT EXISTS {column} bigint REFERENCES public.cuentas_contables(id)")
         db.execute("""INSERT INTO public.registros_transaccionales(codigo,nombre) VALUES ('CV','Costo de factura de venta')
                       ON CONFLICT (codigo) DO NOTHING""")
+
+
+@app.cli.command("actualizar-pos-diferir-asientos")
+def update_pos_defer_journals():
+    """Opción para diferir asientos del POS y marca asiento_generado en facturas."""
+    with connection() as db:
+        db.execute(Path(__file__).with_name("migracion_pos_diferir_asientos.sql").read_text(encoding="utf-8"))
+    click.echo("Diferir asientos POS e indicador asiento_generado instalados.")
 
 def customer_posting_installed():
     return bool(g.get("multi_company") and one("""SELECT EXISTS (

@@ -34,7 +34,7 @@
       {{ field('Aplicado a la factura', currency ~ ' ' ~ (d.aplicado_saldo_nc|amount(currency))) }}
       {{ field('Motivo', d.motivo, 'customer') }}
       {% endif %}
-      <div class="purchase-flags">{{ transaction_status(d.aprobado, d.anulado) }} <label><input type="checkbox" disabled{% if d.actualiza_stock %} checked{% endif %}> Actualiza stock</label></div>
+      <div class="purchase-flags">{{ transaction_status(d.aprobado, d.anulado) }} <label><input type="checkbox" disabled{% if d.actualiza_stock %} checked{% endif %}> Actualiza stock</label>{% if section == 'ventas' and 'asiento_generado' in d %}<label><input type="checkbox" disabled{% if d.asiento_generado %} checked{% endif %}> Asiento generado</label>{% endif %}</div>
     </div>
   </section>
   <div class="purchase-detail-tabs article-detail-tabs" data-record-tabs aria-label="Detalle de la venta">
