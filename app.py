@@ -259,7 +259,10 @@ CHOICES["modo_impresion"] = ["vista_previa", "directo"]
 CHOICES["mostrar_comprobante"] = ["si", "no"]
 CHOICES["pagina_codigo_ticket"] = ["cp850", "cp437", "cp858", "windows_1252", "sin_acentos"]
 CHOICES["venta_config_balanza"] = ["empresa", "sucursal"]
+CHOICES["venta_tipo_codigo_balanza"] = ["peso", "importe"]
+CHOICES["tipo_codigo_balanza"] = ["peso", "importe"]
 SCALE_CONFIG_LABELS = {"empresa": "Por Empresa", "sucursal": "Por Sucursal"}
+SCALE_BARCODE_TYPE_LABELS = {"peso": "Por Peso", "importe": "Por Importe"}
 
 CHOICES.update(tipo=["Crédito","Cuotas"], condicion_venta=["Contado","Crédito","Cuotas"],
                para_convertir=["Multiplicar","Dividir"])
@@ -328,6 +331,8 @@ def catalog_spec(table):
         if table == "sucursales":
             names += " ceco_costo_ventas"
             refs["ceco_costo_ventas"] = "centros_costos"
+    if table == "sucursales" and scale_barcode_type_installed():
+        names += " tipo_codigo_balanza"
     if g.get("purchase_accounting"):
         fields = accounting_catalog_fields(table)
         if fields:
@@ -360,7 +365,8 @@ DEFAULTS = {"activo": True, "controla_stock": True, "habilitado": True, "papel":
             "modelo_documento": "ticket80", "modo_impresion": "vista_previa",
             "mostrar_comprobante": "si", "pagina_codigo_ticket": "cp850",
             "mostrar_en_pos": True, "utiliza_pos": False, "utilizar_pos_bancard": False,
-            "utilizar_pos_dinelco": False, "iva": 10, "unidad": "UN"}
+            "utilizar_pos_dinelco": False, "tipo_codigo_balanza": "peso",
+            "iva": 10, "unidad": "UN"}
 
 
 def connection(web=False):
@@ -3904,6 +3910,10 @@ def edit(table, item, viewing=False):
             "SELECT 1 FROM depositos WHERE id=%s AND sucursal=%s AND activo", data["deposito_venta"], item
         ):
             raise ValueError("Seleccioná un depósito activo de esta sucursal.")
+        if table == "sucursales" and scale_barcode_type_installed():
+            barcode_type = data.get("tipo_codigo_balanza")
+            if barcode_type not in CHOICES["tipo_codigo_balanza"]:
+                raise ValueError("Seleccioná el tipo de código de barras de balanza.")
         if table == "terminos_pago":
             if data["tipo"] == "Crédito":
                 data["cantidad_cuotas"] = None
@@ -4297,6 +4307,12 @@ def article_options():
                 raise ValueError("Seleccioná cómo determinar la configuración de balanza.")
             sql("UPDATE opciones SET venta_config_balanza=%s WHERE empresa_id=%s",
                 scope, g.user["empresa"])
+        if scale_barcode_type_installed() and "venta_tipo_codigo_balanza" in request.form:
+            barcode_type = field("venta_tipo_codigo_balanza")
+            if barcode_type not in CHOICES["venta_tipo_codigo_balanza"]:
+                raise ValueError("Seleccioná el tipo de código de barras de balanza.")
+            sql("UPDATE opciones SET venta_tipo_codigo_balanza=%s WHERE empresa_id=%s",
+                barcode_type, g.user["empresa"])
         if "dnit_cabecera" in request.form and dnit_header_settings().get("cabecera") is not None:
             header = {key: field(f"dnit_{key}") for key in DNIT_HEADER_FIELDS}
             sql("UPDATE opciones SET cabecera_dnit=%s WHERE empresa_id=%s", Jsonb(header), g.user["empresa"])
@@ -4349,6 +4365,9 @@ def article_options():
                            scale_config_installed=scale_config_scope_installed(),
                            scale_config_scope=sale_scale_config_scope(),
                            scale_config_labels=SCALE_CONFIG_LABELS,
+                           scale_barcode_type_installed=scale_barcode_type_installed(),
+                           scale_barcode_type=company_scale_barcode_type(),
+                           scale_barcode_type_labels=SCALE_BARCODE_TYPE_LABELS,
                            sale_updates_stock=sale_stock_default(), purchase_updates_stock=purchase_stock_default(),
                            currencies=rows("""SELECT m.id,m.codigo,m.descripcion,
                                NOT EXISTS (SELECT 1 FROM monedas_no_habilitadas n WHERE n.moneda=m.id) AS habilitada,
@@ -8139,10 +8158,10 @@ def update_cost_recalc_entries_only():
 
 @app.cli.command("actualizar-config-balanza")
 def update_scale_config_scope():
-    """Opciones/Ventas: alcance de configuración de balanza (empresa o sucursal)."""
+    """Opciones/Ventas y Sucursal: alcance y tipo de código de balanza (peso/importe)."""
     with connection() as db:
         db.execute(Path(__file__).with_name("migracion_config_balanza.sql").read_text(encoding="utf-8"))
-    click.echo("Configuración de balanza (Por Empresa / Por Sucursal) instalada.")
+    click.echo("Configuración de balanza instalada (alcance Empresa/Sucursal y tipo Por Peso/Por Importe).")
 
 
 def scale_config_scope_installed():
@@ -8153,11 +8172,43 @@ def scale_config_scope_installed():
     return g.scale_config_scope_installed
 
 
+def scale_barcode_type_installed():
+    if "scale_barcode_type_installed" not in g:
+        g.scale_barcode_type_installed = bool(g.get("article_options") and one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+            AND table_name='opciones' AND column_name='venta_tipo_codigo_balanza') AS listo""")["listo"]
+            and one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+            AND table_name='sucursales' AND column_name='tipo_codigo_balanza') AS listo""")["listo"])
+    return g.scale_barcode_type_installed
+
+
 def sale_scale_config_scope():
     if not scale_config_scope_installed():
         return "empresa"
     row = one("SELECT venta_config_balanza FROM opciones WHERE empresa_id=%s", g.user["empresa"])
     return (row and row["venta_config_balanza"]) or "empresa"
+
+
+def company_scale_barcode_type():
+    if not scale_barcode_type_installed():
+        return "peso"
+    row = one("SELECT venta_tipo_codigo_balanza FROM opciones WHERE empresa_id=%s", g.user["empresa"])
+    return (row and row["venta_tipo_codigo_balanza"]) or "peso"
+
+
+def sale_scale_barcode_type(branch=None):
+    """Tipo efectivo de código de balanza según alcance Empresa o Sucursal."""
+    if not scale_barcode_type_installed():
+        return "peso"
+    if sale_scale_config_scope() == "sucursal":
+        branch_id = branch if branch is not None else (g.user or {}).get("sucursal")
+        if branch_id:
+            row = one("SELECT tipo_codigo_balanza FROM sucursales WHERE id=%s", branch_id)
+            if row and row["tipo_codigo_balanza"] in CHOICES["tipo_codigo_balanza"]:
+                return row["tipo_codigo_balanza"]
+        return "peso"
+    return company_scale_barcode_type()
 
 
 @app.cli.command("cargar-costos-articulos-2000")

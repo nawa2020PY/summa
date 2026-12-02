@@ -1085,8 +1085,20 @@ el POS sigue descontando en la factura como hasta ahora.
 
 ## Configuración de balanza (Empresa / Sucursal)
 
-En **Opciones Generales → Ventas → Legales** podés elegir si la configuración de
-balanza aplica **Por Empresa** o **Por Sucursal**. Por defecto queda Por Empresa.
+Hay dos tipos de código de barras de balanza:
+
+- **Por Peso** — prefijos habituales `20`/`21`; el dato variable es el peso y el
+  POS calcula el importe con el precio del artículo.
+- **Por Importe** — prefijos habituales `22`/`23`/`2`; el dato variable ya es el
+  total (ejemplo Kretz `2200123155009` → PLU `00123`, importe `15500`).
+
+En **Opciones Generales → Ventas → Legales**:
+
+1. **Configuración de balanza**: **Por Empresa** si todas las sucursales usan el
+   mismo tipo; **Por Sucursal** si cada una puede diferir.
+2. **Tipo de código de balanza**: Por Peso o Por Importe (valor de empresa).
+
+Si el alcance es Por Sucursal, definí el tipo también en **Catálogos → Sucursales**.
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-config-balanza
