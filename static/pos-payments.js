@@ -905,14 +905,17 @@
     }
 
     function restorePosFullscreen() {
-        if (!document.documentElement.requestFullscreen) return;
-        const tryEnter = () => {
-            if (document.fullscreenElement) return;
-            document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
-        };
-        tryEnter();
-        setTimeout(tryEnter, 40);
-        setTimeout(tryEnter, 160);
+        if (typeof window.posMaintainFullscreen === 'function') {
+            window.posMaintainFullscreen();
+            return;
+        }
+        if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+        document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
+        queueMicrotask(() => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
+            }
+        });
     }
 
     function closePaymentsToSale() {
@@ -927,13 +930,16 @@
         if (reviewModal?.open) reviewModal.close();
         if (typeModal.open) typeModal.close();
         if (modal.open) modal.close();
-        setTimeout(() => {
-            const article = byId('pos-barcode');
+        const article = byId('pos-barcode');
+        article?.focus();
+        article?.select?.();
+        restorePosFullscreen();
+        queueMicrotask(() => {
             article?.focus();
             article?.select?.();
             restorePosFullscreen();
             closingPaymentsToSale = false;
-        }, 0);
+        });
     }
 
     function paymentDialogOpen() {
@@ -945,12 +951,16 @@
         event.preventDefault();
         event.stopPropagation();
         if (paymentDialogOpen()) closePaymentsToSale();
+        else restorePosFullscreen();
     }, true);
     document.addEventListener('keyup', event => {
         if (event.key !== 'Escape' || !(paymentDialogOpen() || closingPaymentsToSale)) return;
         event.preventDefault();
         event.stopPropagation();
         restorePosFullscreen();
+        const article = byId('pos-barcode');
+        article?.focus();
+        article?.select?.();
     }, true);
 
     for (const dialog of [modal, typeModal, reviewModal, deleteDialog]) {

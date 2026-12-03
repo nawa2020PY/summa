@@ -19,7 +19,7 @@
         html.record-frame .app-main { width: 100%; padding: 8px; }
     </style>
     <link rel="stylesheet" href="{{url_for('static',filename='record-windows.css',v='1.20.170')}}">
-    <script src="{{url_for('static',filename='navigation.js',v='1.20.141')}}" defer></script>
+    <script src="{{url_for('static',filename='navigation.js',v='1.20.264-pos-f11')}}" defer></script>
     <script src="{{url_for('static',filename='record-windows.js',v='1.20.263-pos-full')}}" defer></script>
     {% endif %}
     <script src="{{url_for('static',filename='puesto.js')}}" defer></script>
@@ -69,7 +69,7 @@
             <summary data-module="ventas"><span class="nav-symbol" aria-hidden="true">▤</span>Ventas</summary>
             {% if can_list('recibos_venta') %}<a href="{{ url_for('sales_receipts') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Recibos de Venta</a>{% endif %}
             {% if g.sales_channels %}{{ nav_link("canales_venta","Canales de venta","▤") }}{% endif %}
-            {% if can_list('pos') %}<a href="{{url_for('quick_sale')}}" {% if request.endpoint=='quick_sale' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">+</span>Nueva Venta / POS</a>{% endif %}
+            {% if can_list('pos') %}<a href="{{url_for('quick_sale')}}" data-open-pos {% if request.endpoint=='quick_sale' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">+</span>Nueva Venta / POS</a>{% endif %}
             {{nav_link('ventas','Facturas de Venta','▤')}}
             {% if can_list('ordenes_venta') %}{{nav_link('ordenes_venta','Órdenes de Venta','▤')}}{% endif %}
             {% if can_list('clientes') %}{{nav_link('clientes','Clientes','◉')}}{% endif %}

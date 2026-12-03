@@ -54,7 +54,7 @@ class PosQuantityPrefixTest(unittest.TestCase):
         page = Path(application.__file__).parent.joinpath(
             "templates", "document_form.html").read_text(encoding="utf-8")
         self.assertIn("cantidad*", page)
-        self.assertIn("pos.js', v='1.31.0'", page.replace('"', "'"))
+        self.assertIn("pos.js', v='1.32.0'", page.replace('"', "'"))
 
 
 if __name__ == "__main__":

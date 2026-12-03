@@ -147,3 +147,15 @@ showNextApproval();
 for (const notice of document.querySelectorAll('[data-save-notice]')) {
     window.setTimeout(() => notice.remove(), 4000);
 }
+
+// Abrir POS desde el menú: pedir F11 con el gesto del click y marcar la sesión.
+document.addEventListener('click', event => {
+    const link = event.target.closest?.('a[data-open-pos]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+    }
+    try { sessionStorage.setItem('posForceFullscreen', String(Date.now())); } catch { /* ignore */ }
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
+    }
+}, true);

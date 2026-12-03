@@ -12,32 +12,42 @@
         scan?.select?.();
     }
 
-    // Pantalla completa estilo F11. Sin gesto del usuario el navegador lo bloquea;
-    // se reintenta en la primera interacción.
-    async function enterPosFullscreen() {
-        if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
-        try {
-            await document.documentElement.requestFullscreen();
-        } catch {
-            /* ignorar: sin permiso del navegador */
-        }
+    // Pantalla completa estilo F11. Escape del navegador siempre sale del Fullscreen API;
+    // hay que volver a pedirla en el mismo gesto (sync/microtask, nunca setTimeout).
+    function enterPosFullscreen() {
+        if (document.fullscreenElement || !document.documentElement.requestFullscreen) return Promise.resolve();
+        return document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
     }
-    void enterPosFullscreen();
-    const requestFullscreenOnce = () => {
+    function maintainPosFullscreen() {
         void enterPosFullscreen();
-        document.removeEventListener('pointerdown', requestFullscreenOnce, true);
-        document.removeEventListener('keydown', requestFullscreenOnce, true);
-    };
-    function keepPosFullscreenOnInteraction() {
-        document.addEventListener('pointerdown', requestFullscreenOnce, true);
-        document.addEventListener('keydown', requestFullscreenOnce, true);
+        queueMicrotask(() => { void enterPosFullscreen(); });
     }
-    keepPosFullscreenOnInteraction();
-    // Si el navegador sale de pantalla completa (p. ej. Escape), volver a pedirla
-    // en la próxima interacción mientras el POS siga abierto.
+    window.posMaintainFullscreen = maintainPosFullscreen;
+    try {
+        const forced = Number(sessionStorage.getItem('posForceFullscreen') || 0);
+        sessionStorage.removeItem('posForceFullscreen');
+        if (forced && Date.now() - forced < 15000) maintainPosFullscreen();
+    } catch { /* ignore */ }
+    void enterPosFullscreen();
+    document.addEventListener('pointerdown', maintainPosFullscreen, true);
+    document.addEventListener('pointerup', maintainPosFullscreen, true);
+    document.addEventListener('keydown', event => {
+        maintainPosFullscreen();
+        if (event.key === 'Escape') maintainPosFullscreen();
+    }, true);
+    document.addEventListener('keyup', event => {
+        if (event.key === 'Escape') maintainPosFullscreen();
+    }, true);
     document.addEventListener('fullscreenchange', () => {
-        if (!document.fullscreenElement) keepPosFullscreenOnInteraction();
+        if (!document.fullscreenElement) maintainPosFullscreen();
     });
+    window.addEventListener('focus', maintainPosFullscreen);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') maintainPosFullscreen();
+    });
+    function keepPosFullscreenOnInteraction() {
+        maintainPosFullscreen();
+    }
     const dialog = document.getElementById('customer-search');
     const nameInput = document.getElementById('customer-name');
     const resultList = document.getElementById('customer-results');
