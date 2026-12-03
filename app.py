@@ -7517,16 +7517,19 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             metodo_value = None
             tarjeta_value = None
             cupon_value = None
-            if payment["medio_nombre"] == "Tarjeta de crédito":
+            if payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito"):
                 metodo_value = (metodo_tarjeta or "Manual").strip()
                 if metodo_value not in ("Bancard", "Dinelco", "Manual"):
                     raise PaymentValidationError("Seleccioná el método de cobro con tarjeta (Bancard, Dinelco o Manual).")
-                try:
-                    cuotas_value = int(cuotas_tarjeta or 0)
-                except (TypeError, ValueError):
-                    raise PaymentValidationError("Revisá la cantidad de cuotas del pago con tarjeta.") from None
-                if cuotas_value == 1 or cuotas_value < 0:
-                    raise PaymentValidationError("Las cuotas deben ser 0 (sin cuotas) o al menos 2.")
+                if payment["medio_nombre"] == "Tarjeta de crédito":
+                    try:
+                        cuotas_value = int(cuotas_tarjeta or 0)
+                    except (TypeError, ValueError):
+                        raise PaymentValidationError("Revisá la cantidad de cuotas del pago con tarjeta.") from None
+                    if cuotas_value == 1 or cuotas_value < 0:
+                        raise PaymentValidationError("Las cuotas deben ser 0 (sin cuotas) o al menos 2.")
+                else:
+                    cuotas_value = 0
                 tarjeta_value = (tarjeta_ultimos or "").strip()
                 cupon_value = (cupon_tarjeta or ref or "").strip()
                 if metodo_value == "Manual":
@@ -7537,10 +7540,6 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     if len(cupon_value) > 10:
                         raise PaymentValidationError("El número de cupón admite hasta 10 dígitos.")
                 ref = cupon_value or ref
-            elif payment["medio_nombre"] == "Tarjeta de débito":
-                ref = (ref or "").strip()
-                if not ref:
-                    raise PaymentValidationError("Ingresá el número de cupón del voucher en Referencia para el pago con tarjeta.")
             if payment["medio_nombre"] == "Transferencia":
                 ref = (ref or "").strip()
                 if not ref:
@@ -7563,7 +7562,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                 if finance_cheques_installed() and one("SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_cliente=%s",cheque["id"]):
                     raise PaymentValidationError("Ese cheque ya está vinculado a un movimiento financiero.")
                 ref = f'Cheque Nro. {cheque["numero_cheque"]}'
-            if card_payment_detail_installed() and payment["medio_nombre"] == "Tarjeta de crédito":
+            if card_payment_detail_installed() and payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito"):
                 p = one("""INSERT INTO documento_pagos(documento,medio,importe,referencia,movimiento,tipo_pago,
                             metodo_tarjeta,cuotas_tarjeta,tarjeta_ultimos,nro_cupon)
                            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",

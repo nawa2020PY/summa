@@ -70,7 +70,7 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('id="pos-payment-delete-confirm"', page)
         self.assertNotIn('id="pos-clear-payments"', page)
         self.assertNotIn("Ver / quitar", page)
-        self.assertIn("pos-payments.js?v=1.27.0", page)
+        self.assertIn("pos-payments.js?v=1.28.0", page)
         self.assertIn("1.20.262-pos-pie", page)
         self.assertIn('id="pos-sale-saved"', page)
         self.assertIn('id="pos-sale-saved-number"', page)
@@ -103,12 +103,14 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn("focusNextCardField", js)
         self.assertIn("focusCardManualButton", js)
         self.assertIn("Campo obligatorio.", js)
+        self.assertIn("isDebitCard", js)
+        self.assertIn("isCardPayment", js)
+        self.assertIn('id="pos-payment-card-installments-field"', page)
 
     def test_backend_cheque_path_applies_to_pos(self):
         with open(application.__file__, encoding="utf-8") as handle:
             source = handle.read()
-        self.assertIn('payment["medio_nombre"] == "Tarjeta de crédito"', source)
-        self.assertIn('payment["medio_nombre"] == "Tarjeta de débito"', source)
+        self.assertIn('payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito")', source)
         self.assertIn('payment["medio_nombre"] == "Transferencia"', source)
         self.assertIn('Seleccioná un cheque de cliente para el pago.', source)
         self.assertNotIn(

@@ -478,7 +478,7 @@
             <label class="pos-card-description">Descripción
                 <input id="pos-payment-card-description" type="text" readonly tabindex="-1" aria-label="Descripción del POS">
             </label>
-            <label class="pos-card-installments">Cuota (sólo T. créditos)
+            <label id="pos-payment-card-installments-field" class="pos-card-installments">Cuota (sólo T. créditos)
                 <input id="pos-payment-card-installments" type="number" min="0" step="1" value="0" aria-label="Cuotas">
             </label>
             <label class="pos-card-last4">Número de tarjeta (4 últimos números)
@@ -614,5 +614,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.31.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.27.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.31.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.28.0')}}" defer></script>{% endif %}
 {% endblock %}

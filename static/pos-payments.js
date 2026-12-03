@@ -73,11 +73,13 @@
         if (type.moneda !== Number(pos.elements.moneda.value)) return 'Requiere factura en ' + type.moneda_codigo;
         return '';
     }
-    function needsCoupon(type) { return Boolean(type?.requiere_cupon) && !isCreditCard(type); }
+    function needsCoupon(type) { return Boolean(type?.requiere_cupon) && !isCardPayment(type); }
     function needsTransaction(type) { return Boolean(type?.requiere_transaccion); }
     function needsCheque(type) { return Boolean(type?.requiere_cheque); }
     function isCash(type) { return (type?.medio_nombre || '') === 'Efectivo'; }
     function isCreditCard(type) { return Boolean(type?.requiere_tarjeta) || (type?.medio_nombre || '') === 'Tarjeta de crédito'; }
+    function isDebitCard(type) { return (type?.medio_nombre || '') === 'Tarjeta de débito'; }
+    function isCardPayment(type) { return isCreditCard(type) || isDebitCard(type); }
 
     function cardMethodAllowed(method) {
         if (method === 'Manual') return true;
@@ -226,7 +228,7 @@
         setHidden(typeList, false);
         setHidden(typeHint, false);
         setHidden(entry, true);
-        entry.classList.remove('is-cash-payment', 'is-cheque-payment', 'is-card-payment');
+        entry.classList.remove('is-cash-payment', 'is-cheque-payment', 'is-card-payment', 'is-debit-card-payment');
     }
 
     function showEntry() {
@@ -243,16 +245,19 @@
         const transfer = needsTransaction(type);
         const cheque = needsCheque(type);
         const cash = isCash(type);
-        const card = isCreditCard(type);
+        const card = isCardPayment(type);
+        const credit = isCreditCard(type);
         entry.classList.toggle('is-cheque-payment', cheque);
         entry.classList.toggle('is-cash-payment', cash);
         entry.classList.toggle('is-card-payment', card);
+        entry.classList.toggle('is-debit-card-payment', isDebitCard(type));
         setHidden(chequeField, !cheque);
         setHidden(chequeStatus, !cheque);
         setHidden(chequeNew, !cheque || !chequeNewUrl);
         if (chequeNewUrl) chequeNew.href = chequeNewUrl;
         setHidden(cashPanel, !cash);
         setHidden(cardPanel, !card);
+        setHidden(byId('pos-payment-card-installments-field'), !credit);
         setHidden(amountField, cash || card);
         setHidden(referenceField, cheque || cash || card);
         reference.required = coupon || transfer;
@@ -405,7 +410,7 @@
             tendered.select();
             return;
         }
-        if (isCreditCard(type)) {
+        if (isCardPayment(type)) {
             cardBalance.value = displayChange(cashTotal);
             cardAmount.value = formatGroupedAmount(cashTotal);
             amount.value = String(cashTotal);
@@ -442,6 +447,12 @@
             return;
         }
         if (from === 'method') {
+            const installmentsField = byId('pos-payment-card-installments-field');
+            if (isDebitCard(chosen) || installmentsField?.hidden) {
+                cardLast4?.focus();
+                cardLast4?.select?.();
+                return;
+            }
             cardInstallments?.focus();
             cardInstallments?.select?.();
             return;
@@ -606,7 +617,7 @@
             change = given - payAmount;
             amount.value = String(payAmount);
             reference.value = '';
-        } else if (isCreditCard(chosen)) {
+        } else if (isCardPayment(chosen)) {
             payAmount = parseGroupedAmount(cardAmount.value);
             const due = balance();
             if (!(payAmount > 0)) {
@@ -620,8 +631,8 @@
                 cardAmount.select();
                 return;
             }
-            const installments = Number(cardInstallments.value || 0);
-            if (installments === 1 || installments < 0 || !Number.isInteger(installments)) {
+            const installments = isCreditCard(chosen) ? Number(cardInstallments.value || 0) : 0;
+            if (isCreditCard(chosen) && (installments === 1 || installments < 0 || !Number.isInteger(installments))) {
                 entryStatus.textContent = 'Las cuotas deben ser 0 o al menos 2.';
                 cardInstallments.focus();
                 return;
@@ -708,7 +719,7 @@
         const paid = balance() === 0;
         if (isCash(chosen)) storeLastChange(change);
         else storeLastChange(0);
-        const confirmCard = isCreditCard(chosen) && paid && (cardMethod === 'Manual' || cardMethod === 'Bancard' || cardMethod === 'Dinelco');
+        const confirmCard = isCardPayment(chosen) && paid && (cardMethod === 'Manual' || cardMethod === 'Bancard' || cardMethod === 'Dinelco');
         if (confirmCard) storeSuccessMessage('Factura guardada correctamente');
         else storeSuccessMessage('');
         enteringPayment = false;
