@@ -92,6 +92,7 @@ class PosLayoutCustomerTest(unittest.TestCase):
         self.assertIn('class="pos-menu-link"', page)
         self.assertIn("Volver al menú", page)
         self.assertIn("/modulos", page)
+        self.assertIn("data-exit-pos", page)
         self.assertNotIn("pos-window-controls", page)
         self.assertNotIn('data-pos-window="close"', page)
 

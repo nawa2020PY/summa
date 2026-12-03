@@ -12,38 +12,86 @@
         scan?.select?.();
     }
 
-    // Pantalla completa estilo F11. Escape del navegador siempre sale del Fullscreen API;
-    // hay que volver a pedirla en el mismo gesto (sync/microtask, nunca setTimeout).
+    // Pantalla completa estilo F11 solo mientras la factura POS está abierta.
+    // Escape del navegador sale del Fullscreen API; se reingresa en el mismo gesto.
+    // No pedir F11 al hacer click en enlaces que salen del POS (evita F11 invertido).
+    let holdPosFullscreen = true;
     function enterPosFullscreen() {
-        if (document.fullscreenElement || !document.documentElement.requestFullscreen) return Promise.resolve();
+        if (!holdPosFullscreen || document.fullscreenElement || !document.documentElement.requestFullscreen) {
+            return Promise.resolve();
+        }
         return document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
     }
     function maintainPosFullscreen() {
+        if (!holdPosFullscreen) return;
         void enterPosFullscreen();
         queueMicrotask(() => { void enterPosFullscreen(); });
     }
+    function releasePosFullscreen() {
+        holdPosFullscreen = false;
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => { /* ignore */ });
+        }
+    }
+    function isLeavingPosControl(target) {
+        const link = target?.closest?.('a[href]');
+        if (!link) return false;
+        if (link.hasAttribute('data-exit-pos') || link.classList.contains('pos-menu-link')) return true;
+        try {
+            const url = new URL(link.href, location.href);
+            if (url.origin !== location.origin) return true;
+            return !/^\/pos\/?$/.test(url.pathname);
+        } catch {
+            return false;
+        }
+    }
     window.posMaintainFullscreen = maintainPosFullscreen;
+    let forceFromMenu = false;
     try {
         const forced = Number(sessionStorage.getItem('posForceFullscreen') || 0);
         sessionStorage.removeItem('posForceFullscreen');
-        if (forced && Date.now() - forced < 15000) maintainPosFullscreen();
+        forceFromMenu = Boolean(forced && Date.now() - forced < 15000);
     } catch { /* ignore */ }
     void enterPosFullscreen();
-    document.addEventListener('pointerdown', maintainPosFullscreen, true);
-    document.addEventListener('pointerup', maintainPosFullscreen, true);
+    if (forceFromMenu) {
+        // La navegación desde el menú pierde el gesto: el primer click/tecla en /pos reaplica F11.
+        maintainPosFullscreen();
+        const armFromMenu = () => {
+            if (!holdPosFullscreen) return;
+            maintainPosFullscreen();
+        };
+        document.addEventListener('pointerdown', armFromMenu, { capture: true, once: true });
+        document.addEventListener('keydown', armFromMenu, { capture: true, once: true });
+    }
+    document.addEventListener('pointerdown', event => {
+        if (isLeavingPosControl(event.target)) {
+            releasePosFullscreen();
+            return;
+        }
+        maintainPosFullscreen();
+    }, true);
+    document.addEventListener('click', event => {
+        if (isLeavingPosControl(event.target)) releasePosFullscreen();
+    }, true);
+    document.addEventListener('pointerup', event => {
+        if (!isLeavingPosControl(event.target)) maintainPosFullscreen();
+    }, true);
     document.addEventListener('keydown', event => {
+        if (!holdPosFullscreen) return;
         maintainPosFullscreen();
         if (event.key === 'Escape') maintainPosFullscreen();
     }, true);
     document.addEventListener('keyup', event => {
-        if (event.key === 'Escape') maintainPosFullscreen();
+        if (holdPosFullscreen && event.key === 'Escape') maintainPosFullscreen();
     }, true);
     document.addEventListener('fullscreenchange', () => {
-        if (!document.fullscreenElement) maintainPosFullscreen();
+        if (holdPosFullscreen && !document.fullscreenElement) maintainPosFullscreen();
     });
-    window.addEventListener('focus', maintainPosFullscreen);
+    window.addEventListener('focus', () => {
+        if (holdPosFullscreen) maintainPosFullscreen();
+    });
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') maintainPosFullscreen();
+        if (holdPosFullscreen && document.visibilityState === 'visible') maintainPosFullscreen();
     });
     function keepPosFullscreenOnInteraction() {
         maintainPosFullscreen();

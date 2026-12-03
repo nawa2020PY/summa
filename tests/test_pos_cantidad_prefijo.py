@@ -54,7 +54,14 @@ class PosQuantityPrefixTest(unittest.TestCase):
         page = Path(application.__file__).parent.joinpath(
             "templates", "document_form.html").read_text(encoding="utf-8")
         self.assertIn("cantidad*", page)
-        self.assertIn("pos.js', v='1.32.0'", page.replace('"', "'"))
+        self.assertIn("pos.js', v='1.33.0'", page.replace('"', "'"))
+        source = (Path(application.__file__).parent / "static" / "pos.js").read_text(encoding="utf-8")
+        self.assertIn("releasePosFullscreen", source)
+        self.assertIn("isLeavingPosControl", source)
+        nav = (Path(application.__file__).parent / "static" / "navigation.js").read_text(encoding="utf-8")
+        self.assertIn("posForceFullscreen", nav)
+        open_handler = nav.split("data-open-pos", 1)[1]
+        self.assertNotIn("requestFullscreen", open_handler)
 
 
 if __name__ == "__main__":

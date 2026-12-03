@@ -148,14 +148,16 @@ for (const notice of document.querySelectorAll('[data-save-notice]')) {
     window.setTimeout(() => notice.remove(), 4000);
 }
 
-// Abrir POS desde el menú: pedir F11 con el gesto del click y marcar la sesión.
+// Abrir POS desde el menú: marcar la sesión para forzar F11 al llegar a /pos.
+// No pedir fullscreen en /modulos: la navegación lo cancela y deja el F11 invertido.
 document.addEventListener('click', event => {
-    const link = event.target.closest?.('a[data-open-pos]');
+    const link = event.target.closest?.('a[data-open-pos], a[href$="/pos"], a[href$="/pos/"]');
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
     }
-    try { sessionStorage.setItem('posForceFullscreen', String(Date.now())); } catch { /* ignore */ }
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
-    }
+    try {
+        const url = new URL(link.href, location.href);
+        if (url.origin !== location.origin || !/^\/pos\/?$/.test(url.pathname)) return;
+        sessionStorage.setItem('posForceFullscreen', String(Date.now()));
+    } catch { /* ignore */ }
 }, true);

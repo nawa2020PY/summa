@@ -57,7 +57,7 @@
     <span><small>Sucursal</small>{{g.box.sucursal_nombre}}</span>
     <span><small>Depósito</small>{{pos_depot.nombre if pos_depot else 'Sin asignar'}}</span>
     <span><small>Caja</small>{{g.box.codigo}}{% if not opt.sesiones %} · <a href="{{url_for('opening')}}">Abrir turno</a>{% endif %}</span></div>
-    <a class="pos-menu-link" href="{{ url_for('module_menu') }}">Volver al menú</a>
+    <a class="pos-menu-link" href="{{ url_for('module_menu') }}" data-exit-pos>Volver al menú</a>
 </div>
 <div class="pos-workspace">
 {% if not pos_depot %}<p class="alert">Configurá un depósito activo de esta sucursal en la ficha del usuario para facturar.</p>{% endif %}
@@ -647,5 +647,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.32.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.32.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.33.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.32.0')}}" defer></script>{% endif %}
 {% endblock %}
