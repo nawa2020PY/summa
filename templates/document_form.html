@@ -439,19 +439,60 @@
 <script id="pos-payment-catalog" type="application/json">{{opt.catalogo_tipos_pago|tojson}}</script>
 <dialog id="pos-payment-types" aria-labelledby="pos-payment-types-title"
         data-cheques-url="{{ url_for('sale_cheque_choices') if pos_cheques else '' }}"
-        data-cheque-new-url="{{ url_for('edit',table='cheques_clientes') if pos_cheques else '' }}">
+        data-cheque-create-url="{{ url_for('create_sale_client_cheque') if pos_cheques else '' }}">
     <div class="quick-dialog-heading"><h2 id="pos-payment-types-title">Tipos de Pago</h2><button type="button" class="secondary" data-close-payment data-payment-types-back>Volver</button></div>
     <p id="pos-payment-types-hint" class="pos-key-hint">↑ / ↓ para moverte · Enter para elegir</p>
     <ul id="pos-payment-type-list"></ul>
     <form id="pos-payment-entry" hidden>
         <strong id="pos-payment-selected"></strong>
-        <label id="pos-payment-cheque-field" hidden>Cheque de cliente
-            <select id="pos-payment-cheque" aria-label="Cheque de cliente">
-                <option value="">Seleccionar cheque</option>
-            </select>
-        </label>
-        <p id="pos-payment-cheque-status" role="status" hidden></p>
-        <a id="pos-payment-cheque-new" class="button secondary" hidden target="_blank" rel="noopener">+ Cheque</a>
+        <div id="pos-payment-cheque-panel" class="pos-cheque-panel" hidden>
+            <label id="pos-payment-cheque-field">Cheque disponible
+                <select id="pos-payment-cheque" aria-label="Cheque de cliente disponible">
+                    <option value="">Nuevo cheque / seleccionar</option>
+                </select>
+            </label>
+            <p id="pos-payment-cheque-status" role="status"></p>
+            <div id="pos-payment-cheque-form" class="pos-cheque-form">
+                <label>Nro. Cheque
+                    <input id="pos-cheque-number" type="text" autocomplete="off" aria-label="Número de cheque">
+                </label>
+                <label>Banco
+                    <select id="pos-cheque-bank" aria-label="Banco">
+                        <option value="">Seleccionar banco</option>
+                        {% for bank in pos_cheque_banks or [] %}
+                        <option value="{{ bank.id }}">{{ bank.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Cuenta Bancaria
+                    <input id="pos-cheque-account" type="text" autocomplete="off" aria-label="Cuenta bancaria">
+                </label>
+                <label>Tipo
+                    <select id="pos-cheque-type" aria-label="Tipo de cheque">
+                        <option value="Al día" selected>Al día</option>
+                        <option value="Diferido">Diferido</option>
+                    </select>
+                </label>
+                <label>Fecha de Emisión
+                    <input id="pos-cheque-issued" type="date" aria-label="Fecha de emisión">
+                </label>
+                <label>Moneda
+                    <input id="pos-cheque-currency" type="text" readonly tabindex="-1" aria-label="Moneda del cheque">
+                </label>
+                <label>Monto
+                    <input id="pos-cheque-amount" type="text" inputmode="decimal" autocomplete="off" aria-label="Monto del cheque">
+                </label>
+                <label>Cliente
+                    <input id="pos-cheque-client" type="text" readonly tabindex="-1" aria-label="Cliente del cheque">
+                </label>
+                <label>Emisor
+                    <input id="pos-cheque-issuer" type="text" autocomplete="off" aria-label="Emisor del cheque">
+                </label>
+                <label>Estado
+                    <input id="pos-cheque-state" type="text" value="Registrado" readonly tabindex="-1" aria-label="Estado del cheque">
+                </label>
+            </div>
+        </div>
         <div id="pos-payment-cash-panel" class="pos-cash-panel" hidden>
             <label class="pos-cash-total">Total
                 <input id="pos-payment-total" type="text" readonly tabindex="-1" aria-label="Total a pagar">
@@ -614,5 +655,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.31.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.28.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.31.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.29.0')}}" defer></script>{% endif %}
 {% endblock %}

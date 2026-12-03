@@ -7864,7 +7864,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                         saved_id, branch)
     pos_customer_defaults = pos_customer_create_defaults() if quick else {}
     pos_cheques = bool(quick and sale_cheques_installed() and can_list("cheques_clientes"))
-    return render_template("document_form.html", benefit_installed=benefit_installed, benefit_choices=benefit_choices, benefit_default=benefit_default, cheque_medium=(one("SELECT id FROM medios_pago WHERE nombre='Cheque'") or {}).get("id"), sale_cheques=kind == "Venta" and not quick and not viewing and sale_cheques_installed() and can_list("cheques_clientes"), pos_cheques=pos_cheques, sales_channels=sales_channel_options() if kind == "Venta" else [],
+    pos_cheque_banks = rows("SELECT id,nombre FROM bancos WHERE activo ORDER BY nombre,id") if pos_cheques else []
+    return render_template("document_form.html", benefit_installed=benefit_installed, benefit_choices=benefit_choices, benefit_default=benefit_default, cheque_medium=(one("SELECT id FROM medios_pago WHERE nombre='Cheque'") or {}).get("id"), sale_cheques=kind == "Venta" and not quick and not viewing and sale_cheques_installed() and can_list("cheques_clientes"), pos_cheques=pos_cheques, pos_cheque_banks=pos_cheque_banks, sales_channels=sales_channel_options() if kind == "Venta" else [],
                            sales_channel_default=(sale or {}).get("canal_venta") or default_sales_channel((sale or {}).get("sucursal") or (g.box or {}).get("sucursal") or g.user["sucursal"])
                            if kind == "Venta" and sales_channels_installed() else None,
                            request_options=request_options,nc_origin=nc_origin if g.get("supplier_credits") else None,
@@ -11731,6 +11732,51 @@ def sale_cheque_choices():
         ORDER BY c.numero_cheque,c.id""", request.args.get("cliente",type=int),request.args.get("moneda",type=int),
         request.args.get("factura",type=int))
     return {"cheques":choices}
+
+
+@app.post("/ventas/cheques-clientes")
+def create_sale_client_cheque():
+    """Alta rápida de cheque de cliente desde factura POS / venta contado."""
+    g.inline_save = True
+    if not (can_list("ventas") or can_list("pos")) or not can_list("cheques_clientes") or not sale_cheques_installed():
+        abort(403)
+    client_id = request.form.get("cliente", type=int)
+    currency_id = request.form.get("moneda", type=int)
+    bank_id = request.form.get("banco", type=int)
+    number = (request.form.get("numero_cheque") or "").strip()
+    account = (request.form.get("cuenta_bancaria") or "").strip()
+    kind = (request.form.get("tipo_cheque") or "Al día").strip()
+    issued = (request.form.get("fecha_emision") or "").strip()
+    issuer = (request.form.get("nombre_emisor") or "").strip()
+    amount_raw = request.form.get("monto")
+    client = required(one("SELECT id,nombre FROM clientes WHERE id=%s AND activo", client_id),
+                      "Seleccioná el cliente de la factura.")
+    currency = required(one("SELECT id,codigo,decimales FROM monedas WHERE id=%s AND activo", currency_id),
+                        "Seleccioná la moneda de la factura.")
+    required(one("SELECT id FROM bancos WHERE id=%s AND activo", bank_id), "Seleccioná un banco activo.")
+    required(number, "Ingresá el número de cheque.")
+    required(account, "Ingresá la cuenta bancaria que figura en el cheque.")
+    if kind not in ("Al día", "Diferido"):
+        raise ValueError("Seleccioná el tipo de cheque.")
+    try:
+        issued_date = date.fromisoformat(issued) if issued else date.today()
+    except ValueError as error:
+        raise ValueError("Ingresá una fecha de emisión válida.") from error
+    amount = money(amount_raw, currency["decimales"])
+    if not amount or amount <= 0:
+        raise ValueError("Ingresá el monto del cheque.")
+    if not issuer:
+        issuer = client["nombre"]
+    row = one("""INSERT INTO cheques_clientes(
+            empresa_id,numero_cheque,banco,cuenta_bancaria,tipo_cheque,fecha_emision,fecha_vencimiento,
+            moneda,monto,cliente,nombre_cliente,nombre_emisor,estado,creado_en,creado_por)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Registrado',now(),%s)
+        RETURNING id,numero_cheque,monto::text AS monto""",
+              g.user.get("empresa"), number, bank_id, account, kind, issued_date,
+              issued_date if kind == "Al día" else None, currency_id, amount,
+              client["id"], client["nombre"], issuer, g.user["usuario"])
+    g.db.commit()
+    return {"id": row["id"], "numero_cheque": row["numero_cheque"], "monto": row["monto"]}
 
 
 @app.cli.command("actualizar-cheques-ventas")

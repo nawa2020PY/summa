@@ -462,6 +462,45 @@
 .pos-card-method.is-selected { outline: 3px solid #083c46; outline-offset: 1px; }
 .pos-card-method:disabled { opacity: .45; cursor: default; }
 .pos-card-description input { text-align: left; font-size: 14px; font-weight: 600; background: #f3f6f6; }
+.pos-cheque-panel:not([hidden]) {
+    display: grid;
+    gap: 10px;
+}
+.pos-cheque-panel label {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: #33565d;
+}
+.pos-cheque-panel input,
+.pos-cheque-panel select {
+    width: 100%;
+    min-height: 42px;
+    margin-top: 5px;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 8px 12px;
+}
+.pos-cheque-form:not([hidden]) {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pos-cheque-form.is-existing-cheque {
+    opacity: .72;
+}
+#pos-cheque-amount {
+    font-size: 24px;
+    font-weight: 800;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    background: #eef9f4;
+    border-color: #195b54;
+}
+#pos-payment-cheque-status { margin: 0; color: #526a70; font-size: 13px; }
+@media (max-width: 720px) {
+    .pos-cheque-form:not([hidden]) { grid-template-columns: 1fr; }
+}
 .sale-document .payment-line.saved-card-payment {
     grid-template-columns: minmax(8rem,1.4fr) repeat(4, minmax(4.5rem,1fr)) minmax(6rem,.9fr);
 }
