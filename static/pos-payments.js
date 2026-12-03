@@ -101,13 +101,13 @@
 
     function setCardMethod(method) {
         if (!cardMethodAllowed(method)) {
-            entryStatus.textContent = method === 'Bancard'
+            showPaymentAlert(method === 'Bancard'
                 ? 'Esta computadora no tiene habilitado POS Bancard.'
-                : 'Esta computadora no tiene habilitado POS Dinelco.';
+                : 'Esta computadora no tiene habilitado POS Dinelco.');
             return false;
         }
         cardMethod = method;
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         for (const button of cardMethods) {
             button.classList.toggle('is-selected', button.dataset.cardMethod === method);
         }
@@ -188,6 +188,32 @@
         return parseGroupedAmount(tendered?.value);
     }
 
+    function clearPaymentAlert() {
+        if (entryStatus) {
+            entryStatus.textContent = '';
+            entryStatus.classList.remove('pos-payment-alert');
+        }
+        if (typeHint) typeHint.classList.remove('pos-payment-alert');
+        if (chequeStatus) {
+            chequeStatus.textContent = '';
+            chequeStatus.classList.remove('pos-payment-alert');
+            chequeStatus.hidden = true;
+        }
+    }
+
+    function showPaymentAlert(message, target = entryStatus) {
+        if (!target) return;
+        target.hidden = false;
+        target.textContent = message || '';
+        target.classList.toggle('pos-payment-alert', Boolean(message));
+    }
+
+    function showPaymentStatus(message) {
+        if (!entryStatus) return;
+        entryStatus.classList.remove('pos-payment-alert');
+        entryStatus.textContent = message || '';
+    }
+
     function formatAmountInput(input) {
         if (!input) return;
         const places = scalePlaces();
@@ -243,6 +269,7 @@
             typeHint.textContent = '↑ / ↓ para moverte · Enter para elegir';
             typeHint.classList.remove('pos-payment-alert');
         }
+        clearPaymentAlert();
         const submit = byId('pos-payment-submit');
         if (submit) submit.disabled = false;
     }
@@ -330,7 +357,7 @@
     }
 
     function syncReferenceRules(type) {
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         const coupon = needsCoupon(type);
         const transfer = needsTransaction(type);
         const cheque = needsCheque(type);
@@ -479,11 +506,14 @@
         if (needsCheque(type) && isFinalConsumerCustomer()) {
             if (typeHint) {
                 typeHint.hidden = false;
-                typeHint.classList.add('pos-payment-alert');
-                typeHint.textContent = 'No se permiten pagos con cheque para Consumidor final. Cambiá el cliente.';
+                showPaymentAlert(
+                    'No se permiten pagos con cheque para Consumidor final. Cambiá el cliente.',
+                    typeHint,
+                );
             }
             return;
         }
+        clearPaymentAlert();
         chosen = type;
         byId('pos-payment-selected').textContent = type.descripcion;
         byId('pos-payment-types-title').textContent = type.descripcion;
@@ -515,7 +545,7 @@
         }
         if (needsCheque(type)) {
             if (!chequeCreateUrl) {
-                entryStatus.textContent = 'Este puesto no puede registrar cheques de cliente.';
+                showPaymentAlert('Este puesto no puede registrar cheques de cliente.');
                 amount.focus();
                 return;
             }
@@ -575,7 +605,7 @@
     }
 
     tendered?.addEventListener('input', () => {
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         formatTenderedInput();
         refreshCashChange();
     });
@@ -587,7 +617,7 @@
         byId('pos-payment-submit')?.focus();
     });
     cardAmount?.addEventListener('input', () => {
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         formatAmountInput(cardAmount);
     });
     cardAmount?.addEventListener('keydown', event => {
@@ -598,7 +628,7 @@
     });
     amount?.addEventListener('input', () => {
         if (amount.readOnly || amountField?.hidden) return;
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         formatAmountInput(amount);
     });
     cardInstallments?.addEventListener('keydown', event => {
@@ -621,7 +651,7 @@
     });
 
     chequeAmount?.addEventListener('input', () => {
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         formatAmountInput(chequeAmount);
     });
     chequeAmount?.addEventListener('keydown', event => {
@@ -655,7 +685,7 @@
         focusNextChequeField('account');
     });
     chequeBank?.addEventListener('change', () => {
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         if (chequeBank.value) focusNextChequeField('bank');
     });
     chequeForm?.addEventListener('keydown', event => {
@@ -713,9 +743,9 @@
 
     entry.addEventListener('submit', async event => {
         event.preventDefault();
-        entryStatus.textContent = '';
+        clearPaymentAlert();
         if (!chosen) {
-            entryStatus.textContent = 'Seleccioná un tipo de pago.';
+            showPaymentAlert('Seleccioná un tipo de pago.');
             return;
         }
 
@@ -723,73 +753,69 @@
         let change = 0;
         let cardMeta = {metodo: '', cuotas: '0', last4: '', cupon: ''};
         if (isCash(chosen)) {
-            payAmount = cashTotal;
+            const due = balance();
             const given = tenderedAmount();
-            if (!(payAmount > 0) || payAmount > balance()) {
-                entryStatus.textContent = 'Revisá el total a pagar.';
+            if (!(due > 0)) {
+                showPaymentAlert('Revisá el total a pagar.');
                 return;
             }
             if (!(given > 0)) {
-                entryStatus.textContent = 'Ingresá el monto entregado.';
+                showPaymentAlert('Ingresá el monto entregado.');
                 tendered.focus();
                 return;
             }
-            if (given < payAmount) {
-                entryStatus.textContent = 'El monto entregado no cubre el total a pagar.';
-                tendered.focus();
-                tendered.select();
-                return;
-            }
-            change = given - payAmount;
+            // Pagos parciales: si entrega menos que el total, registra ese monto.
+            payAmount = Math.min(given, due);
+            change = given > due ? given - due : 0;
             amount.value = String(payAmount);
             reference.value = '';
         } else if (isCardPayment(chosen)) {
             payAmount = parseGroupedAmount(cardAmount.value);
             const due = balance();
             if (!(payAmount > 0)) {
-                entryStatus.textContent = 'Ingresá el monto del pago.';
+                showPaymentAlert('Ingresá el monto del pago.');
                 cardAmount.focus();
                 return;
             }
             if (payAmount > due) {
-                entryStatus.textContent = 'El monto pago no puede ser mayor que el saldo a pagar.';
+                showPaymentAlert('El monto pago no puede ser mayor que el saldo a pagar.');
                 cardAmount.focus();
                 cardAmount.select();
                 return;
             }
             const installments = isCreditCard(chosen) ? Number(cardInstallments.value || 0) : 0;
             if (isCreditCard(chosen) && (installments === 1 || installments < 0 || !Number.isInteger(installments))) {
-                entryStatus.textContent = 'Las cuotas deben ser 0 o al menos 2.';
+                showPaymentAlert('Las cuotas deben ser 0 o al menos 2.');
                 cardInstallments.focus();
                 return;
             }
             if (!cardLast4.value.trim()) {
-                entryStatus.textContent = 'Campo obligatorio.';
+                showPaymentAlert('Campo obligatorio.');
                 cardLast4.focus();
                 return;
             }
             if (!/^\d{4}$/.test(cardLast4.value.trim())) {
-                entryStatus.textContent = 'Ingresá los 4 últimos números de la tarjeta.';
+                showPaymentAlert('Ingresá los 4 últimos números de la tarjeta.');
                 cardLast4.focus();
                 cardLast4.select();
                 return;
             }
             if (!cardCoupon.value.trim()) {
-                entryStatus.textContent = 'Campo obligatorio.';
+                showPaymentAlert('Campo obligatorio.');
                 cardCoupon.focus();
                 return;
             }
             if (cardCoupon.value.trim().length > 10) {
-                entryStatus.textContent = 'El cupón admite hasta 10 dígitos.';
+                showPaymentAlert('El cupón admite hasta 10 dígitos.');
                 cardCoupon.focus();
                 cardCoupon.select();
                 return;
             }
             if (cardMethod !== 'Manual') {
-                entryStatus.textContent = 'Confirmando cobro en POS ' + cardMethod + '…';
+                showPaymentStatus('Confirmando cobro en POS ' + cardMethod + '…');
                 const result = await confirmExternalPos(cardMethod);
                 if (!result?.ok) {
-                    entryStatus.textContent = 'No se pudo confirmar el cobro en el POS.';
+                    showPaymentAlert('No se pudo confirmar el cobro en el POS.');
                     return;
                 }
             }
@@ -804,67 +830,72 @@
         } else if (needsCheque(chosen)) {
             const due = balance();
             if (isFinalConsumerCustomer()) {
-                entryStatus.textContent = 'No se permiten pagos con cheque para Consumidor final. Cambiá el cliente.';
+                showPaymentAlert('No se permiten pagos con cheque para Consumidor final. Cambiá el cliente.');
                 return;
             }
             payAmount = parseGroupedAmount(chequeAmount?.value);
             if (!(chequeNumber?.value || '').trim()) {
-                entryStatus.textContent = 'Campo obligatorio.';
+                showPaymentAlert('Campo obligatorio.');
                 chequeNumber?.focus();
                 return;
             }
             if (!chequeBank?.value) {
-                entryStatus.textContent = 'Campo obligatorio.';
+                showPaymentAlert('Campo obligatorio.');
                 focusChequeBank();
                 return;
             }
             if (!(chequeAccount?.value || '').trim()) {
-                entryStatus.textContent = 'Campo obligatorio.';
+                showPaymentAlert('Campo obligatorio.');
                 chequeAccount?.focus();
                 return;
             }
             if (!chequeIssued?.value) {
-                entryStatus.textContent = 'Campo obligatorio.';
+                showPaymentAlert('Campo obligatorio.');
                 chequeIssued?.focus();
                 return;
             }
             if (!(payAmount > 0)) {
-                entryStatus.textContent = 'Ingresá el monto del cheque.';
+                showPaymentAlert('Ingresá el monto del cheque.');
                 chequeAmount?.focus();
                 return;
             }
             if (!(chequeIssuer?.value || '').trim()) {
-                entryStatus.textContent = 'Campo obligatorio.';
+                showPaymentAlert('Campo obligatorio.');
                 chequeIssuer?.focus();
                 return;
             }
             if (payAmount > due) {
-                entryStatus.textContent = 'El cheque supera el saldo pendiente.';
+                showPaymentAlert('El cheque supera el saldo pendiente.');
                 chequeAmount?.focus();
                 return;
             }
-            entryStatus.textContent = 'Guardando cheque de cliente…';
+            showPaymentStatus('Guardando cheque de cliente…');
             try {
                 const created = await createClientCheque();
                 reference.value = 'CHQ:' + created.id;
                 payAmount = Number(created.monto);
             } catch (error) {
-                entryStatus.textContent = error.message || 'No se pudo guardar el cheque.';
+                showPaymentAlert(error.message || 'No se pudo guardar el cheque.');
                 return;
             }
             amount.value = String(payAmount);
-        } else if (!(payAmount > 0 && payAmount <= balance())) {
-            entryStatus.textContent = 'Revisá el importe del pago.';
+        } else if (!(payAmount > 0)) {
+            showPaymentAlert('Ingresá el importe del pago.');
             amount.focus();
+            return;
+        } else if (payAmount > balance()) {
+            showPaymentAlert('El importe no puede ser mayor que el saldo pendiente.');
+            amount.focus();
+            amount.select?.();
             return;
         } else {
             amount.value = String(payAmount);
         }
 
         if ((needsCoupon(chosen) || needsTransaction(chosen)) && !reference.value.trim()) {
-            entryStatus.textContent = needsTransaction(chosen)
+            showPaymentAlert(needsTransaction(chosen)
                 ? 'Ingresá el número de transacción bancaria.'
-                : 'Ingresá el número de cupón del voucher.';
+                : 'Ingresá el número de cupón del voucher.');
             reference.focus();
             return;
         }
