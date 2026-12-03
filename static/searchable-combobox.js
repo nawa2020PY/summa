@@ -12,13 +12,21 @@ const searchableCombobox = (() => {
     panel.append(search, list);
     document.body.append(panel);
 
-    let anchor, keyboard, onSearch, entries = [], active = -1;
+    let anchor, keyboard, onSearch, entries = [], active = -1, inDialog = false;
     function close() {
         if (!anchor) return;
         anchor.setAttribute('aria-expanded', 'false');
         keyboard.setAttribute('aria-expanded', 'false');
         keyboard.removeAttribute('aria-activedescendant');
-        panel.hidePopover();
+        if (inDialog) {
+            panel.style.display = 'none';
+            panel.classList.remove('combo-panel-in-dialog');
+            panel.setAttribute('popover', 'manual');
+        } else if (panel.matches?.(':popover-open')) {
+            panel.hidePopover();
+        }
+        if (panel.parentElement !== document.body) document.body.append(panel);
+        inDialog = false;
         anchor = undefined;
         keyboard = undefined;
         onSearch = undefined;
@@ -35,13 +43,27 @@ const searchableCombobox = (() => {
     function show(control, results, filter) {
         const same = anchor === control;
         if (!same) close();
+        const dialog = control.closest?.('dialog[open]');
+        inDialog = Boolean(dialog);
+        // Dentro de un <dialog modal> el focus trap no deja usar un popover en body.
+        if (dialog) {
+            if (panel.parentElement !== dialog) dialog.append(panel);
+            panel.classList.add('combo-panel-in-dialog');
+            panel.removeAttribute('popover');
+            panel.style.display = 'block';
+        } else {
+            if (panel.parentElement !== document.body) document.body.append(panel);
+            panel.classList.remove('combo-panel-in-dialog');
+            panel.setAttribute('popover', 'manual');
+            panel.style.display = '';
+        }
         anchor = control;
         keyboard = filter ? search : control;
         onSearch = filter;
         search.hidden = !filter;
         if (!same) {
             search.value = '';
-            panel.showPopover();
+            if (!inDialog) panel.showPopover();
         }
         anchor.setAttribute('aria-expanded', 'true');
         keyboard.setAttribute('aria-controls', list.id);

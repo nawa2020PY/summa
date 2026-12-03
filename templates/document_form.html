@@ -447,26 +447,8 @@
         <strong id="pos-payment-selected" hidden></strong>
         <div id="pos-payment-cheque-panel" class="pos-cheque-panel" hidden>
             <div id="pos-payment-cheque-form" class="pos-cheque-form">
-                <label>Tipo
-                    <input id="pos-cheque-type" type="text" value="Al día" readonly tabindex="-1" aria-label="Tipo de cheque">
-                </label>
-                <label>Moneda
-                    <input id="pos-cheque-currency" type="text" readonly tabindex="-1" aria-label="Moneda del cheque">
-                </label>
-                <label>Cliente
-                    <input id="pos-cheque-client" type="text" readonly tabindex="-1" aria-label="Cliente del cheque">
-                </label>
-                <label>Emisor
-                    <input id="pos-cheque-issuer" type="text" autocomplete="off" aria-label="Emisor del cheque">
-                </label>
-                <label>Estado
-                    <input id="pos-cheque-state" type="text" value="Registrado" readonly tabindex="-1" aria-label="Estado del cheque">
-                </label>
                 <label>Fecha de Emisión
                     <input id="pos-cheque-issued" type="date" aria-label="Fecha de emisión">
-                </label>
-                <label>Monto
-                    <input id="pos-cheque-amount" type="text" inputmode="decimal" autocomplete="off" aria-label="Monto del cheque">
                 </label>
                 <label>Nro. Cheque
                     <input id="pos-cheque-number" type="text" autocomplete="off" aria-label="Número de cheque">
@@ -481,6 +463,21 @@
                 </label>
                 <label>Cuenta Bancaria
                     <input id="pos-cheque-account" type="text" autocomplete="off" aria-label="Cuenta bancaria">
+                </label>
+                <label class="pos-cheque-amount-field">Monto
+                    <input id="pos-cheque-amount" type="text" inputmode="decimal" autocomplete="off" aria-label="Monto del cheque">
+                </label>
+                <label>Cliente
+                    <input id="pos-cheque-client" type="text" readonly tabindex="-1" aria-label="Cliente del cheque">
+                </label>
+                <label>Estado
+                    <input id="pos-cheque-state" type="text" value="Registrado" readonly tabindex="-1" aria-label="Estado del cheque">
+                </label>
+                <label>Tipo
+                    <input id="pos-cheque-type" type="text" value="Al día" readonly tabindex="-1" aria-label="Tipo de cheque">
+                </label>
+                <label>Moneda
+                    <input id="pos-cheque-currency" type="text" readonly tabindex="-1" aria-label="Moneda del cheque">
                 </label>
             </div>
             <p id="pos-payment-cheque-status" role="status" hidden></p>
@@ -647,5 +644,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.34.1')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.33.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.34.1')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.34.0')}}" defer></script>{% endif %}
 {% endblock %}

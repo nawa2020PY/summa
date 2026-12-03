@@ -25,7 +25,6 @@
     const chequeCurrency = byId('pos-cheque-currency');
     const chequeAmount = byId('pos-cheque-amount');
     const chequeClient = byId('pos-cheque-client');
-    const chequeIssuer = byId('pos-cheque-issuer');
     const chequeState = byId('pos-cheque-state');
     const cashPanel = byId('pos-payment-cash-panel');
     const totalField = byId('pos-payment-total');
@@ -304,7 +303,6 @@
             chequeClient.value = customer?.textContent?.trim() || '';
             chequeClient.dataset.clientId = pos.elements.cliente?.value || '';
         }
-        if (chequeIssuer) chequeIssuer.value = customer?.textContent?.trim() || '';
         if (chequeState) chequeState.value = 'Registrado';
         if (chequeAmount) chequeAmount.value = formatGroupedAmount(balance());
         if (chequeNumber) chequeNumber.value = '';
@@ -329,17 +327,13 @@
         chequeBank?.focus();
     }
 
+    function focusChequePayButton() {
+        byId('pos-payment-submit')?.focus();
+    }
+
     function focusNextChequeField(from) {
-        if (from === 'issuer') {
-            chequeIssued?.focus();
-            return;
-        }
+        // Orden: Fecha → Nro → Banco → Cuenta → Monto → Pagar
         if (from === 'issued') {
-            chequeAmount?.focus();
-            chequeAmount?.select?.();
-            return;
-        }
-        if (from === 'amount') {
             chequeNumber?.focus();
             chequeNumber?.select?.();
             return;
@@ -353,7 +347,20 @@
             chequeAccount?.select?.();
             return;
         }
-        byId('pos-payment-submit')?.focus();
+        if (from === 'account') {
+            chequeAmount?.focus();
+            chequeAmount?.select?.();
+            return;
+        }
+        if (from === 'amount') {
+            focusChequePayButton();
+            return;
+        }
+        focusChequePayButton();
+    }
+
+    function isChequeAdvanceKey(event) {
+        return event.key === 'Enter' || event.key === 'Tab' || event.key === 'ArrowDown';
     }
 
     function syncReferenceRules(type) {
@@ -412,7 +419,8 @@
             moneda: pos.elements.moneda.value || '',
             monto: String(parseGroupedAmount(chequeAmount?.value) || ''),
             cliente: pos.elements.cliente.value || '',
-            nombre_emisor: chequeIssuer?.value.trim() || '',
+            // Emisor = cliente de la venta (sin campo editable en POS).
+            nombre_emisor: (chequeClient?.value || pos.elements.cliente?.selectedOptions?.[0]?.textContent || '').trim(),
         });
         const response = await fetch(chequeCreateUrl, {
             method: 'POST',
@@ -655,31 +663,25 @@
         formatAmountInput(chequeAmount);
     });
     chequeAmount?.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing) return;
+        if (event.isComposing || !isChequeAdvanceKey(event)) return;
         event.preventDefault();
         event.stopPropagation();
         focusNextChequeField('amount');
     });
-    chequeIssuer?.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing) return;
-        event.preventDefault();
-        event.stopPropagation();
-        focusNextChequeField('issuer');
-    });
     chequeIssued?.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing) return;
+        if (event.isComposing || !isChequeAdvanceKey(event)) return;
         event.preventDefault();
         event.stopPropagation();
         focusNextChequeField('issued');
     });
     chequeNumber?.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing) return;
+        if (event.isComposing || !isChequeAdvanceKey(event)) return;
         event.preventDefault();
         event.stopPropagation();
         focusNextChequeField('number');
     });
     chequeAccount?.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing) return;
+        if (event.isComposing || !isChequeAdvanceKey(event)) return;
         event.preventDefault();
         event.stopPropagation();
         focusNextChequeField('account');
@@ -689,13 +691,22 @@
         if (chequeBank.value) focusNextChequeField('bank');
     });
     chequeForm?.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.isComposing) return;
+        if (event.isComposing) return;
         const trigger = event.target.closest?.('.combo-trigger');
         if (!trigger || !chequeBank || !trigger.parentElement?.contains(chequeBank)) return;
+        const open = trigger.getAttribute('aria-expanded') === 'true';
+        // Abrir lista con ↓/Espacio; Enter/Tab con banco elegido pasan a Cuenta.
+        if (event.key === 'ArrowDown' || event.key === ' ' || event.key === 'Spacebar') {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!open) trigger.click();
+            return;
+        }
+        if (event.key !== 'Enter' && event.key !== 'Tab') return;
         event.preventDefault();
         event.stopPropagation();
         if (chequeBank.value) focusNextChequeField('bank');
-        else trigger.click();
+        else if (!open) trigger.click();
     }, true);
 
     for (const medium of media) {
@@ -859,9 +870,8 @@
                 chequeAmount?.focus();
                 return;
             }
-            if (!(chequeIssuer?.value || '').trim()) {
-                showPaymentAlert('Campo obligatorio.');
-                chequeIssuer?.focus();
+            if (!(chequeClient?.value || '').trim()) {
+                showPaymentAlert('Seleccioná un cliente para el cheque.');
                 return;
             }
             if (payAmount > due) {
