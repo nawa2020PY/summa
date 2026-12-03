@@ -544,6 +544,17 @@
 .pos-payment-review-row.is-selected { background:#def2ee; outline:1px solid #195b54; }
 @media(max-width:570px) { .pos-payment-layout { grid-template-columns:1fr; } .pos-payment-means { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
+html.pos-shell-fullscreen, html.pos-shell-fullscreen body {
+    overflow:hidden;
+}
+#pos-fullscreen-layer {
+    position:fixed; inset:0; z-index:100000; background:#edf2f2;
+}
+#pos-fullscreen-layer[hidden] { display:none !important; }
+#pos-fullscreen-layer iframe {
+    display:block; width:100%; height:100%; border:0; background:#edf2f2;
+}
+
 html:has(.quick-pos), body:has(.quick-pos) { height:100%; }
 body:has(.quick-pos) {
     display:flex; flex-direction:column; overflow:hidden;

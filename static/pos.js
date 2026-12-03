@@ -12,23 +12,37 @@
         scan?.select?.();
     }
 
-    // Pantalla completa estilo F11 solo mientras la factura POS está abierta.
-    // Escape del navegador sale del Fullscreen API; se reingresa en el mismo gesto.
-    // No pedir F11 al hacer click en enlaces que salen del POS (evita F11 invertido).
-    let holdPosFullscreen = true;
+    // F11: si el POS vive en la capa #pos-fullscreen-layer del menú, el padre
+    // sostiene el fullscreen (navegar /pos cancela la Fullscreen API).
+    // Si /pos está solo (URL directa), este documento pide y mantiene F11.
+    const embeddedInPosShell = window.frameElement?.id === 'pos-frame'
+        || window.name === 'pos-fullscreen-frame';
+    let holdPosFullscreen = !embeddedInPosShell;
     function enterPosFullscreen() {
+        if (embeddedInPosShell) {
+            try { window.parent.posShellMaintainFullscreen?.(); } catch { /* ignore */ }
+            return Promise.resolve();
+        }
         if (!holdPosFullscreen || document.fullscreenElement || !document.documentElement.requestFullscreen) {
             return Promise.resolve();
         }
         return document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
     }
     function maintainPosFullscreen() {
+        if (embeddedInPosShell) {
+            try { window.parent.posShellMaintainFullscreen?.(); } catch { /* ignore */ }
+            return;
+        }
         if (!holdPosFullscreen) return;
         void enterPosFullscreen();
         queueMicrotask(() => { void enterPosFullscreen(); });
     }
     function releasePosFullscreen() {
         holdPosFullscreen = false;
+        if (embeddedInPosShell) {
+            try { window.parent.closePosFullscreenLayer?.(); } catch { /* ignore */ }
+            return;
+        }
         if (document.fullscreenElement && document.exitFullscreen) {
             document.exitFullscreen().catch(() => { /* ignore */ });
         }
@@ -45,54 +59,58 @@
             return false;
         }
     }
-    window.posMaintainFullscreen = maintainPosFullscreen;
-    let forceFromMenu = false;
-    try {
-        const forced = Number(sessionStorage.getItem('posForceFullscreen') || 0);
-        sessionStorage.removeItem('posForceFullscreen');
-        forceFromMenu = Boolean(forced && Date.now() - forced < 15000);
-    } catch { /* ignore */ }
-    void enterPosFullscreen();
-    if (forceFromMenu) {
-        // La navegación desde el menú pierde el gesto: el primer click/tecla en /pos reaplica F11.
-        maintainPosFullscreen();
-        const armFromMenu = () => {
-            if (!holdPosFullscreen) return;
-            maintainPosFullscreen();
-        };
-        document.addEventListener('pointerdown', armFromMenu, { capture: true, once: true });
-        document.addEventListener('keydown', armFromMenu, { capture: true, once: true });
+    function leavePosViaLink(link) {
+        releasePosFullscreen();
+        if (embeddedInPosShell) {
+            return true; // el padre cierra la capa; no navegar el iframe a /modulos
+        }
+        return false;
     }
+    window.posMaintainFullscreen = maintainPosFullscreen;
+    try { sessionStorage.removeItem('posForceFullscreen'); } catch { /* ignore */ }
+    void enterPosFullscreen();
     document.addEventListener('pointerdown', event => {
         if (isLeavingPosControl(event.target)) {
-            releasePosFullscreen();
+            const link = event.target.closest?.('a[href]');
+            if (link && leavePosViaLink(link)) {
+                event.preventDefault();
+                event.stopPropagation();
+            } else {
+                releasePosFullscreen();
+            }
             return;
         }
         maintainPosFullscreen();
     }, true);
     document.addEventListener('click', event => {
-        if (isLeavingPosControl(event.target)) releasePosFullscreen();
+        if (!isLeavingPosControl(event.target)) return;
+        const link = event.target.closest?.('a[href]');
+        if (link && leavePosViaLink(link)) {
+            event.preventDefault();
+            event.stopPropagation();
+        } else {
+            releasePosFullscreen();
+        }
     }, true);
     document.addEventListener('pointerup', event => {
         if (!isLeavingPosControl(event.target)) maintainPosFullscreen();
     }, true);
     document.addEventListener('keydown', event => {
-        if (!holdPosFullscreen) return;
         maintainPosFullscreen();
         if (event.key === 'Escape') maintainPosFullscreen();
     }, true);
     document.addEventListener('keyup', event => {
-        if (holdPosFullscreen && event.key === 'Escape') maintainPosFullscreen();
+        if (event.key === 'Escape') maintainPosFullscreen();
     }, true);
-    document.addEventListener('fullscreenchange', () => {
-        if (holdPosFullscreen && !document.fullscreenElement) maintainPosFullscreen();
-    });
-    window.addEventListener('focus', () => {
-        if (holdPosFullscreen) maintainPosFullscreen();
-    });
-    document.addEventListener('visibilitychange', () => {
-        if (holdPosFullscreen && document.visibilityState === 'visible') maintainPosFullscreen();
-    });
+    if (!embeddedInPosShell) {
+        document.addEventListener('fullscreenchange', () => {
+            if (holdPosFullscreen && !document.fullscreenElement) maintainPosFullscreen();
+        });
+        window.addEventListener('focus', maintainPosFullscreen);
+        document.addEventListener('visibilitychange', () => {
+            if (holdPosFullscreen && document.visibilityState === 'visible') maintainPosFullscreen();
+        });
+    }
     function keepPosFullscreenOnInteraction() {
         maintainPosFullscreen();
     }

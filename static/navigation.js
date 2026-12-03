@@ -148,16 +148,99 @@ for (const notice of document.querySelectorAll('[data-save-notice]')) {
     window.setTimeout(() => notice.remove(), 4000);
 }
 
-// Abrir POS desde el menú: marcar la sesión para forzar F11 al llegar a /pos.
-// No pedir fullscreen en /modulos: la navegación lo cancela y deja el F11 invertido.
-document.addEventListener('click', event => {
-    const link = event.target.closest?.('a[data-open-pos], a[href$="/pos"], a[href$="/pos/"]');
-    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
+// POS en F11 sin navegar el documento top: la Fullscreen API se cancela al cambiar de página.
+// Abrimos /pos en una capa iframe y pedimos fullscreen sobre la ventana actual.
+(() => {
+    if (window !== window.top) return;
+
+    const LAYER_ID = 'pos-fullscreen-layer';
+    let holdShellFullscreen = false;
+
+    function posLayer() {
+        return document.getElementById(LAYER_ID);
     }
-    try {
-        const url = new URL(link.href, location.href);
+
+    function enterShellFullscreen() {
+        if (!holdShellFullscreen || document.fullscreenElement || !document.documentElement.requestFullscreen) {
+            return Promise.resolve();
+        }
+        return document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
+    }
+
+    function maintainShellFullscreen() {
+        if (!holdShellFullscreen) return;
+        void enterShellFullscreen();
+        queueMicrotask(() => { void enterShellFullscreen(); });
+    }
+
+    function ensurePosLayer() {
+        let layer = posLayer();
+        if (layer) return layer;
+        layer = document.createElement('div');
+        layer.id = LAYER_ID;
+        layer.hidden = true;
+        layer.innerHTML = '<iframe id="pos-frame" name="pos-fullscreen-frame" title="Nueva Venta / POS" src="about:blank"></iframe>';
+        document.body.appendChild(layer);
+        return layer;
+    }
+
+    function openPosInFullscreen(href) {
+        const layer = ensurePosLayer();
+        const frame = layer.querySelector('#pos-frame');
+        holdShellFullscreen = true;
+        layer.hidden = false;
+        document.documentElement.classList.add('pos-shell-fullscreen');
+        if (frame.getAttribute('src') !== href) frame.setAttribute('src', href);
+        void enterShellFullscreen();
+        queueMicrotask(() => { void enterShellFullscreen(); });
+    }
+
+    function closePosFullscreenLayer() {
+        holdShellFullscreen = false;
+        const layer = posLayer();
+        if (layer) {
+            layer.hidden = true;
+            const frame = layer.querySelector('#pos-frame');
+            if (frame) frame.setAttribute('src', 'about:blank');
+        }
+        document.documentElement.classList.remove('pos-shell-fullscreen');
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => { /* ignore */ });
+        }
+    }
+
+    window.closePosFullscreenLayer = closePosFullscreenLayer;
+    window.posShellMaintainFullscreen = maintainShellFullscreen;
+
+    document.addEventListener('click', event => {
+        const link = event.target.closest?.('a[data-open-pos], a[href$="/pos"], a[href$="/pos/"]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        let url;
+        try {
+            url = new URL(link.href, location.href);
+        } catch {
+            return;
+        }
         if (url.origin !== location.origin || !/^\/pos\/?$/.test(url.pathname)) return;
-        sessionStorage.setItem('posForceFullscreen', String(Date.now()));
-    } catch { /* ignore */ }
-}, true);
+        // Ya estamos en /pos a pantalla completa: no reabrir capa.
+        if (document.body?.querySelector?.('.quick-pos') && !posLayer()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        try { sessionStorage.setItem('posForceFullscreen', String(Date.now())); } catch { /* ignore */ }
+        openPosInFullscreen(url.pathname + url.search);
+    }, true);
+
+    document.addEventListener('keydown', event => {
+        if (!holdShellFullscreen) return;
+        maintainShellFullscreen();
+        if (event.key === 'Escape') maintainShellFullscreen();
+    }, true);
+    document.addEventListener('keyup', event => {
+        if (holdShellFullscreen && event.key === 'Escape') maintainShellFullscreen();
+    }, true);
+    document.addEventListener('fullscreenchange', () => {
+        if (holdShellFullscreen && !document.fullscreenElement) maintainShellFullscreen();
+    });
+})();

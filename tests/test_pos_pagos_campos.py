@@ -71,7 +71,7 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertNotIn('id="pos-clear-payments"', page)
         self.assertNotIn("Ver / quitar", page)
         self.assertIn("pos-payments.js?v=1.32.0", page)
-        self.assertIn("1.20.263-pos-cheque-alert", page)
+        self.assertIn("1.20.266-pos-f11-layer", page)
         self.assertIn('id="pos-sale-saved"', page)
         self.assertIn('id="pos-sale-saved-number"', page)
         self.assertIn("pos-line-barcode", page)
