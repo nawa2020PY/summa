@@ -63,14 +63,14 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn("requiere_cupon", page)
         self.assertIn("requiere_transaccion", page)
         self.assertIn("requiere_cheque", page)
-        self.assertIn('id="pos-payment-cheque"', page)
+        self.assertIn('id="pos-payment-cheque-panel"', page)
         self.assertIn('id="pos-payment-reference-label"', page)
         self.assertIn('id="show-pos-payment-review"', page)
         self.assertIn('id="pos-payment-review"', page)
         self.assertIn('id="pos-payment-delete-confirm"', page)
         self.assertNotIn('id="pos-clear-payments"', page)
         self.assertNotIn("Ver / quitar", page)
-        self.assertIn("pos-payments.js?v=1.29.0", page)
+        self.assertIn("pos-payments.js?v=1.30.0", page)
         self.assertIn("1.20.262-pos-pie", page)
         self.assertIn('id="pos-sale-saved"', page)
         self.assertIn('id="pos-sale-saved-number"', page)
@@ -108,12 +108,17 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('id="pos-payment-card-installments-field"', page)
         self.assertIn("closePaymentsToSale", js)
         self.assertIn("createClientCheque", js)
-        self.assertIn('id="pos-payment-cheque-panel"', page)
+        self.assertIn("isFinalConsumerCustomer", js)
+        self.assertIn("focusNextChequeField", js)
         self.assertIn('id="pos-cheque-number"', page)
         self.assertIn('id="pos-cheque-bank"', page)
+        self.assertIn("data-searchable-combo", page)
+        self.assertIn('id="pos-cheque-type" type="text"', page)
         self.assertIn("data-cheque-create-url=", page)
         self.assertIn("/ventas/cheques-clientes", page)
         self.assertIn("confirmCheque", js)
+        self.assertNotIn("Cheque disponible", page)
+        self.assertNotIn("Nuevo cheque / seleccionar", page)
 
     def test_backend_cheque_path_applies_to_pos(self):
         with open(application.__file__, encoding="utf-8") as handle:
@@ -121,6 +126,7 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito")', source)
         self.assertIn('payment["medio_nombre"] == "Transferencia"', source)
         self.assertIn("def create_sale_client_cheque", source)
+        self.assertIn("No se permiten pagos con cheque para Consumidor final.", source)
         self.assertIn('Seleccioná un cheque de cliente para el pago.', source)
         self.assertNotIn(
             'kind == "Venta" and not quick and condition == "Contado" and payment["medio_nombre"] == "Cheque"',

@@ -7548,6 +7548,9 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             operation = "Reintegro" if supplier_note else {"Venta":"Cobro","Compra":"Pago","Nota de crédito":"Reintegro"}[kind]
             cheque = None
             if kind == "Venta" and condition == "Contado" and payment["medio_nombre"] == "Cheque" and can_list("cheques_clientes") and sale_cheques_installed():
+                occasional_id = occasional_sale_customer()
+                if not client_id or (occasional_id and int(client_id) == int(occasional_id)):
+                    raise PaymentValidationError("No se permiten pagos con cheque para Consumidor final.")
                 if not ref or not ref.startswith("CHQ:") or not ref[4:].isascii() or not ref[4:].isdecimal():
                     raise PaymentValidationError("Seleccioná un cheque de cliente para el pago.")
                 cheque = required(one("""SELECT id,numero_cheque FROM cheques_clientes
@@ -11745,19 +11748,22 @@ def create_sale_client_cheque():
     bank_id = request.form.get("banco", type=int)
     number = (request.form.get("numero_cheque") or "").strip()
     account = (request.form.get("cuenta_bancaria") or "").strip()
-    kind = (request.form.get("tipo_cheque") or "Al día").strip()
+    kind = "Al día"
     issued = (request.form.get("fecha_emision") or "").strip()
     issuer = (request.form.get("nombre_emisor") or "").strip()
     amount_raw = request.form.get("monto")
+    occasional_id = occasional_sale_customer()
+    if not client_id or (occasional_id and client_id == occasional_id):
+        raise ValueError("No se permiten pagos con cheque para Consumidor final.")
     client = required(one("SELECT id,nombre FROM clientes WHERE id=%s AND activo", client_id),
                       "Seleccioná el cliente de la factura.")
+    if re.search(r"(?i)^consumidor\s*final\b", (client["nombre"] or "").strip()):
+        raise ValueError("No se permiten pagos con cheque para Consumidor final.")
     currency = required(one("SELECT id,codigo,decimales FROM monedas WHERE id=%s AND activo", currency_id),
                         "Seleccioná la moneda de la factura.")
     required(one("SELECT id FROM bancos WHERE id=%s AND activo", bank_id), "Seleccioná un banco activo.")
     required(number, "Ingresá el número de cheque.")
     required(account, "Ingresá la cuenta bancaria que figura en el cheque.")
-    if kind not in ("Al día", "Diferido"):
-        raise ValueError("Seleccioná el tipo de cheque.")
     try:
         issued_date = date.fromisoformat(issued) if issued else date.today()
     except ValueError as error:
@@ -11773,7 +11779,7 @@ def create_sale_client_cheque():
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Registrado',now(),%s)
         RETURNING id,numero_cheque,monto::text AS monto""",
               g.user.get("empresa"), number, bank_id, account, kind, issued_date,
-              issued_date if kind == "Al día" else None, currency_id, amount,
+              issued_date, currency_id, amount,
               client["id"], client["nombre"], issuer, g.user["usuario"])
     g.db.commit()
     return {"id": row["id"], "numero_cheque": row["numero_cheque"], "monto": row["monto"]}

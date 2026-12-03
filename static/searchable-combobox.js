@@ -115,8 +115,10 @@ const searchableCombobox = (() => {
     const controls = new Map();
     const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
     function mount(select) {
-        if (controls.has(select) || select.multiple || select.size > 1 || select.closest('.quick-pos [hidden],dialog')) return;
-        if (!select.matches('[name="cliente"],[name="proveedor"]') && select.options.length < 12) return;
+        if (controls.has(select) || select.multiple || select.size > 1) return;
+        const force = select.hasAttribute('data-searchable-combo');
+        if (!force && select.closest('.quick-pos [hidden],dialog')) return;
+        if (!force && !select.matches('[name="cliente"],[name="proveedor"]') && select.options.length < 12) return;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'combo-trigger';
