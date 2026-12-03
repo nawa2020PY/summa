@@ -184,15 +184,45 @@ for (const notice of document.querySelectorAll('[data-save-notice]')) {
         return layer;
     }
 
+    function focusPosArticleField(frame) {
+        try { frame.focus(); } catch { /* ignore */ }
+        try {
+            const win = frame.contentWindow;
+            if (!win) return;
+            if (typeof win.posFocusArticleField === 'function') win.posFocusArticleField();
+            else win.document?.getElementById('pos-barcode')?.focus();
+        } catch { /* ignore */ }
+    }
+
     function openPosInFullscreen(href) {
         const layer = ensurePosLayer();
         const frame = layer.querySelector('#pos-frame');
         holdShellFullscreen = true;
         layer.hidden = false;
         document.documentElement.classList.add('pos-shell-fullscreen');
-        if (frame.getAttribute('src') !== href) frame.setAttribute('src', href);
+        const onLoad = () => {
+            // Ignorar about:blank u otras cargas intermedias.
+            try {
+                const path = frame.contentWindow?.location?.pathname || '';
+                if (!/^\/pos\/?$/.test(path)) return;
+            } catch {
+                return;
+            }
+            focusPosArticleField(frame);
+            requestAnimationFrame(() => focusPosArticleField(frame));
+            setTimeout(() => focusPosArticleField(frame), 0);
+            setTimeout(() => focusPosArticleField(frame), 80);
+            setTimeout(() => focusPosArticleField(frame), 200);
+        };
+        frame.removeEventListener('load', frame._posFocusOnLoad);
+        frame._posFocusOnLoad = onLoad;
+        frame.addEventListener('load', onLoad);
+        frame.setAttribute('src', href);
         void enterShellFullscreen();
-        queueMicrotask(() => { void enterShellFullscreen(); });
+        queueMicrotask(() => {
+            void enterShellFullscreen();
+            try { frame.focus(); } catch { /* ignore */ }
+        });
     }
 
     function closePosFullscreenLayer() {

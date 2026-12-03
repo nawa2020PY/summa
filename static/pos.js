@@ -8,9 +8,11 @@
     const initialCustomer = customers.selectedOptions[0]?.value ? customers.selectedOptions[0].cloneNode(true) : null;
 
     function focusArticleField() {
-        scan?.focus();
-        scan?.select?.();
+        if (!scan) return;
+        try { scan.focus({ preventScroll: true }); } catch { scan.focus(); }
+        scan.select?.();
     }
+    window.posFocusArticleField = focusArticleField;
 
     // F11: si el POS vive en la capa #pos-fullscreen-layer del menú, el padre
     // sostiene el fullscreen (navegar /pos cancela la Fullscreen API).
@@ -69,6 +71,16 @@
     window.posMaintainFullscreen = maintainPosFullscreen;
     try { sessionStorage.removeItem('posForceFullscreen'); } catch { /* ignore */ }
     void enterPosFullscreen();
+    // autofocus del input no siempre corre dentro del iframe de la capa F11
+    function focusArticleOnOpen() {
+        focusArticleField();
+        requestAnimationFrame(() => focusArticleField());
+        setTimeout(focusArticleField, 0);
+        setTimeout(focusArticleField, 50);
+        setTimeout(focusArticleField, 150);
+    }
+    focusArticleOnOpen();
+    window.addEventListener('pageshow', focusArticleOnOpen);
     document.addEventListener('pointerdown', event => {
         if (isLeavingPosControl(event.target)) {
             const link = event.target.closest?.('a[href]');
