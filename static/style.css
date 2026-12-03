@@ -519,6 +519,16 @@
     grid-template-columns: minmax(8rem,1.4fr) repeat(4, minmax(4.5rem,1fr)) minmax(6rem,.9fr);
 }
 .pos-key-hint { color:#526a70; font-size:12px; }
+#pos-payment-types-hint.pos-payment-alert {
+    color: #b34700;
+    background: #fff1e0;
+    border: 1px solid #f0a14a;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.35;
+}
 .pos-payment-review { width:min(560px,94vw); border:1px solid #a9c4bf; border-radius:8px; padding:16px; color:#17343b; }
 .pos-payment-review::backdrop { background:#172e3690; }
 #pos-payment-review-rows {

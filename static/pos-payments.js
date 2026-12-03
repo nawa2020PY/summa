@@ -239,7 +239,10 @@
         setHidden(typeHint, false);
         setHidden(entry, true);
         entry.classList.remove('is-cash-payment', 'is-cheque-payment', 'is-card-payment', 'is-debit-card-payment');
-        if (typeHint) typeHint.textContent = '↑ / ↓ para moverte · Enter para elegir';
+        if (typeHint) {
+            typeHint.textContent = '↑ / ↓ para moverte · Enter para elegir';
+            typeHint.classList.remove('pos-payment-alert');
+        }
         const submit = byId('pos-payment-submit');
         if (submit) submit.disabled = false;
     }
@@ -476,6 +479,7 @@
         if (needsCheque(type) && isFinalConsumerCustomer()) {
             if (typeHint) {
                 typeHint.hidden = false;
+                typeHint.classList.add('pos-payment-alert');
                 typeHint.textContent = 'No se permiten pagos con cheque para Consumidor final. Cambiá el cliente.';
             }
             return;
@@ -901,14 +905,21 @@
     }
 
     function restorePosFullscreen() {
-        if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
-        document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
+        if (!document.documentElement.requestFullscreen) return;
+        const tryEnter = () => {
+            if (document.fullscreenElement) return;
+            document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
+        };
+        tryEnter();
+        setTimeout(tryEnter, 40);
+        setTimeout(tryEnter, 160);
     }
 
     function closePaymentsToSale() {
         closingPaymentsToSale = true;
         enteringPayment = false;
         autoConfirmSale = false;
+        if (typeHint) typeHint.classList.remove('pos-payment-alert');
         if (deleteDialog?.open) {
             deleteDialog.returnValue = 'cancel';
             deleteDialog.close();
@@ -917,7 +928,9 @@
         if (typeModal.open) typeModal.close();
         if (modal.open) modal.close();
         setTimeout(() => {
-            focusSaleArticle();
+            const article = byId('pos-barcode');
+            article?.focus();
+            article?.select?.();
             restorePosFullscreen();
             closingPaymentsToSale = false;
         }, 0);
@@ -928,10 +941,16 @@
     }
 
     document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || !paymentDialogOpen()) return;
+        if (event.key !== 'Escape' || !(paymentDialogOpen() || closingPaymentsToSale)) return;
         event.preventDefault();
         event.stopPropagation();
-        closePaymentsToSale();
+        if (paymentDialogOpen()) closePaymentsToSale();
+    }, true);
+    document.addEventListener('keyup', event => {
+        if (event.key !== 'Escape' || !(paymentDialogOpen() || closingPaymentsToSale)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        restorePosFullscreen();
     }, true);
 
     for (const dialog of [modal, typeModal, reviewModal, deleteDialog]) {
