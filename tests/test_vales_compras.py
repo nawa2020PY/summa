@@ -88,7 +88,8 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
         self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
-        self.assertIn("1.37.0-vale-grupo", page)
+        self.assertIn("1.38.0-vale-check", page)
+        self.assertIn("data-vale-check-url", page)
         self.assertIn("pos-payment-vale-panel", page)
         self.assertIn("pos_vale_lookup", page)
         self.assertIn("pos-vale-number", page)
@@ -100,6 +101,9 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn("isValeComprasArticle", script)
         self.assertIn("isOccasionalCustomer", script)
         self.assertIn("isValeComprasArticle", script)
+        self.assertIn("resolveValeComprasArticle", script)
+        self.assertIn("valeCheckUrl", script)
+        self.assertIn("resolveValeComprasArticle(article)", script)
         self.assertIn("vale_compras", script)
         self.assertIn("VALE_DEFAULT", script)
         self.assertIn("VALE_GRUPO", script)
@@ -688,7 +692,8 @@ class ValesComprasHttpTest(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('id="pos-vale-beneficiario"', body)
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
-        self.assertIn("1.37.0-vale-grupo", body)
+        self.assertIn("1.38.0-vale-check", body)
+        self.assertIn("articulo-es-vale", body)
         self.assertIn('name="vale_beneficiario"', body)
 
     def test_buscar_articulo_marca_vale_compras_segun_grupo(self):
@@ -730,6 +735,19 @@ class ValesComprasHttpTest(unittest.TestCase):
                 self.assertEqual(miss.get("vale_grupo"), article["grupo"])
             pos = self.client.get("/pos").get_data(as_text=True)
             self.assertIn(f'data-vale-grupo="{article["grupo"]}"', pos)
+            self.assertIn("articulo-es-vale", pos)
+            check = self.client.get(
+                f"/pos/articulo-es-vale?articulo={article['id']}"
+            ).get_json()
+            self.assertTrue(check["ok"])
+            self.assertIs(check["vale_compras"], True)
+            self.assertEqual(check["grupo_vales"], article["grupo"])
+            if other:
+                miss_check = self.client.get(
+                    f"/pos/articulo-es-vale?articulo={other['id']}"
+                ).get_json()
+                self.assertTrue(miss_check["ok"])
+                self.assertIs(miss_check["vale_compras"], False)
         finally:
             with application.connection() as db:
                 db.execute(

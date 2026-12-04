@@ -899,6 +899,32 @@ def pos_vale_lookup():
     }
 
 
+@app.get("/pos/articulo-es-vale")
+def pos_article_is_vale():
+    """Determina si el artículo pertenece al grupo de vales de Opciones → Ventas."""
+    if not can_list("pos"):
+        abort(403)
+    article_id = request.args.get("articulo", type=int)
+    if not article_id:
+        return {"ok": False, "error": "Falta el artículo."}, 400
+    options = sale_options_for_vales()
+    grupo_vales = options["grupo_vales"]
+    article = one(
+        "SELECT id, grupo FROM articulos WHERE empresa_id=%s AND id=%s AND activo",
+        g.user["empresa"],
+        article_id,
+    )
+    if not article:
+        return {"ok": False, "error": "Artículo no encontrado."}, 404
+    is_vale = article_matches_vale_group(article.get("grupo"), grupo_vales)
+    return {
+        "ok": True,
+        "vale_compras": bool(is_vale),
+        "grupo_articulo": article.get("grupo"),
+        "grupo_vales": grupo_vales,
+    }
+
+
 @app.cli.command("ensayar-multiempresa")
 def rehearse_multi_company():
     """Comprueba la migración multiempresa y revierte todos sus cambios."""
@@ -4338,7 +4364,12 @@ def update_sale_invoice_mode():
 
 
 def occasional_sale_customer():
-    if not g.article_options:
+    if not one("SELECT to_regclass('public.opciones') IS NOT NULL AS instalada")["instalada"]:
+        return None
+    if not one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='opciones'
+              AND column_name='venta_cliente_ocasional') AS instalada""")["instalada"]:
         return None
     record = one("SELECT venta_cliente_ocasional FROM opciones WHERE empresa_id=%s", g.user["empresa"])
     return record["venta_cliente_ocasional"] if record else None

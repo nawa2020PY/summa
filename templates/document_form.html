@@ -564,6 +564,7 @@
 <dialog id="pos-vale-beneficiario" class="approval-dialog" aria-labelledby="pos-vale-beneficiario-title"
         data-default-beneficiario="Innominado (Confirma antes de usar)"
         data-vale-grupo="{{ defaults.grupo_vales_compras or '' }}"
+        data-vale-check-url="{{ url_for('pos_article_is_vale') }}"
         data-occasional-client="{{ defaults.cliente_ocasional or '' }}">
     <h2 id="pos-vale-beneficiario-title">Beneficiario del Vale</h2>
     <p id="pos-vale-beneficiario-hint">Indicá a nombre de quién se emite el vale. Podés dejar el valor por defecto.</p>
@@ -678,5 +679,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.37.0-vale-grupo')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.37.0-vale-grupo')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.38.0-vale-check')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.38.0-vale-check')}}" defer></script>{% endif %}
 {% endblock %}

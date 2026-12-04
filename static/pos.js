@@ -409,6 +409,30 @@
         return String(grupo) === String(configured);
     }
 
+    async function resolveValeComprasArticle(article) {
+        // Confirmación en servidor: no confiar solo en el flag del buscador.
+        const checkUrl = valeDialog?.dataset.valeCheckUrl;
+        if (checkUrl && article?.id) {
+            try {
+                const url = new URL(checkUrl, location.href);
+                url.searchParams.set('articulo', String(article.id));
+                const response = await fetch(url, {cache: 'no-store'});
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data && data.ok) {
+                        article.vale_compras = Boolean(data.vale_compras);
+                        if (data.grupo_articulo != null) article.grupo = data.grupo_articulo;
+                        if (data.grupo_vales != null) article.vale_grupo = data.grupo_vales;
+                        return Boolean(data.vale_compras);
+                    }
+                }
+            } catch (error) {
+                console.warn('No se pudo verificar si el artículo es vale de compras.', error);
+            }
+        }
+        return isValeComprasArticle(article);
+    }
+
     function askValeBeneficiary() {
         if (!valeDialog || !valeInput) {
             return Promise.resolve(VALE_DEFAULT);
@@ -449,7 +473,7 @@
 
     async function addArticle(article, quantityToAdd = 1) {
         let beneficiary = null;
-        const isVale = isValeComprasArticle(article);
+        const isVale = await resolveValeComprasArticle(article);
         if (isVale) {
             if (isOccasionalCustomer()) {
                 const message = 'No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.';
