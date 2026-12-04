@@ -4389,8 +4389,9 @@ def require_vales_schema():
 
 
 def vale_options_installed():
+    """Columnas de vales en opciones (no depende de multiempresa / article_options)."""
     if "vale_options_installed" not in g:
-        g.vale_options_installed = bool(g.get("article_options") and one("""SELECT EXISTS (
+        g.vale_options_installed = bool(one("""SELECT EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema='public' AND table_name='opciones'
               AND column_name='venta_grupo_vales_compras') AS instalada""")["instalada"])
@@ -4423,22 +4424,32 @@ def vale_option_form_context():
 
 
 def sale_options_for_vales(db=None):
-    if not g.article_options:
-        return {"grupo_vales": None, "grupo_emisores": None}
+    """Grupo de artículos de vales y de emisores desde Opciones → Ventas."""
     if not vale_options_installed():
         return {"grupo_vales": None, "grupo_emisores": None}
     query = (
         "SELECT venta_grupo_vales_compras AS grupo_vales, "
         "venta_grupo_emisores_vales AS grupo_emisores FROM opciones WHERE empresa_id=%s"
     )
+    empresa = g.user["empresa"]
     if db is not None:
-        record = db.execute(query, (g.user["empresa"],)).fetchone()
+        record = db.execute(query, (empresa,)).fetchone()
     else:
-        record = one(query, g.user["empresa"])
+        record = one(query, empresa)
     return {
         "grupo_vales": record["grupo_vales"] if record else None,
         "grupo_emisores": record["grupo_emisores"] if record else None,
     }
+
+
+def article_matches_vale_group(article_grupo, grupo_vales):
+    """True si el grupo del artículo es el configurado en Opciones → Ventas para vales."""
+    if article_grupo is None or grupo_vales is None:
+        return False
+    try:
+        return int(article_grupo) == int(grupo_vales)
+    except (TypeError, ValueError):
+        return False
 
 
 def article_is_vale_compras(article_id, grupo_vales=None, db=None):
@@ -4447,10 +4458,12 @@ def article_is_vale_compras(article_id, grupo_vales=None, db=None):
     grupo = grupo_vales if grupo_vales is not None else sale_options_for_vales(db)["grupo_vales"]
     if not grupo:
         return False
-    query = "SELECT 1 FROM articulos WHERE empresa_id=%s AND id=%s AND grupo=%s"
+    query = "SELECT grupo FROM articulos WHERE empresa_id=%s AND id=%s"
     if db is not None:
-        return bool(db.execute(query, (g.user["empresa"], article_id, grupo)).fetchone())
-    return bool(one(query, g.user["empresa"], article_id, grupo))
+        row = db.execute(query, (g.user["empresa"], article_id)).fetchone()
+    else:
+        row = one(query, g.user["empresa"], article_id)
+    return bool(row and article_matches_vale_group(row["grupo"], grupo))
 
 
 def next_vale_numero(db, empresa_id):
@@ -6873,11 +6886,16 @@ def article_search():
             article["iva"] = str(article["iva"])
     if scope == "ventas" and found:
         grupo_vales = sale_options_for_vales()["grupo_vales"]
+        tagged = []
         for article in found:
-            article["vale_grupo"] = grupo_vales
-            if grupo_vales and article.get("grupo") == grupo_vales:
-                article["vale_compras"] = True
-                article["decimales_cantidad"] = 0
+            item = dict(article)
+            item["vale_grupo"] = grupo_vales
+            is_vale = article_matches_vale_group(item.get("grupo"), grupo_vales)
+            item["vale_compras"] = bool(is_vale)
+            if is_vale:
+                item["decimales_cantidad"] = 0
+            tagged.append(item)
+        found = tagged
     response = make_response({"articulos": found, "precios": article_prices([a["id"] for a in found])
                               if scope == "ventas" else []})
     response.headers["Cache-Control"] = "no-store"
@@ -7654,7 +7672,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                 a = required(one("SELECT * FROM articulos WHERE id=%s AND (activo OR NOT %s)",article,quick),"Seleccioná un artículo.")
                 barcodes[(False, a["id"])] = previous_barcodes.get(a["id"], a["barras"])
                 is_vale_line = bool(
-                    kind == "Venta" and vale_opts["grupo_vales"] and a.get("grupo") == vale_opts["grupo_vales"]
+                    kind == "Venta" and article_matches_vale_group(a.get("grupo"), vale_opts["grupo_vales"])
                 )
                 if is_vale_line:
                     occasional_id = occasional_sale_customer()
@@ -8922,7 +8940,7 @@ def find_scale_articles(scope, plu):
         return []
     primary = candidates[0]
     lowered = [value.lower() for value in candidates]
-    return rows("""SELECT id,codigo,nombre,barras,unidad,iva,
+    return rows("""SELECT id,codigo,nombre,barras,unidad,iva,grupo,
                           (SELECT decimales FROM unidades_medida u
                             WHERE u.codigo=articulos.unidad AND u.empresa_id=articulos.empresa_id) decimales_cantidad
                    FROM articulos

@@ -386,19 +386,27 @@
     const VALE_GRUPO = valeDialog?.dataset.valeGrupo || '';
 
     function isOccasionalCustomer() {
-        const occasional = valeDialog?.dataset.occasionalClient || '';
-        const current = customers.value || '';
-        return !current || (occasional && current === occasional);
+        const occasional = String(valeDialog?.dataset.occasionalClient || '');
+        const current = String(customers.value || '');
+        if (!current) return true;
+        if (occasional && current === occasional) return true;
+        const option = customers.selectedOptions[0];
+        const label = (option?.textContent || '').trim().toLowerCase();
+        // El cliente ocasional suele llamarse "Consumidor Final" / "Consumidor final".
+        if (label.startsWith('consumidor final')) return true;
+        return false;
     }
 
     function isValeComprasArticle(article) {
         if (!article) return false;
-        if (article.vale_compras === true || article.vale_compras === 1 || article.vale_compras === '1') {
+        if (article.vale_compras === true || article.vale_compras === 1
+            || article.vale_compras === '1' || article.vale_compras === 'true') {
             return true;
         }
-        const grupo = article.grupo ?? article.vale_grupo_articulo;
+        const grupo = article.grupo;
         const configured = VALE_GRUPO || article.vale_grupo || '';
-        return Boolean(configured) && grupo != null && String(grupo) === String(configured);
+        if (!configured || grupo == null || grupo === '') return false;
+        return String(grupo) === String(configured);
     }
 
     function askValeBeneficiary() {

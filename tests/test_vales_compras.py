@@ -88,7 +88,7 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
         self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
-        self.assertIn("1.36.0-vale-beneficiario", page)
+        self.assertIn("1.37.0-vale-grupo", page)
         self.assertIn("pos-payment-vale-panel", page)
         self.assertIn("pos_vale_lookup", page)
         self.assertIn("pos-vale-number", page)
@@ -99,11 +99,13 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn("askValeBeneficiary", script)
         self.assertIn("isValeComprasArticle", script)
         self.assertIn("isOccasionalCustomer", script)
+        self.assertIn("isValeComprasArticle", script)
         self.assertIn("vale_compras", script)
         self.assertIn("VALE_DEFAULT", script)
         self.assertIn("VALE_GRUPO", script)
         self.assertIn("Innominado (Confirma antes de usar)", script)
         self.assertIn("showModal", script)
+        self.assertIn("label.startsWith('consumidor final')", script)
         # Regla confirmada: no vender vale a Consumidor final / ocasional.
         self.assertIn(
             "No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.",
@@ -112,11 +114,10 @@ class ValesComprasStaticTest(unittest.TestCase):
         # Preload del default al abrir el diálogo (solo si ya hay cliente identificado).
         self.assertIn("valeInput.value = VALE_DEFAULT", script)
         source = Path(application.__file__).read_text(encoding="utf-8")
-        self.assertIn(
-            "No se pueden vender vales de compras a Consumidor final. "
-            "Seleccioná un cliente identificado.",
-            source,
-        )
+        self.assertIn("No se pueden vender vales de compras a Consumidor final.", source)
+        self.assertIn("Seleccioná un cliente identificado.", source)
+        self.assertIn("def article_matches_vale_group", source)
+        self.assertIn('item["vale_compras"] = bool(is_vale)', source)
 
     def test_pos_payments_js_canje_completo(self):
         payments = (ROOT / "static/pos-payments.js").read_text(encoding="utf-8")
@@ -242,6 +243,24 @@ class ValesComprasLogicTest(unittest.TestCase):
                 with self.assertRaises(ValueError) as ctx:
                     application.require_vales_schema()
                 self.assertIn("actualizar-vales-compras", str(ctx.exception))
+
+    def test_article_matches_vale_group_y_sale_options_sin_article_options(self):
+        self.assertTrue(application.article_matches_vale_group(7, 7))
+        self.assertTrue(application.article_matches_vale_group("7", 7))
+        self.assertFalse(application.article_matches_vale_group(7, 8))
+        self.assertFalse(application.article_matches_vale_group(None, 7))
+        self.assertFalse(application.article_matches_vale_group(7, None))
+        with application.app.test_request_context("/"):
+            application.g.article_options = False
+            application.g.user = {"empresa": COMPANY}
+            with mock.patch.object(application, "vale_options_installed", return_value=True), \
+                 mock.patch.object(
+                     application,
+                     "one",
+                     return_value={"grupo_vales": 3, "grupo_emisores": None},
+                 ):
+                options = application.sale_options_for_vales()
+            self.assertEqual(options["grupo_vales"], 3)
 
     def test_emit_sin_schema_no_hace_nada(self):
         with application.app.test_request_context("/"):
@@ -669,7 +688,7 @@ class ValesComprasHttpTest(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('id="pos-vale-beneficiario"', body)
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
-        self.assertIn("1.36.0-vale-beneficiario", body)
+        self.assertIn("1.37.0-vale-grupo", body)
         self.assertIn('name="vale_beneficiario"', body)
 
     def test_buscar_articulo_marca_vale_compras_segun_grupo(self):
@@ -699,7 +718,7 @@ class ValesComprasHttpTest(unittest.TestCase):
             hit = self.client.get(
                 f"/articulos/buscar?scope=ventas&exacto=1&q={article['codigo']}"
             ).get_json()["articulos"][0]
-            self.assertTrue(hit.get("vale_compras"))
+            self.assertIs(hit.get("vale_compras"), True)
             self.assertEqual(hit.get("grupo"), article["grupo"])
             self.assertEqual(hit.get("vale_grupo"), article["grupo"])
             self.assertEqual(hit.get("decimales_cantidad"), 0)
@@ -707,7 +726,7 @@ class ValesComprasHttpTest(unittest.TestCase):
                 miss = self.client.get(
                     f"/articulos/buscar?scope=ventas&exacto=1&q={other['codigo']}"
                 ).get_json()["articulos"][0]
-                self.assertFalse(miss.get("vale_compras"))
+                self.assertIs(miss.get("vale_compras"), False)
                 self.assertEqual(miss.get("vale_grupo"), article["grupo"])
             pos = self.client.get("/pos").get_data(as_text=True)
             self.assertIn(f'data-vale-grupo="{article["grupo"]}"', pos)
