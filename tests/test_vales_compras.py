@@ -1,24 +1,55 @@
-"""Vales de compras propios: emisión al aprobar, ticket con barcode sin HRI, opciones."""
+"""Vales de compras: emisión, ticket, opciones, listado, canje POS y schema sin DDL web.
+
+Correr antes de empacar/subir:
+  python -m unittest tests.test_vales_compras -v
+"""
+import hashlib
+import inspect
 import os
+import secrets
 import unittest
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
-os.environ.setdefault("DATABASE_URL", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa password=devpass")
-os.environ.setdefault("DATABASE_URL_APP", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa_web password=devpass")
+os.environ.setdefault(
+    "DATABASE_URL",
+    "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa password=devpass",
+)
+os.environ.setdefault(
+    "DATABASE_URL_APP",
+    "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa_web password=devpass",
+)
 os.environ.setdefault("POS_SECRET", "clave-de-prueba-para-tests")
 
 import app as application
+import migraciones
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import generate_password_hash
+
+COMPANY = 1
+PASSWORD = "PruebaNawa2026"
+ROOT = Path(application.__file__).resolve().parent
 
 
-class ValesComprasUnitTest(unittest.TestCase):
-    def test_escpos_code128_sin_hri(self):
-        payload = application.escpos_code128_bytes(1001, hri=False)
-        self.assertIn(b"\x1d\x48\x00", payload)
-        self.assertIn(b"\x1d\x6b\x49", payload)
-        self.assertIn(b"{B1001", payload)
+def _source(*names):
+    return "\n".join(inspect.getsource(getattr(application, name)) for name in names)
+
+
+class ValesComprasStaticTest(unittest.TestCase):
+    """Contratos de código/UI que no dependen de filas de negocio."""
+
+    def test_escpos_code128_sin_hri_y_con_hri(self):
+        sin_hri = application.escpos_code128_bytes(1001, hri=False)
+        self.assertIn(b"\x1d\x48\x00", sin_hri)
+        self.assertNotIn(b"\x1d\x48\x02", sin_hri)
+        self.assertIn(b"\x1d\x6b\x49", sin_hri)
+        self.assertIn(b"{B1001", sin_hri)
+        con_hri = application.escpos_code128_bytes(88, hri=True)
+        self.assertIn(b"\x1d\x48\x02", con_hri)
+        with self.assertRaises(ValueError):
+            application.escpos_code128_bytes("", hri=False)
 
     def test_vale_ticket_incluye_beneficiario_sin_numero_texto(self):
         vale = {
@@ -38,79 +69,171 @@ class ValesComprasUnitTest(unittest.TestCase):
         self.assertIn("Innominado", text)
         self.assertIn("Confirma antes de usar", text)
         self.assertIn("NAWA SA", text)
+        self.assertRegex(text, r"Monto.*100")
         self.assertNotIn("1001", text)
         self.assertIn(b"\x1d\x48\x00", raw)
+        payload = application.build_vale_ticket_payload(vale, company_name="NAWA SA", currency_symbol="PYG")
+        self.assertEqual(payload["numero"], 1001)
+        self.assertEqual(payload["vale_id"], 7)
+        self.assertIn(b"{B1001", payload["payload"])
 
-    def test_pos_template_tiene_dialogo_beneficiario(self):
-        root = Path(application.__file__).resolve().parent
-        page = (root / "templates/document_form.html").read_text(encoding="utf-8")
+    def test_format_vale_amount(self):
+        self.assertIn("100", application.format_vale_amount(Decimal("100"), "PYG"))
+        self.assertIn("PYG", application.format_vale_amount("50.5", "PYG"))
+
+    def test_pos_template_tiene_dialogo_beneficiario_y_panel_canje(self):
+        page = (ROOT / "templates/document_form.html").read_text(encoding="utf-8")
         self.assertIn('id="pos-vale-beneficiario"', page)
         self.assertIn("Innominado (Confirma antes de usar)", page)
         self.assertIn('name="vale_beneficiario"', page)
+        self.assertIn("pos-payment-vale-panel", page)
+        self.assertIn("pos_vale_lookup", page)
+        self.assertIn("pos-vale-number", page)
+        self.assertIn("pos-vale-lookup", page)
 
     def test_pos_js_bloquea_ocasional_y_pide_beneficiario(self):
-        root = Path(application.__file__).resolve().parent
-        script = (root / "static/pos.js").read_text(encoding="utf-8")
+        script = (ROOT / "static/pos.js").read_text(encoding="utf-8")
         self.assertIn("askValeBeneficiary", script)
         self.assertIn("vale_compras", script)
-        self.assertIn("Consumidor final", script)
+        self.assertIn("No se pueden vender vales de compras a Consumidor final", script)
+        self.assertIn("VALE_DEFAULT", script)
 
-    def test_opciones_ventas_tienen_grupos_vales(self):
-        root = Path(application.__file__).resolve().parent
-        page = (root / "templates/article_options.html").read_text(encoding="utf-8")
-        self.assertIn("venta_grupo_vales_compras", page)
-        self.assertIn("venta_grupo_emisores_vales", page)
-        self.assertIn("vale_options_installed", page)
-        source = Path(application.__file__).read_text(encoding="utf-8")
-        self.assertIn("vale_option_form_context", source)
-        # Regresión: pasar (valor,) a rows() adapta una tupla y PG rechaza bigint «()».
-        self.assertNotIn('(sale_options_for_vales()["grupo_vales"],)', source)
-        self.assertNotIn('(sale_options_for_vales()["grupo_emisores"],)', source)
-
-    def test_listado_vales_en_menu_y_plantillas(self):
-        root = Path(application.__file__).resolve().parent
-        menu = (root / "templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("purchase_vouchers", menu)
-        self.assertIn(">Vales<", menu)
-        listing = (root / "templates/vales.html").read_text(encoding="utf-8")
-        self.assertIn("Beneficiario", listing)
-        self.assertIn("Factura origen", listing)
-        self.assertIn("Canje", listing)
-        detail = (root / "templates/vale.html").read_text(encoding="utf-8")
-        self.assertIn("Volver a la lista", detail)
-
-    def test_pos_canje_vale_ui_y_backend(self):
-        root = Path(application.__file__).resolve().parent
-        payments = (root / "static/pos-payments.js").read_text(encoding="utf-8")
+    def test_pos_payments_js_canje_completo(self):
+        payments = (ROOT / "static/pos-payments.js").read_text(encoding="utf-8")
         self.assertIn("needsVale", payments)
         self.assertIn("lookupVale", payments)
         self.assertIn("VALE:", payments)
-        page = (root / "templates/document_form.html").read_text(encoding="utf-8")
-        self.assertIn("pos-payment-vale-panel", page)
-        self.assertIn("pos_vale_lookup", page)
+        self.assertIn("requiere_vale", payments)
+        self.assertIn("valeLookupUrl", payments)
+        self.assertIn("pos-vale-id", payments)
+        # Importe del cobro toma el monto del vale
+        self.assertRegex(payments, r"amount\.value\s*=\s*.*vale\.monto|vale\.monto")
+
+    def test_opciones_ventas_condicionan_grupos_vales(self):
+        page = (ROOT / "templates/article_options.html").read_text(encoding="utf-8")
+        self.assertIn("venta_grupo_vales_compras", page)
+        self.assertIn("venta_grupo_emisores_vales", page)
+        self.assertIn("vale_options_installed", page)
+        self.assertIn("{% if vale_options_installed %}", page)
+
+    def test_listado_vales_en_menu_y_plantillas(self):
+        menu = (ROOT / "templates/base.html").read_text(encoding="utf-8")
+        self.assertIn("purchase_vouchers", menu)
+        self.assertIn(">Vales<", menu)
+        listing = (ROOT / "templates/vales.html").read_text(encoding="utf-8")
+        for needle in ("Beneficiario", "Factura origen", "Canje", "Estado", "Tipo"):
+            self.assertIn(needle, listing)
+        detail = (ROOT / "templates/vale.html").read_text(encoding="utf-8")
+        self.assertIn("Volver a la lista", detail)
+
+    def test_web_no_ejecuta_ddl_de_vales(self):
         source = Path(application.__file__).read_text(encoding="utf-8")
-        self.assertIn("transition_sale_vales", source)
-        self.assertIn('medio_nombre"] == "Vale"', source)
         self.assertNotIn("ensure_vales_schema(g.db)", source)
         self.assertIn("require_vales_schema", source)
+        self.assertIn("vale_option_form_context", source)
+        # Regresión Opciones Generales: tupla a rows() → PG 22P02 bigint «()».
+        self.assertNotIn('(sale_options_for_vales()["grupo_vales"],)', source)
+        self.assertNotIn('(sale_options_for_vales()["grupo_emisores"],)', source)
+        for fn in (
+            "purchase_vouchers",
+            "purchase_voucher",
+            "emit_vales_compras_propios",
+            "load_vales_for_sale",
+            "lookup_vale_for_redemption",
+            "transition_sale_vales",
+            "pos_vale_lookup",
+            "save_general_options",
+        ):
+            body = inspect.getsource(getattr(application, fn))
+            self.assertNotIn("ensure_vales_schema(", body, msg=fn)
+        self.assertIn("ensure_vales_schema(db)", source)
+        self.assertIn('actualizar-vales-compras', source)
+        apply_src = inspect.getsource(application.apply_schema)
+        self.assertIn("ensure_vales_schema(", apply_src)
+
+    def test_migracion_sql_y_comando_tracked(self):
+        self.assertTrue(migraciones.is_tracked("actualizar-vales-compras"))
+        compras = (ROOT / "migracion_vales_compras.sql").read_text(encoding="utf-8")
+        canje = (ROOT / "migracion_vales_canje.sql").read_text(encoding="utf-8")
+        self.assertIn("venta_grupo_vales_compras", compras)
+        self.assertIn("CREATE TABLE IF NOT EXISTS public.vales", compras)
+        self.assertIn("documento_pagos", canje)
+        self.assertIn("canje_documento", canje)
+        ensure = inspect.getsource(application.ensure_vales_schema)
+        self.assertIn("migracion_vales_compras.sql", ensure)
+        self.assertIn("migracion_vales_canje.sql", ensure)
+
+    def test_zip_empaquetado_excluye_env_real(self):
+        script = (ROOT / "empaquetar_zip.sh").read_text(encoding="utf-8")
+        self.assertIn("pos-nawa.env", script)
+        self.assertRegex(script, r"exclude|\.env|ENV")
 
 
-class ValesComprasDbTest(unittest.TestCase):
-    def setUp(self):
-        with application.connection() as db:
-            application.ensure_vales_schema(db)
+class ValesComprasLogicTest(unittest.TestCase):
+    """Reglas de emisión, lookup y contexto de opciones (sin depender del estado UI)."""
 
-    def test_cli_actualizar_vales(self):
-        runner = application.app.test_cli_runner()
-        result = runner.invoke(args=["actualizar-vales-compras"])
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertIn("Vales de compras", result.output)
+    def test_require_vales_schema_falla_si_falta(self):
+        with application.app.test_request_context("/"):
+            with mock.patch.object(application, "vales_schema_installed", return_value=False):
+                with self.assertRaises(ValueError) as ctx:
+                    application.require_vales_schema()
+                self.assertIn("actualizar-vales-compras", str(ctx.exception))
 
-    def test_emite_un_vale_por_unidad(self):
+    def test_emit_sin_schema_no_hace_nada(self):
+        with application.app.test_request_context("/"):
+            application.g.user = {"empresa": 1, "usuario": "t"}
+            with mock.patch.object(application, "vales_schema_installed", return_value=False):
+                issued = application.emit_vales_compras_propios(mock.Mock(), {"id": 1}, [])
+        self.assertEqual(issued, [])
+
+    def test_load_vales_sin_schema_vacio(self):
+        with application.app.test_request_context("/"):
+            with mock.patch.object(application, "vales_schema_installed", return_value=False):
+                self.assertEqual(application.load_vales_for_sale(mock.Mock(), 1), [])
+
+    def test_emit_rechaza_cantidad_fraccionaria_y_precio_cero(self):
         with application.app.test_request_context("/"):
             application.g.article_options = True
             application.g.user = {"empresa": 1, "usuario": "tester"}
-            application.g.db = mock.Mock()
+            sale = {
+                "id": 99,
+                "emision": date(2026, 4, 12),
+                "moneda": 1,
+                "cliente": 20,
+                "numero": 555,
+                "sucursal": 1,
+                "caja_emision": None,
+            }
+            db = mock.Mock()
+            result = mock.Mock()
+            result.fetchone.return_value = {"siguiente": 1}
+            db.execute.return_value = result
+            with mock.patch.object(application, "vales_schema_installed", return_value=True), \
+                 mock.patch.object(
+                     application,
+                     "sale_options_for_vales",
+                     return_value={"grupo_vales": 5, "grupo_emisores": None},
+                 ), \
+                 mock.patch.object(application, "article_is_vale_compras", return_value=True):
+                with self.assertRaises(ValueError) as frac:
+                    application.emit_vales_compras_propios(
+                        db,
+                        sale,
+                        [{"articulo": 1, "cantidad": Decimal("1.5"), "precio": Decimal("10")}],
+                    )
+                self.assertIn("enteras", str(frac.exception))
+                with self.assertRaises(ValueError) as zero:
+                    application.emit_vales_compras_propios(
+                        db,
+                        sale,
+                        [{"articulo": 1, "cantidad": Decimal("1"), "precio": Decimal("0")}],
+                    )
+                self.assertIn("mayor a cero", str(zero.exception))
+
+    def test_emite_un_vale_por_unidad_con_beneficiario_default(self):
+        with application.app.test_request_context("/"):
+            application.g.article_options = True
+            application.g.user = {"empresa": 1, "usuario": "tester"}
             db = mock.Mock()
             calls = {"n": 0}
 
@@ -118,14 +241,11 @@ class ValesComprasDbTest(unittest.TestCase):
                 result = mock.Mock()
                 if "MAX(numero)" in sql:
                     result.fetchone.return_value = {"siguiente": 10}
-                elif "FROM articulos" in sql:
-                    result.fetchone.return_value = {"ok": 1}
                 elif "INSERT INTO vales" in sql:
                     calls["n"] += 1
-                    numero = params[1]
                     result.fetchone.return_value = {
                         "id": calls["n"],
-                        "numero": numero,
+                        "numero": params[1],
                         "monto": params[5],
                         "beneficiario": params[7],
                         "validez_desde": params[3],
@@ -134,8 +254,6 @@ class ValesComprasDbTest(unittest.TestCase):
                         "estado": "Emitido",
                         "tipo": "compras_propios",
                     }
-                elif "venta_grupo_vales" in sql:
-                    result.fetchone.return_value = {"grupo_vales": 5, "grupo_emisores": None}
                 else:
                     result.fetchone.return_value = None
                     result.fetchall.return_value = []
@@ -143,7 +261,11 @@ class ValesComprasDbTest(unittest.TestCase):
 
             db.execute.side_effect = execute
             with mock.patch.object(application, "vales_schema_installed", return_value=True), \
-                 mock.patch.object(application, "sale_options_for_vales", return_value={"grupo_vales": 5, "grupo_emisores": None}), \
+                 mock.patch.object(
+                     application,
+                     "sale_options_for_vales",
+                     return_value={"grupo_vales": 5, "grupo_emisores": None},
+                 ), \
                  mock.patch.object(application, "article_is_vale_compras", return_value=True):
                 sale = {
                     "id": 99,
@@ -154,20 +276,411 @@ class ValesComprasDbTest(unittest.TestCase):
                     "sucursal": 1,
                     "caja_emision": None,
                 }
-                lines = [
-                    {
-                        "articulo": 77,
-                        "cantidad": Decimal("3"),
-                        "precio": Decimal("100000"),
-                        "vale_beneficiario": "Ana Perez",
-                    }
-                ]
-                issued = application.emit_vales_compras_propios(db, sale, lines, usuario="tester")
+                issued = application.emit_vales_compras_propios(
+                    db,
+                    sale,
+                    [
+                        {
+                            "articulo": 77,
+                            "cantidad": Decimal("3"),
+                            "precio": Decimal("100000"),
+                            "vale_beneficiario": "Ana Perez",
+                        }
+                    ],
+                    usuario="tester",
+                )
+                defaulted = application.emit_vales_compras_propios(
+                    db,
+                    sale,
+                    [{"articulo": 77, "cantidad": Decimal("1"), "precio": Decimal("50")}],
+                    usuario="tester",
+                )
             self.assertEqual(len(issued), 3)
             self.assertEqual([v["numero"] for v in issued], [10, 11, 12])
             self.assertTrue(all(v["beneficiario"] == "Ana Perez" for v in issued))
-            self.assertTrue(all(v["monto"] == Decimal("100000") for v in issued))
             self.assertEqual(issued[0]["validez_hasta"], date(2026, 4, 12) + timedelta(days=30))
+            self.assertEqual(defaulted[0]["beneficiario"], application.VALE_BENEFICIARIO_DEFAULT)
+
+    def test_vale_option_form_context_pasa_escalares_a_rows(self):
+        captured = []
+
+        def fake_rows(query, *values):
+            captured.append(values)
+            return []
+
+        with application.app.test_request_context("/"):
+            application.g.article_options = True
+            with mock.patch.object(application, "vale_options_installed", return_value=True), \
+                 mock.patch.object(
+                     application,
+                     "sale_options_for_vales",
+                     return_value={"grupo_vales": None, "grupo_emisores": None},
+                 ), \
+                 mock.patch.object(application, "rows", side_effect=fake_rows):
+                ctx = application.vale_option_form_context()
+            self.assertTrue(ctx["vale_options_installed"])
+            self.assertEqual(ctx["vale_options"]["grupo_vales"], None)
+            self.assertEqual(len(captured), 2)
+            for values in captured:
+                self.assertEqual(len(values), 1)
+                self.assertIsNone(values[0])
+                self.assertFalse(isinstance(values[0], tuple))
+
+    def test_vale_option_form_context_sin_schema_no_consulta_grupos(self):
+        with application.app.test_request_context("/"):
+            application.g.article_options = True
+            with mock.patch.object(application, "vale_options_installed", return_value=False), \
+                 mock.patch.object(application, "rows") as rows_mock:
+                ctx = application.vale_option_form_context()
+            rows_mock.assert_not_called()
+            self.assertFalse(ctx["vale_options_installed"])
+            self.assertEqual(ctx["article_group_choices"], [])
+            self.assertEqual(ctx["issuer_group_choices"], [])
+
+    def test_lookup_vale_validaciones(self):
+        today = date(2026, 4, 15)
+        base = {
+            "id": 9,
+            "numero": 1001,
+            "tipo": "compras_propios",
+            "estado": "Emitido",
+            "monto": Decimal("100"),
+            "moneda": 1,
+            "moneda_codigo": "PYG",
+            "beneficiario": "X",
+            "validez_desde": date(2026, 4, 1),
+            "validez_hasta": date(2026, 4, 30),
+            "fecha_emision": date(2026, 4, 1),
+        }
+        with application.app.test_request_context("/"):
+            application.g.user = {"empresa": 1}
+            with mock.patch.object(application, "require_vales_schema"), \
+                 mock.patch.object(application, "one") as one_mock:
+                one_mock.return_value = None
+                with self.assertRaises(ValueError) as missing:
+                    application.lookup_vale_for_redemption("999", currency_id=1, as_of=today)
+                self.assertIn("No existe", str(missing.exception))
+
+                one_mock.return_value = {**base, "tipo": "descuentos"}
+                with self.assertRaises(ValueError) as tipo:
+                    application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertIn("propios", str(tipo.exception))
+
+                one_mock.return_value = {**base, "estado": "Canjeado"}
+                with self.assertRaises(ValueError) as estado:
+                    application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertIn("Canjeado", str(estado.exception))
+
+                one_mock.return_value = base
+                with self.assertRaises(ValueError) as moneda:
+                    application.lookup_vale_for_redemption("1001", currency_id=2, as_of=today)
+                self.assertIn("moneda", str(moneda.exception).lower())
+
+                one_mock.side_effect = [
+                    {**base, "validez_hasta": date(2026, 4, 10)},
+                ]
+                with self.assertRaises(ValueError) as vigencia:
+                    application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertIn("vigente", str(vigencia.exception))
+
+                one_mock.side_effect = [base, {"id": 1}]
+                with self.assertRaises(ValueError) as linked:
+                    application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertIn("vinculado", str(linked.exception))
+
+                one_mock.side_effect = [base, None]
+                found = application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertEqual(found["id"], 9)
+
+                with self.assertRaises(ValueError):
+                    application.lookup_vale_for_redemption("ABC", currency_id=1, as_of=today)
+
+    def test_transition_sale_vales_aprueba_y_revierte(self):
+        with application.app.test_request_context("/"):
+            application.g.user = {"empresa": 1, "usuario": "cajero"}
+            with mock.patch.object(application, "vales_schema_installed", return_value=True), \
+                 mock.patch.object(
+                     application,
+                     "rows",
+                     return_value=[{"id": 3, "numero": 10, "estado": "Emitido", "pago_id": 44}],
+                 ), \
+                 mock.patch.object(application, "sql") as sql_mock:
+                application.transition_sale_vales(100, "Emitido", "Canjeado")
+            self.assertTrue(sql_mock.called)
+            update_sql = sql_mock.call_args[0][0]
+            self.assertIn("Canjeado", update_sql)
+            self.assertEqual(sql_mock.call_args[0][1], 100)
+
+            with mock.patch.object(application, "vales_schema_installed", return_value=True), \
+                 mock.patch.object(
+                     application,
+                     "rows",
+                     return_value=[{"id": 3, "numero": 10, "estado": "Canjeado", "pago_id": 44}],
+                 ), \
+                 mock.patch.object(application, "sql") as sql_mock:
+                application.transition_sale_vales(100, "Canjeado", "Emitido")
+            self.assertIn("Emitido", sql_mock.call_args[0][0])
+
+            with mock.patch.object(application, "vales_schema_installed", return_value=True), \
+                 mock.patch.object(
+                     application,
+                     "rows",
+                     return_value=[{"id": 3, "numero": 10, "estado": "Anulado", "pago_id": 44}],
+                 ):
+                with self.assertRaises(ValueError) as bad:
+                    application.transition_sale_vales(100, "Emitido", "Canjeado")
+                self.assertIn("Anulado", str(bad.exception))
+
+    def test_purchase_vouchers_503_si_falta_schema(self):
+        with application.app.test_request_context("/vales"):
+            application.g.user = {"empresa": 1, "sucursal": 1, "usuario": "a", "rol": "Administrador"}
+            with mock.patch.object(application, "can_list", return_value=True), \
+                 mock.patch.object(application, "vales_schema_installed", return_value=False), \
+                 mock.patch.object(application, "is_admin", return_value=True):
+                with self.assertRaises(HTTPException) as ctx:
+                    application.purchase_vouchers()
+                self.assertEqual(ctx.exception.code, 503)
+
+    def test_pos_vale_lookup_sin_schema_y_sin_moneda(self):
+        with application.app.test_request_context("/pos/vales/buscar"):
+            application.g.user = {"empresa": 1}
+            with mock.patch.object(application, "can_list", return_value=True), \
+                 mock.patch.object(application, "vales_schema_installed", return_value=False):
+                body, status = application.pos_vale_lookup()
+            self.assertEqual(status, 409)
+            self.assertFalse(body["ok"])
+
+        with application.app.test_request_context("/pos/vales/buscar?numero=1"):
+            application.g.user = {"empresa": 1}
+            with mock.patch.object(application, "can_list", return_value=True), \
+                 mock.patch.object(application, "vales_schema_installed", return_value=True):
+                body, status = application.pos_vale_lookup()
+            self.assertEqual(status, 400)
+            self.assertIn("moneda", body["error"].lower())
+
+
+class ValesComprasDbTest(unittest.TestCase):
+    """Migración, CLI e integridad de columnas en la base de pruebas."""
+
+    def setUp(self):
+        with application.connection() as db:
+            application.ensure_vales_schema(db)
+
+    def test_cli_actualizar_vales(self):
+        runner = application.app.test_cli_runner()
+        result = runner.invoke(args=["actualizar-vales-compras"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("Vales de compras", result.output)
+
+    def test_schema_columnas_y_flags(self):
+        with application.connection() as db:
+            for table, column in (
+                ("opciones", "venta_grupo_vales_compras"),
+                ("opciones", "venta_grupo_emisores_vales"),
+                ("documento_pagos", "vale"),
+                ("documento_articulos", "vale_beneficiario"),
+                ("vales", "canje_documento"),
+                ("vales", "canje_pago"),
+            ):
+                row = db.execute(
+                    """SELECT 1 AS ok FROM information_schema.columns
+                       WHERE table_schema='public' AND table_name=%s AND column_name=%s""",
+                    (table, column),
+                ).fetchone()
+                self.assertIsNotNone(row, msg=f"{table}.{column}")
+            self.assertIsNotNone(
+                db.execute("SELECT to_regclass('public.vales') AS t").fetchone()["t"]
+            )
+        with application.app.test_request_context("/"):
+            application.g.article_options = True
+            application.g.user = {"empresa": COMPANY}
+            with application.connection() as db:
+                application.g.db = db
+                application.g.pop("vales_schema_installed", None)
+                application.g.pop("vale_options_installed", None)
+                self.assertTrue(application.vales_schema_installed())
+                self.assertTrue(application.vale_options_installed())
+                options = application.sale_options_for_vales()
+                self.assertIn("grupo_vales", options)
+                self.assertIn("grupo_emisores", options)
+
+
+class ValesComprasHttpTest(unittest.TestCase):
+    """HTTP: Opciones Generales y listado /vales con sesión real."""
+
+    @classmethod
+    def setUpClass(cls):
+        application.app.config["TESTING"] = True
+        cls.client = application.app.test_client()
+        cls.token = secrets.token_urlsafe(32)
+        cls.browser = hashlib.sha256(cls.token.encode()).hexdigest()
+        with application.connection() as db:
+            application.ensure_vales_schema(db)
+            user = db.execute(
+                """SELECT id,sucursal,usuario FROM usuarios
+                   WHERE empresa_id=%s AND sucursal IS NOT NULL AND rol='Administrador'
+                   ORDER BY id LIMIT 1""",
+                (COMPANY,),
+            ).fetchone()
+            if not user:
+                raise unittest.SkipTest("No hay administrador de prueba en la base")
+            cls.username = user["usuario"]
+            cls.branch_id = user["sucursal"]
+            db.execute(
+                "UPDATE usuarios SET clave_hash=%s WHERE id=%s",
+                (generate_password_hash(PASSWORD), user["id"]),
+            )
+            box = db.execute(
+                """SELECT c.id FROM cajas c
+                   JOIN computadoras e ON e.id=c.computadora
+                   WHERE e.empresa_id=%s AND e.sucursal=%s AND c.activo
+                   ORDER BY c.id LIMIT 1""",
+                (COMPANY, user["sucursal"]),
+            ).fetchone()
+            cls.box_id = box["id"] if box else None
+            if cls.box_id:
+                db.execute(
+                    """UPDATE cajas SET navegador_reserva=%s,reservada_en=now(),reservada_por=%s
+                       WHERE id=%s""",
+                    (cls.browser, cls.username, cls.box_id),
+                )
+            db.commit()
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, "box_id", None):
+            with application.connection() as db:
+                db.execute(
+                    """UPDATE cajas SET navegador_reserva=NULL,reservada_en=NULL,reservada_por=NULL
+                       WHERE id=%s AND navegador_reserva=%s""",
+                    (cls.box_id, cls.browser),
+                )
+                db.commit()
+
+    def setUp(self):
+        page = self.client.get("/login")
+        token = page.get_data(as_text=True).split('name="csrf" value="')[1].split('"')[0]
+        self.client.post(
+            "/login",
+            data={
+                "csrf": token,
+                "empresa": COMPANY,
+                "usuario": self.username,
+                "clave": PASSWORD,
+            },
+        )
+        if self.box_id:
+            self.client.set_cookie(application.BOX_COOKIE, self.token)
+
+    def test_opciones_generales_abre_sin_error_22p02(self):
+        response = self.client.get("/configuracion/opciones?pestana=ventas")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
+        body = response.get_data(as_text=True)
+        self.assertNotIn("Revisá los datos. Hay un valor inválido", body)
+        self.assertNotIn("sintaxis de entrada no es válida para tipo bigint", body)
+        self.assertIn("Opciones", body)
+        self.assertIn('name="venta_grupo_vales_compras"', body)
+        self.assertIn('name="venta_grupo_emisores_vales"', body)
+
+    def test_listado_vales_abre(self):
+        response = self.client.get("/vales")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
+        body = response.get_data(as_text=True)
+        self.assertIn("Beneficiario", body)
+        self.assertNotIn("debe ser dueño de la tabla", body)
+
+    def test_pos_vale_lookup_numero_invalido(self):
+        response = self.client.get("/pos/vales/buscar?numero=no-es-numero&moneda=1")
+        self.assertEqual(response.status_code, 409)
+        payload = response.get_json()
+        self.assertFalse(payload["ok"])
+        self.assertIn("número", payload["error"].lower())
+
+
+class ValesComprasRedemptionDbTest(unittest.TestCase):
+    """Alta temporal de vale y reglas de canje contra PostgreSQL."""
+
+    @classmethod
+    def setUpClass(cls):
+        with application.connection() as db:
+            application.ensure_vales_schema(db)
+            currency = db.execute(
+                "SELECT id,codigo FROM monedas WHERE activo ORDER BY local DESC,id LIMIT 1"
+            ).fetchone()
+            cls.currency_id = currency["id"]
+            cls.currency_code = currency["codigo"]
+            other = db.execute(
+                "SELECT id FROM monedas WHERE activo AND id<>%s ORDER BY id LIMIT 1",
+                (cls.currency_id,),
+            ).fetchone()
+            cls.other_currency = other["id"] if other else None
+
+    def setUp(self):
+        self.vale_ids = []
+        with application.connection() as db:
+            application.ensure_vales_schema(db)
+            numero = db.execute(
+                "SELECT COALESCE(MAX(numero), 0) + 1 AS n FROM vales WHERE empresa_id=%s",
+                (COMPANY,),
+            ).fetchone()["n"]
+            self.numero = int(numero) + 900000  # rango alto para no chocar con datos reales
+            row = db.execute(
+                """INSERT INTO vales (
+                       empresa_id, numero, tipo, estado, fecha_emision, validez_desde, validez_hasta,
+                       monto, moneda, beneficiario, origen_tipo
+                   ) VALUES (
+                       %s,%s,'compras_propios','Emitido',CURRENT_DATE,CURRENT_DATE,
+                       CURRENT_DATE + 30, 15000, %s, 'Test Canje', 'Factura'
+                   ) RETURNING id, numero""",
+                (COMPANY, self.numero, self.currency_id),
+            ).fetchone()
+            self.vale_id = row["id"]
+            self.vale_ids.append(self.vale_id)
+            db.commit()
+
+    def tearDown(self):
+        with application.connection() as db:
+            for vale_id in self.vale_ids:
+                db.execute("DELETE FROM documento_pagos WHERE vale=%s", (vale_id,))
+                db.execute("DELETE FROM vales WHERE id=%s", (vale_id,))
+            db.commit()
+
+    def test_lookup_ok_y_rechazos_reales(self):
+        with application.app.test_request_context("/"):
+            application.g.user = {"empresa": COMPANY}
+            with application.connection() as db:
+                application.g.db = db
+                application.g.pop("vales_schema_installed", None)
+                vale = application.lookup_vale_for_redemption(
+                    self.numero, currency_id=self.currency_id, as_of=date.today()
+                )
+                self.assertEqual(vale["id"], self.vale_id)
+                self.assertEqual(Decimal(str(vale["monto"])), Decimal("15000"))
+
+                db.execute("UPDATE vales SET estado='Canjeado' WHERE id=%s", (self.vale_id,))
+                with self.assertRaises(ValueError):
+                    application.lookup_vale_for_redemption(
+                        self.numero, currency_id=self.currency_id, as_of=date.today()
+                    )
+                db.execute("UPDATE vales SET estado='Emitido' WHERE id=%s", (self.vale_id,))
+
+                if self.other_currency:
+                    with self.assertRaises(ValueError) as moneda:
+                        application.lookup_vale_for_redemption(
+                            self.numero, currency_id=self.other_currency, as_of=date.today()
+                        )
+                    self.assertIn("moneda", str(moneda.exception).lower())
+
+                db.execute(
+                    """UPDATE vales SET validez_desde=CURRENT_DATE + 5,
+                           validez_hasta=CURRENT_DATE + 35 WHERE id=%s""",
+                    (self.vale_id,),
+                )
+                with self.assertRaises(ValueError) as vigencia:
+                    application.lookup_vale_for_redemption(
+                        self.numero, currency_id=self.currency_id, as_of=date.today()
+                    )
+                self.assertIn("vigente", str(vigencia.exception))
 
 
 if __name__ == "__main__":

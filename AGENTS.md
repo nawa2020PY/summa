@@ -11,6 +11,16 @@ Esta directiva rige para todo registro transaccional que tenga botón **Aprobar*
 3. **Sin datos que ya cambiaron de estado.** No se puede anular un registro cuyos datos vinculados ya avanzaron de estado. Ejemplo: si una factura de venta, un recibo o un movimiento financiero de entrada tiene cheques de clientes que ya figuran Depositados (por ejemplo, en un depósito bancario), Acreditados, Rechazados o Vendidos, no se anula. Lo mismo vale para cheques propios que ya no están Emitidos. La anulación debe devolver los cheques al estado en que estaban antes de aprobar, y si no están en ese estado, se rechaza con un mensaje que indique el cheque y su estado actual.
 4. Al agregar un registro transaccional nuevo, o un vínculo nuevo entre registros (por ejemplo, un movimiento financiero que genere o consuma cheques), aplicar las tres reglas y cubrirlas con pruebas.
 
+# Pruebas antes de subir
+
+Para **todo cambio** (feature, bugfix, migración, UI, POS, opciones, seguridad):
+
+1. **Escribí o ampliá tests minuciosos** del cambio: no alcanza con un smoke test. Cubrir rutas felices, rechazos, bordes, regresión del bug, y (si aplica) HTTP real, SQL/migración y JS/plantillas tocados.
+2. **Corré la suite afectada y dejala en verde** antes de `git commit` / `git push` / empacar ZIP. Si falla, corregí código o tests; no subas a medias.
+3. Preferí `python -m unittest tests.test_<modulo> -v` (o el módulo nuevo del cambio). Si el cambio es transversal, corré también los tests vecinos que puedan romper.
+4. Los tests deben demostrar el arreglo (p. ej. que Opciones Generales no mande tuplas a `bigint`, que el web no ejecute DDL de dueño, que un lookup rechace moneda/vigencia/estado).
+5. Solo después de verde: commit, push y, si corresponde, `empaquetar_zip.sh` hacia `/agent/repos/`.
+
 # Entrega del zip
 
 El zip `Colossus_Enterprise_primera_version.zip` debe tener una única carpeta raíz `POS_NAWA/` con todo el proyecto dentro, porque el usuario lo descomprime en `C:\NAWA_PRUEBAS` y reemplaza la carpeta `POS_NAWA`. No incluir `pos-nawa.env` (solo el `.example`), `.venv` ni `.git`.
