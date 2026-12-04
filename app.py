@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from importe_letras import importe_en_letras
 import windows_printer
+import cloud_security
 
 import click
 import psycopg
@@ -26,16 +27,23 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from werkzeug.security import check_password_hash, generate_password_hash
 
-load_dotenv(Path(__file__).with_name("pos-nawa.env"), override=False, interpolate=False, encoding="utf-8-sig")
+_ENV_FILE = Path(__file__).with_name("pos-nawa.env")
+if _ENV_FILE.is_file():
+    load_dotenv(_ENV_FILE, override=False, interpolate=False, encoding="utf-8-sig")
+    os.environ.setdefault("POS_ENV_FILE_LOADED", "1")
+
+_security_problems = cloud_security.validate_runtime_config()
+if _security_problems:
+    raise RuntimeError("Configuración insegura para el entorno actual:\n- " + "\n- ".join(_security_problems))
 
 app = Flask(__name__)
 app.config.update(
     SECRET_KEY=os.environ.get("POS_SECRET"),
     SESSION_COOKIE_NAME="pos_nawa_session",
-    SESSION_COOKIE_SECURE=os.environ.get("POS_HTTPS") == "1",
     SESSION_COOKIE_SAMESITE="Lax",
     MAX_CONTENT_LENGTH=1024 * 1024,
 )
+cloud_security.apply_flask_security(app)
 
 # The table and field identifiers below are fixed by the application.
 CAT = {
@@ -376,6 +384,7 @@ def connection(web=False):
     database_url = (os.environ.get("DATABASE_URL_APP") if web else None) or os.environ.get("DATABASE_URL")
     if not database_url or not database_url.strip():
         raise click.ClickException("Configurá DATABASE_URL en el archivo pos-nawa.env de Colossus Enterprise.")
+    database_url = cloud_security.harden_database_url(database_url)
     return psycopg.connect(database_url, row_factory=dict_row,
                            options="-c timezone=America/Asuncion")
 

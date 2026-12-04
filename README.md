@@ -43,6 +43,9 @@ Conservá `pos-nawa.env` al instalar nuevas versiones. Contiene la contraseña y
 de sesión. Las variables definidas por el servicio o por PowerShell tienen prioridad
 sobre las del archivo.
 
+Para **servidor cloud**, usá `POS_ENV=production` y secretos del entorno del hosting
+(no subas `pos-nawa.env`). Ver `SEGURIDAD_CLOUD.md`.
+
 ## Configuración inicial
 
 En **Catálogos**, cargá Empresa → Sucursal → Computadora → Caja. Cargá un depósito en esa sucursal. Elegí el ancho de ticket en la computadora asociada a la caja. Si la sucursal carece de configuración específica de medios, utiliza todos los medios del catálogo. Tras guardar la primera asignación, se utilizan solo los medios habilitados expresamente para esa sucursal. Las sesiones abiertas conservan los medios del momento de apertura.
