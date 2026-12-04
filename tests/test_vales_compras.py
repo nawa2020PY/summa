@@ -85,6 +85,8 @@ class ValesComprasUnitTest(unittest.TestCase):
         source = Path(application.__file__).read_text(encoding="utf-8")
         self.assertIn("transition_sale_vales", source)
         self.assertIn('medio_nombre"] == "Vale"', source)
+        self.assertNotIn("ensure_vales_schema(g.db)", source)
+        self.assertIn("require_vales_schema", source)
 
 
 class ValesComprasDbTest(unittest.TestCase):
@@ -135,7 +137,6 @@ class ValesComprasDbTest(unittest.TestCase):
 
             db.execute.side_effect = execute
             with mock.patch.object(application, "vales_schema_installed", return_value=True), \
-                 mock.patch.object(application, "ensure_vales_schema"), \
                  mock.patch.object(application, "sale_options_for_vales", return_value={"grupo_vales": 5, "grupo_emisores": None}), \
                  mock.patch.object(application, "article_is_vale_compras", return_value=True):
                 sale = {

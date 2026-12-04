@@ -4368,10 +4368,24 @@ def ensure_vales_schema(db):
 
 
 def vales_schema_installed():
+    """True cuando la tabla vales y el canje están instalados (solo lectura; no DDL)."""
     if "vales_schema_installed" not in g:
-        g.vales_schema_installed = bool(one(
-            "SELECT to_regclass('public.vales') IS NOT NULL AS instalada")["instalada"])
+        g.vales_schema_installed = bool(one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema='public' AND table_name='vales')
+            AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='vales'
+              AND column_name='canje_documento') AS instalada""")["instalada"])
     return g.vales_schema_installed
+
+
+def require_vales_schema():
+    if not vales_schema_installed():
+        raise ValueError(
+            "Vales de compras no están instalados. Ejecutá: "
+            "python -m flask --app app actualizar-vales-compras"
+        )
 
 
 def vale_options_installed():
@@ -4424,7 +4438,8 @@ def next_vale_numero(db, empresa_id):
 
 def emit_vales_compras_propios(db, sale, lines, *, usuario=None):
     """Emite un vale de compras propio por cada unidad de artículo del grupo configurado."""
-    ensure_vales_schema(db)
+    if not vales_schema_installed():
+        return []
     options = sale_options_for_vales(db)
     grupo = options["grupo_vales"]
     if not grupo:
@@ -4495,7 +4510,8 @@ def emit_vales_compras_propios(db, sale, lines, *, usuario=None):
 
 
 def load_vales_for_sale(db, sale_id):
-    ensure_vales_schema(db)
+    if not vales_schema_installed():
+        return []
     return [
         dict(row)
         for row in db.execute(
@@ -4509,7 +4525,7 @@ def load_vales_for_sale(db, sale_id):
 
 def lookup_vale_for_redemption(numero, *, currency_id, as_of=None, for_update=False):
     """Busca un vale propio Emitido canjeable (misma moneda y vigencia)."""
-    ensure_vales_schema(g.db)
+    require_vales_schema()
     try:
         number = int(str(numero).strip())
     except (TypeError, ValueError):
@@ -4546,7 +4562,6 @@ def transition_sale_vales(item, expected, target):
     """Al aprobar: Emitido→Canjeado. Al desaprobar/anular: Canjeado→Emitido."""
     if not vales_schema_installed():
         return
-    ensure_vales_schema(g.db)
     for vale in rows(
         """SELECT v.id, v.numero, v.estado, p.id AS pago_id
            FROM vales v JOIN documento_pagos p ON p.vale=v.id
@@ -4639,7 +4654,8 @@ def build_vale_ticket_payload(vale, company_name=None, currency_symbol=None):
 def purchase_vouchers():
     if not can_list("vales"):
         abort(403)
-    ensure_vales_schema(g.db)
+    if not vales_schema_installed():
+        abort(503, description="Ejecutá actualizar-vales-compras con el usuario dueño de la base.")
     q = (request.args.get("q") or "").strip()
     tipo = field("tipo")
     estado = field("estado")
@@ -4691,7 +4707,8 @@ def purchase_vouchers():
 def purchase_voucher(item):
     if not can_list("vales"):
         abort(403)
-    ensure_vales_schema(g.db)
+    if not vales_schema_installed():
+        abort(503, description="Ejecutá actualizar-vales-compras con el usuario dueño de la base.")
     vale = one(
         """SELECT v.*, m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
                   e.nombre AS emisor_nombre, a.codigo AS articulo_codigo, a.nombre AS articulo_nombre,
@@ -4888,18 +4905,23 @@ def save_general_options(selected, types):
         if not valid_occasional_customer(customer):
             raise ValueError("Seleccioná un cliente ocasional activo con RUC válido.")
 
-    ensure_vales_schema(g.db)
-    grupo_vales = request.form.get("venta_grupo_vales_compras", type=int)
-    if field("venta_grupo_vales_compras"):
+    if not vale_options_installed() and (
+            field("venta_grupo_vales_compras") or field("venta_grupo_emisores_vales")):
+        raise ValueError(
+            "Vales de compras no están instalados. Ejecutá actualizar-vales-compras "
+            "con el usuario dueño de la base (DATABASE_URL)."
+        )
+    grupo_vales = request.form.get("venta_grupo_vales_compras", type=int) if vale_options_installed() else None
+    if vale_options_installed() and field("venta_grupo_vales_compras"):
         if not one("SELECT 1 FROM grupos_articulos WHERE id=%s AND activo", grupo_vales):
             raise ValueError("Seleccioná un grupo de artículos activo para vales de compras.")
-    else:
+    elif vale_options_installed():
         grupo_vales = None
-    grupo_emisores = request.form.get("venta_grupo_emisores_vales", type=int)
-    if field("venta_grupo_emisores_vales"):
+    grupo_emisores = request.form.get("venta_grupo_emisores_vales", type=int) if vale_options_installed() else None
+    if vale_options_installed() and field("venta_grupo_emisores_vales"):
         if not one("SELECT 1 FROM grupos_clientes WHERE id=%s AND activo", grupo_emisores):
             raise ValueError("Seleccioná un grupo de clientes activo para emisores de vales.")
-    else:
+    elif vale_options_installed():
         grupo_emisores = None
 
     classifications = {key: request.form.get(key, type=int) for key in ARTICLE_TYPE_OPTIONS}
@@ -4989,8 +5011,6 @@ def save_general_options(selected, types):
         venta_domicilio_fiscal=field("venta_domicilio_fiscal"),
         venta_genera_cdc=generate_cdc,
         venta_cliente_ocasional=occasional_id,
-        venta_grupo_vales_compras=grupo_vales,
-        venta_grupo_emisores_vales=grupo_emisores,
         venta_copias=copies,
         venta_papel=paper_model,
         venta_imprime_actividades=activity_print,
@@ -4998,6 +5018,9 @@ def save_general_options(selected, types):
         **adjustment_causes,
         **changed_fields,
     )
+    if vale_options_installed():
+        values["venta_grupo_vales_compras"] = grupo_vales
+        values["venta_grupo_emisores_vales"] = grupo_emisores
     columns = ", ".join(values)
     placeholders = ", ".join(["%s"] * len(values))
     updates = ", ".join(f"{column}=excluded.{column}" for column in values if column != "empresa_id")

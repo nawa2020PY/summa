@@ -1161,6 +1161,14 @@ número del vale (código de barras). Solo se aceptan vales de **compras propios
 en estado **Emitido**, vigentes y de la misma moneda; el importe del cobro es el
 monto exacto del vale. Al aprobar la factura el vale pasa a **Canjeado**.
 
+La migración altera tablas existentes (`opciones`, `documento_pagos`, etc.):
+hay que ejecutarla **una sola vez** con el usuario **dueño** de la base
+(`DATABASE_URL` de administración), no con el rol de la app web
+(`DATABASE_URL_APP`). El servidor Waitress no aplica DDL; si falta el esquema,
+`/vales` responde 503 hasta que corras el comando.
+
 ```powershell
+# Con DATABASE_URL = usuario dueño (no el rol de la app):
 .\.venv\Scripts\python.exe -m flask --app app actualizar-vales-compras
+# Luego reiniciá Waitress
 ```
