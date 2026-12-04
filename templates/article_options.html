@@ -257,6 +257,7 @@
             {% endfor %}
           </select>
         </label>
+        {% if vale_options_installed %}
         <label>Grupo de artículos · Vales de compras
           <select name="venta_grupo_vales_compras">
             <option value="">Sin grupo (no emite vales)</option>
@@ -275,6 +276,7 @@
           </select>
           <small>Clientes de este grupo actúan como emisores/asociaciones de vales de terceros.</small>
         </label>
+        {% endif %}
         {% if not g.company_parameters %}
         <label class="sale-economic-activities">Actividades económicas
           <textarea name="venta_actividad_economica" rows="4" aria-describedby="activity-format">{{ invoice_options.get('venta_actividad_economica') or '' }}</textarea>

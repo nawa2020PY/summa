@@ -60,6 +60,12 @@ class ValesComprasUnitTest(unittest.TestCase):
         page = (root / "templates/article_options.html").read_text(encoding="utf-8")
         self.assertIn("venta_grupo_vales_compras", page)
         self.assertIn("venta_grupo_emisores_vales", page)
+        self.assertIn("vale_options_installed", page)
+        source = Path(application.__file__).read_text(encoding="utf-8")
+        self.assertIn("vale_option_form_context", source)
+        # Regresión: pasar (valor,) a rows() adapta una tupla y PG rechaza bigint «()».
+        self.assertNotIn('(sale_options_for_vales()["grupo_vales"],)', source)
+        self.assertNotIn('(sale_options_for_vales()["grupo_emisores"],)', source)
 
     def test_listado_vales_en_menu_y_plantillas(self):
         root = Path(application.__file__).resolve().parent

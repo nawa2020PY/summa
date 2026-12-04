@@ -4397,6 +4397,31 @@ def vale_options_installed():
     return g.vale_options_installed
 
 
+def vale_option_form_context():
+    """Contexto de selects de grupos de vales para Opciones Generales (sin pasar tuplas a rows)."""
+    options = sale_options_for_vales()
+    installed = vale_options_installed()
+    article_groups = []
+    issuer_groups = []
+    if installed:
+        article_groups = rows(
+            "SELECT id,codigo || ' · ' || descripcion AS nombre FROM grupos_articulos "
+            "WHERE activo OR id=%s ORDER BY codigo,id",
+            options["grupo_vales"],
+        )
+        issuer_groups = rows(
+            "SELECT id,codigo || ' · ' || descripcion AS nombre FROM grupos_clientes "
+            "WHERE activo OR id=%s ORDER BY codigo,id",
+            options["grupo_emisores"],
+        )
+    return {
+        "vale_options_installed": installed,
+        "vale_options": options,
+        "article_group_choices": article_groups,
+        "issuer_group_choices": issuer_groups,
+    }
+
+
 def sale_options_for_vales(db=None):
     if not g.article_options:
         return {"grupo_vales": None, "grupo_emisores": None}
@@ -4846,15 +4871,7 @@ def article_options():
                                SELECT id,nombre,documento,tipo_documento FROM clientes
                                WHERE activo AND tipo_documento='RUC' ORDER BY nombre,id""")
                                if valid_occasional_customer(customer)],
-                           vale_options=sale_options_for_vales(),
-                           article_group_choices=rows(
-                               "SELECT id,codigo || ' · ' || descripcion AS nombre FROM grupos_articulos "
-                               "WHERE activo OR id=%s ORDER BY codigo,id",
-                               (sale_options_for_vales()["grupo_vales"],)),
-                           issuer_group_choices=rows(
-                               "SELECT id,codigo || ' · ' || descripcion AS nombre FROM grupos_clientes "
-                               "WHERE activo OR id=%s ORDER BY codigo,id",
-                               (sale_options_for_vales()["grupo_emisores"],)),
+                           **vale_option_form_context(),
                            invoice_mode=invoice_options.get("venta_modalidad_fiscal"), invoice_options=invoice_options,
                            scale_config_installed=scale_config_scope_installed(),
                            scale_config_scope=sale_scale_config_scope(),
