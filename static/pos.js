@@ -443,16 +443,29 @@
         }
         valeInput.value = VALE_DEFAULT;
         return new Promise(resolve => {
-            const onClose = () => {
+            let settled = false;
+            const finish = (value) => {
+                if (settled) return;
+                settled = true;
                 valeDialog.removeEventListener('close', onClose);
+                valeDialog.removeEventListener('cancel', onCancel);
+                resolve(value);
+            };
+            const onClose = () => {
                 if (valeDialog.returnValue === 'accept') {
-                    const value = (valeInput.value || '').trim() || VALE_DEFAULT;
-                    resolve(value);
+                    finish((valeInput.value || '').trim() || VALE_DEFAULT);
                 } else {
-                    resolve(null);
+                    finish(null);
+                    focusArticleField();
                 }
             };
+            const onCancel = (event) => {
+                // Escape: cancela y vuelve al campo artículo.
+                event.preventDefault();
+                try { valeDialog.close('cancel'); } catch { /* ignore */ }
+            };
             valeDialog.addEventListener('close', onClose);
+            valeDialog.addEventListener('cancel', onCancel);
             try {
                 if (typeof valeDialog.showModal === 'function') {
                     if (!valeDialog.open) valeDialog.showModal();
@@ -461,7 +474,8 @@
                 }
             } catch (error) {
                 console.warn('No se pudo abrir el diálogo de beneficiario del vale.', error);
-                resolve(null);
+                finish(null);
+                focusArticleField();
                 return;
             }
             queueMicrotask(() => {

@@ -561,21 +561,21 @@
         <button type="submit" value="accept">Eliminar</button>
     </form>
 </dialog>
-<dialog id="pos-vale-beneficiario" class="approval-dialog" aria-labelledby="pos-vale-beneficiario-title"
+<dialog id="pos-vale-beneficiario" class="approval-dialog pos-vale-beneficiario-dialog"
+        aria-labelledby="pos-vale-beneficiario-title"
         data-default-beneficiario="Innominado (Confirma antes de usar)"
         data-vale-grupo="{{ defaults.grupo_vales_compras or '' }}"
         data-vale-check-url="{{ url_for('pos_article_is_vale') }}"
         data-occasional-client="{{ defaults.cliente_ocasional or '' }}">
     <h2 id="pos-vale-beneficiario-title">Beneficiario del Vale</h2>
-    <p id="pos-vale-beneficiario-hint">Indicá a nombre de quién se emite el vale. Podés dejar el valor por defecto.</p>
+    <p id="pos-vale-beneficiario-hint">Indicá a nombre de quién se emite el vale. Podés dejar el valor por defecto. Escape cancela.</p>
     <p id="pos-vale-beneficiario-status" class="pos-payment-alert" role="status" hidden></p>
-    <form method="dialog" id="pos-vale-beneficiario-form">
-        <label>Beneficiario
+    <form method="dialog" id="pos-vale-beneficiario-form" class="pos-vale-beneficiario-form">
+        <label class="pos-vale-beneficiario-field">Beneficiario
             <input id="pos-vale-beneficiario-input" type="text" maxlength="120" autocomplete="off"
                    value="Innominado (Confirma antes de usar)" required>
         </label>
-        <button type="submit" class="secondary" value="cancel" formnovalidate>Cancelar</button>
-        <button type="submit" value="accept" id="pos-vale-beneficiario-accept">Confirmar</button>
+        <button type="submit" value="accept" id="pos-vale-beneficiario-accept">Aceptar</button>
     </form>
 </dialog>
 {% endif %}
@@ -679,5 +679,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.39.0-vale-no-beneficiario-ocasional')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.39.0-vale-no-beneficiario-ocasional')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.40.0-vale-aceptar')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.40.0-vale-aceptar')}}" defer></script>{% endif %}
 {% endblock %}

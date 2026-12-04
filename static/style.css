@@ -952,6 +952,27 @@ select.combo-native { position:absolute; width:1px; height:1px; padding:0; margi
 .approval-dialog h2 { color: #215c39; margin-bottom: 8px; }
 .approval-dialog form { display: flex; justify-content: flex-end; gap: 8px; }
 
+.pos-vale-beneficiario-dialog {
+    width: min(560px, calc(100% - 24px));
+}
+.pos-vale-beneficiario-form {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 10px 12px;
+}
+.pos-vale-beneficiario-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.pos-vale-beneficiario-field input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
 .classification-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
 .classification-tabs .button { min-height: 26px; padding: 4px 10px; font-size: 11px; }
 .classification-tabs [aria-current="page"] { background: #006eb4; color: white; }

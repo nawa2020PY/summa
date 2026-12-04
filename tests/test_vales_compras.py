@@ -88,12 +88,19 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
         self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
-        self.assertIn("1.39.0-vale-no-beneficiario-ocasional", page)
+        self.assertIn("1.40.0-vale-aceptar", page)
         self.assertIn("data-vale-check-url", page)
+        self.assertIn("pos-vale-beneficiario-dialog", page)
+        self.assertIn(">Aceptar<", page)
+        self.assertNotIn(">Cancelar</button>", page.split("pos-vale-beneficiario-form", 1)[-1].split("</dialog>", 1)[0])
+        self.assertNotIn(">Confirmar<", page.split("pos-vale-beneficiario-form", 1)[-1].split("</dialog>", 1)[0])
         self.assertIn("pos-payment-vale-panel", page)
         self.assertIn("pos_vale_lookup", page)
         self.assertIn("pos-vale-number", page)
         self.assertIn("pos-vale-lookup", page)
+        css = (ROOT / "static/style.css").read_text(encoding="utf-8")
+        self.assertIn(".pos-vale-beneficiario-dialog", css)
+        self.assertIn(".pos-vale-beneficiario-field", css)
 
     def test_pos_js_bloquea_ocasional_y_pide_beneficiario(self):
         script = (ROOT / "static/pos.js").read_text(encoding="utf-8")
@@ -127,10 +134,13 @@ class ValesComprasStaticTest(unittest.TestCase):
         )
         # Preload del default al abrir el diálogo (solo si ya hay cliente identificado).
         self.assertIn("valeInput.value = VALE_DEFAULT", script)
+        # Escape cancela y vuelve al campo artículo.
+        self.assertIn("addEventListener('cancel'", script)
+        self.assertIn("focusArticleField()", script)
         # Fallo al abrir el diálogo no debe aceptar el default silenciosamente.
         self.assertRegex(
             script,
-            r"No se pudo abrir el diálogo de beneficiario del vale[\s\S]*resolve\(null\)",
+            r"No se pudo abrir el diálogo de beneficiario del vale[\s\S]*finish\(null\)",
         )
         source = Path(application.__file__).read_text(encoding="utf-8")
         self.assertIn("No se pueden vender vales de compras a Consumidor final.", source)
@@ -707,8 +717,9 @@ class ValesComprasHttpTest(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('id="pos-vale-beneficiario"', body)
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
-        self.assertIn("1.39.0-vale-no-beneficiario-ocasional", body)
+        self.assertIn("1.40.0-vale-aceptar", body)
         self.assertIn("articulo-es-vale", body)
+        self.assertIn(">Aceptar<", body)
         self.assertIn('name="vale_beneficiario"', body)
 
     def test_buscar_articulo_marca_vale_compras_segun_grupo(self):
