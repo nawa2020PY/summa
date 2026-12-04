@@ -85,7 +85,10 @@ class ValesComprasStaticTest(unittest.TestCase):
         page = (ROOT / "templates/document_form.html").read_text(encoding="utf-8")
         self.assertIn('id="pos-vale-beneficiario"', page)
         self.assertIn("Innominado (Confirma antes de usar)", page)
+        self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
+        self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
+        self.assertIn("1.36.0-vale-beneficiario", page)
         self.assertIn("pos-payment-vale-panel", page)
         self.assertIn("pos_vale_lookup", page)
         self.assertIn("pos-vale-number", page)
@@ -94,9 +97,16 @@ class ValesComprasStaticTest(unittest.TestCase):
     def test_pos_js_bloquea_ocasional_y_pide_beneficiario(self):
         script = (ROOT / "static/pos.js").read_text(encoding="utf-8")
         self.assertIn("askValeBeneficiary", script)
+        self.assertIn("isValeComprasArticle", script)
         self.assertIn("vale_compras", script)
-        self.assertIn("No se pueden vender vales de compras a Consumidor final", script)
         self.assertIn("VALE_DEFAULT", script)
+        self.assertIn("VALE_GRUPO", script)
+        self.assertIn("Innominado (Confirma antes de usar)", script)
+        self.assertIn("showModal", script)
+        self.assertIn("cliente identificado", script)
+        self.assertIn("Consumidor final", script)
+        # Preload del default al abrir el diálogo
+        self.assertIn("valeInput.value = VALE_DEFAULT", script)
 
     def test_pos_payments_js_canje_completo(self):
         payments = (ROOT / "static/pos-payments.js").read_text(encoding="utf-8")
@@ -642,6 +652,62 @@ class ValesComprasHttpTest(unittest.TestCase):
         payload = response.get_json()
         self.assertFalse(payload["ok"])
         self.assertIn("número", payload["error"].lower())
+
+    def test_pos_incluye_dialogo_beneficiario_con_default(self):
+        response = self.client.get("/pos")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:400])
+        body = response.get_data(as_text=True)
+        self.assertIn('id="pos-vale-beneficiario"', body)
+        self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
+        self.assertIn("1.36.0-vale-beneficiario", body)
+        self.assertIn('name="vale_beneficiario"', body)
+
+    def test_buscar_articulo_marca_vale_compras_segun_grupo(self):
+        with application.connection() as db:
+            previous = db.execute(
+                "SELECT venta_grupo_vales_compras FROM opciones WHERE empresa_id=%s",
+                (COMPANY,),
+            ).fetchone()["venta_grupo_vales_compras"]
+            article = db.execute(
+                """SELECT id,codigo,grupo FROM articulos
+                   WHERE empresa_id=%s AND grupo IS NOT NULL AND activo
+                   ORDER BY id LIMIT 1""",
+                (COMPANY,),
+            ).fetchone()
+            other = db.execute(
+                """SELECT id,codigo,grupo FROM articulos
+                   WHERE empresa_id=%s AND activo AND grupo IS DISTINCT FROM %s
+                   ORDER BY id LIMIT 1""",
+                (COMPANY, article["grupo"]),
+            ).fetchone()
+            db.execute(
+                "UPDATE opciones SET venta_grupo_vales_compras=%s WHERE empresa_id=%s",
+                (article["grupo"], COMPANY),
+            )
+            db.commit()
+        try:
+            hit = self.client.get(
+                f"/articulos/buscar?scope=ventas&exacto=1&q={article['codigo']}"
+            ).get_json()["articulos"][0]
+            self.assertTrue(hit.get("vale_compras"))
+            self.assertEqual(hit.get("grupo"), article["grupo"])
+            self.assertEqual(hit.get("vale_grupo"), article["grupo"])
+            self.assertEqual(hit.get("decimales_cantidad"), 0)
+            if other:
+                miss = self.client.get(
+                    f"/articulos/buscar?scope=ventas&exacto=1&q={other['codigo']}"
+                ).get_json()["articulos"][0]
+                self.assertFalse(miss.get("vale_compras"))
+                self.assertEqual(miss.get("vale_grupo"), article["grupo"])
+            pos = self.client.get("/pos").get_data(as_text=True)
+            self.assertIn(f'data-vale-grupo="{article["grupo"]}"', pos)
+        finally:
+            with application.connection() as db:
+                db.execute(
+                    "UPDATE opciones SET venta_grupo_vales_compras=%s WHERE empresa_id=%s",
+                    (previous, COMPANY),
+                )
+                db.commit()
 
 
 class ValesComprasRedemptionDbTest(unittest.TestCase):

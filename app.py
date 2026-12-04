@@ -6825,7 +6825,7 @@ def article_search():
         return {"articulos": [], "precios": []}
     scale = None
     found = []
-    query = """SELECT id,codigo,nombre,barras,unidad,iva,
+    query = """SELECT id,codigo,nombre,barras,unidad,iva,grupo,
                       (SELECT decimales FROM unidades_medida u
                         WHERE u.codigo=articulos.unidad AND u.empresa_id=articulos.empresa_id) decimales_cantidad
                FROM articulos
@@ -6873,20 +6873,11 @@ def article_search():
             article["iva"] = str(article["iva"])
     if scope == "ventas" and found:
         grupo_vales = sale_options_for_vales()["grupo_vales"]
-        if grupo_vales:
-            vale_ids = {
-                row["id"]
-                for row in rows(
-                    "SELECT id FROM articulos WHERE empresa_id=%s AND id=ANY(%s) AND grupo=%s",
-                    g.user["empresa"],
-                    [article["id"] for article in found],
-                    grupo_vales,
-                )
-            }
-            for article in found:
-                if article["id"] in vale_ids:
-                    article["vale_compras"] = True
-                    article["decimales_cantidad"] = 0
+        for article in found:
+            article["vale_grupo"] = grupo_vales
+            if grupo_vales and article.get("grupo") == grupo_vales:
+                article["vale_compras"] = True
+                article["decimales_cantidad"] = 0
     response = make_response({"articulos": found, "precios": article_prices([a["id"] for a in found])
                               if scope == "ventas" else []})
     response.headers["Cache-Control"] = "no-store"
@@ -8267,6 +8258,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                         lista_empresa=sale_options["lista_precio"])
         defaults["cliente_ocasional"] = occasional_sale_customer()
         defaults["cliente"] = defaults["cliente_ocasional"]
+        defaults["grupo_vales_compras"] = sale_options_for_vales()["grupo_vales"]
         if any(depot["id"] == defaults["deposito_sucursal"] for depot in options["depositos"]):
             defaults["deposito"] = defaults["deposito_sucursal"]
         elif len(options["depositos"]) == 1:

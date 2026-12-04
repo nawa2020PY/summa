@@ -383,6 +383,7 @@
     const valeStatus = document.getElementById('pos-vale-beneficiario-status');
     const VALE_DEFAULT = valeDialog?.dataset.defaultBeneficiario
         || 'Innominado (Confirma antes de usar)';
+    const VALE_GRUPO = valeDialog?.dataset.valeGrupo || '';
 
     function isOccasionalCustomer() {
         const occasional = valeDialog?.dataset.occasionalClient || '';
@@ -390,12 +391,24 @@
         return !current || (occasional && current === occasional);
     }
 
+    function isValeComprasArticle(article) {
+        if (!article) return false;
+        if (article.vale_compras === true || article.vale_compras === 1 || article.vale_compras === '1') {
+            return true;
+        }
+        const grupo = article.grupo ?? article.vale_grupo_articulo;
+        const configured = VALE_GRUPO || article.vale_grupo || '';
+        return Boolean(configured) && grupo != null && String(grupo) === String(configured);
+    }
+
     function askValeBeneficiary() {
         if (!valeDialog || !valeInput) {
             return Promise.resolve(VALE_DEFAULT);
         }
-        valeStatus.hidden = true;
-        valeStatus.textContent = '';
+        if (valeStatus) {
+            valeStatus.hidden = true;
+            valeStatus.textContent = '';
+        }
         valeInput.value = VALE_DEFAULT;
         return new Promise(resolve => {
             const onClose = () => {
@@ -408,20 +421,35 @@
                 }
             };
             valeDialog.addEventListener('close', onClose);
-            if (!valeDialog.open) valeDialog.showModal();
-            valeInput.focus();
-            valeInput.select();
+            try {
+                if (typeof valeDialog.showModal === 'function') {
+                    if (!valeDialog.open) valeDialog.showModal();
+                } else if (!valeDialog.open) {
+                    valeDialog.setAttribute('open', '');
+                }
+            } catch (error) {
+                console.warn('No se pudo abrir el diálogo de beneficiario del vale.', error);
+                resolve(VALE_DEFAULT);
+                return;
+            }
+            queueMicrotask(() => {
+                valeInput.focus();
+                valeInput.select();
+            });
         });
     }
 
     async function addArticle(article, quantityToAdd = 1) {
         let beneficiary = null;
-        if (article.vale_compras) {
+        const isVale = isValeComprasArticle(article);
+        if (isVale) {
             if (isOccasionalCustomer()) {
-                const message = 'No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.';
+                const message = 'Para vender un vale de compras primero seleccioná un cliente identificado (no Consumidor final). Después se pedirá el beneficiario.';
                 scanStatus.textContent = message;
                 scanStatus.classList.add('pos-payment-alert');
                 showSaleError(message);
+                document.getElementById('find-name')?.click();
+                documentInput?.focus();
                 return;
             }
             scanStatus.classList.remove('pos-payment-alert');
@@ -433,7 +461,17 @@
             }
         }
         const rows = Array.from(pos.querySelectorAll('#articles .article'));
-        let row = rows.find(entry => entry.querySelector('[name="articulo"]').value === String(article.id));
+        // Cada carga de vale pide beneficiario: no acumular en la misma línea si ya tiene otro.
+        let row = null;
+        if (!isVale) {
+            row = rows.find(entry => entry.querySelector('[name="articulo"]').value === String(article.id));
+        } else {
+            row = rows.find(entry => {
+                const same = entry.querySelector('[name="articulo"]').value === String(article.id);
+                const current = (entry.querySelector('[name="vale_beneficiario"]')?.value || '').trim();
+                return same && current === (beneficiary || VALE_DEFAULT);
+            });
+        }
         if (!row) {
             row = rows.find(entry => !entry.querySelector('[name="articulo"]').value && !entry.querySelector('[name="cantidad"]').value);
         }
@@ -447,7 +485,7 @@
         }
         const articleField = row.querySelector('[name="articulo"]');
         const quantity = row.querySelector('[name="cantidad"]');
-        const places = article.vale_compras ? 0 : (article.decimales_cantidad ?? 3);
+        const places = isVale ? 0 : (article.decimales_cantidad ?? 3);
         const added = Number(quantityToAdd);
         const next = (Number(quantity.value) || 0) + (Number.isFinite(added) && added > 0 ? added : 1);
         quantity.value = String(places <= 0 ? Math.round(next) : next.toFixed(places));
@@ -457,17 +495,18 @@
         articlePicker.assign(articleField, article);
         const beneficiaryField = row.querySelector('[name="vale_beneficiario"]');
         if (beneficiaryField) {
-            beneficiaryField.value = article.vale_compras ? (beneficiary || VALE_DEFAULT) : '';
+            beneficiaryField.value = isVale ? (beneficiary || VALE_DEFAULT) : '';
         }
         const mode = article.balanza_tipo === 'peso' ? 'peso'
             : article.balanza_tipo === 'importe' ? 'importe' : null;
         const detail = mode
             ? ` · Balanza ${mode}` + (article.balanza_importe ? ` ${article.balanza_importe}` : '')
             : '';
-        const valeDetail = article.vale_compras ? ` · Vale: ${beneficiary || VALE_DEFAULT}` : '';
+        const valeDetail = isVale ? ` · Vale: ${beneficiary || VALE_DEFAULT}` : '';
         scanStatus.classList.remove('pos-payment-alert');
         scanStatus.textContent = (row.dataset.articleError || article.codigo + ' · ' + article.nombre
             + ' · Cantidad ' + formatQty(quantity.value) + detail + valeDetail);
+        focusArticleField();
     }
 
     function openArticles() {
