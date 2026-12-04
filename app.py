@@ -851,6 +851,14 @@ def apply_schema(db):
     db.execute(Path(__file__).with_name("migracion_descuentos.sql").read_text(encoding="utf-8"))
     db.execute(Path(__file__).with_name("migracion_saldo_nota_credito.sql").read_text(encoding="utf-8"))
     apply_invoice_barcodes(db)
+    ensure_vales_schema(db)
+
+
+@app.cli.command("actualizar-vales-compras")
+def update_purchase_vouchers():
+    with connection() as db:
+        ensure_vales_schema(db)
+    click.echo("Vales de compras instalados.")
 
 
 @app.cli.command("ensayar-multiempresa")
@@ -4305,6 +4313,208 @@ def valid_occasional_customer(customer):
     return bool(re.fullmatch(r"[0-9]{1,8}\s*-\s*[0-9]", document) and not normalize_ruc(document)[1])
 
 
+VALE_TIPOS = ("compras_propios", "compras_terceros", "descuentos")
+VALE_BENEFICIARIO_DEFAULT = "Innominado (Confirma antes de usar)"
+VALE_VALIDEZ_DIAS = 30
+
+
+def ensure_vales_schema(db):
+    db.execute(Path(__file__).with_name("migracion_vales_compras.sql").read_text(encoding="utf-8"))
+
+
+def vales_schema_installed():
+    if "vales_schema_installed" not in g:
+        g.vales_schema_installed = bool(g.get("article_options") and one("""SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='opciones'
+              AND column_name='venta_grupo_vales_compras') AS instalada""")["instalada"])
+    return g.vales_schema_installed
+
+
+def sale_options_for_vales(db=None):
+    if not g.article_options:
+        return {"grupo_vales": None, "grupo_emisores": None}
+    if not vales_schema_installed():
+        return {"grupo_vales": None, "grupo_emisores": None}
+    query = (
+        "SELECT venta_grupo_vales_compras AS grupo_vales, "
+        "venta_grupo_emisores_vales AS grupo_emisores FROM opciones WHERE empresa_id=%s"
+    )
+    if db is not None:
+        record = db.execute(query, (g.user["empresa"],)).fetchone()
+    else:
+        record = one(query, g.user["empresa"])
+    return {
+        "grupo_vales": record["grupo_vales"] if record else None,
+        "grupo_emisores": record["grupo_emisores"] if record else None,
+    }
+
+
+def article_is_vale_compras(article_id, grupo_vales=None, db=None):
+    if not article_id:
+        return False
+    grupo = grupo_vales if grupo_vales is not None else sale_options_for_vales(db)["grupo_vales"]
+    if not grupo:
+        return False
+    query = "SELECT 1 FROM articulos WHERE empresa_id=%s AND id=%s AND grupo=%s"
+    if db is not None:
+        return bool(db.execute(query, (g.user["empresa"], article_id, grupo)).fetchone())
+    return bool(one(query, g.user["empresa"], article_id, grupo))
+
+
+def next_vale_numero(db, empresa_id):
+    row = db.execute(
+        "SELECT COALESCE(MAX(numero), 0) + 1 AS siguiente FROM vales WHERE empresa_id=%s",
+        (empresa_id,),
+    ).fetchone()
+    return int(row["siguiente"])
+
+
+def emit_vales_compras_propios(db, sale, lines, *, usuario=None):
+    """Emite un vale de compras propio por cada unidad de artículo del grupo configurado."""
+    ensure_vales_schema(db)
+    options = sale_options_for_vales(db)
+    grupo = options["grupo_vales"]
+    if not grupo:
+        return []
+    company = g.user["empresa"]
+    currency = sale.get("moneda")
+    if not currency:
+        raise ValueError("La factura debe tener moneda para emitir vales.")
+    issued = []
+    next_number = next_vale_numero(db, company)
+    validez_desde = sale.get("emision") or date.today()
+    if isinstance(validez_desde, datetime):
+        validez_desde = validez_desde.date()
+    elif isinstance(validez_desde, str):
+        validez_desde = date.fromisoformat(validez_desde)
+    validez_hasta = validez_desde + timedelta(days=VALE_VALIDEZ_DIAS)
+    origen_numero = sale.get("numero")
+    origen_interno = str(origen_numero) if origen_numero is not None else None
+    for line in lines:
+        article_id = line.get("articulo")
+        if not article_is_vale_compras(article_id, grupo, db):
+            continue
+        quantity = Decimal(str(line.get("cantidad") or 0))
+        if quantity <= 0:
+            continue
+        if quantity != quantity.to_integral_value():
+            raise ValueError(
+                "Los artículos de vales de compras solo admiten cantidades enteras."
+            )
+        units = int(quantity)
+        unit_price = Decimal(str(line.get("precio") or line.get("precio_unitario") or 0)).quantize(
+            Decimal("0.01")
+        )
+        if unit_price <= 0:
+            raise ValueError("El precio unitario del vale debe ser mayor a cero.")
+        beneficiary = (line.get("vale_beneficiario") or "").strip() or VALE_BENEFICIARIO_DEFAULT
+        for _ in range(units):
+            row = db.execute(
+                "INSERT INTO vales ("
+                "empresa_id, numero, tipo, estado, fecha_emision, validez_desde, validez_hasta, "
+                "monto, moneda, beneficiario, cliente, origen_tipo, origen_documento, "
+                "origen_numero_interno, articulo, sucursal, caja, creado_por"
+                ") VALUES ("
+                "%s,%s,'compras_propios','Emitido',%s,%s,%s,%s,%s,%s,%s,'Factura',%s,%s,%s,%s,%s,%s"
+                ") RETURNING id, numero, monto, beneficiario, validez_desde, validez_hasta, "
+                "fecha_emision, estado, tipo",
+                (
+                    company,
+                    next_number,
+                    validez_desde,
+                    validez_desde,
+                    validez_hasta,
+                    unit_price,
+                    currency,
+                    beneficiary,
+                    sale.get("cliente"),
+                    sale["id"],
+                    origen_interno,
+                    article_id,
+                    sale.get("sucursal"),
+                    sale.get("caja_emision"),
+                    usuario or (g.user.get("usuario") if g.get("user") else None),
+                ),
+            ).fetchone()
+            issued.append(dict(row))
+            next_number += 1
+    return issued
+
+
+def load_vales_for_sale(db, sale_id):
+    ensure_vales_schema(db)
+    return [
+        dict(row)
+        for row in db.execute(
+            "SELECT id, numero, tipo, estado, monto, beneficiario, validez_desde, validez_hasta, "
+            "fecha_emision, origen_documento FROM vales "
+            "WHERE empresa_id=%s AND origen_documento=%s ORDER BY numero",
+            (g.user["empresa"], sale_id),
+        ).fetchall()
+    ]
+
+
+def format_vale_amount(amount, currency_code=None):
+    value = Decimal(str(amount)).quantize(Decimal("0.01"))
+    formatted = format_decimal(value, 0 if value == int(value) else 2)
+    return f"{currency_code or ''} {formatted}".strip()
+
+
+def escpos_code128_bytes(value, *, hri=False):
+    """Código de barras CODE128 ESC/POS. hri=False oculta el número debajo del barcode."""
+    data = str(value or "").encode("ascii", errors="strict")
+    if not data:
+        raise ValueError("El código de barras del vale no puede estar vacío.")
+    # CODE128 mode B: {B + payload
+    payload = b"{B" + data
+    return (
+        b"\x1d\x68\x50"  # GS h 80 — altura
+        + b"\x1d\x77\x02"  # GS w 2 — ancho módulo
+        + (b"\x1d\x48\x00" if not hri else b"\x1d\x48\x02")  # GS H — sin HRI / debajo
+        + b"\x1d\x6b\x49"  # GS k 73 (CODE128)
+        + bytes([len(payload)])
+        + payload
+    )
+
+
+def build_vale_ticket_bytes(vale, *, company_name=None, currency_code=None, paper_width=58, codepage="cp850"):
+    width = 32 if int(paper_width or 58) <= 58 else 42
+    amount = format_vale_amount(vale["monto"], currency_code)
+    issued = vale.get("fecha_emision") or vale.get("validez_desde")
+    valid_from = vale.get("validez_desde")
+    valid_to = vale.get("validez_hasta")
+
+    def fmt_date(value):
+        if hasattr(value, "strftime"):
+            return value.strftime("%d/%m/%Y")
+        return str(value or "-")
+
+    out = []
+    out.extend(_ticket_wrap(company_name or "NAWA", width))
+    out.append(_ticket_center("VALE DE COMPRAS", width))
+    out.append("-" * width)
+    out.extend(_ticket_wrap("Tipo: compras propios", width))
+    out.extend(_ticket_wrap(f"Beneficiario: {vale.get('beneficiario') or VALE_BENEFICIARIO_DEFAULT}", width))
+    out.append(_ticket_row("Monto", amount, width))
+    out.extend(_ticket_wrap(f"Emision: {fmt_date(issued)}", width))
+    out.extend(_ticket_wrap(f"Valido: {fmt_date(valid_from)} a {fmt_date(valid_to)}", width))
+    out.append("")
+    text = ticket_escpos_header(codepage) + encode_ticket_text("\r\n".join(out) + "\r\n", codepage)
+    barcode = escpos_code128_bytes(vale["numero"], hri=False)
+    return text + barcode + b"\n\n\n\x1d\x56\x00"
+
+
+def build_vale_ticket_payload(vale, company_name=None, currency_symbol=None):
+    return {
+        "vale_id": vale["id"],
+        "numero": vale["numero"],
+        "payload": build_vale_ticket_bytes(
+            vale, company_name=company_name, currency_code=currency_symbol
+        ),
+    }
+
+
 DNIT_HEADER_FIELDS = {
     "nombres": "Nombres del contribuyente",
     "representante": "Apellidos y nombres del representante legal",
@@ -4413,6 +4623,15 @@ def article_options():
                                SELECT id,nombre,documento,tipo_documento FROM clientes
                                WHERE activo AND tipo_documento='RUC' ORDER BY nombre,id""")
                                if valid_occasional_customer(customer)],
+                           vale_options=sale_options_for_vales(),
+                           article_group_choices=rows(
+                               "SELECT id,codigo || ' · ' || descripcion AS nombre FROM grupos_articulos "
+                               "WHERE activo OR id=%s ORDER BY codigo,id",
+                               (sale_options_for_vales()["grupo_vales"],)),
+                           issuer_group_choices=rows(
+                               "SELECT id,codigo || ' · ' || descripcion AS nombre FROM grupos_clientes "
+                               "WHERE activo OR id=%s ORDER BY codigo,id",
+                               (sale_options_for_vales()["grupo_emisores"],)),
                            invoice_mode=invoice_options.get("venta_modalidad_fiscal"), invoice_options=invoice_options,
                            scale_config_installed=scale_config_scope_installed(),
                            scale_config_scope=sale_scale_config_scope(),
@@ -4462,6 +4681,20 @@ def save_general_options(selected, types):
         customer = one("SELECT documento,tipo_documento FROM clientes WHERE id=%s AND activo", occasional_id)
         if not valid_occasional_customer(customer):
             raise ValueError("Seleccioná un cliente ocasional activo con RUC válido.")
+
+    ensure_vales_schema(g.db)
+    grupo_vales = request.form.get("venta_grupo_vales_compras", type=int)
+    if field("venta_grupo_vales_compras"):
+        if not one("SELECT 1 FROM grupos_articulos WHERE id=%s AND activo", grupo_vales):
+            raise ValueError("Seleccioná un grupo de artículos activo para vales de compras.")
+    else:
+        grupo_vales = None
+    grupo_emisores = request.form.get("venta_grupo_emisores_vales", type=int)
+    if field("venta_grupo_emisores_vales"):
+        if not one("SELECT 1 FROM grupos_clientes WHERE id=%s AND activo", grupo_emisores):
+            raise ValueError("Seleccioná un grupo de clientes activo para emisores de vales.")
+    else:
+        grupo_emisores = None
 
     classifications = {key: request.form.get(key, type=int) for key in ARTICLE_TYPE_OPTIONS}
     active = {row["id"] for row in types if row["activo"]}
@@ -4550,6 +4783,8 @@ def save_general_options(selected, types):
         venta_domicilio_fiscal=field("venta_domicilio_fiscal"),
         venta_genera_cdc=generate_cdc,
         venta_cliente_ocasional=occasional_id,
+        venta_grupo_vales_compras=grupo_vales,
+        venta_grupo_emisores_vales=grupo_emisores,
         venta_copias=copies,
         venta_papel=paper_model,
         venta_imprime_actividades=activity_print,
@@ -6390,6 +6625,22 @@ def article_search():
     if scope == "notas":
         for article in found:
             article["iva"] = str(article["iva"])
+    if scope == "ventas" and found:
+        grupo_vales = sale_options_for_vales()["grupo_vales"]
+        if grupo_vales:
+            vale_ids = {
+                row["id"]
+                for row in rows(
+                    "SELECT id FROM articulos WHERE empresa_id=%s AND id=ANY(%s) AND grupo=%s",
+                    g.user["empresa"],
+                    [article["id"] for article in found],
+                    grupo_vales,
+                )
+            }
+            for article in found:
+                if article["id"] in vale_ids:
+                    article["vale_compras"] = True
+                    article["decimales_cantidad"] = 0
     response = make_response({"articulos": found, "precios": article_prices([a["id"] for a in found])
                               if scope == "ventas" else []})
     response.headers["Cache-Control"] = "no-store"
@@ -7104,6 +7355,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
         discount_percentages = []
         rules = sale_discounts(request.form.getlist("articulo", type=int), issue_date, selling_order) if kind == "Venta" else {}
         prepared = []
+        prepared_vale_beneficiaries = []
         order_lines = {r["id"]: r for r in rows("SELECT * FROM orden_compra_avance WHERE orden=%s", order["id"])} if order else {}
         linked_lines = request.form.getlist("orden_compra_linea") if order else []
         claimed = {}
@@ -7157,11 +7409,33 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             purchase_tax_rates = request.form.getlist("iva_compra") if purchase_centers is not None else None
             if purchase_centers is not None and not len(purchase_centers)==len(purchase_tax_rates)==len(request.form.getlist("articulo")):
                 raise ValueError("Volvé a abrir la factura para cargar el detalle contable.")
+            vale_opts = sale_options_for_vales() if kind == "Venta" else {"grupo_vales": None}
+            vale_beneficiaries = request.form.getlist("vale_beneficiario") if kind == "Venta" else []
             for idx,(article,quantity,cost) in enumerate(line_sets("articulo","cantidad","costo")):
                 if not article and not quantity and not cost:
                     continue
                 a = required(one("SELECT * FROM articulos WHERE id=%s AND (activo OR NOT %s)",article,quick),"Seleccioná un artículo.")
                 barcodes[(False, a["id"])] = previous_barcodes.get(a["id"], a["barras"])
+                is_vale_line = bool(
+                    kind == "Venta" and vale_opts["grupo_vales"] and a.get("grupo") == vale_opts["grupo_vales"]
+                )
+                if is_vale_line:
+                    occasional_id = occasional_sale_customer()
+                    if not client_id or (occasional_id and str(client_id) == str(occasional_id)):
+                        raise ValueError(
+                            "No se pueden vender vales de compras a Consumidor final. "
+                            "Seleccioná un cliente identificado."
+                        )
+                    beneficiary = (
+                        vale_beneficiaries[idx].strip()
+                        if idx < len(vale_beneficiaries) and vale_beneficiaries[idx]
+                        else VALE_BENEFICIARIO_DEFAULT
+                    )
+                    if not beneficiary:
+                        raise ValueError("Ingresá el beneficiario del vale.")
+                    prepared_vale_beneficiaries.append(beneficiary)
+                else:
+                    prepared_vale_beneficiaries.append(None)
                 order_line = order_lines.get(int(linked_lines[idx] or 0)) if order else None
                 if order and (not order_line or order_line["articulo"] != a["id"]):
                     raise ValueError("La línea debe corresponder al artículo de la orden.")
@@ -7182,6 +7456,10 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                 if selling_order:
                     sale_order_units.append(unit)
                 qty = money(quantity,unit_places(unit))
+                if is_vale_line and qty != qty.to_integral_value():
+                    raise ValueError(
+                        f"{a['nombre']}: los artículos de vales de compras solo admiten cantidades enteras."
+                    )
                 if order_line:
                     key = order_line["id"]
                     claimed[key] = claimed.get(key,0) + qty
@@ -7498,6 +7776,12 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                     purchase_line_accounts[index],line["id"])
             if supplier_note and nc_details[index][1]:
                 sql("UPDATE documento_articulos SET descuento_comercial_nc=true WHERE id=%s",line["id"])
+            if kind == "Venta" and index < len(prepared_vale_beneficiaries) and prepared_vale_beneficiaries[index]:
+                sql(
+                    "UPDATE documento_articulos SET vale_beneficiario=%s WHERE id=%s",
+                    prepared_vale_beneficiaries[index],
+                    line["id"],
+                )
             if l[-1] and kind != "Compra" and not draft_sale:
                 stock_changes.append((l[0], line["id"], l[4], index + 1, l[2], l[3]))
         for article, line_id, quantity, number, code, name in sorted(stock_changes):
@@ -8763,10 +9047,36 @@ def silent_print_sale_ticket(item):
         printed_activities=invoice_activities_for_print(settings) or "",
         total_words=importe_en_letras(doc["total"], doc["moneda_codigo"], doc["moneda_decimales"]),
         copies=settings.get("venta_copias") or 1)
+    if doc["tipo"] == "Venta":
+        print_sale_vale_tickets(doc, paper_width=paper_width, printer_name=printer)
     sql("""UPDATE documentos SET impresiones=impresiones+1,impreso_en=now(),impreso_por=%s
            WHERE id=%s""", g.user["id"], item)
     g.db.commit()
     return printer
+
+
+def print_sale_vale_tickets(doc, *, paper_width=58, printer_name=None):
+    """Imprime un ticket por cada vale emitido desde la factura (barcode sin número en texto)."""
+    vales = load_vales_for_sale(g.db, doc["id"])
+    if not vales:
+        return
+    company = (doc.get("copia_ticket") or {}).get("empresa") or "NAWA"
+    currency = doc.get("moneda_codigo") or ""
+    codepage = sale_computer_ticket_codepage(doc)
+    printer = printer_name or sale_computer_printer_name(doc)
+    for vale in vales:
+        payload = build_vale_ticket_bytes(
+            vale,
+            company_name=company,
+            currency_code=currency,
+            paper_width=paper_width,
+            codepage=codepage,
+        )
+        windows_printer.print_raw(
+            payload,
+            printer_name=printer,
+            document_title=f"Vale {vale['numero']}",
+        )
 
 
 def maybe_silent_print_after_sale(item):
@@ -8945,7 +9255,17 @@ def approve_issued_document(item, from_pos=False):
                 post_direct_sale_cost(item)
             mark_sale_journal_generated(item, True)
     doc = one("""UPDATE documentos SET aprobado=true WHERE id=%s
-                 RETURNING tipo, numero_legal, emision, copia_ticket, sifen_cdc, sifen_estado""", item)
+                 RETURNING id, tipo, numero, numero_legal, emision, copia_ticket, sifen_cdc, sifen_estado,
+                           cliente, moneda, sucursal, caja_emision""", item)
+    if doc["tipo"] == "Venta":
+        existing = load_vales_for_sale(g.db, item)
+        if not existing:
+            lines = rows(
+                "SELECT articulo, cantidad, precio, vale_beneficiario FROM documento_articulos "
+                "WHERE documento=%s ORDER BY id",
+                item,
+            )
+            emit_vales_compras_propios(g.db, doc, lines)
     if doc["tipo"] not in ("Venta", "Nota de crédito"):
         return
     settings = sale_print_options()

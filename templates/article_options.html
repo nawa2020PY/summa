@@ -257,6 +257,24 @@
             {% endfor %}
           </select>
         </label>
+        <label>Grupo de artículos · Vales de compras
+          <select name="venta_grupo_vales_compras">
+            <option value="">Sin grupo (no emite vales)</option>
+            {% for group in article_group_choices %}
+              <option value="{{ group.id }}"{% if vale_options.grupo_vales == group.id %} selected{% endif %}>{{ group.nombre }}</option>
+            {% endfor %}
+          </select>
+          <small>Al aprobar una factura con artículos de este grupo se emite un vale propio por cada unidad.</small>
+        </label>
+        <label>Grupo de clientes · Emisores de vales
+          <select name="venta_grupo_emisores_vales">
+            <option value="">Sin grupo</option>
+            {% for group in issuer_group_choices %}
+              <option value="{{ group.id }}"{% if vale_options.grupo_emisores == group.id %} selected{% endif %}>{{ group.nombre }}</option>
+            {% endfor %}
+          </select>
+          <small>Clientes de este grupo actúan como emisores/asociaciones de vales de terceros.</small>
+        </label>
         {% if not g.company_parameters %}
         <label class="sale-economic-activities">Actividades económicas
           <textarea name="venta_actividad_economica" rows="4" aria-describedby="activity-format">{{ invoice_options.get('venta_actividad_economica') or '' }}</textarea>

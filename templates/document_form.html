@@ -387,7 +387,7 @@
     <td><button type="button" class="row-action edit-record remove" aria-label="Quitar artículo" title="Quitar artículo">⌫</button></td>
 </tr></template>
 {% else %}
-<template id="articles-row"><div class="line article{% if not quick %} entry-line{% endif %}" {% if not quick %}data-article-picker{% endif %}>{% if quick %}<span class="pos-line-code"></span><span class="pos-line-name"></span><span class="pos-line-barcode"></span><span class="pos-line-unit"></span>{% endif %}{% if quick %}<input type="hidden" name="articulo" hidden>{% else %}{{article_columns(show_barcode=tabbed_details)}}{% endif %}
+<template id="articles-row"><div class="line article{% if not quick %} entry-line{% endif %}" {% if not quick %}data-article-picker{% endif %}>{% if quick %}<span class="pos-line-code"></span><span class="pos-line-name"></span><span class="pos-line-barcode"></span><span class="pos-line-unit"></span>{% endif %}{% if quick %}<input type="hidden" name="articulo" hidden><input type="hidden" name="vale_beneficiario" value="">{% else %}{{article_columns(show_barcode=tabbed_details)}}{% endif %}
 {% if order %}<input type="hidden" name="orden_compra_linea">{% endif %}<label><input aria-label="Cantidad" type="number" min=".001" step=".001" name="cantidad"></label><label><input aria-label="Precio unitario" name="costo" type="number" min="0" step="1" {% if kind!='Compra' %}readonly{% endif %}></label>
 {% if kind == "Compra" %}<output class="purchase-line-total" aria-label="Total de la fila"></output>{% endif %}
 {% if quick %}<output class="pos-line-discount"></output><output class="pos-line-total"></output>{% elif tabbed_sale %}<output class="sale-line-discount" aria-label="Porcentaje de descuento"></output><output class="sale-line-total" aria-label="Total de la fila"></output>{% endif %}{% if not viewing %}<button type="button" class="row-action edit-record remove" aria-label="Quitar artículo" title="Quitar artículo">⌫</button>{% endif %}</div></template>
@@ -543,6 +543,20 @@
         <button type="submit" value="accept">Eliminar</button>
     </form>
 </dialog>
+<dialog id="pos-vale-beneficiario" class="approval-dialog" aria-labelledby="pos-vale-beneficiario-title"
+        data-default-beneficiario="Innominado (Confirma antes de usar)"
+        data-occasional-client="{{ defaults.cliente_ocasional or '' }}">
+    <h2 id="pos-vale-beneficiario-title">Beneficiario del Vale</h2>
+    <p id="pos-vale-beneficiario-hint">Indicá a nombre de quién se emite el vale.</p>
+    <p id="pos-vale-beneficiario-status" class="pos-payment-alert" role="status" hidden></p>
+    <form method="dialog" id="pos-vale-beneficiario-form">
+        <label>Beneficiario
+            <input id="pos-vale-beneficiario-input" type="text" maxlength="120" autocomplete="off" required>
+        </label>
+        <button type="submit" class="secondary" value="cancel" formnovalidate>Cancelar</button>
+        <button type="submit" value="accept" id="pos-vale-beneficiario-accept">Confirmar</button>
+    </form>
+</dialog>
 {% endif %}
 {% if quick %}
 <dialog id="customer-search" data-url="{{url_for('pos_customers')}}" aria-labelledby="customer-search-title">
@@ -644,5 +658,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.34.1')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.34.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.35.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.34.0')}}" defer></script>{% endif %}
 {% endblock %}

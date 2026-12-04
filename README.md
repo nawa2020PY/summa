@@ -1132,3 +1132,24 @@ También podés fijar la cantidad antes del artículo con `*`:
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-config-balanza
 ```
+
+## Vales de compras propios
+
+Primera versión: emisión de **vales de compras propios** al aprobar una factura
+con artículos del grupo configurado.
+
+1. Creá un **grupo de artículos** para las tarjetas/vales (Catálogos → Grupos de artículos).
+2. En **Opciones Generales → Ventas** elegí:
+   - **Grupo de artículos · Vales de compras**
+   - **Grupo de clientes · Emisores de vales** (para vales de terceros, a futuro)
+3. Asigná ese grupo a los artículos-vale.
+4. En el **POS**, al cargar un artículo de ese grupo:
+   - no se permite **Consumidor final**
+   - se pide el **beneficiario** (por defecto `Innominado (Confirma antes de usar)`)
+5. Al **aprobar** la factura se emite **1 vale por cada unidad**, con monto = precio unitario.
+6. Al imprimir el ticket POS se imprime **un ticket por vale** (beneficiario, fechas, monto y
+   código de barras del número interno **sin** mostrar el número en texto).
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-vales-compras
+```

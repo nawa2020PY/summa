@@ -358,7 +358,7 @@
                 if (article) {
                     const qty = resolveArticleQuantity(article);
                     if (qty == null) return;
-                    addArticle(article, qty);
+                    await addArticle(article, qty);
                 } else {
                     if (pendingQuantity != null) {
                         clearPendingQuantity('No se encontró un artículo activo con ese código. Se limpió la cantidad pendiente.');
@@ -378,7 +378,60 @@
         });
     }
 
-    function addArticle(article, quantityToAdd = 1) {
+    const valeDialog = document.getElementById('pos-vale-beneficiario');
+    const valeInput = document.getElementById('pos-vale-beneficiario-input');
+    const valeStatus = document.getElementById('pos-vale-beneficiario-status');
+    const VALE_DEFAULT = valeDialog?.dataset.defaultBeneficiario
+        || 'Innominado (Confirma antes de usar)';
+
+    function isOccasionalCustomer() {
+        const occasional = valeDialog?.dataset.occasionalClient || '';
+        const current = customers.value || '';
+        return !current || (occasional && current === occasional);
+    }
+
+    function askValeBeneficiary() {
+        if (!valeDialog || !valeInput) {
+            return Promise.resolve(VALE_DEFAULT);
+        }
+        valeStatus.hidden = true;
+        valeStatus.textContent = '';
+        valeInput.value = VALE_DEFAULT;
+        return new Promise(resolve => {
+            const onClose = () => {
+                valeDialog.removeEventListener('close', onClose);
+                if (valeDialog.returnValue === 'accept') {
+                    const value = (valeInput.value || '').trim() || VALE_DEFAULT;
+                    resolve(value);
+                } else {
+                    resolve(null);
+                }
+            };
+            valeDialog.addEventListener('close', onClose);
+            if (!valeDialog.open) valeDialog.showModal();
+            valeInput.focus();
+            valeInput.select();
+        });
+    }
+
+    async function addArticle(article, quantityToAdd = 1) {
+        let beneficiary = null;
+        if (article.vale_compras) {
+            if (isOccasionalCustomer()) {
+                const message = 'No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.';
+                scanStatus.textContent = message;
+                scanStatus.classList.add('pos-payment-alert');
+                showSaleError(message);
+                return;
+            }
+            scanStatus.classList.remove('pos-payment-alert');
+            beneficiary = await askValeBeneficiary();
+            if (beneficiary == null) {
+                scanStatus.textContent = 'Venta de vale cancelada.';
+                focusArticleField();
+                return;
+            }
+        }
         const rows = Array.from(pos.querySelectorAll('#articles .article'));
         let row = rows.find(entry => entry.querySelector('[name="articulo"]').value === String(article.id));
         if (!row) {
@@ -394,32 +447,38 @@
         }
         const articleField = row.querySelector('[name="articulo"]');
         const quantity = row.querySelector('[name="cantidad"]');
-        const places = article.decimales_cantidad ?? 3;
+        const places = article.vale_compras ? 0 : (article.decimales_cantidad ?? 3);
         const added = Number(quantityToAdd);
         const next = (Number(quantity.value) || 0) + (Number.isFinite(added) && added > 0 ? added : 1);
-        quantity.value = String(next.toFixed(places));
+        quantity.value = String(places <= 0 ? Math.round(next) : next.toFixed(places));
         if (article.balanza_codigo) {
             article = {...article, barras: article.balanza_codigo};
         }
         articlePicker.assign(articleField, article);
+        const beneficiaryField = row.querySelector('[name="vale_beneficiario"]');
+        if (beneficiaryField) {
+            beneficiaryField.value = article.vale_compras ? (beneficiary || VALE_DEFAULT) : '';
+        }
         const mode = article.balanza_tipo === 'peso' ? 'peso'
             : article.balanza_tipo === 'importe' ? 'importe' : null;
         const detail = mode
             ? ` · Balanza ${mode}` + (article.balanza_importe ? ` ${article.balanza_importe}` : '')
             : '';
+        const valeDetail = article.vale_compras ? ` · Vale: ${beneficiary || VALE_DEFAULT}` : '';
+        scanStatus.classList.remove('pos-payment-alert');
         scanStatus.textContent = (row.dataset.articleError || article.codigo + ' · ' + article.nombre
-            + ' · Cantidad ' + formatQty(quantity.value) + detail);
+            + ' · Cantidad ' + formatQty(quantity.value) + detail + valeDetail);
     }
 
     function openArticles() {
-        articlePicker.open(article => {
+        articlePicker.open(async article => {
             scan.value = '';
             const qty = resolveArticleQuantity(article);
             if (qty == null) {
                 focusArticleField();
                 return;
             }
-            addArticle(article, qty);
+            await addArticle(article, qty);
             focusArticleField();
         }, scan);
     }
