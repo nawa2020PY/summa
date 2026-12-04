@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel" aria-labelledby="vales-title">
+<header class="records-heading"><h1 id="vales-title">Vales</h1></header>
+<form class="records-toolbar" method="get" aria-label="Filtros de vales">
+    <div class="record-filters">
+        <label>Buscar
+            <input type="search" name="q" value="{{ q }}" maxlength="80" placeholder="Número, beneficiario, cliente o factura">
+        </label>
+        <label>Tipo
+            <select name="tipo">
+                <option value="">Todos</option>
+                {% for key in tipos %}
+                <option value="{{ key }}"{% if tipo == key %} selected{% endif %}>{{ tipo_labels[key] }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>Estado
+            <select name="estado">
+                <option value="">Todos</option>
+                {% for value in estados %}
+                <option value="{{ value }}"{% if estado == value %} selected{% endif %}>{{ value }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="button secondary">Filtrar</button>
+        <a class="button secondary" href="{{ url_for('purchase_vouchers') }}">Limpiar</a>
+    </div>
+</form>
+<div class="records-scroll"><table class="records-table">
+<thead>
+<tr>
+    <th>Número</th>
+    <th>Fecha</th>
+    <th>Tipo</th>
+    <th>Estado</th>
+    <th>Beneficiario</th>
+    <th>Cliente</th>
+    <th>Monto</th>
+    <th>Válido hasta</th>
+    <th>Factura origen</th>
+    <th scope="col" class="record-actions">Acciones</th>
+</tr>
+</thead>
+<tbody>
+{% for r in records %}
+<tr>
+    <td>{{ r.numero }}</td>
+    <td>{{ r.fecha_emision.strftime('%d/%m/%Y') if r.fecha_emision else '—' }}</td>
+    <td>{{ tipo_labels.get(r.tipo, r.tipo) }}</td>
+    <td>{{ r.estado }}</td>
+    <td>{{ r.beneficiario }}</td>
+    <td>{{ r.cliente_nombre or '—' }}</td>
+    <td>{{ r.monto|amount(r.moneda_codigo) }}</td>
+    <td>{{ r.validez_hasta.strftime('%d/%m/%Y') if r.validez_hasta else '—' }}</td>
+    <td>{% if r.origen_documento %}<a href="{{ url_for('document_view', item=r.origen_documento) }}">{{ r.factura_numero or r.origen_numero_interno or r.origen_documento }}</a>{% else %}—{% endif %}</td>
+    <td class="record-actions">
+        <a class="row-action view-record" href="{{ url_for('purchase_voucher', item=r.id) }}" aria-label="Ver vale" title="Ver vale"><span aria-hidden="true">◉</span></a>
+    </td>
+</tr>
+{% else %}
+<tr><td colspan="10">Sin vales registrados.</td></tr>
+{% endfor %}
+</tbody>
+</table></div>
+</section>
+{% endblock %}

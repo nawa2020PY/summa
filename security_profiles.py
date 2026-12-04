@@ -25,8 +25,8 @@ MASTER_ACTIONS = ("ver","crear","editar","borrar")
 RECORDS = {
     "ventas": {"recibos_venta":"Recibos de Venta","canales_venta":"Canales de venta","pos":"Nueva Venta / POS",
                "ventas":"Facturas de Venta","ordenes_venta":"Órdenes de Venta","notas":"Notas de Crédito de Venta",
-               "clientes":"Clientes","grupos_clientes":"Grupos de Clientes","listas_precios":"Listas de Precios",
-               "precios":"Precios","descuentos":"Descuentos"},
+               "vales":"Vales","clientes":"Clientes","grupos_clientes":"Grupos de Clientes",
+               "listas_precios":"Listas de Precios","precios":"Precios","descuentos":"Descuentos"},
     "cajas": {"mi_caja":"Mi Caja","movimientos_caja":"Movimientos de Caja","sesiones":"Historial de Turnos"},
     "stock": {"articulos":"Artículos","stock":"Existencias","costos_articulos":"Costo de Artículos",
               "entradas_stock":"Entradas de Stock","salidas_stock":"Salidas de Stock","traslados_stock":"Traslados de Stock",
@@ -49,7 +49,7 @@ RECORDS = {
                       "medios_sucursal":"Medios por Sucursal","terminos_pago":"Términos de Pago"},
 }
 TRANSACTIONS = set("recibos_venta ventas ordenes_venta notas entradas_stock salidas_stock traslados_stock conteos cierre_stock ordenes_compra compras solicitudes_nc chequeras movimientos_financieros depositos_bancarios conciliaciones_bancarias cambio_divisas asientos_contables cierres_contables".split())
-READ_ONLY = {"mi_caja","movimientos_caja","sesiones","stock","costos_articulos","movimientos_stock"}
+READ_ONLY = {"mi_caja","movimientos_caja","sesiones","stock","costos_articulos","movimientos_stock","vales"}
 
 
 def configure_catalog(accounting, plans):
@@ -103,6 +103,7 @@ RECORD_ENDPOINTS = {
     "currency_exchange_list":"cambio_divisas", "currency_exchange_new":"cambio_divisas", "exchange_quote":"cambio_divisas",
     "sales_receipts":"recibos_venta", "sales_receipt":"recibos_venta", "sales_receipt_data":"recibos_venta",
     "sales_receipt_print":"recibos_venta",
+    "purchase_vouchers":"vales", "purchase_voucher":"vales",
 }
 SECTION_ENDPOINTS = {"listing","blank_record","inventory_view","invoice_rate_preview","document_new","stock_document",
                      "confirm_sale_print"}

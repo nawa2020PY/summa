@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block body %}
+<section class="records-panel" aria-labelledby="vale-title">
+<header class="records-heading">
+    <h1 id="vale-title">Vale {{ vale.numero }}</h1>
+    <a class="button secondary" href="{{ url_for('purchase_vouchers') }}">« Volver a la lista</a>
+</header>
+<div class="grid">
+    <label>Número<input value="{{ vale.numero }}" readonly></label>
+    <label>Tipo<input value="{{ tipo_label }}" readonly></label>
+    <label>Estado<input value="{{ vale.estado }}" readonly></label>
+    <label>Fecha de emisión<input value="{{ vale.fecha_emision.strftime('%d/%m/%Y') if vale.fecha_emision else '' }}" readonly></label>
+    <label>Validez desde<input value="{{ vale.validez_desde.strftime('%d/%m/%Y') if vale.validez_desde else '' }}" readonly></label>
+    <label>Validez hasta<input value="{{ vale.validez_hasta.strftime('%d/%m/%Y') if vale.validez_hasta else '' }}" readonly></label>
+    <label>Monto<input value="{{ vale.monto|amount(vale.moneda_codigo) }}" readonly></label>
+    <label>Moneda<input value="{{ vale.moneda_codigo }}" readonly></label>
+    <label>Beneficiario<input value="{{ vale.beneficiario }}" readonly></label>
+    <label>Cliente<input value="{{ vale.cliente_nombre or '—' }}" readonly></label>
+    <label>Emisor<input value="{{ vale.emisor_nombre or '—' }}" readonly></label>
+    <label>Artículo<input value="{% if vale.articulo_codigo %}{{ vale.articulo_codigo }} · {{ vale.articulo_nombre }}{% else %}—{% endif %}" readonly></label>
+    <label>Sucursal<input value="{{ vale.sucursal_nombre or '—' }}" readonly></label>
+    <label>Origen<input value="{{ vale.origen_tipo or '—' }}" readonly></label>
+    <label>Factura origen
+        {% if vale.origen_documento %}
+        <a href="{{ url_for('document_view', item=vale.origen_documento) }}">{{ vale.factura_numero or vale.origen_numero_interno or vale.origen_documento }}</a>
+        {% else %}
+        <input value="—" readonly>
+        {% endif %}
+    </label>
+</div>
+</section>
+{% endblock %}

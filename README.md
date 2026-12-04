@@ -1150,6 +1150,9 @@ con artículos del grupo configurado.
 6. Al imprimir el ticket POS se imprime **un ticket por vale** (beneficiario, fechas, monto y
    código de barras del número interno **sin** mostrar el número en texto).
 
+En el menú **Ventas → Vales** está el listado de registros emitidos (consulta:
+número, tipo, estado, beneficiario, monto, vigencia y factura origen).
+
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-vales-compras
 ```

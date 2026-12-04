@@ -673,6 +673,8 @@ def can_list(section):
         return False
     if section == "conciliaciones_bancarias" and not g.get("bank_reconciliations"):
         return False
+    if section == "vales" and not vales_schema_installed():
+        return False
     if section in FINANCE_MASTERS and (not g.get("finance_masters") or not is_admin()):
         return False
     if section in ARTICLE_GROUP_CATALOGS and not g.get("article_options"):
@@ -4314,6 +4316,12 @@ def valid_occasional_customer(customer):
 
 
 VALE_TIPOS = ("compras_propios", "compras_terceros", "descuentos")
+VALE_TIPO_LABELS = {
+    "compras_propios": "Compras propios",
+    "compras_terceros": "Compras de terceros",
+    "descuentos": "Descuentos",
+}
+VALE_ESTADOS = ("Registrado", "Emitido", "Canjeado", "Anulado")
 VALE_BENEFICIARIO_DEFAULT = "Innominado (Confirma antes de usar)"
 VALE_VALIDEZ_DIAS = 30
 
@@ -4324,17 +4332,24 @@ def ensure_vales_schema(db):
 
 def vales_schema_installed():
     if "vales_schema_installed" not in g:
-        g.vales_schema_installed = bool(g.get("article_options") and one("""SELECT EXISTS (
+        g.vales_schema_installed = bool(one(
+            "SELECT to_regclass('public.vales') IS NOT NULL AS instalada")["instalada"])
+    return g.vales_schema_installed
+
+
+def vale_options_installed():
+    if "vale_options_installed" not in g:
+        g.vale_options_installed = bool(g.get("article_options") and one("""SELECT EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema='public' AND table_name='opciones'
               AND column_name='venta_grupo_vales_compras') AS instalada""")["instalada"])
-    return g.vales_schema_installed
+    return g.vale_options_installed
 
 
 def sale_options_for_vales(db=None):
     if not g.article_options:
         return {"grupo_vales": None, "grupo_emisores": None}
-    if not vales_schema_installed():
+    if not vale_options_installed():
         return {"grupo_vales": None, "grupo_emisores": None}
     query = (
         "SELECT venta_grupo_vales_compras AS grupo_vales, "
@@ -4513,6 +4528,87 @@ def build_vale_ticket_payload(vale, company_name=None, currency_symbol=None):
             vale, company_name=company_name, currency_code=currency_symbol
         ),
     }
+
+
+@app.get("/vales")
+def purchase_vouchers():
+    if not can_list("vales"):
+        abort(403)
+    ensure_vales_schema(g.db)
+    q = (request.args.get("q") or "").strip()
+    tipo = field("tipo")
+    estado = field("estado")
+    params = [g.user["empresa"]]
+    query = """SELECT v.id, v.numero, v.tipo, v.estado, v.fecha_emision, v.validez_desde, v.validez_hasta,
+                      v.monto, v.beneficiario, v.origen_documento, v.origen_numero_interno,
+                      m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
+                      coalesce(d.numero_legal, d.numero::text) AS factura_numero
+               FROM vales v
+               JOIN monedas m ON m.id=v.moneda
+               LEFT JOIN clientes c ON c.id=v.cliente
+               LEFT JOIN documentos d ON d.id=v.origen_documento
+               WHERE v.empresa_id=%s"""
+    if tipo in VALE_TIPOS:
+        query += " AND v.tipo=%s"
+        params.append(tipo)
+    if estado in VALE_ESTADOS:
+        query += " AND v.estado=%s"
+        params.append(estado)
+    if q:
+        pattern = "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        query += (
+            " AND (v.beneficiario ILIKE %s ESCAPE '!' OR cast(v.numero AS text) ILIKE %s ESCAPE '!' "
+            "OR coalesce(c.nombre,'') ILIKE %s ESCAPE '!' "
+            "OR coalesce(v.origen_numero_interno,'') ILIKE %s ESCAPE '!')"
+        )
+        params.extend([pattern, pattern, pattern, pattern])
+    if not is_admin():
+        query += " AND (v.sucursal=%s OR v.sucursal IS NULL)"
+        params.append(g.user["sucursal"])
+    query += " ORDER BY v.numero DESC LIMIT 500"
+    records = rows(query, *params)
+    return render_template(
+        "vales.html",
+        records=records,
+        tipo_labels=VALE_TIPO_LABELS,
+        estados=VALE_ESTADOS,
+        tipos=VALE_TIPOS,
+        q=q,
+        tipo=tipo if tipo in VALE_TIPOS else "",
+        estado=estado if estado in VALE_ESTADOS else "",
+    )
+
+
+@app.get("/vales/<int:item>")
+def purchase_voucher(item):
+    if not can_list("vales"):
+        abort(403)
+    ensure_vales_schema(g.db)
+    vale = one(
+        """SELECT v.*, m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
+                  e.nombre AS emisor_nombre, a.codigo AS articulo_codigo, a.nombre AS articulo_nombre,
+                  s.nombre AS sucursal_nombre,
+                  coalesce(d.numero_legal, d.numero::text) AS factura_numero
+           FROM vales v
+           JOIN monedas m ON m.id=v.moneda
+           LEFT JOIN clientes c ON c.id=v.cliente
+           LEFT JOIN clientes e ON e.id=v.emisor
+           LEFT JOIN articulos a ON a.id=v.articulo
+           LEFT JOIN sucursales s ON s.id=v.sucursal
+           LEFT JOIN documentos d ON d.id=v.origen_documento
+           WHERE v.empresa_id=%s AND v.id=%s""",
+        g.user["empresa"],
+        item,
+    )
+    if not vale:
+        abort(404)
+    if not is_admin() and vale.get("sucursal") and vale["sucursal"] != g.user["sucursal"]:
+        abort(403)
+    return render_template(
+        "vale.html",
+        vale=vale,
+        tipo_label=VALE_TIPO_LABELS.get(vale["tipo"], vale["tipo"]),
+    )
 
 
 DNIT_HEADER_FIELDS = {

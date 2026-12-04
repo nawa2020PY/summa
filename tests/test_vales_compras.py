@@ -61,6 +61,17 @@ class ValesComprasUnitTest(unittest.TestCase):
         self.assertIn("venta_grupo_vales_compras", page)
         self.assertIn("venta_grupo_emisores_vales", page)
 
+    def test_listado_vales_en_menu_y_plantillas(self):
+        root = Path(application.__file__).resolve().parent
+        menu = (root / "templates/base.html").read_text(encoding="utf-8")
+        self.assertIn("purchase_vouchers", menu)
+        self.assertIn(">Vales<", menu)
+        listing = (root / "templates/vales.html").read_text(encoding="utf-8")
+        self.assertIn("Beneficiario", listing)
+        self.assertIn("Factura origen", listing)
+        detail = (root / "templates/vale.html").read_text(encoding="utf-8")
+        self.assertIn("Volver a la lista", detail)
+
 
 class ValesComprasDbTest(unittest.TestCase):
     def setUp(self):

@@ -71,6 +71,7 @@
             {% if g.sales_channels %}{{ nav_link("canales_venta","Canales de venta","▤") }}{% endif %}
             {% if can_list('pos') %}<a href="{{url_for('quick_sale')}}" data-open-pos {% if request.endpoint=='quick_sale' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">+</span>Nueva Venta / POS</a>{% endif %}
             {{nav_link('ventas','Facturas de Venta','▤')}}
+            {% if can_list('vales') %}<a href="{{ url_for('purchase_vouchers') }}" {% if request.endpoint in ['purchase_vouchers','purchase_voucher'] %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▤</span>Vales</a>{% endif %}
             {% if can_list('ordenes_venta') %}{{nav_link('ordenes_venta','Órdenes de Venta','▤')}}{% endif %}
             {% if can_list('clientes') %}{{nav_link('clientes','Clientes','◉')}}{% endif %}
             {% if g.article_options and can_list('grupos_clientes') %}{{nav_link('grupos_clientes','Grupos de Clientes','≡')}}{% endif %}
