@@ -444,7 +444,7 @@
         const isVale = isValeComprasArticle(article);
         if (isVale) {
             if (isOccasionalCustomer()) {
-                const message = 'Para vender un vale de compras primero seleccioná un cliente identificado (no Consumidor final). Después se pedirá el beneficiario.';
+                const message = 'No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.';
                 scanStatus.textContent = message;
                 scanStatus.classList.add('pos-payment-alert');
                 showSaleError(message);

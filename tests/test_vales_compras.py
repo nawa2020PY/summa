@@ -98,15 +98,25 @@ class ValesComprasStaticTest(unittest.TestCase):
         script = (ROOT / "static/pos.js").read_text(encoding="utf-8")
         self.assertIn("askValeBeneficiary", script)
         self.assertIn("isValeComprasArticle", script)
+        self.assertIn("isOccasionalCustomer", script)
         self.assertIn("vale_compras", script)
         self.assertIn("VALE_DEFAULT", script)
         self.assertIn("VALE_GRUPO", script)
         self.assertIn("Innominado (Confirma antes de usar)", script)
         self.assertIn("showModal", script)
-        self.assertIn("cliente identificado", script)
-        self.assertIn("Consumidor final", script)
-        # Preload del default al abrir el diálogo
+        # Regla confirmada: no vender vale a Consumidor final / ocasional.
+        self.assertIn(
+            "No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.",
+            script,
+        )
+        # Preload del default al abrir el diálogo (solo si ya hay cliente identificado).
         self.assertIn("valeInput.value = VALE_DEFAULT", script)
+        source = Path(application.__file__).read_text(encoding="utf-8")
+        self.assertIn(
+            "No se pueden vender vales de compras a Consumidor final. "
+            "Seleccioná un cliente identificado.",
+            source,
+        )
 
     def test_pos_payments_js_canje_completo(self):
         payments = (ROOT / "static/pos-payments.js").read_text(encoding="utf-8")
