@@ -92,7 +92,7 @@
     }
 
     function recordUrl(url) {
-        return /^\/(?:catalogo\/[^/]+\/(?:vista|editar)(?:\/\d+)?|ficha\/[^/]+|documento\/\d+(?:\/comprobante)?|nuevo\/[^/]+(?:\/\d+)?|ventas\/(?:recibos\/(?:nuevo|\d+(?:\/imprimir)?)|\d+\/editar|ordenes\/(?:nueva|\d+))|compras\/(?:\d+\/editar|ordenes\/(?:nueva|\d+))|inventario\/(?:documentos\/[^/]+\/(?:nuevo|\d+)|conteos\/nuevo|[^/]+\/\d+)|seguridad\/historia\/(?:opciones|reportes|[a-z_]+\/\d+)|seguridad\/perfiles\/(?:nuevo|\d+)|configuracion\/opciones|contabilidad\/asientos\/\d+|caja\/(?:abrir|\d+)|finanzas\/(?:movimientos|cambio-divisas|pagos-proveedores|depositos|conciliaciones)\/(?:nuevo|\d+(?:\/imprimir)?)|finanzas\/chequeras\/\d+\/plantilla-impresion|finanzas\/cheques-propios\/\d+\/imprimir)\/?$/.test(url.pathname);
+        return /^\/(?:catalogo\/[^/]+\/(?:vista|editar)(?:\/\d+)?|ficha\/[^/]+|documento\/\d+(?:\/comprobante)?|nuevo\/[^/]+(?:\/\d+)?|vales\/\d+|ventas\/(?:recibos\/(?:nuevo|\d+(?:\/imprimir)?)|\d+\/editar|ordenes\/(?:nueva|\d+))|compras\/(?:\d+\/editar|ordenes\/(?:nueva|\d+))|inventario\/(?:documentos\/[^/]+\/(?:nuevo|\d+)|conteos\/nuevo|[^/]+\/\d+)|seguridad\/historia\/(?:opciones|reportes|[a-z_]+\/\d+)|seguridad\/perfiles\/(?:nuevo|\d+)|configuracion\/opciones|contabilidad\/asientos\/\d+|caja\/(?:abrir|\d+)|finanzas\/(?:movimientos|cambio-divisas|pagos-proveedores|depositos|conciliaciones)\/(?:nuevo|\d+(?:\/imprimir)?)|finanzas\/chequeras\/\d+\/plantilla-impresion|finanzas\/cheques-propios\/\d+\/imprimir)\/?$/.test(url.pathname);
     }
 
     function identity(url) {
@@ -210,7 +210,7 @@
 
     function listingUrl(url) {
         return url.origin === location.origin &&
-            /^\/(?:seguridad\/(?:perfiles|asignaciones)|listado\/[^/]+|ventas\/recibos|finanzas\/(?:cambio-divisas|pagos-proveedores|reportes\/(?:mayor-bancos|cheques-propios))|(?:ventas|compras)\/reportes\/(?:facturas|libro-iva)|contabilidad\/reportes\/(?:diario|mayor|estados\/(?:balance|analitico|resultados)))\/?$/.test(url.pathname) &&
+            /^\/(?:seguridad\/(?:perfiles|asignaciones)|listado\/[^/]+|vales|ventas\/recibos|finanzas\/(?:cambio-divisas|pagos-proveedores|reportes\/(?:mayor-bancos|cheques-propios))|(?:ventas|compras)\/reportes\/(?:facturas|libro-iva)|contabilidad\/reportes\/(?:diario|mayor|estados\/(?:balance|analitico|resultados)))\/?$/.test(url.pathname) &&
             !url.searchParams.has('exportar') && !url.searchParams.has('imprimir');
     }
 

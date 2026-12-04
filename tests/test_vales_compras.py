@@ -120,11 +120,55 @@ class ValesComprasStaticTest(unittest.TestCase):
         menu = (ROOT / "templates/base.html").read_text(encoding="utf-8")
         self.assertIn("purchase_vouchers", menu)
         self.assertIn(">Vales<", menu)
+        self.assertIn("1.20.264-vales-window", menu)
         listing = (ROOT / "templates/vales.html").read_text(encoding="utf-8")
+        self.assertIn('data-list-section="vales"', listing)
+        self.assertIn('class="records-panel"', listing)
+        self.assertIn('class="records-heading"', listing)
+        self.assertIn('class="records-toolbar"', listing)
+        self.assertIn('class="records-table"', listing)
         for needle in ("Beneficiario", "Factura origen", "Canje", "Estado", "Tipo"):
             self.assertIn(needle, listing)
         detail = (ROOT / "templates/vale.html").read_text(encoding="utf-8")
         self.assertIn("Volver a la lista", detail)
+
+    def test_vales_abre_como_ventana_de_registros(self):
+        """Igual que facturas: /vales es listado; /vales/<id> es ficha en record-windows."""
+        import re
+
+        script = (ROOT / "static/record-windows.js").read_text(encoding="utf-8")
+        # Misma lógica que listingUrl / recordUrl (origen local, sin exportar/imprimir).
+        listing_re = re.compile(
+            r"^/(?:seguridad/(?:perfiles|asignaciones)|listado/[^/]+|vales|ventas/recibos|"
+            r"finanzas/(?:cambio-divisas|pagos-proveedores|reportes/(?:mayor-bancos|cheques-propios))|"
+            r"(?:ventas|compras)/reportes/(?:facturas|libro-iva)|"
+            r"contabilidad/reportes/(?:diario|mayor|estados/(?:balance|analitico|resultados)))/?$"
+        )
+        record_re = re.compile(
+            r"^/(?:catalogo/[^/]+/(?:vista|editar)(?:/\d+)?|ficha/[^/]+|documento/\d+(?:/comprobante)?|"
+            r"nuevo/[^/]+(?:/\d+)?|vales/\d+|ventas/(?:recibos/(?:nuevo|\d+(?:/imprimir)?)|\d+/editar|"
+            r"ordenes/(?:nueva|\d+))|compras/(?:\d+/editar|ordenes/(?:nueva|\d+))|"
+            r"inventario/(?:documentos/[^/]+/(?:nuevo|\d+)|conteos/nuevo|[^/]+/\d+)|"
+            r"seguridad/historia/(?:opciones|reportes|[a-z_]+/\d+)|seguridad/perfiles/(?:nuevo|\d+)|"
+            r"configuracion/opciones|contabilidad/asientos/\d+|caja/(?:abrir|\d+)|"
+            r"finanzas/(?:movimientos|cambio-divisas|pagos-proveedores|depositos|conciliaciones)/"
+            r"(?:nuevo|\d+(?:/imprimir)?)|finanzas/chequeras/\d+/plantilla-impresion|"
+            r"finanzas/cheques-propios/\d+/imprimir)/?$"
+        )
+        self.assertIn(r"listado\/[^/]+|vales|ventas\/recibos", script)
+        self.assertIn(r"vales\/\d+", script)
+        self.assertTrue(listing_re.match("/vales"))
+        self.assertTrue(listing_re.match("/vales/"))
+        self.assertTrue(listing_re.match("/listado/ventas"))
+        self.assertFalse(listing_re.match("/vales/12"))
+        self.assertTrue(record_re.match("/vales/12"))
+        self.assertTrue(record_re.match("/vales/12/"))
+        self.assertFalse(record_re.match("/vales"))
+        self.assertIn("Cerrar ventana", script)
+        self.assertIn("Minimizar ventana", script)
+        self.assertIn("Maximizar ventana", script)
+        # Listados ocultan minimizar (igual que ventas); sí tienen cerrar/maximizar.
+        self.assertIn("record.minimize.hidden = record.isListing && !bankReport", script)
 
     def test_web_no_ejecuta_ddl_de_vales(self):
         source = Path(application.__file__).read_text(encoding="utf-8")
@@ -587,6 +631,9 @@ class ValesComprasHttpTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
         body = response.get_data(as_text=True)
         self.assertIn("Beneficiario", body)
+        self.assertIn('data-list-section="vales"', body)
+        self.assertIn("record-windows.js", body)
+        self.assertIn("1.20.264-vales-window", body)
         self.assertNotIn("debe ser dueño de la tabla", body)
 
     def test_pos_vale_lookup_numero_invalido(self):
