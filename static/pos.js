@@ -461,7 +461,7 @@
                 }
             } catch (error) {
                 console.warn('No se pudo abrir el diálogo de beneficiario del vale.', error);
-                resolve(VALE_DEFAULT);
+                resolve(null);
                 return;
             }
             queueMicrotask(() => {
@@ -471,17 +471,24 @@
         });
     }
 
+    function blockOccasionalValeSale() {
+        const message = 'No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.';
+        if (valeDialog?.open) {
+            try { valeDialog.close('cancel'); } catch { /* ignore */ }
+        }
+        scanStatus.textContent = message;
+        scanStatus.classList.add('pos-payment-alert');
+        showSaleError(message);
+        focusArticleField();
+    }
+
     async function addArticle(article, quantityToAdd = 1) {
         let beneficiary = null;
         const isVale = await resolveValeComprasArticle(article);
         if (isVale) {
+            // Primero el control de cliente: nunca abrir Beneficiario si es Consumidor final.
             if (isOccasionalCustomer()) {
-                const message = 'No se pueden vender vales de compras a Consumidor final. Seleccioná un cliente identificado.';
-                scanStatus.textContent = message;
-                scanStatus.classList.add('pos-payment-alert');
-                showSaleError(message);
-                document.getElementById('find-name')?.click();
-                documentInput?.focus();
+                blockOccasionalValeSale();
                 return;
             }
             scanStatus.classList.remove('pos-payment-alert');
@@ -489,6 +496,11 @@
             if (beneficiary == null) {
                 scanStatus.textContent = 'Venta de vale cancelada.';
                 focusArticleField();
+                return;
+            }
+            // Por si el cliente cambió a ocasional mientras el diálogo estaba abierto.
+            if (isOccasionalCustomer()) {
+                blockOccasionalValeSale();
                 return;
             }
         }
