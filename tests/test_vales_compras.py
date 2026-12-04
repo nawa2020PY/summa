@@ -295,6 +295,25 @@ class ValesComprasLogicTest(unittest.TestCase):
                     application.require_vales_schema()
                 self.assertIn("actualizar-vales-compras", str(ctx.exception))
 
+    def test_menu_vales_usa_schema_base_no_exige_aprobado(self):
+        """Sin migración transaccional el menú no debe desaparecer."""
+        source = Path(application.__file__).read_text(encoding="utf-8")
+        self.assertIn("def vales_base_schema_installed", source)
+        can_list = inspect.getsource(application.can_list)
+        self.assertIn("vales_base_schema_installed()", can_list)
+        self.assertNotIn('section == "vales" and not vales_schema_installed()', can_list)
+        with application.app.test_request_context("/"):
+            application.g.user = {"empresa": 1, "rol": "Administrador"}
+            with mock.patch.object(application, "vales_base_schema_installed", return_value=True), \
+                 mock.patch.object(application, "vales_schema_installed", return_value=False), \
+                 mock.patch.object(application, "is_admin", return_value=True), \
+                 mock.patch.object(application, "security_installed", return_value=False):
+                self.assertTrue(application.can_list("vales"))
+            with mock.patch.object(application, "vales_base_schema_installed", return_value=False), \
+                 mock.patch.object(application, "is_admin", return_value=True), \
+                 mock.patch.object(application, "security_installed", return_value=False):
+                self.assertFalse(application.can_list("vales"))
+
     def test_article_matches_vale_group_y_sale_options_sin_article_options(self):
         self.assertTrue(application.article_matches_vale_group(7, 7))
         self.assertTrue(application.article_matches_vale_group("7", 7))

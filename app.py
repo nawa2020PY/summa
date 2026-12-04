@@ -682,7 +682,8 @@ def can_list(section):
         return False
     if section == "conciliaciones_bancarias" and not g.get("bank_reconciliations"):
         return False
-    if section == "vales" and not vales_schema_installed():
+    # Menú: basta la tabla base. Lo transaccional (aprobado/anulado) se exige al abrir.
+    if section == "vales" and not vales_base_schema_installed():
         return False
     if section in FINANCE_MASTERS and (not g.get("finance_masters") or not is_admin()):
         return False
@@ -4399,27 +4400,36 @@ def ensure_vales_schema(db):
     db.execute(Path(__file__).with_name("migracion_vales_transaccional.sql").read_text(encoding="utf-8"))
 
 
-def vales_schema_installed():
-    """True cuando la tabla vales, canje y flags transaccionales están instalados (solo lectura; no DDL)."""
-    if "vales_schema_installed" not in g:
-        g.vales_schema_installed = bool(one("""SELECT EXISTS (
+def vales_base_schema_installed():
+    """Tabla vales + canje (suficiente para mostrar el menú). Solo lectura; no DDL."""
+    if "vales_base_schema_installed" not in g:
+        g.vales_base_schema_installed = bool(one("""SELECT EXISTS (
             SELECT 1 FROM information_schema.tables
             WHERE table_schema='public' AND table_name='vales')
             AND EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema='public' AND table_name='vales'
-              AND column_name='canje_documento')
-            AND EXISTS (
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema='public' AND table_name='vales'
-              AND column_name='aprobado') AS instalada""")["instalada"])
+              AND column_name='canje_documento') AS instalada""")["instalada"])
+    return g.vales_base_schema_installed
+
+
+def vales_schema_installed():
+    """True cuando vales base + flags transaccionales (aprobado/anulado) están instalados."""
+    if "vales_schema_installed" not in g:
+        g.vales_schema_installed = bool(
+            vales_base_schema_installed()
+            and one("""SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='vales'
+                  AND column_name='aprobado') AS instalada""")["instalada"]
+        )
     return g.vales_schema_installed
 
 
 def require_vales_schema():
     if not vales_schema_installed():
         raise ValueError(
-            "Vales de compras no están instalados. Ejecutá: "
+            "Vales de compras no están instalados o falta la actualización transaccional. Ejecutá: "
             "python -m flask --app app actualizar-vales-compras"
         )
 
