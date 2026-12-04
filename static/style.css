@@ -524,9 +524,20 @@
     grid-template-columns: minmax(8rem,1.4fr) repeat(4, minmax(4.5rem,1fr)) minmax(6rem,.9fr);
 }
 .pos-key-hint { color:#526a70; font-size:12px; }
+.pos-vale-panel {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px 12px;
+    align-items: end;
+    margin: 0 0 12px;
+}
+.pos-vale-panel label { display: flex; flex-direction: column; gap: 4px; grid-column: 1 / -1; }
+.pos-vale-panel label:first-of-type { grid-column: 1; }
+.pos-vale-panel #pos-vale-lookup { grid-column: 2; align-self: end; }
 #pos-payment-types-hint.pos-payment-alert,
 #pos-payment-entry-status.pos-payment-alert,
 #pos-payment-cheque-status.pos-payment-alert,
+#pos-payment-vale-status.pos-payment-alert,
 .pos-payment-alert {
     color: #b34700;
     background: #fff1e0;

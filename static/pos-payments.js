@@ -17,6 +17,15 @@
     const chequePanel = byId('pos-payment-cheque-panel');
     const chequeStatus = byId('pos-payment-cheque-status');
     const chequeForm = byId('pos-payment-cheque-form');
+    const valePanel = byId('pos-payment-vale-panel');
+    const valeStatus = byId('pos-payment-vale-status');
+    const valeNumber = byId('pos-vale-number');
+    const valeLookup = byId('pos-vale-lookup');
+    const valeBeneficiary = byId('pos-vale-beneficiary');
+    const valeAmount = byId('pos-vale-amount');
+    const valeValidity = byId('pos-vale-validity');
+    const valeId = byId('pos-vale-id');
+    const valeLookupUrl = typeModal.dataset.valeLookupUrl || '';
     const chequeNumber = byId('pos-cheque-number');
     const chequeBank = byId('pos-cheque-bank');
     const chequeAccount = byId('pos-cheque-account');
@@ -85,6 +94,7 @@
     function needsCoupon(type) { return Boolean(type?.requiere_cupon) && !isCardPayment(type); }
     function needsTransaction(type) { return Boolean(type?.requiere_transaccion); }
     function needsCheque(type) { return Boolean(type?.requiere_cheque); }
+    function needsVale(type) { return Boolean(type?.requiere_vale) || (type?.medio_nombre || '') === 'Vale'; }
     function isCash(type) { return (type?.medio_nombre || '') === 'Efectivo'; }
     function isCreditCard(type) { return Boolean(type?.requiere_tarjeta) || (type?.medio_nombre || '') === 'Tarjeta de crédito'; }
     function isDebitCard(type) { return (type?.medio_nombre || '') === 'Tarjeta de débito'; }
@@ -145,7 +155,7 @@
     function paymentLabel(row) {
         const payment = row.querySelector('[name="tipo_pago"]');
         const refValue = row.querySelector('[name="referencia"]').value;
-        const shownRef = refValue.startsWith('CHQ:') ? '' : refValue;
+        const shownRef = (refValue.startsWith('CHQ:') || refValue.startsWith('VALE:')) ? '' : refValue;
         return payment.selectedOptions[0].textContent + (shownRef ? ' · ' + shownRef : '');
     }
 
@@ -197,6 +207,68 @@
             chequeStatus.textContent = '';
             chequeStatus.classList.remove('pos-payment-alert');
             chequeStatus.hidden = true;
+        }
+        if (valeStatus) {
+            valeStatus.textContent = '';
+            valeStatus.classList.remove('pos-payment-alert');
+            valeStatus.hidden = true;
+        }
+    }
+
+    function clearValeSelection() {
+        if (valeId) valeId.value = '';
+        if (valeBeneficiary) valeBeneficiary.value = '';
+        if (valeAmount) valeAmount.value = '';
+        if (valeValidity) valeValidity.value = '';
+    }
+
+    function formatValeDate(value) {
+        if (!value) return '—';
+        const [y, m, d] = String(value).split('-');
+        return (d && m && y) ? `${d}/${m}/${y}` : value;
+    }
+
+    async function lookupVale() {
+        clearPaymentAlert();
+        if (!valeLookupUrl) {
+            showPaymentAlert('No se puede consultar vales en este puesto.');
+            return null;
+        }
+        const number = (valeNumber?.value || '').trim();
+        if (!number) {
+            showPaymentAlert('Ingresá o escaneá el número del vale.', valeStatus);
+            valeNumber?.focus();
+            return null;
+        }
+        const currency = pos.elements.moneda?.value;
+        showPaymentStatus('Buscando vale…');
+        try {
+            const response = await fetch(
+                valeLookupUrl + '?numero=' + encodeURIComponent(number)
+                    + '&moneda=' + encodeURIComponent(currency || ''),
+                {headers: {Accept: 'application/json'}},
+            );
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || !payload.ok) {
+                clearValeSelection();
+                showPaymentAlert(payload.error || 'No se encontró el vale.', valeStatus);
+                valeNumber?.focus();
+                valeNumber?.select?.();
+                return null;
+            }
+            const vale = payload.vale;
+            valeId.value = String(vale.id);
+            valeBeneficiary.value = vale.beneficiario || '';
+            valeAmount.value = display(Number(vale.monto));
+            valeValidity.value = formatValeDate(vale.validez_desde) + ' a ' + formatValeDate(vale.validez_hasta);
+            amount.value = String(Number(vale.monto));
+            reference.value = 'VALE:' + vale.id;
+            showPaymentStatus('Vale ' + vale.numero + ' listo para canjear.');
+            return vale;
+        } catch {
+            clearValeSelection();
+            showPaymentAlert('No se pudo consultar el vale.', valeStatus);
+            return null;
         }
     }
 
@@ -368,29 +440,39 @@
         const coupon = needsCoupon(type);
         const transfer = needsTransaction(type);
         const cheque = needsCheque(type);
+        const vale = needsVale(type);
         const cash = isCash(type);
         const card = isCardPayment(type);
         const credit = isCreditCard(type);
         entry.classList.toggle('is-cheque-payment', cheque);
+        entry.classList.toggle('is-vale-payment', vale);
         entry.classList.toggle('is-cash-payment', cash);
         entry.classList.toggle('is-card-payment', card);
         entry.classList.toggle('is-debit-card-payment', isDebitCard(type));
         setHidden(chequePanel, !cheque);
         setHidden(chequeForm, !cheque);
         setHidden(chequeStatus, true);
+        setHidden(valePanel, !vale);
+        setHidden(valeStatus, true);
         setHidden(cashPanel, !cash);
         setHidden(cardPanel, !card);
         setHidden(byId('pos-payment-card-installments-field'), !credit);
-        setHidden(amountField, cash || card || cheque);
-        setHidden(referenceField, cheque || cash || card);
+        setHidden(amountField, cash || card || cheque || vale);
+        setHidden(referenceField, cheque || cash || card || vale);
         reference.required = coupon || transfer;
         reference.readOnly = false;
         reference.placeholder = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : '';
         const label = byId('pos-payment-reference-label');
         if (label) label.textContent = transfer ? 'N.º de transacción' : coupon ? 'N.º de cupón' : 'Referencia';
-        amount.readOnly = cheque || cash || card;
-        amount.required = !(cash || card || cheque);
+        amount.readOnly = cheque || cash || card || vale;
+        amount.required = !(cash || card || cheque || vale);
         if (cheque) fillChequeDefaults();
+        if (vale) {
+            clearValeSelection();
+            if (valeNumber) valeNumber.value = '';
+            reference.value = '';
+            amount.value = '';
+        }
         if (!cash) {
             tendered.value = '';
             changeField.value = '';
@@ -560,6 +642,15 @@
             chequeNumber?.focus();
             return;
         }
+        if (needsVale(type)) {
+            if (!valeLookupUrl) {
+                showPaymentAlert('Este puesto no puede canjear vales.');
+                return;
+            }
+            valeNumber?.focus();
+            valeNumber?.select?.();
+            return;
+        }
         amount.focus();
         amount.select();
     }
@@ -656,6 +747,18 @@
         event.preventDefault();
         event.stopPropagation();
         focusNextCardField('coupon');
+    });
+
+    valeLookup?.addEventListener('click', async () => {
+        const vale = await lookupVale();
+        if (vale) byId('pos-payment-submit')?.focus();
+    });
+    valeNumber?.addEventListener('keydown', async event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const vale = await lookupVale();
+        if (vale) byId('pos-payment-submit')?.focus();
     });
 
     chequeAmount?.addEventListener('input', () => {
@@ -838,6 +941,27 @@
                 last4: cardLast4.value.trim(),
                 cupon: cardCoupon.value.trim(),
             };
+        } else if (needsVale(chosen)) {
+            const due = balance();
+            if (!(valeId?.value || '').trim()) {
+                const found = await lookupVale();
+                if (!found) return;
+            }
+            if (!(valeId?.value || '').trim() || !(reference.value || '').startsWith('VALE:')) {
+                showPaymentAlert('Buscá el vale antes de pagar.', valeStatus);
+                valeNumber?.focus();
+                return;
+            }
+            payAmount = Number(amount.value);
+            if (!(payAmount > 0)) {
+                showPaymentAlert('El vale no tiene un monto válido.', valeStatus);
+                return;
+            }
+            if (payAmount > due) {
+                showPaymentAlert('El vale supera el saldo pendiente de la factura.', valeStatus);
+                return;
+            }
+            reference.value = 'VALE:' + valeId.value.trim();
         } else if (needsCheque(chosen)) {
             const due = balance();
             if (isFinalConsumerCustomer()) {

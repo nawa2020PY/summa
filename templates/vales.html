@@ -39,6 +39,7 @@
     <th>Monto</th>
     <th>Válido hasta</th>
     <th>Factura origen</th>
+    <th>Canje</th>
     <th scope="col" class="record-actions">Acciones</th>
 </tr>
 </thead>
@@ -54,12 +55,13 @@
     <td>{{ r.monto|amount(r.moneda_codigo) }}</td>
     <td>{{ r.validez_hasta.strftime('%d/%m/%Y') if r.validez_hasta else '—' }}</td>
     <td>{% if r.origen_documento %}<a href="{{ url_for('document_view', item=r.origen_documento) }}">{{ r.factura_numero or r.origen_numero_interno or r.origen_documento }}</a>{% else %}—{% endif %}</td>
+    <td>{% if r.canje_documento %}<a href="{{ url_for('document_view', item=r.canje_documento) }}">{{ r.canje_factura or r.canje_documento }}</a>{% else %}—{% endif %}</td>
     <td class="record-actions">
         <a class="row-action view-record" href="{{ url_for('purchase_voucher', item=r.id) }}" aria-label="Ver vale" title="Ver vale"><span aria-hidden="true">◉</span></a>
     </td>
 </tr>
 {% else %}
-<tr><td colspan="10">Sin vales registrados.</td></tr>
+<tr><td colspan="11">Sin vales registrados.</td></tr>
 {% endfor %}
 </tbody>
 </table></div>

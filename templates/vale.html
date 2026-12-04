@@ -27,6 +27,13 @@
         <input value="—" readonly>
         {% endif %}
     </label>
+    <label>Factura de canje
+        {% if vale.canje_documento %}
+        <a href="{{ url_for('document_view', item=vale.canje_documento) }}">{{ vale.canje_factura or vale.canje_documento }}</a>
+        {% else %}
+        <input value="—" readonly>
+        {% endif %}
+    </label>
 </div>
 </section>
 {% endblock %}

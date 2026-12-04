@@ -69,8 +69,22 @@ class ValesComprasUnitTest(unittest.TestCase):
         listing = (root / "templates/vales.html").read_text(encoding="utf-8")
         self.assertIn("Beneficiario", listing)
         self.assertIn("Factura origen", listing)
+        self.assertIn("Canje", listing)
         detail = (root / "templates/vale.html").read_text(encoding="utf-8")
         self.assertIn("Volver a la lista", detail)
+
+    def test_pos_canje_vale_ui_y_backend(self):
+        root = Path(application.__file__).resolve().parent
+        payments = (root / "static/pos-payments.js").read_text(encoding="utf-8")
+        self.assertIn("needsVale", payments)
+        self.assertIn("lookupVale", payments)
+        self.assertIn("VALE:", payments)
+        page = (root / "templates/document_form.html").read_text(encoding="utf-8")
+        self.assertIn("pos-payment-vale-panel", page)
+        self.assertIn("pos_vale_lookup", page)
+        source = Path(application.__file__).read_text(encoding="utf-8")
+        self.assertIn("transition_sale_vales", source)
+        self.assertIn('medio_nombre"] == "Vale"', source)
 
 
 class ValesComprasDbTest(unittest.TestCase):

@@ -872,6 +872,33 @@ def update_purchase_vouchers():
     click.echo("Vales de compras instalados.")
 
 
+@app.get("/pos/vales/buscar")
+def pos_vale_lookup():
+    if not can_list("pos"):
+        abort(403)
+    if not vales_schema_installed():
+        return {"ok": False, "error": "Vales de compras no instalados."}, 409
+    currency = request.args.get("moneda", type=int)
+    if not currency:
+        return {"ok": False, "error": "Falta la moneda de la factura."}, 400
+    try:
+        vale = lookup_vale_for_redemption(request.args.get("numero"), currency_id=currency)
+    except ValueError as error:
+        return {"ok": False, "error": str(error)}, 409
+    return {
+        "ok": True,
+        "vale": {
+            "id": vale["id"],
+            "numero": vale["numero"],
+            "monto": format(vale["monto"], "f"),
+            "beneficiario": vale["beneficiario"],
+            "moneda_codigo": vale["moneda_codigo"],
+            "validez_desde": vale["validez_desde"].isoformat(),
+            "validez_hasta": vale["validez_hasta"].isoformat(),
+        },
+    }
+
+
 @app.cli.command("ensayar-multiempresa")
 def rehearse_multi_company():
     """Comprueba la migración multiempresa y revierte todos sus cambios."""
@@ -4337,6 +4364,7 @@ VALE_VALIDEZ_DIAS = 30
 
 def ensure_vales_schema(db):
     db.execute(Path(__file__).with_name("migracion_vales_compras.sql").read_text(encoding="utf-8"))
+    db.execute(Path(__file__).with_name("migracion_vales_canje.sql").read_text(encoding="utf-8"))
 
 
 def vales_schema_installed():
@@ -4479,6 +4507,74 @@ def load_vales_for_sale(db, sale_id):
     ]
 
 
+def lookup_vale_for_redemption(numero, *, currency_id, as_of=None, for_update=False):
+    """Busca un vale propio Emitido canjeable (misma moneda y vigencia)."""
+    ensure_vales_schema(g.db)
+    try:
+        number = int(str(numero).strip())
+    except (TypeError, ValueError):
+        raise ValueError("Ingresá el número del vale (código de barras).") from None
+    day = as_of or date.today()
+    lock = " FOR UPDATE OF v" if for_update else ""
+    vale = one(
+        """SELECT v.id, v.numero, v.tipo, v.estado, v.monto, v.moneda, v.beneficiario,
+                  v.validez_desde, v.validez_hasta, v.fecha_emision, m.codigo AS moneda_codigo
+           FROM vales v JOIN monedas m ON m.id=v.moneda
+           WHERE v.empresa_id=%s AND v.numero=%s""" + lock,
+        g.user["empresa"],
+        number,
+    )
+    if not vale:
+        raise ValueError("No existe un vale con ese número.")
+    if vale["tipo"] != "compras_propios":
+        raise ValueError("Por ahora solo se canjean vales de compras propios.")
+    if vale["estado"] != "Emitido":
+        raise ValueError(f"El vale {vale['numero']} está {vale['estado']} y no se puede canjear.")
+    if vale["moneda"] != currency_id:
+        raise ValueError(f"El vale está en {vale['moneda_codigo']}; la factura usa otra moneda.")
+    if day < vale["validez_desde"] or day > vale["validez_hasta"]:
+        raise ValueError(
+            f"El vale {vale['numero']} no está vigente "
+            f"({vale['validez_desde']:%d/%m/%Y} a {vale['validez_hasta']:%d/%m/%Y})."
+        )
+    if one("SELECT id FROM documento_pagos WHERE vale=%s", vale["id"]):
+        raise ValueError(f"El vale {vale['numero']} ya está vinculado a un cobro.")
+    return vale
+
+
+def transition_sale_vales(item, expected, target):
+    """Al aprobar: Emitido→Canjeado. Al desaprobar/anular: Canjeado→Emitido."""
+    if not vales_schema_installed():
+        return
+    ensure_vales_schema(g.db)
+    for vale in rows(
+        """SELECT v.id, v.numero, v.estado, p.id AS pago_id
+           FROM vales v JOIN documento_pagos p ON p.vale=v.id
+           WHERE p.documento=%s ORDER BY v.id FOR UPDATE OF v""",
+        item,
+    ):
+        if vale["estado"] != expected:
+            raise ValueError(
+                f"El vale N.º {vale['numero']} figura {vale['estado']}. "
+                f"Debe estar {expected} para continuar."
+            )
+        if target == "Canjeado":
+            sql(
+                """UPDATE vales SET estado='Canjeado', canje_documento=%s, canje_pago=%s,
+                       canjeado_en=now(), canjeado_por=%s WHERE id=%s""",
+                item,
+                vale["pago_id"],
+                g.user.get("usuario"),
+                vale["id"],
+            )
+        else:
+            sql(
+                """UPDATE vales SET estado='Emitido', canje_documento=NULL, canje_pago=NULL,
+                       canjeado_en=NULL, canjeado_por=NULL WHERE id=%s""",
+                vale["id"],
+            )
+
+
 def format_vale_amount(amount, currency_code=None):
     value = Decimal(str(amount)).quantize(Decimal("0.01"))
     formatted = format_decimal(value, 0 if value == int(value) else 2)
@@ -4550,12 +4646,15 @@ def purchase_vouchers():
     params = [g.user["empresa"]]
     query = """SELECT v.id, v.numero, v.tipo, v.estado, v.fecha_emision, v.validez_desde, v.validez_hasta,
                       v.monto, v.beneficiario, v.origen_documento, v.origen_numero_interno,
+                      v.canje_documento,
                       m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
-                      coalesce(d.numero_legal, d.numero::text) AS factura_numero
+                      coalesce(d.numero_legal, d.numero::text) AS factura_numero,
+                      coalesce(cj.numero_legal, cj.numero::text) AS canje_factura
                FROM vales v
                JOIN monedas m ON m.id=v.moneda
                LEFT JOIN clientes c ON c.id=v.cliente
                LEFT JOIN documentos d ON d.id=v.origen_documento
+               LEFT JOIN documentos cj ON cj.id=v.canje_documento
                WHERE v.empresa_id=%s"""
     if tipo in VALE_TIPOS:
         query += " AND v.tipo=%s"
@@ -4597,7 +4696,8 @@ def purchase_voucher(item):
         """SELECT v.*, m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
                   e.nombre AS emisor_nombre, a.codigo AS articulo_codigo, a.nombre AS articulo_nombre,
                   s.nombre AS sucursal_nombre,
-                  coalesce(d.numero_legal, d.numero::text) AS factura_numero
+                  coalesce(d.numero_legal, d.numero::text) AS factura_numero,
+                  coalesce(cj.numero_legal, cj.numero::text) AS canje_factura
            FROM vales v
            JOIN monedas m ON m.id=v.moneda
            LEFT JOIN clientes c ON c.id=v.cliente
@@ -4605,6 +4705,7 @@ def purchase_voucher(item):
            LEFT JOIN articulos a ON a.id=v.articulo
            LEFT JOIN sucursales s ON s.id=v.sucursal
            LEFT JOIN documentos d ON d.id=v.origen_documento
+           LEFT JOIN documentos cj ON cj.id=v.canje_documento
            WHERE v.empresa_id=%s AND v.id=%s""",
         g.user["empresa"],
         item,
@@ -7936,6 +8037,7 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             cash = payment_count_for_shift(shift_id,payment_type,currency["id"]) if shift_id and not draft_sale else None
             operation = "Reintegro" if supplier_note else {"Venta":"Cobro","Compra":"Pago","Nota de crédito":"Reintegro"}[kind]
             cheque = None
+            vale = None
             if kind == "Venta" and condition == "Contado" and payment["medio_nombre"] == "Cheque" and can_list("cheques_clientes") and sale_cheques_installed():
                 occasional_id = occasional_sale_customer()
                 if not client_id or (occasional_id and int(client_id) == int(occasional_id)):
@@ -7954,6 +8056,35 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                 if finance_cheques_installed() and one("SELECT 1 FROM movimiento_financiero_pagos WHERE cheque_cliente=%s",cheque["id"]):
                     raise PaymentValidationError("Ese cheque ya está vinculado a un movimiento financiero.")
                 ref = f'Cheque Nro. {cheque["numero_cheque"]}'
+            if kind == "Venta" and condition == "Contado" and payment["medio_nombre"] == "Vale":
+                if not vales_schema_installed():
+                    raise PaymentValidationError("Instalá vales de compras antes de canjear.")
+                if not ref or not ref.startswith("VALE:") or not ref[5:].isascii() or not ref[5:].isdecimal():
+                    raise PaymentValidationError("Seleccioná o escaneá un vale de compras para el pago.")
+                try:
+                    locked = required(
+                        one(
+                            """SELECT numero FROM vales WHERE id=%s AND empresa_id=%s""",
+                            int(ref[5:]),
+                            g.user["empresa"],
+                        ),
+                        "El vale ya no está disponible para canje.",
+                    )
+                    vale = lookup_vale_for_redemption(
+                        locked["numero"],
+                        currency_id=currency["id"],
+                        as_of=issue_date,
+                        for_update=True,
+                    )
+                except ValueError as error:
+                    raise PaymentValidationError(str(error)) from error
+                if int(vale["id"]) != int(ref[5:]):
+                    raise PaymentValidationError("El vale seleccionado no coincide con el cobro.")
+                if Decimal(str(vale["monto"])) != Decimal(str(amount)):
+                    raise PaymentValidationError(
+                        f"El importe del pago debe ser exactamente el del vale N.º {vale['numero']}."
+                    )
+                ref = f"Vale Nro. {vale['numero']}"
             if card_payment_detail_installed() and payment["medio_nombre"] in ("Tarjeta de crédito", "Tarjeta de débito"):
                 p = one("""INSERT INTO documento_pagos(documento,medio,importe,referencia,movimiento,tipo_pago,
                             metodo_tarjeta,cuotas_tarjeta,tarjeta_ultimos,nro_cupon)
@@ -7965,6 +8096,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
                            VALUES(%s,%s,%s,%s,%s,%s) RETURNING id""",doc,payment["medio"],amount,ref,operation,payment_type)
             if cheque:
                 sql("UPDATE documento_pagos SET cheque_cliente=%s WHERE id=%s",cheque["id"],p["id"])
+            if vale:
+                sql("UPDATE documento_pagos SET vale=%s WHERE id=%s", vale["id"], p["id"])
             if cash and not draft_sale:
                 sql("INSERT INTO movimientos_caja(arqueo,pago,usuario,concepto,importe) VALUES(%s,%s,%s,%s,%s)",
                     cash["id"],p["id"],g.user["id"],operation,amount if kind=="Venta" else -amount)
@@ -8120,7 +8253,8 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             m.nombre IN ('Tarjeta de crédito','Tarjeta de débito') AS requiere_cupon,
             m.nombre = 'Tarjeta de crédito' AS requiere_tarjeta,
             m.nombre = 'Transferencia' AS requiere_transaccion,
-            m.nombre = 'Cheque' AS requiere_cheque
+            m.nombre = 'Cheque' AS requiere_cheque,
+            m.nombre = 'Vale' AS requiere_vale
             FROM tipos_pago t JOIN medios_pago m ON m.id=t.medio JOIN monedas c ON c.id=t.moneda
             WHERE t.activo AND m.activo AND t.mostrar_en_pos AND c.id=ANY(%s::bigint[])
             ORDER BY t.descripcion,t.id""", enabled_currency_ids())
@@ -9351,6 +9485,7 @@ def mark_sale_journal_generated(item, generated):
 def approve_issued_document(item, from_pos=False):
     if one("SELECT 1 FROM documentos WHERE id=%s AND tipo='Venta'", item):
         transition_sale_cheques(item, "Registrado", "En Cartera")
+        transition_sale_vales(item, "Emitido", "Canjeado")
         if from_pos and defer_pos_sale_journals():
             mark_sale_journal_generated(item, False)
         else:
@@ -12260,6 +12395,7 @@ def sale_state(item):
     if receipt_multi_installed() and one("SELECT r.id FROM recibos_venta r WHERE r.estado='aprobado' AND (r.factura=%s OR EXISTS (SELECT 1 FROM jsonb_array_elements(r.aplicaciones) a WHERE (a->>'factura')::bigint=%s))", item,item):
         raise ValueError("Revertí primero los recibos aprobados de la factura.")
     transition_sale_cheques(item, "En Cartera", "Registrado")
+    transition_sale_vales(item, "Canjeado", "Emitido")
     if g.get("manual_journals"):
         apply_automatic_purchase_journal("FV", item, action, doc["emision"], doc["sucursal"])
         if sales_posting_installed():
@@ -12267,6 +12403,8 @@ def sale_state(item):
     reverse_credit_movements(item, f"Factura de venta #{item} · {action.capitalize()}", "Factura de venta")
     if action == "anular" and sale_cheques_installed():
         sql("UPDATE documento_pagos SET cheque_cliente=NULL WHERE documento=%s", item)
+    if action == "anular" and vales_schema_installed():
+        sql("UPDATE documento_pagos SET vale=NULL WHERE documento=%s", item)
     mark_sale_journal_generated(item, False)
     stamp = "anulado" if action == "anular" else "desaprobado"
     sql(f"""UPDATE documentos SET aprobado=false,anulado=%s,version_compra=version_compra+1,

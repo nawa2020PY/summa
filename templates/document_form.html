@@ -439,12 +439,30 @@
 <script id="pos-payment-catalog" type="application/json">{{opt.catalogo_tipos_pago|tojson}}</script>
 <dialog id="pos-payment-types" aria-labelledby="pos-payment-types-title"
         data-cheque-create-url="{{ url_for('create_sale_client_cheque') if pos_cheques else '' }}"
+        data-vale-lookup-url="{{ url_for('pos_vale_lookup') }}"
         data-occasional-client="{{ defaults.cliente_ocasional or '' }}">
     <div class="quick-dialog-heading"><h2 id="pos-payment-types-title">Tipos de Pago</h2><button type="button" class="secondary" data-close-payment data-payment-types-back>Volver</button></div>
     <p id="pos-payment-types-hint" class="pos-key-hint">↑ / ↓ para moverte · Enter para elegir</p>
     <ul id="pos-payment-type-list"></ul>
     <form id="pos-payment-entry" hidden>
         <strong id="pos-payment-selected" hidden></strong>
+        <div id="pos-payment-vale-panel" class="pos-vale-panel" hidden>
+            <label>N.º de vale (código de barras)
+                <input id="pos-vale-number" type="text" inputmode="numeric" autocomplete="off" aria-label="Número de vale">
+            </label>
+            <button type="button" class="secondary" id="pos-vale-lookup">Buscar vale</button>
+            <label>Beneficiario
+                <input id="pos-vale-beneficiary" type="text" readonly tabindex="-1" aria-label="Beneficiario del vale">
+            </label>
+            <label>Monto del vale
+                <input id="pos-vale-amount" type="text" readonly tabindex="-1" aria-label="Monto del vale">
+            </label>
+            <label>Vigencia
+                <input id="pos-vale-validity" type="text" readonly tabindex="-1" aria-label="Vigencia del vale">
+            </label>
+            <input type="hidden" id="pos-vale-id" value="">
+            <p id="pos-payment-vale-status" role="status" hidden></p>
+        </div>
         <div id="pos-payment-cheque-panel" class="pos-cheque-panel" hidden>
             <div id="pos-payment-cheque-form" class="pos-cheque-form">
                 <label>Fecha de Emisión
@@ -658,5 +676,5 @@
 <script src="{{url_for('static',filename='document.js', v='1.20.259')}}" defer></script>
 {% if tabbed_details and not original %}<script src="{{url_for('static',filename='purchase.js',v='1.20.70')}}" defer></script>{% endif %}
 {% if tabbed_sale or original %}<script src="{{ url_for('static', filename='sale-save.js', v='1.20.154') }}" defer></script>{% endif %}
-{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.35.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.34.0')}}" defer></script>{% endif %}
+{% if quick %}<script src="{{url_for('static',filename='pos.js', v='1.35.0')}}" defer></script><script src="{{url_for('static',filename='pos-payments.js',v='1.35.0')}}" defer></script>{% endif %}
 {% endblock %}

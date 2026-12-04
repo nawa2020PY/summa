@@ -1154,7 +1154,12 @@ con artículos del grupo configurado.
    código de barras del número interno **sin** mostrar el número en texto).
 
 En el menú **Ventas → Vales** está el listado de registros emitidos (consulta:
-número, tipo, estado, beneficiario, monto, vigencia y factura origen).
+número, tipo, estado, beneficiario, monto, vigencia, factura origen y canje).
+
+**Canje en POS:** con un tipo de pago del medio **Vale**, escaneá/ingresá el
+número del vale (código de barras). Solo se aceptan vales de **compras propios**
+en estado **Emitido**, vigentes y de la misma moneda; el importe del cobro es el
+monto exacto del vale. Al aprobar la factura el vale pasa a **Canjeado**.
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app actualizar-vales-compras
