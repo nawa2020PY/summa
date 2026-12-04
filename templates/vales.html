@@ -34,6 +34,8 @@
     <th>Fecha</th>
     <th>Tipo</th>
     <th>Estado</th>
+    <th>Aprobado</th>
+    <th>Anulado</th>
     <th>Beneficiario</th>
     <th>Cliente</th>
     <th>Monto</th>
@@ -50,6 +52,8 @@
     <td>{{ r.fecha_emision.strftime('%d/%m/%Y') if r.fecha_emision else '—' }}</td>
     <td>{{ tipo_labels.get(r.tipo, r.tipo) }}</td>
     <td>{{ r.estado }}</td>
+    <td>{{ 'Sí' if r.aprobado else 'No' }}</td>
+    <td>{{ 'Sí' if r.anulado else 'No' }}</td>
     <td>{{ r.beneficiario }}</td>
     <td>{{ r.cliente_nombre or '—' }}</td>
     <td>{{ r.monto|amount(r.moneda_codigo) }}</td>
@@ -61,7 +65,7 @@
     </td>
 </tr>
 {% else %}
-<tr><td colspan="11">Sin vales registrados.</td></tr>
+<tr><td colspan="13">Sin vales registrados.</td></tr>
 {% endfor %}
 </tbody>
 </table></div>

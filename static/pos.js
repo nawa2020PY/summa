@@ -109,10 +109,24 @@
     }, true);
     document.addEventListener('keydown', event => {
         maintainPosFullscreen();
-        if (event.key === 'Escape') maintainPosFullscreen();
+        if (event.key !== 'Escape') return;
+        // Escape en Beneficiario cancela el diálogo sin salir de F11.
+        const beneficiaryDialog = document.getElementById('pos-vale-beneficiario');
+        if (beneficiaryDialog?.open) {
+            event.preventDefault();
+            event.stopPropagation();
+            try { beneficiaryDialog.close('cancel'); } catch { /* ignore */ }
+        }
+        maintainPosFullscreen();
+        queueMicrotask(() => maintainPosFullscreen());
+        setTimeout(maintainPosFullscreen, 0);
+        setTimeout(maintainPosFullscreen, 50);
     }, true);
     document.addEventListener('keyup', event => {
-        if (event.key === 'Escape') maintainPosFullscreen();
+        if (event.key === 'Escape') {
+            maintainPosFullscreen();
+            queueMicrotask(() => maintainPosFullscreen());
+        }
     }, true);
     if (!embeddedInPosShell) {
         document.addEventListener('fullscreenchange', () => {
@@ -460,9 +474,12 @@
                 }
             };
             const onCancel = (event) => {
-                // Escape: cancela y vuelve al campo artículo.
+                // Escape: cancela y vuelve al campo artículo sin salir de F11.
                 event.preventDefault();
+                maintainPosFullscreen();
                 try { valeDialog.close('cancel'); } catch { /* ignore */ }
+                maintainPosFullscreen();
+                queueMicrotask(() => maintainPosFullscreen());
             };
             valeDialog.addEventListener('close', onClose);
             valeDialog.addEventListener('cancel', onCancel);

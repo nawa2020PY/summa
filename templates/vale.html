@@ -1,39 +1,73 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% block main_class %} compact-record{% endblock %}
+{% from 'macros.html' import csrf, audit_grid, transaction_status with context %}
 {% block body %}
-<section class="records-panel" aria-labelledby="vale-title">
-<header class="records-heading">
-    <h1 id="vale-title">Vale {{ vale.numero }}</h1>
-    <a class="button secondary" href="{{ url_for('purchase_vouchers') }}">« Volver a la lista</a>
-</header>
-<div class="grid">
-    <label>Número<input value="{{ vale.numero }}" readonly></label>
-    <label>Tipo<input value="{{ tipo_label }}" readonly></label>
-    <label>Estado<input value="{{ vale.estado }}" readonly></label>
-    <label>Fecha de emisión<input value="{{ vale.fecha_emision.strftime('%d/%m/%Y') if vale.fecha_emision else '' }}" readonly></label>
-    <label>Validez desde<input value="{{ vale.validez_desde.strftime('%d/%m/%Y') if vale.validez_desde else '' }}" readonly></label>
-    <label>Validez hasta<input value="{{ vale.validez_hasta.strftime('%d/%m/%Y') if vale.validez_hasta else '' }}" readonly></label>
-    <label>Monto<input value="{{ vale.monto|amount(vale.moneda_codigo) }}" readonly></label>
-    <label>Moneda<input value="{{ vale.moneda_codigo }}" readonly></label>
-    <label>Beneficiario<input value="{{ vale.beneficiario }}" readonly></label>
-    <label>Cliente<input value="{{ vale.cliente_nombre or '—' }}" readonly></label>
-    <label>Emisor<input value="{{ vale.emisor_nombre or '—' }}" readonly></label>
-    <label>Artículo<input value="{% if vale.articulo_codigo %}{{ vale.articulo_codigo }} · {{ vale.articulo_nombre }}{% else %}—{% endif %}" readonly></label>
-    <label>Sucursal<input value="{{ vale.sucursal_nombre or '—' }}" readonly></label>
-    <label>Origen<input value="{{ vale.origen_tipo or '—' }}" readonly></label>
-    <label>Factura origen
-        {% if vale.origen_documento %}
-        <a href="{{ url_for('document_view', item=vale.origen_documento) }}">{{ vale.factura_numero or vale.origen_numero_interno or vale.origen_documento }}</a>
+<header class="editor-heading transaction-heading"><h1>Vale {{ vale.numero }}</h1></header>
+<div class="record-toolbar">
+{% if editing %}
+    <button class="action-save" form="vale-form" name="accion" value="guardar">Guardar</button>
+    <a class="button action-cancel" href="{{ url_for('purchase_voucher', item=vale.id) }}">Cancelar</a>
+{% else %}
+    <a class="button" href="{{ url_for('purchase_vouchers') }}">« Volver a la lista</a>
+    {% if not vale.anulado %}
+    {% if not vale.aprobado %}<a class="button" href="{{ url_for('purchase_voucher', item=vale.id, editar=1) }}">Editar</a>{% endif %}
+    <form method="post">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ vale.version }}">
+        {% if vale.aprobado %}
+        <button class="secondary" name="accion" value="desaprobar" data-confirm="¿Desaprobar este vale?">Desaprobar</button>
+        <button class="action-delete" name="accion" value="anular" data-confirm="¿Anular este vale?">Anular</button>
         {% else %}
-        <input value="—" readonly>
+        <button class="action-save" name="accion" value="aprobar">Aprobar</button>
         {% endif %}
-    </label>
-    <label>Factura de canje
-        {% if vale.canje_documento %}
-        <a href="{{ url_for('document_view', item=vale.canje_documento) }}">{{ vale.canje_factura or vale.canje_documento }}</a>
-        {% else %}
-        <input value="—" readonly>
-        {% endif %}
-    </label>
+    </form>
+    {% endif %}
+{% endif %}
 </div>
-</section>
+
+{% if editing %}<form id="vale-form" method="post" class="document-editor">{{ csrf() }}
+<input type="hidden" name="version" value="{{ vale.version }}">
+{% else %}<div class="document-editor">{% endif %}
+    <section class="card purchase-header"><div class="grid">
+        <label>Número<input value="{{ vale.numero }}" readonly></label>
+        <label>Tipo<input value="{{ tipo_label }}" readonly></label>
+        <label>Estado<input value="{{ vale.estado }}" readonly></label>
+        <label>Fecha de emisión<input value="{{ vale.fecha_emision.strftime('%d/%m/%Y') if vale.fecha_emision else '' }}" readonly></label>
+        <label>Validez desde<input value="{{ vale.validez_desde.strftime('%d/%m/%Y') if vale.validez_desde else '' }}" readonly></label>
+        <label>Validez hasta<input value="{{ vale.validez_hasta.strftime('%d/%m/%Y') if vale.validez_hasta else '' }}" readonly></label>
+        <label>Monto<input value="{{ vale.monto|amount(vale.moneda_codigo) }}" readonly></label>
+        <label>Moneda<input value="{{ vale.moneda_codigo }}" readonly></label>
+        <label>Beneficiario
+            {% if editing %}
+            <input name="beneficiario" value="{{ vale.beneficiario }}" maxlength="120" required autofocus>
+            {% else %}
+            <input value="{{ vale.beneficiario }}" readonly>
+            {% endif %}
+        </label>
+        <label>Cliente<input value="{{ vale.cliente_nombre or '—' }}" readonly></label>
+        <label>Emisor<input value="{{ vale.emisor_nombre or '—' }}" readonly></label>
+        <label>Artículo<input value="{% if vale.articulo_codigo %}{{ vale.articulo_codigo }} · {{ vale.articulo_nombre }}{% else %}—{% endif %}" readonly></label>
+        <label>Sucursal<input value="{{ vale.sucursal_nombre or '—' }}" readonly></label>
+        <label>Origen<input value="{{ vale.origen_tipo or '—' }}" readonly></label>
+        <label>Factura origen
+            {% if vale.origen_documento %}
+            <a href="{{ url_for('document_view', item=vale.origen_documento) }}">{{ vale.factura_numero or vale.origen_numero_interno or vale.origen_documento }}</a>
+            {% else %}
+            <input value="—" readonly>
+            {% endif %}
+        </label>
+        <label>Factura de canje
+            {% if vale.canje_documento %}
+            <a href="{{ url_for('document_view', item=vale.canje_documento) }}">{{ vale.canje_factura or vale.canje_documento }}</a>
+            {% else %}
+            <input value="—" readonly>
+            {% endif %}
+        </label>
+        <div class="purchase-flags">{{ transaction_status(vale.aprobado, vale.anulado) }}</div>
+    </div></section>
+    <div class="purchase-detail-tabs article-detail-tabs" data-record-tabs aria-label="Detalle del vale">
+        <div class="tab-buttons">
+            <button type="button" data-tab="auditoria" aria-pressed="true">Auditoría</button>
+        </div>
+        <div data-panel="auditoria">{{ audit_grid(audit) }}</div>
+    </div>
+{% if editing %}</form>{% else %}</div>{% endif %}
 {% endblock %}

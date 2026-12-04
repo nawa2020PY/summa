@@ -114,6 +114,30 @@ class AnnulOnlyApprovedTest(unittest.TestCase):
         with application.connection() as db:
             self.assertEqual(db.execute("SELECT estado_generacion FROM chequeras WHERE id=%s", (item,)).fetchone()["estado_generacion"], "pendiente")
 
+    def test_vale_pendiente_no_se_anula(self):
+        with application.connection() as db:
+            application.ensure_vales_schema(db)
+            numero = db.execute(
+                "SELECT COALESCE(MAX(numero),0)+1 AS n FROM vales WHERE empresa_id=%s",
+                (COMPANY,),
+            ).fetchone()["n"]
+            currency = db.execute(
+                "SELECT id FROM monedas WHERE activo ORDER BY local DESC,id LIMIT 1"
+            ).fetchone()["id"]
+            item = db.execute(
+                """INSERT INTO vales (
+                       empresa_id, numero, tipo, estado, fecha_emision, validez_desde, validez_hasta,
+                       monto, moneda, beneficiario, origen_tipo, aprobado, anulado, creado_por
+                   ) VALUES (
+                       %s,%s,'compras_propios','Emitido',%s,%s,%s,1000,%s,'Anulación pendiente','Factura',
+                       false,false,'admin'
+                   ) RETURNING id""",
+                (COMPANY, int(numero) + 800000, date.today(), date.today(), date.today(), currency),
+            ).fetchone()["id"]
+            db.commit()
+        self.created.append(("vales", item))
+        self.assert_pending_cannot_annul(f"/vales/{item}", "vales", item, "anulado")
+
 
 if __name__ == "__main__":
     unittest.main()

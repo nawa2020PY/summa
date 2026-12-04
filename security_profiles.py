@@ -48,8 +48,8 @@ RECORDS = {
                       "medios_pago":"Medios de Pago","tipos_pago":"Tipos de Pago",
                       "medios_sucursal":"Medios por Sucursal","terminos_pago":"Términos de Pago"},
 }
-TRANSACTIONS = set("recibos_venta ventas ordenes_venta notas entradas_stock salidas_stock traslados_stock conteos cierre_stock ordenes_compra compras solicitudes_nc chequeras movimientos_financieros depositos_bancarios conciliaciones_bancarias cambio_divisas asientos_contables cierres_contables".split())
-READ_ONLY = {"mi_caja","movimientos_caja","sesiones","stock","costos_articulos","movimientos_stock","vales"}
+TRANSACTIONS = set("recibos_venta ventas ordenes_venta notas vales entradas_stock salidas_stock traslados_stock conteos cierre_stock ordenes_compra compras solicitudes_nc chequeras movimientos_financieros depositos_bancarios conciliaciones_bancarias cambio_divisas asientos_contables cierres_contables".split())
+READ_ONLY = {"mi_caja","movimientos_caja","sesiones","stock","costos_articulos","movimientos_stock"}
 
 
 def configure_catalog(accounting, plans):
@@ -121,6 +121,7 @@ OWNERSHIP = {
     "ordenes_venta": ("ordenes_venta","sucursal","creado_por"),
     "ordenes_compra": ("ordenes_compra","sucursal","creado_por"),
     "recibos_venta": ("recibos_venta","sucursal","creado_por"),
+    "vales": ("vales","sucursal","creado_por"),
     "movimientos_financieros": ("movimientos_financieros","sucursal","creado_por"),
     "cambio_divisas": ("cambios_divisas","sucursal","creado_por"),
     "asientos_contables": ("asientos_contables","sucursal","creado_por"),

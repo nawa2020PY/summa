@@ -88,7 +88,7 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
         self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
-        self.assertIn("1.40.0-vale-aceptar", page)
+        self.assertIn("1.41.0-vale-transaccional", page)
         self.assertIn("data-vale-check-url", page)
         self.assertIn("pos-vale-beneficiario-dialog", page)
         self.assertIn(">Aceptar<", page)
@@ -134,9 +134,13 @@ class ValesComprasStaticTest(unittest.TestCase):
         )
         # Preload del default al abrir el diálogo (solo si ya hay cliente identificado).
         self.assertIn("valeInput.value = VALE_DEFAULT", script)
-        # Escape cancela y vuelve al campo artículo.
+        # Escape cancela y vuelve al campo artículo sin salir de F11.
         self.assertIn("addEventListener('cancel'", script)
         self.assertIn("focusArticleField()", script)
+        self.assertIn("pos-vale-beneficiario", script)
+        self.assertIn("beneficiaryDialog.close('cancel')", script)
+        self.assertIn("maintainPosFullscreen()", script)
+        self.assertIn("sin salir de F11", script)
         # Fallo al abrir el diálogo no debe aceptar el default silenciosamente.
         self.assertRegex(
             script,
@@ -177,10 +181,22 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('class="records-heading"', listing)
         self.assertIn('class="records-toolbar"', listing)
         self.assertIn('class="records-table"', listing)
-        for needle in ("Beneficiario", "Factura origen", "Canje", "Estado", "Tipo"):
+        for needle in ("Beneficiario", "Factura origen", "Canje", "Estado", "Tipo", "Aprobado", "Anulado"):
             self.assertIn(needle, listing)
         detail = (ROOT / "templates/vale.html").read_text(encoding="utf-8")
         self.assertIn("Volver a la lista", detail)
+        self.assertIn('value="aprobar"', detail)
+        self.assertIn('value="desaprobar"', detail)
+        self.assertIn('value="anular"', detail)
+        self.assertIn('value="guardar"', detail)
+        self.assertIn('name="beneficiario"', detail)
+        self.assertIn("transaction_status", detail)
+        self.assertIn("audit_grid", detail)
+        self.assertIn("Auditoría", detail)
+        profiles = (ROOT / "security_profiles.py").read_text(encoding="utf-8")
+        self.assertIn('"vales"', profiles)
+        self.assertRegex(profiles, r'TRANSACTIONS = set\("[^"]*\bvales\b')
+        self.assertNotRegex(profiles, r'READ_ONLY = \{[^}]*"vales"')
 
     def test_vales_abre_como_ventana_de_registros(self):
         """Igual que facturas: /vales es listado; /vales/<id> es ficha en record-windows."""
@@ -256,6 +272,12 @@ class ValesComprasStaticTest(unittest.TestCase):
         ensure = inspect.getsource(application.ensure_vales_schema)
         self.assertIn("migracion_vales_compras.sql", ensure)
         self.assertIn("migracion_vales_canje.sql", ensure)
+        self.assertIn("migracion_vales_transaccional.sql", ensure)
+        transaccional = (ROOT / "migracion_vales_transaccional.sql").read_text(encoding="utf-8")
+        self.assertIn("ADD COLUMN IF NOT EXISTS aprobado", transaccional)
+        self.assertIn("ADD COLUMN IF NOT EXISTS anulado", transaccional)
+        self.assertIn("aprobado = false", transaccional)
+        self.assertIn("anulado = false", transaccional)
 
     def test_zip_empaquetado_excluye_env_real(self):
         script = (ROOT / "empaquetar_zip.sh").read_text(encoding="utf-8")
@@ -365,6 +387,8 @@ class ValesComprasLogicTest(unittest.TestCase):
                         "fecha_emision": params[2],
                         "estado": "Emitido",
                         "tipo": "compras_propios",
+                        "aprobado": False,
+                        "anulado": False,
                     }
                 else:
                     result.fetchone.return_value = None
@@ -410,8 +434,15 @@ class ValesComprasLogicTest(unittest.TestCase):
             self.assertEqual(len(issued), 3)
             self.assertEqual([v["numero"] for v in issued], [10, 11, 12])
             self.assertTrue(all(v["beneficiario"] == "Ana Perez" for v in issued))
+            self.assertTrue(all(v["aprobado"] is False for v in issued))
+            self.assertTrue(all(v["anulado"] is False for v in issued))
             self.assertEqual(issued[0]["validez_hasta"], date(2026, 4, 12) + timedelta(days=30))
             self.assertEqual(defaulted[0]["beneficiario"], application.VALE_BENEFICIARIO_DEFAULT)
+            insert_sql = next(
+                call.args[0] for call in db.execute.call_args_list if "INSERT INTO vales" in call.args[0]
+            )
+            self.assertIn("aprobado, anulado", insert_sql)
+            self.assertIn("false,false", insert_sql)
 
     def test_vale_option_form_context_pasa_escalares_a_rows(self):
         captured = []
@@ -456,6 +487,8 @@ class ValesComprasLogicTest(unittest.TestCase):
             "numero": 1001,
             "tipo": "compras_propios",
             "estado": "Emitido",
+            "aprobado": True,
+            "anulado": False,
             "monto": Decimal("100"),
             "moneda": 1,
             "moneda_codigo": "PYG",
@@ -477,6 +510,16 @@ class ValesComprasLogicTest(unittest.TestCase):
                 with self.assertRaises(ValueError) as tipo:
                     application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
                 self.assertIn("propios", str(tipo.exception))
+
+                one_mock.return_value = {**base, "anulado": True}
+                with self.assertRaises(ValueError) as anulado:
+                    application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertIn("anulado", str(anulado.exception).lower())
+
+                one_mock.return_value = {**base, "aprobado": False}
+                with self.assertRaises(ValueError) as pendiente:
+                    application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertIn("aprobado", str(pendiente.exception).lower())
 
                 one_mock.return_value = {**base, "estado": "Canjeado"}
                 with self.assertRaises(ValueError) as estado:
@@ -593,6 +636,13 @@ class ValesComprasDbTest(unittest.TestCase):
                 ("documento_articulos", "vale_beneficiario"),
                 ("vales", "canje_documento"),
                 ("vales", "canje_pago"),
+                ("vales", "aprobado"),
+                ("vales", "anulado"),
+                ("vales", "version"),
+                ("vales", "aprobado_en"),
+                ("vales", "desaprobado_en"),
+                ("vales", "anulado_en"),
+                ("vales", "editado_en"),
             ):
                 row = db.execute(
                     """SELECT 1 AS ok FROM information_schema.columns
@@ -717,7 +767,7 @@ class ValesComprasHttpTest(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('id="pos-vale-beneficiario"', body)
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
-        self.assertIn("1.40.0-vale-aceptar", body)
+        self.assertIn("1.41.0-vale-transaccional", body)
         self.assertIn("articulo-es-vale", body)
         self.assertIn(">Aceptar<", body)
         self.assertIn('name="vale_beneficiario"', body)
@@ -813,10 +863,10 @@ class ValesComprasRedemptionDbTest(unittest.TestCase):
             row = db.execute(
                 """INSERT INTO vales (
                        empresa_id, numero, tipo, estado, fecha_emision, validez_desde, validez_hasta,
-                       monto, moneda, beneficiario, origen_tipo
+                       monto, moneda, beneficiario, origen_tipo, aprobado, anulado
                    ) VALUES (
                        %s,%s,'compras_propios','Emitido',CURRENT_DATE,CURRENT_DATE,
-                       CURRENT_DATE + 30, 15000, %s, 'Test Canje', 'Factura'
+                       CURRENT_DATE + 30, 15000, %s, 'Test Canje', 'Factura', true, false
                    ) RETURNING id, numero""",
                 (COMPANY, self.numero, self.currency_id),
             ).fetchone()
@@ -837,6 +887,18 @@ class ValesComprasRedemptionDbTest(unittest.TestCase):
             with application.connection() as db:
                 application.g.db = db
                 application.g.pop("vales_schema_installed", None)
+                db.execute("UPDATE vales SET aprobado=false WHERE id=%s", (self.vale_id,))
+                db.commit()
+                with self.assertRaises(ValueError) as pendiente:
+                    application.lookup_vale_for_redemption(
+                        self.numero, currency_id=self.currency_id, as_of=date.today()
+                    )
+                self.assertIn("aprobado", str(pendiente.exception).lower())
+                db.execute(
+                    "UPDATE vales SET aprobado=true, anulado=false WHERE id=%s",
+                    (self.vale_id,),
+                )
+                db.commit()
                 vale = application.lookup_vale_for_redemption(
                     self.numero, currency_id=self.currency_id, as_of=date.today()
                 )

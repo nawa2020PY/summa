@@ -4396,10 +4396,11 @@ VALE_VALIDEZ_DIAS = 30
 def ensure_vales_schema(db):
     db.execute(Path(__file__).with_name("migracion_vales_compras.sql").read_text(encoding="utf-8"))
     db.execute(Path(__file__).with_name("migracion_vales_canje.sql").read_text(encoding="utf-8"))
+    db.execute(Path(__file__).with_name("migracion_vales_transaccional.sql").read_text(encoding="utf-8"))
 
 
 def vales_schema_installed():
-    """True cuando la tabla vales y el canje están instalados (solo lectura; no DDL)."""
+    """True cuando la tabla vales, canje y flags transaccionales están instalados (solo lectura; no DDL)."""
     if "vales_schema_installed" not in g:
         g.vales_schema_installed = bool(one("""SELECT EXISTS (
             SELECT 1 FROM information_schema.tables
@@ -4407,7 +4408,11 @@ def vales_schema_installed():
             AND EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema='public' AND table_name='vales'
-              AND column_name='canje_documento') AS instalada""")["instalada"])
+              AND column_name='canje_documento')
+            AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='vales'
+              AND column_name='aprobado') AS instalada""")["instalada"])
     return g.vales_schema_installed
 
 
@@ -4550,11 +4555,13 @@ def emit_vales_compras_propios(db, sale, lines, *, usuario=None):
                 "INSERT INTO vales ("
                 "empresa_id, numero, tipo, estado, fecha_emision, validez_desde, validez_hasta, "
                 "monto, moneda, beneficiario, cliente, origen_tipo, origen_documento, "
-                "origen_numero_interno, articulo, sucursal, caja, creado_por"
+                "origen_numero_interno, articulo, sucursal, caja, creado_por, "
+                "aprobado, anulado"
                 ") VALUES ("
-                "%s,%s,'compras_propios','Emitido',%s,%s,%s,%s,%s,%s,%s,'Factura',%s,%s,%s,%s,%s,%s"
+                "%s,%s,'compras_propios','Emitido',%s,%s,%s,%s,%s,%s,%s,'Factura',%s,%s,%s,%s,%s,%s,"
+                "false,false"
                 ") RETURNING id, numero, monto, beneficiario, validez_desde, validez_hasta, "
-                "fecha_emision, estado, tipo",
+                "fecha_emision, estado, tipo, aprobado, anulado",
                 (
                     company,
                     next_number,
@@ -4603,7 +4610,8 @@ def lookup_vale_for_redemption(numero, *, currency_id, as_of=None, for_update=Fa
     lock = " FOR UPDATE OF v" if for_update else ""
     vale = one(
         """SELECT v.id, v.numero, v.tipo, v.estado, v.monto, v.moneda, v.beneficiario,
-                  v.validez_desde, v.validez_hasta, v.fecha_emision, m.codigo AS moneda_codigo
+                  v.validez_desde, v.validez_hasta, v.fecha_emision, v.aprobado, v.anulado,
+                  m.codigo AS moneda_codigo
            FROM vales v JOIN monedas m ON m.id=v.moneda
            WHERE v.empresa_id=%s AND v.numero=%s""" + lock,
         g.user["empresa"],
@@ -4613,6 +4621,10 @@ def lookup_vale_for_redemption(numero, *, currency_id, as_of=None, for_update=Fa
         raise ValueError("No existe un vale con ese número.")
     if vale["tipo"] != "compras_propios":
         raise ValueError("Por ahora solo se canjean vales de compras propios.")
+    if vale.get("anulado"):
+        raise ValueError(f"El vale {vale['numero']} está anulado y no se puede canjear.")
+    if not vale.get("aprobado"):
+        raise ValueError(f"El vale {vale['numero']} no está aprobado. Aprobalo antes de canjearlo.")
     if vale["estado"] != "Emitido":
         raise ValueError(f"El vale {vale['numero']} está {vale['estado']} y no se puede canjear.")
     if vale["moneda"] != currency_id:
@@ -4729,7 +4741,8 @@ def purchase_vouchers():
     tipo = field("tipo")
     estado = field("estado")
     params = [g.user["empresa"]]
-    query = """SELECT v.id, v.numero, v.tipo, v.estado, v.fecha_emision, v.validez_desde, v.validez_hasta,
+    query = """SELECT v.id, v.numero, v.tipo, v.estado, v.aprobado, v.anulado,
+                      v.fecha_emision, v.validez_desde, v.validez_hasta,
                       v.monto, v.beneficiario, v.origen_documento, v.origen_numero_interno,
                       v.canje_documento,
                       m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
@@ -4772,12 +4785,13 @@ def purchase_vouchers():
     )
 
 
-@app.get("/vales/<int:item>")
+@app.route("/vales/<int:item>", methods=["GET", "POST"])
 def purchase_voucher(item):
     if not can_list("vales"):
         abort(403)
     if not vales_schema_installed():
         abort(503, description="Ejecutá actualizar-vales-compras con el usuario dueño de la base.")
+    post = request.method == "POST"
     vale = one(
         """SELECT v.*, m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
                   e.nombre AS emisor_nombre, a.codigo AS articulo_codigo, a.nombre AS articulo_nombre,
@@ -4792,7 +4806,7 @@ def purchase_voucher(item):
            LEFT JOIN sucursales s ON s.id=v.sucursal
            LEFT JOIN documentos d ON d.id=v.origen_documento
            LEFT JOIN documentos cj ON cj.id=v.canje_documento
-           WHERE v.empresa_id=%s AND v.id=%s""",
+           WHERE v.empresa_id=%s AND v.id=%s""" + (" FOR UPDATE OF v" if post else ""),
         g.user["empresa"],
         item,
     )
@@ -4800,9 +4814,89 @@ def purchase_voucher(item):
         abort(404)
     if not is_admin() and vale.get("sucursal") and vale["sucursal"] != g.user["sucursal"]:
         abort(403)
+    if post:
+        action = field("accion")
+        actor = g.user["usuario"]
+        if request.form.get("version", type=int) != vale["version"]:
+            raise ValueError("El vale cambió. Volvé a abrirlo antes de continuar.")
+        if vale["anulado"]:
+            raise ValueError("El vale está anulado.")
+        if action == "guardar":
+            if vale["aprobado"]:
+                raise ValueError("Desaprobá el vale antes de editarlo.")
+            beneficiary = (field("beneficiario") or "").strip()
+            if not beneficiary:
+                raise ValueError("Ingresá el beneficiario del vale.")
+            if len(beneficiary) > 120:
+                raise ValueError("El beneficiario admite hasta 120 caracteres.")
+            sql(
+                """UPDATE vales SET beneficiario=%s, version=version+1,
+                       editado_en=now(), editado_por=%s WHERE id=%s""",
+                beneficiary,
+                actor,
+                item,
+            )
+        elif action in ("aprobar", "desaprobar", "anular"):
+            if (action == "aprobar" and vale["aprobado"]) or (action == "desaprobar" and not vale["aprobado"]):
+                raise ValueError("El estado actual no permite esta acción.")
+            require_approved_to_annul(action, vale["aprobado"])
+            if action in ("desaprobar", "anular") and vale["estado"] == "Canjeado":
+                raise ValueError("El vale ya fue canjeado. No se puede desaprobar ni anular.")
+            if action == "anular" and vale["canje_documento"]:
+                raise ValueError("El vale tiene canje vinculado. No se puede anular.")
+            mark = {"aprobar": "aprobado", "desaprobar": "desaprobado", "anular": "anulado"}[action]
+            if action == "anular":
+                sql(
+                    f"""UPDATE vales SET aprobado=false, anulado=true, version=version+1,
+                           estado=CASE WHEN estado IN ('Registrado','Emitido') THEN 'Anulado' ELSE estado END,
+                           {mark}_en=now(), {mark}_por=%s WHERE id=%s""",
+                    actor,
+                    item,
+                )
+            else:
+                sql(
+                    f"""UPDATE vales SET aprobado=%s, anulado=false, version=version+1,
+                           {mark}_en=now(), {mark}_por=%s WHERE id=%s""",
+                    action == "aprobar",
+                    actor,
+                    item,
+                )
+        else:
+            abort(400)
+        g.db.commit()
+        flash(
+            {
+                "guardar": "Vale guardado.",
+                "aprobar": "Vale aprobado.",
+                "desaprobar": "Vale desaprobado.",
+                "anular": "Vale anulado.",
+            }[action],
+            "saved",
+        )
+        return redirect(url_for("purchase_voucher", item=item, refrescar_listado="vales"), code=303)
+
+    editing = (
+        not vale["aprobado"]
+        and not vale["anulado"]
+        and request.args.get("editar") == "1"
+    )
+    audit = {
+        label: vale.get(key)
+        for key, label in {
+            **{k: v for k, v in AUDIT_FIELDS.items() if not k.startswith("inactivado")},
+            "aprobado_en": "Fecha de aprobación",
+            "aprobado_por": "Usuario de aprobación",
+            "desaprobado_en": "Fecha de desaprobación",
+            "desaprobado_por": "Usuario de desaprobación",
+            "anulado_en": "Fecha de anulación",
+            "anulado_por": "Usuario de anulación",
+        }.items()
+    }
     return render_template(
         "vale.html",
         vale=vale,
+        editing=editing,
+        audit=audit,
         tipo_label=VALE_TIPO_LABELS.get(vale["tipo"], vale["tipo"]),
     )
 
