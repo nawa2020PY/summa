@@ -8,7 +8,7 @@
             <label>{{ label }}<input name="{{ key }}" type="date" value="{{ filters.get(key,'') }}"></label>
             {% endfor %}
             {% for key, (label, values) in choices.items() %}
-            <label>{{ label }}<select name="{{ key }}"><option value="">Todos</option>
+            <label>{{ label }}<select name="{{ key }}"{% if key == 'auxiliar' and journal_aux_filters and not filters.get('tipo_auxiliar') %} disabled{% endif %}><option value="">Todos</option>
                 {% for code,name in values %}
                 <option value="{{ code }}"{% if filters.get(key)==code|string %} selected{% endif %}>{{ name }}</option>
                 {% endfor %}
@@ -49,10 +49,24 @@
             title="Vista previa A4 del reporte" hidden></iframe>
 </section>
 <script>
-    document.getElementById('invoice-report-filters').addEventListener('submit', event => {
+    const reportFilters = document.getElementById('invoice-report-filters');
+    reportFilters.addEventListener('submit', event => {
         if (event.submitter?.name === 'imprimir') {
             document.getElementById('invoice-report-preview').hidden = false;
         }
     });
+    {% if journal_aux_filters %}
+    const auxType = reportFilters.querySelector('select[name="tipo_auxiliar"]');
+    const auxCode = reportFilters.querySelector('select[name="auxiliar"]');
+    auxType?.addEventListener('change', () => {
+        if (auxCode) auxCode.value = '';
+        const params = new URLSearchParams(new FormData(reportFilters));
+        params.delete('imprimir');
+        params.delete('exportar');
+        params.delete('generar');
+        if (!params.get('tipo_auxiliar')) params.delete('auxiliar');
+        location.assign(`${reportFilters.action}?${params.toString()}`);
+    });
+    {% endif %}
 </script>
 {% endblock %}

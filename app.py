@@ -5861,21 +5861,58 @@ def accounting_movement_report(ledger=False, bank=False):
     account_filter = request.args.get(account_key, "")
     if account_filter and account_filter not in selected:
         abort(400)
+    journal_aux = not ledger and not bank
+    auxiliary_types = {}
+    auxiliaries = []
+    aux_type_filter = ""
+    auxiliary_filter = ""
+    if journal_aux:
+        auxiliary_types = JOURNAL_AUXILIARIES if "articulo" in journal_storage_columns() else {
+            key: value for key, value in JOURNAL_AUXILIARIES.items() if key != "articulo"
+        }
+        aux_type_filter = request.args.get("tipo_auxiliar", "")
+        if aux_type_filter and aux_type_filter not in auxiliary_types:
+            abort(400)
+        if aux_type_filter:
+            label, table = auxiliary_types[aux_type_filter]
+            code_sql = "x.codigo" if aux_type_filter == "articulo" else "coalesce(nullif(x.documento, ''), x.id::text)"
+            auxiliaries = rows(
+                f"""SELECT x.id, {code_sql} || ' · ' || x.nombre AS nombre
+                    FROM {table} x
+                    WHERE x.empresa_id=%s
+                    ORDER BY {code_sql}, x.nombre, x.id""",
+                g.user["empresa"],
+            )
+        auxiliary_filter = request.args.get("auxiliar", "") if aux_type_filter else ""
+        if auxiliary_filter and auxiliary_filter not in {str(row["id"]) for row in auxiliaries}:
+            abort(400)
     title = "Mayor de Bancos" if bank else "Libro Mayor" if ledger else "Libro Diario"
     endpoint = "bank_ledger_report" if bank else "ledger_report" if ledger else "journal_report"
     view = request.args.get("vista","detalle")
     if ledger and view not in ("detalle","resumen"):
         abort(400)
     filters = dict(desde=start.isoformat(),hasta=end.isoformat(),base=base,sucursal=branch_filter,origen=origin_filter,**{account_key: account_filter})
+    if journal_aux:
+        filters.update(tipo_auxiliar=aux_type_filter, auxiliar=auxiliary_filter)
     if ledger:
         filters["vista"] = view
     if request.args.get("imprimir")!="1":
+        choices = {
+            account_key: ("Cuenta bancaria" if bank else "Cuenta", [(account["id"], account["nombre"]) for account in accounts]),
+            "sucursal": ("Sucursal", [(branch["id"], branch["nombre"]) for branch in branches]),
+            "origen": ("Transacción de origen", [(origin["codigo"], origin["nombre"]) for origin in origins]),
+        }
+        if journal_aux:
+            choices["tipo_auxiliar"] = (
+                "Tipo auxiliar",
+                [(key, label) for key, (label, _table) in auxiliary_types.items()],
+            )
+            choices["auxiliar"] = (
+                "Auxiliar",
+                [(row["id"], row["nombre"]) for row in auxiliaries],
+            )
         return render_template("invoice_report.html",title=title,endpoint=endpoint,filters=filters,
-            journal_report=True,ledger_report=ledger,choices={
-                account_key:("Cuenta bancaria" if bank else "Cuenta",[(account["id"],account["nombre"]) for account in accounts]),
-                "sucursal":("Sucursal",[(branch["id"],branch["nombre"]) for branch in branches]),
-                "origen":("Transacción de origen",[(origin["codigo"],origin["nombre"]) for origin in origins]),
-            },journal_bases=bases)
+            journal_report=True,ledger_report=ledger,journal_aux_filters=journal_aux,choices=choices,journal_bases=bases)
 
     date_filter = "d.fecha <= %s" if ledger else "d.fecha BETWEEN %s AND %s"
     # Diario y Mayor: el filtro de cuenta limita partidas (no el asiento completo).
@@ -5887,6 +5924,8 @@ def accounting_movement_report(ledger=False, bank=False):
                    else list(bank_accounts)) if bank else None
     currency_id = currencies["moneda_" + amount_base] if base != "original" else None
     account_value = account_filter or None if not bank else None
+    aux_type_value = aux_type_filter or None if journal_aux else None
+    auxiliary_value = int(auxiliary_filter) if journal_aux and auxiliary_filter else None
     lines = rows(f"""SELECT d.id,d.numero,d.fecha,d.comentario,s.nombre AS sucursal,s.codigo AS sucursal_codigo,
             t.nombre AS origen,d.numero_origen,p.comentario AS concepto,a.id AS cuenta,a.codigo,a.nombre,
             p.debe_{amount_base} AS debe,p.haber_{amount_base} AS haber,
@@ -5902,10 +5941,13 @@ def accounting_movement_report(ledger=False, bank=False):
           AND (%s::text IS NULL OR d.transaccion_origen=%s)
           AND (%s::bigint IS NULL OR {account_criteria})
           AND (%s::bigint[] IS NULL OR p.cuenta=ANY(%s::bigint[]))
+          AND (%s::text IS NULL OR p.tipo_auxiliar=%s)
+          AND (%s::bigint IS NULL OR p.auxiliar=%s)
         ORDER BY {order}""",
         g.user["empresa"],*((end,) if ledger else (start,end)),
         currency_id,currency_id,branch_filter or None,branch_filter or None,
-        origin_filter or None,origin_filter or None,account_value,account_value,account_ids,account_ids)
+        origin_filter or None,origin_filter or None,account_value,account_value,account_ids,account_ids,
+        aux_type_value, aux_type_value, auxiliary_value, auxiliary_value)
     if ledger:
         precision = currencies["dec_" + amount_base]
         if bank:
@@ -5923,9 +5965,12 @@ def accounting_movement_report(ledger=False, bank=False):
             bank=bank, filters=filters,start=start,end=end,company=company["nombre"],currency=dict(bases)[base],
             precision=precision,printed=one("SELECT localtimestamp AS hora")["hora"])
     pages = journal_report_pages(lines)
+    aux_type_label = auxiliary_types.get(aux_type_filter, (None,))[0] if journal_aux and aux_type_filter else None
+    auxiliary_label = next((row["nombre"] for row in auxiliaries if str(row["id"]) == auxiliary_filter), None) if journal_aux else None
     return render_template("journal_report_print.html",title=title,pages=pages,filters=filters,start=start,end=end,
         company=company["nombre"],currency=currencies[base],precision=currencies["dec_"+base],
         account_label=next((account["nombre"] for account in accounts if str(account["id"])==account_filter),None),
+        aux_type_label=aux_type_label, auxiliary_label=auxiliary_label,
         printed=one("SELECT localtimestamp AS hora")["hora"])
 
 

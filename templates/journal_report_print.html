@@ -55,6 +55,7 @@
         <div class="meta"><p>Fecha y hora: {{ printed.strftime('%d/%m/%Y %H:%M') }}</p>
             <p>Período: {{ start.strftime('%d/%m/%Y') }} al {{ end.strftime('%d/%m/%Y') }} · {{ currency }}</p></div>
         {% if account_label %}<p>Cuenta: {{ account_label }}</p>{% endif %}
+        {% if aux_type_label %}<p>Tipo auxiliar: {{ aux_type_label }}{% if auxiliary_label %} · {{ auxiliary_label }}{% endif %}</p>{% endif %}
     </header>
     <table>
         <colgroup><col style="width:7%"><col style="width:12%"><col style="width:27%"><col style="width:26%"><col style="width:14%"><col style="width:14%"></colgroup>
