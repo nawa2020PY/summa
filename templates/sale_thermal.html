@@ -1,4 +1,6 @@
-{% set document_title = ('Nota de crédito' if credit_note else 'Factura') ~ (' electrónica' if electronic else '') %}
+{% set document_kind = ('Nota de Crédito' if credit_note else 'Factura de Venta') ~ (' electrónica' if electronic else '') %}
+{% set document_title = document_kind %}
+{% set document_number = 'Nro. ' ~ (d.numero_legal or d.id) %}
 <!doctype html>
 <html lang="es">
 <head>
@@ -165,7 +167,12 @@
       <p>RUC {{ issuer.ruc }}{% if printed_activities %}<br><span class="economic-activities">{{ printed_activities }}</span>{% endif %}</p>
       <p>Dirección · {{ issuer.direccion_local }}{% if issuer.ciudad %} · {{ issuer.ciudad }}{% endif %}{% if issuer.telefono %}<br>Tel. {{ issuer.telefono }}{% endif %}</p>
       <p>Timbrado N.º {{ d.timbrado }}<br>Vigencia {{ d.inicio_timbrado.strftime('%d/%m/%Y') }} al {{ d.fin_timbrado.strftime('%d/%m/%Y') }}</p>
-      <h1>{{ document_title }} N.º {{ d.numero_legal }}</h1>
+      {% if paper_width == 58 %}
+      <h1>{{ document_kind }}</h1>
+      <p><strong>{{ document_number }}</strong></p>
+      {% else %}
+      <h1>{{ document_kind }} {{ document_number }}</h1>
+      {% endif %}
     </header>
     <div class="rule"></div>
     <p>Fecha {{ d.emision.strftime('%d/%m/%Y') }}{% if d.compra_aprobado_en and d.compra_aprobado_en.date() == d.emision %} · Hora {{ d.compra_aprobado_en.strftime('%H:%M:%S') }}{% endif %}<br>

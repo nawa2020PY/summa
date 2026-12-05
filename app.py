@@ -9463,7 +9463,10 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
     issuer = doc.get("copia_ticket") or {}
     customer = issuer.get("cliente") or {}
     currency = doc.get("moneda_codigo") or ""
-    title = ("Nota de crédito" if credit_note else "Factura") + " N. " + str(doc.get("numero_legal") or doc["id"])
+    # En 58 mm el título + número no caben en una sola fila (p. ej. NC).
+    doc_kind = "Nota de Crédito" if credit_note else "Factura de Venta"
+    doc_number = f"Nro. {doc.get('numero_legal') or doc['id']}"
+    narrow_ticket = int(paper_width or 58) <= 58
     blocks = []
     for copy_index in range(max(1, int(copies or 1))):
         out = []
@@ -9489,7 +9492,11 @@ def build_sale_ticket_bytes(doc, lines, payments, subtotals, taxes, *, paper_wid
             out.extend(_ticket_wrap(
                 f"Vigencia {doc['inicio_timbrado'].strftime('%d/%m/%Y')} al {doc['fin_timbrado'].strftime('%d/%m/%Y')}",
                 width))
-        out.append(_ticket_center(title, width))
+        if narrow_ticket:
+            out.append(_ticket_center(doc_kind, width))
+            out.append(_ticket_center(doc_number, width))
+        else:
+            out.append(_ticket_center(f"{doc_kind} {doc_number}", width))
         out.append("-" * width)
         out.append(f"Fecha {doc['emision'].strftime('%d/%m/%Y')}")
         approved = doc.get("compra_aprobado_en")

@@ -65,6 +65,11 @@ class DirectWindowsPrintTest(TestCase):
                 self.assertTrue(payload.endswith(b"\x1d\x56\x00"))
                 text = payload[4:].decode("cp850", errors="replace")
                 self.assertIn("001-001-0000011", text)
+                self.assertIn("Nro. 001-001-0000011", text)
+                self.assertIn("Factura de Venta", text)
+                if paper_width == 58:
+                    # En 58 mm tipo y número van en filas separadas (centrados).
+                    self.assertNotIn("Factura de Venta Nro.", text)
                 self.assertIn("Wilma Aquino", text)
                 self.assertIn("7841234567890", text)
                 self.assertIn("Agua Dasani", text)
@@ -76,6 +81,42 @@ class DirectWindowsPrintTest(TestCase):
                 self.assertIn("2950", text.replace(".", "").replace(",", ""))
                 self.assertIn("6000", text.replace(".", "").replace(",", ""))
                 self.assertIn("SEIS MIL GUARAN", text)
+
+    def test_ticket_58mm_nc_muestra_numero_completo(self):
+        """En 58 mm la NC no debe truncar el número legal en la misma fila del título."""
+        doc = {
+            "id": 58,
+            "numero_legal": "001-001-0000058",
+            "emision": date(2026, 12, 5),
+            "compra_aprobado_en": datetime(2026, 12, 5, 10, 0, 0),
+            "condicion": "Contado",
+            "total": Decimal("200000"),
+            "timbrado": "12345678",
+            "inicio_timbrado": date(2026, 1, 1),
+            "fin_timbrado": date(2026, 12, 31),
+            "impresiones": 0,
+            "sesion": 1,
+            "cajero_nombre": "Cajero",
+            "moneda_codigo": "PYG",
+            "copia_ticket": {
+                "empresa": "Nawa Technology E.A.S.",
+                "ruc": "80133589-2",
+                "cliente": {"nombre": "Geraldo Mendoza", "tipo_documento": "CI", "documento": "1"},
+            },
+        }
+        with application.app.app_context():
+            application.g.article_options = False
+            payload = application.build_sale_ticket_bytes(
+                doc, [], [], {0: Decimal(0), 5: Decimal(0), 10: Decimal(0)},
+                {5: Decimal(0), 10: Decimal(0)},
+                paper_width=58, credit_note=True, copies=1, codepage="cp850",
+            )
+        text = payload[4:].decode("cp850", errors="replace")
+        self.assertIn("Nota de Crédito", text)
+        self.assertIn("Nro. 001-001-0000058", text)
+        self.assertNotIn("Nota de Crédito Nro.", text)
+        # El número completo debe aparecer (antes se truncaba en la fila del título).
+        self.assertIn("001-001-0000058", text)
 
     def test_ticket_codepage_options(self):
         guaranies = application.encode_ticket_text("GUARANÍES", "cp850")
