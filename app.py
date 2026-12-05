@@ -2574,6 +2574,20 @@ def precision_for(table, code, fallback):
     return cache[key]
 
 
+def report_period_bounds(args=None):
+    """Default de reportes con período: primer día del mes → fecha actual."""
+    today = date.today()
+    args = request.args if args is None else args
+    try:
+        start = date.fromisoformat(args["desde"]) if args.get("desde") else today.replace(day=1)
+        end = date.fromisoformat(args["hasta"]) if args.get("hasta") else today
+    except ValueError:
+        abort(400, description="Ingresá fechas válidas.")
+    if start > end:
+        raise ValueError("La fecha Desde debe ser anterior o igual a la fecha Hasta.")
+    return start, end
+
+
 @app.template_filter("decimal_places")
 def format_decimal(value, places):
     if value is None:
@@ -5889,29 +5903,30 @@ def accounts_balance_report(kind):
         "moneda": ("Moneda", [(row["id"], row["codigo"]) for row in rows("SELECT id,codigo FROM monedas ORDER BY codigo")]),
         "saldo": ("Saldo", [("con", "Con saldo"), ("sin", "Sin saldo")]),
     }
-    filters = {"vista": view, "periodo": period_filter}
-    dates = {key: date.fromisoformat(request.args[key]) for key in ("desde", "hasta") if request.args.get(key)}
-    if "desde" in dates and "hasta" in dates and dates["desde"] > dates["hasta"]:
-        raise ValueError("La fecha Desde debe ser anterior o igual a la fecha Hasta.")
+    start, end = report_period_bounds()
+    filters = {
+        "vista": view,
+        "periodo": period_filter,
+        "desde": start.isoformat(),
+        "hasta": end.isoformat(),
+    }
     # Documento = emisión. Vencimiento = vencimiento de factura (o cuotas) / emisión si no hay.
     due_sql = "coalesce(d.vencimiento, d.emision)"
     date_column = "d.emision" if period_filter == "documento" else due_sql
-    for key, operator in (("desde", ">="), ("hasta", "<=")):
-        if key in dates:
-            if period_filter == "vencimiento":
-                criteria.append(
-                    f"""(CASE WHEN EXISTS (
-                            SELECT 1 FROM documento_vencimientos v WHERE v.documento=d.id
-                         ) THEN EXISTS (
-                            SELECT 1 FROM documento_vencimientos v
-                            WHERE v.documento=d.id AND v.vencimiento {operator} %s
-                         ) ELSE {due_sql} {operator} %s END)"""
-                )
-                params.extend([dates[key], dates[key]])
-            else:
-                criteria.append(f"{date_column} {operator} %s")
-                params.append(dates[key])
-            filters[key] = dates[key].isoformat()
+    for bound, operator in ((start, ">="), (end, "<=")):
+        if period_filter == "vencimiento":
+            criteria.append(
+                f"""(CASE WHEN EXISTS (
+                        SELECT 1 FROM documento_vencimientos v WHERE v.documento=d.id
+                     ) THEN EXISTS (
+                        SELECT 1 FROM documento_vencimientos v
+                        WHERE v.documento=d.id AND v.vencimiento {operator} %s
+                     ) ELSE {due_sql} {operator} %s END)"""
+            )
+            params.extend([bound, bound])
+        else:
+            criteria.append(f"{date_column} {operator} %s")
+            params.append(bound)
     columns_by_filter = {
         "sucursal": "d.sucursal",
         party: f"d.{party}",
@@ -6041,7 +6056,6 @@ def accounting_movement_report(ledger=False, bank=False):
         abort(403)
     company = required(one("SELECT nombre FROM empresas WHERE id=%s",g.user["empresa"]), "Empresa inexistente.")
     currencies = required(journal_currencies(g.user["empresa"],None), "Configurá las dos monedas contables.")
-    today = date.today()
     bases = [(key, currencies[key]) for key in ("principal", "secundaria")]
     if bank:
         bases.insert(0, ("original", "Moneda de la cuenta bancaria"))
@@ -6049,12 +6063,9 @@ def accounting_movement_report(ledger=False, bank=False):
     if base not in dict(bases):
         abort(400)
     try:
-        start = date.fromisoformat(request.args.get("desde") or today.replace(day=1).isoformat())
-        end = date.fromisoformat(request.args.get("hasta") or today.isoformat())
-    except ValueError:
-        abort(400, description="Ingresá fechas válidas.")
-    if start>end:
-        abort(400, description="Desde debe ser anterior o igual a Hasta.")
+        start, end = report_period_bounds()
+    except ValueError as error:
+        abort(400, description=str(error))
     branches = option_rows("sucursales")
     origins = rows("SELECT codigo,nombre FROM registros_transaccionales ORDER BY nombre,codigo")
     branch_filter = request.args.get("sucursal","")
@@ -6389,11 +6400,10 @@ def vat_book(section):
         abort(403)
     purchase = section=="compras"
     title = "Libro Compras IVA" if purchase else "Libro Ventas IVA"
-    today = date.today()
-    start = date.fromisoformat(request.args.get("desde") or today.replace(day=1).isoformat())
-    end = date.fromisoformat(request.args.get("hasta") or today.isoformat())
-    if start>end:
-        abort(400,description="Desde debe ser anterior o igual a Hasta.")
+    try:
+        start, end = report_period_bounds()
+    except ValueError as error:
+        abort(400, description=str(error))
     filters = dict(desde=start.isoformat(),hasta=end.isoformat())
     if request.args.get("imprimir")!="1":
         return render_template("vat_book_filters.html",title=title,section=section,filters=filters)
@@ -6480,15 +6490,11 @@ def invoice_listing_report(section):
         "tipo_documento": ("Tipo de documento", [(v, v) for v in document_types]),
         "saldo": ("Saldo", [("con", "Con saldo"), ("sin", "Sin saldo")]),
     }
-    filters = {"vista": view}
-    dates = {key: date.fromisoformat(request.args[key]) for key in ("desde", "hasta") if request.args.get(key)}
-    if "desde" in dates and "hasta" in dates and dates["desde"] > dates["hasta"]:
-        raise ValueError("La fecha Desde debe ser anterior o igual a la fecha Hasta.")
-    for key, operator in (("desde", ">="), ("hasta", "<=")):
-        if key in dates:
-            criteria.append(f"d.emision {operator} %s")
-            params.append(dates[key])
-            filters[key] = dates[key].isoformat()
+    start, end = report_period_bounds()
+    filters = {"vista": view, "desde": start.isoformat(), "hasta": end.isoformat()}
+    for bound, operator in ((start, ">="), (end, "<=")):
+        criteria.append(f"d.emision {operator} %s")
+        params.append(bound)
     columns_by_filter = {
         "sucursal": "d.sucursal", party: f"d.{party}", "condicion": "d.condicion",
         "moneda": "d.moneda", "tipo_documento": type_sql,
@@ -11909,12 +11915,9 @@ def fiscal_auxiliary_inventory(kind):
     if base not in dict(bases):
         abort(400)
     try:
-        start = date.fromisoformat(request.args.get("desde") or today.replace(month=1, day=1).isoformat())
-        end = date.fromisoformat(request.args.get("hasta") or today.isoformat())
-    except ValueError:
-        abort(400, description="Ingresá fechas válidas.")
-    if start > end:
-        abort(400, description="Desde debe ser anterior o igual a Hasta.")
+        start, end = report_period_bounds()
+    except ValueError as error:
+        abort(400, description=str(error))
     auxiliaries = rows(
         f"""SELECT x.id, {code_sql} || ' · ' || x.nombre AS nombre
             FROM {table} x

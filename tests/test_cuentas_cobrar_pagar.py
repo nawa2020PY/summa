@@ -2,6 +2,7 @@
 import os
 import re
 import unittest
+from datetime import date
 from pathlib import Path
 
 os.environ.setdefault("DATABASE_URL", "host=localhost port=5433 dbname=pos_nawa_pruebas user=pos_nawa password=devpass")
@@ -64,10 +65,19 @@ class AccountsBalanceReportTest(unittest.TestCase):
             ):
                 self.assertIn(marker, form, f"{kind}:{marker}")
             self.assertIn('name="periodo"', form)
+            month_start = date.today().replace(day=1).isoformat()
+            today = date.today().isoformat()
+            self.assertIn(f'name="desde" type="date" value="{month_start}"', form)
+            self.assertIn(f'name="hasta" type="date" value="{today}"', form)
             self.assertIn("↓ Exportar", body)
             self.assertIn('name="exportar" value="xlsx"', body)
             self.assertIn('name="exportar" value="pdf"', body)
             self.assertIn('name="exportar" value="csv"', body)
+
+    def test_periodo_default_primer_dia_mes(self):
+        start, end = application.report_period_bounds({})
+        self.assertEqual(start, date.today().replace(day=1))
+        self.assertEqual(end, date.today())
 
     def test_filtro_por_vencimiento(self):
         self.login()
@@ -83,16 +93,17 @@ class AccountsBalanceReportTest(unittest.TestCase):
 
     def test_impresion_resumen_y_detalle(self):
         self.login()
+        period = "desde=2020-01-01&hasta=2030-12-31"
         for kind, title, party in (("cobrar", "Cuentas a Cobrar", "Cliente"), ("pagar", "Cuentas a Pagar", "Proveedor")):
             printed = self.client.get(
-                f"/finanzas/reportes/cuentas-a-{kind}?imprimir=1&vista=resumen&saldo=con"
+                f"/finanzas/reportes/cuentas-a-{kind}?imprimir=1&vista=resumen&saldo=con&{period}"
             )
             self.assertEqual(printed.status_code, 200, kind)
             text = printed.get_data(as_text=True)
             for marker in (title, "Resumen", "Volver al listado", "Nro. factura", party, "Aplicado", "Saldo"):
                 self.assertIn(marker, text, f"{kind}:resumen:{marker}")
             detail = self.client.get(
-                f"/finanzas/reportes/cuentas-a-{kind}?imprimir=1&vista=detalle&saldo=con"
+                f"/finanzas/reportes/cuentas-a-{kind}?imprimir=1&vista=detalle&saldo=con&{period}"
             )
             self.assertEqual(detail.status_code, 200, kind)
             detail_text = detail.get_data(as_text=True)
