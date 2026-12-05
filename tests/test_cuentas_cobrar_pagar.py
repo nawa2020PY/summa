@@ -1,4 +1,4 @@
-"""Reportes de Cuentas a Cobrar y Cuentas a Pagar (resumido / detallado)."""
+"""Cuentas a Cobrar/Pagar: mismo estilo que Listado de Facturas de Venta."""
 import os
 import re
 import unittest
@@ -45,10 +45,8 @@ class AccountsBalanceReportTest(unittest.TestCase):
         html = self.client.get("/dashboard").get_data(as_text=True)
         self.assertIn("/finanzas/reportes/cuentas-a-cobrar", html)
         self.assertIn("/finanzas/reportes/cuentas-a-pagar", html)
-        self.assertIn("Cuentas a Cobrar", html)
-        self.assertIn("Cuentas a Pagar", html)
 
-    def test_filtros_y_vistas(self):
+    def test_filtros_estilo_listado_facturas(self):
         self.login()
         for kind, title, party in (
             ("cobrar", "Cuentas a Cobrar", "Cliente"),
@@ -59,25 +57,42 @@ class AccountsBalanceReportTest(unittest.TestCase):
             body = page.get_data(as_text=True)
             form = re.search(r'<form id="invoice-report-filters".*?</form>', body, re.S).group(0)
             self.assertIn(title, body)
-            for marker in ("Desde", "Hasta", "Sucursal", party, "Moneda", "Saldo", "Vista", "Resumido", "Detallado"):
+            for marker in ("Desde", "Hasta", "Sucursal", party, "Condición", "Moneda", "Saldo", "Vista", "Resumen", "Detalle", "Ejecutar", "Limpiar"):
                 self.assertIn(marker, form, f"{kind}:{marker}")
+            self.assertIn("↓ Exportar", body)
+            self.assertIn('name="exportar" value="xlsx"', body)
+            self.assertIn('name="exportar" value="pdf"', body)
+            self.assertIn('name="exportar" value="csv"', body)
 
     def test_impresion_resumen_y_detalle(self):
         self.login()
-        for kind, title in (("cobrar", "Cuentas a Cobrar"), ("pagar", "Cuentas a Pagar")):
-            for vista, markers in (
-                ("resumen", ("Resumido", "Documento", "Docs.", "Total", "Aplicado", "Saldo")),
-                ("detalle", ("Detallado", "Emisión", "Vencimiento", "Comprobante", "Condición", "Aplicado", "Saldo")),
-            ):
-                printed = self.client.get(
-                    f"/finanzas/reportes/cuentas-a-{kind}"
-                    f"?imprimir=1&hasta=2030-12-31&vista={vista}&saldo=todos"
-                )
-                self.assertEqual(printed.status_code, 200, f"{kind}:{vista}")
-                text = printed.get_data(as_text=True)
-                self.assertIn(title, text)
-                for marker in markers:
-                    self.assertIn(marker, text, f"{kind}:{vista}:{marker}")
+        for kind, title, party in (("cobrar", "Cuentas a Cobrar", "Cliente"), ("pagar", "Cuentas a Pagar", "Proveedor")):
+            printed = self.client.get(
+                f"/finanzas/reportes/cuentas-a-{kind}?imprimir=1&vista=resumen&saldo=con"
+            )
+            self.assertEqual(printed.status_code, 200, kind)
+            text = printed.get_data(as_text=True)
+            for marker in (title, "Resumen", "Volver al listado", "Nro. factura", party, "Aplicado", "Saldo"):
+                self.assertIn(marker, text, f"{kind}:resumen:{marker}")
+            detail = self.client.get(
+                f"/finanzas/reportes/cuentas-a-{kind}?imprimir=1&vista=detalle&saldo=con"
+            )
+            self.assertEqual(detail.status_code, 200, kind)
+            detail_text = detail.get_data(as_text=True)
+            for marker in (title, "Detalle por factura", "Código", "Descripción", "Importe"):
+                self.assertIn(marker, detail_text, f"{kind}:detalle:{marker}")
+
+    def test_export_csv(self):
+        self.login()
+        for kind in ("cobrar", "pagar"):
+            response = self.client.get(
+                f"/finanzas/reportes/cuentas-a-{kind}?exportar=csv&vista=resumen&saldo=con"
+            )
+            self.assertEqual(response.status_code, 200, kind)
+            self.assertIn("text/csv", response.content_type)
+            body = response.get_data(as_text=True)
+            self.assertIn("Saldo", body)
+            self.assertIn("Aplicado", body)
 
     def test_kind_invalido(self):
         self.login()

@@ -5844,7 +5844,10 @@ ACCOUNTS_BALANCE_KINDS = {
 
 @app.get("/finanzas/reportes/cuentas-a-<kind>")
 def accounts_balance_report(kind):
-    """Cuentas a cobrar / a pagar: vista resumida por auxiliar o detalle por factura."""
+    """Cuentas a cobrar / a pagar: mismo estilo que Listado de Facturas de Venta."""
+    from itertools import groupby
+    from exports import export_listing
+
     spec = ACCOUNTS_BALANCE_KINDS.get(kind)
     if not spec:
         abort(404)
@@ -5853,150 +5856,157 @@ def accounts_balance_report(kind):
     party, party_table, party_label = spec["party"], spec["party_table"], spec["party_label"]
     receivable = kind == "cobrar"
     balance_sql = sales_listing_balance() if receivable else purchase_balance_expression()
-    today = date.today()
     view = request.args.get("vista", "resumen")
-    if view not in ("resumen", "detalle"):
+    fmt = request.args.get("exportar")
+    print_view = request.args.get("imprimir") == "1"
+    if view not in ("resumen", "detalle") or fmt not in (None, "xlsx", "pdf", "csv"):
         abort(400)
-    try:
-        start = date.fromisoformat(request.args["desde"]) if request.args.get("desde") else None
-        end = date.fromisoformat(request.args.get("hasta") or today.isoformat())
-    except ValueError:
-        abort(400, description="Ingresá fechas válidas.")
-    if start and start > end:
-        abort(400, description="Desde debe ser anterior o igual a Hasta.")
+
+    criteria = ["d.empresa_id=%s", "d.aprobado", "NOT d.anulado"]
+    params = [g.user["empresa"]]
+    if receivable:
+        criteria.extend(["d.tipo='Venta'", "d.condicion IN ('Crédito','Cuotas')"])
+    else:
+        criteria.extend(["d.tipo='Compra'", "d.tipo_compra='Factura'"])
     branches = option_rows("sucursales")
-    parties = option_rows(party_table)
-    currencies = rows("SELECT id,codigo FROM monedas ORDER BY codigo")
-    branch_filter = request.args.get("sucursal", "")
-    party_filter = request.args.get(party, "")
-    currency_filter = request.args.get("moneda", "")
-    balance_filter = request.args.get("saldo", "con")
-    if branch_filter and branch_filter not in {str(row["id"]) for row in branches}:
-        abort(400)
-    if party_filter and party_filter not in {str(row["id"]) for row in parties}:
-        abort(400)
-    if currency_filter and currency_filter not in {str(row["id"]) for row in currencies}:
-        abort(400)
-    if balance_filter not in ("con", "todos"):
-        abort(400)
-    filters = {
-        "desde": start.isoformat() if start else "",
-        "hasta": end.isoformat(),
-        "sucursal": branch_filter,
-        party: party_filter,
-        "moneda": currency_filter,
-        "saldo": balance_filter,
-        "vista": view,
-    }
+    if not is_admin():
+        criteria.append("d.sucursal=%s")
+        params.append(g.user["sucursal"])
+        branches = [row for row in branches if row["id"] == g.user["sucursal"]]
+    party_options = option_rows(party_table)
     choices = {
         "sucursal": ("Sucursal", [(row["id"], row["nombre"]) for row in branches]),
-        party: (party_label, [(row["id"], row["nombre"]) for row in parties]),
-        "moneda": ("Moneda", [(row["id"], row["codigo"]) for row in currencies]),
-        "saldo": ("Saldo", [("con", "Con saldo"), ("todos", "Todos")]),
+        party: (party_label, [(row["id"], row["nombre"]) for row in party_options]),
+        "condicion": ("Condición", [(v, v) for v in (("Crédito", "Cuotas") if receivable else ("Contado", "Crédito", "Cuotas"))]),
+        "moneda": ("Moneda", [(row["id"], row["codigo"]) for row in rows("SELECT id,codigo FROM monedas ORDER BY codigo")]),
+        "saldo": ("Saldo", [("con", "Con saldo"), ("sin", "Sin saldo")]),
     }
-    if request.args.get("imprimir") != "1":
-        return render_template(
-            "invoice_report.html",
-            title=spec["title"],
-            endpoint="accounts_balance_report",
-            report_route={"kind": kind},
-            filters=filters,
-            choices=choices,
-            show_view=True,
-            hide_export=True,
-        )
-    criteria = ["d.empresa_id=%s", "d.aprobado", "NOT d.anulado", "d.emision <= %s"]
-    params = [g.user["empresa"], end]
-    if receivable:
-        criteria.append("d.tipo='Venta'")
-        criteria.append("d.condicion IN ('Crédito','Cuotas')")
-    else:
-        criteria.append("d.tipo='Compra'")
-        criteria.append("d.tipo_compra='Factura'")
-    if start:
-        criteria.append("d.emision >= %s")
-        params.append(start)
-    if branch_filter:
-        criteria.append("d.sucursal=%s")
-        params.append(int(branch_filter))
-    if party_filter:
-        criteria.append(f"d.{party}=%s")
-        params.append(int(party_filter))
-    if currency_filter:
-        criteria.append("d.moneda=%s")
-        params.append(int(currency_filter))
-    if balance_filter == "con":
-        criteria.append(f"({balance_sql}) > 0")
-    document_sql = f"""SELECT d.id, d.emision, d.vencimiento, d.condicion,
-              coalesce(d.numero_legal, d.numero, d.id::text) AS numero,
-              d.{party} AS party_id,
-              coalesce(nullif(p.documento, ''), p.id::text) AS party_documento,
-              p.nombre AS party_nombre,
-              m.codigo AS moneda, m.decimales,
-              d.total, ({balance_sql}) AS saldo
-           FROM documentos d
-           JOIN {party_table} p ON p.id=d.{party}
-           JOIN monedas m ON m.id=d.moneda
-           WHERE {' AND '.join(criteria)}
-           ORDER BY p.nombre, p.id, m.codigo, d.emision, d.id"""
-    documents = rows(document_sql, *params)
-    detail_rows = []
-    for doc in documents:
-        saldo = doc["saldo"] or Decimal(0)
-        total = doc["total"] or Decimal(0)
-        aplicado = max(Decimal(0), total - saldo)
-        detail_rows.append(
-            {
-                "party_id": doc["party_id"],
-                "party_documento": doc["party_documento"],
-                "party_nombre": doc["party_nombre"],
-                "emision": doc["emision"],
-                "vencimiento": doc["vencimiento"] or doc["emision"],
-                "numero": doc["numero"],
-                "condicion": doc["condicion"],
-                "moneda": doc["moneda"],
-                "decimales": doc["decimales"],
-                "total": total,
-                "aplicado": aplicado,
-                "saldo": saldo,
-            }
-        )
-    summary_rows = []
-    from itertools import groupby
+    filters = {"vista": view}
+    dates = {key: date.fromisoformat(request.args[key]) for key in ("desde", "hasta") if request.args.get(key)}
+    if "desde" in dates and "hasta" in dates and dates["desde"] > dates["hasta"]:
+        raise ValueError("La fecha Desde debe ser anterior o igual a la fecha Hasta.")
+    for key, operator in (("desde", ">="), ("hasta", "<=")):
+        if key in dates:
+            criteria.append(f"d.emision {operator} %s")
+            params.append(dates[key])
+            filters[key] = dates[key].isoformat()
+    columns_by_filter = {
+        "sucursal": "d.sucursal",
+        party: f"d.{party}",
+        "condicion": "d.condicion",
+        "moneda": "d.moneda",
+    }
+    for key, (label, options) in choices.items():
+        value = request.args.get(key, "")
+        if not value:
+            continue
+        matches = {str(code): code for code, _ in options}
+        if value not in matches:
+            raise ValueError(f"Seleccioná un valor válido para {label}.")
+        filters[key] = value
+        if key == "saldo":
+            operator = ">" if value == "con" else "="
+            criteria.append(f"({balance_sql}) {operator} 0")
+        else:
+            criteria.append(f"{columns_by_filter[key]}=%s")
+            params.append(matches[value])
 
-    for (party_id, moneda), group in groupby(
-        detail_rows, key=lambda row: (row["party_id"], row["moneda"])
-    ):
-        items = list(group)
-        first = items[0]
-        summary_rows.append(
-            {
-                "party_id": party_id,
-                "party_documento": first["party_documento"],
-                "party_nombre": first["party_nombre"],
-                "moneda": moneda,
-                "decimales": first["decimales"],
-                "documentos": len(items),
-                "total": sum((row["total"] for row in items), Decimal(0)),
-                "aplicado": sum((row["aplicado"] for row in items), Decimal(0)),
-                "saldo": sum((row["saldo"] for row in items), Decimal(0)),
-            }
+    columns = {
+        "id": "ID",
+        "fecha": "Fecha de emisión",
+        "vencimiento": "Vencimiento",
+        "numero": "Número",
+        party: party_label,
+        "sucursal": "Sucursal",
+        "condicion": "Condición",
+        "moneda": "Moneda",
+        "total": "Total",
+        "aplicado": "Aplicado",
+        "saldo": "Saldo",
+    }
+    select = f"""d.id, d.emision fecha, coalesce(d.vencimiento, d.emision) vencimiento,
+                 coalesce(d.numero_legal, d.numero, d.id::text) numero,
+                 p.nombre {party}, s.nombre sucursal, d.condicion, m.codigo moneda,
+                 d.total, greatest(0, d.total - ({balance_sql})) aplicado, ({balance_sql}) saldo,
+                 m.decimales decimales_moneda, d.timbrado"""
+    joins = f"""FROM documentos d
+                JOIN {party_table} p ON p.id=d.{party}
+                JOIN sucursales s ON s.id=d.sucursal
+                JOIN monedas m ON m.id=d.moneda"""
+    ordering = "d.emision DESC, d.id DESC"
+    if view == "detalle":
+        columns = {key: columns[key] for key in ("fecha", "numero", party, "sucursal", "moneda", "total", "aplicado", "saldo")}
+        unit_price = "costo_unitario" if not receivable else "precio_unitario"
+        columns.update(
+            codigo="Código",
+            descripcion="Artículo",
+            unidad="Unidad",
+            cantidad="Cantidad",
+            **{unit_price: "Costo unitario con IVA" if not receivable else "Precio unitario con IVA"},
+            descuento="Descuento",
+            iva="IVA (%)",
+            importe="Importe de línea",
         )
-    company = required(one("SELECT nombre FROM empresas WHERE id=%s", g.user["empresa"]), "Empresa inexistente.")
+        select += f""", l.codigo, l.descripcion, l.unidad, l.cantidad, l.precio {unit_price},
+                      l.descuento, l.iva, l.total importe, coalesce(u.decimales, 3) decimales_unidad"""
+        joins += """ LEFT JOIN documento_articulos l ON l.documento=d.id
+                     LEFT JOIN unidades_medida u ON u.codigo=l.unidad AND u.empresa_id=d.empresa_id"""
+        ordering += ", l.id"
+    base = joins + " WHERE " + " AND ".join(criteria)
+    statement = f"SELECT {select} {base} ORDER BY {ordering}"
+
+    def places(key, record):
+        if key in ("total", "aplicado", "saldo", "costo_unitario", "precio_unitario", "descuento", "importe"):
+            return record["decimales_moneda"]
+        if key == "cantidad":
+            return record.get("decimales_unidad")
+        return None
+
+    if print_view:
+        records = rows(statement, *params)
+        invoices = []
+        for _, grouped in groupby(records, key=lambda row: row["id"]):
+            group = list(grouped)
+            invoices.append((group[0], group))
+        company = one("SELECT nombre FROM empresas WHERE id=%s", g.user["empresa"])
+        applied_filters = [
+            (label, dict((str(code), name) for code, name in options)[filters[key]])
+            for key, (label, options) in choices.items()
+            if key in filters
+        ]
+        return render_template(
+            "accounts_balance_print.html",
+            title=spec["title"],
+            purchase=not receivable,
+            party_label=party_label,
+            view=view,
+            endpoint="accounts_balance_report",
+            filters=dict(kind=kind, **filters),
+            applied_filters=applied_filters,
+            invoices=invoices,
+            places=places,
+            company=company,
+            today=date.today(),
+        )
+    if fmt:
+        label = "Detalle" if view == "detalle" else "Resumen"
+        return export_listing(
+            fmt,
+            f"cuentas_a_{kind}_{view}",
+            f"{spec['title']} · {label}",
+            list(columns),
+            rows(statement, *params),
+            places,
+            format_decimal,
+            header_labels=columns,
+        )
     return render_template(
-        "accounts_balance_print.html",
+        "invoice_report.html",
+        endpoint="accounts_balance_report",
+        report_route={"kind": kind},
         title=spec["title"],
-        kind=kind,
-        view=view,
-        party_label=party_label,
-        report=summary_rows if view == "resumen" else detail_rows,
+        choices=choices,
         filters=filters,
-        filter_url=url_for("accounts_balance_report", kind=kind, **{k: v for k, v in filters.items() if v}),
-        start=start,
-        end=end,
-        company=company["nombre"],
-        format_decimal=format_decimal,
-        printed=one("SELECT localtimestamp AS hora")["hora"],
     )
 
 

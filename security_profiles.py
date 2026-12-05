@@ -74,8 +74,8 @@ REPORTS = {
     "compras": {"purchase_invoice_report": ("Listado de Facturas de Compra", ("ver","imprimir","exportar"))},
     "finanzas": {
         "bank_ledger_report": ("Mayor de Bancos", ("ver","imprimir")),
-        "accounts_receivable": ("Cuentas a Cobrar", ("ver","imprimir")),
-        "accounts_payable": ("Cuentas a Pagar", ("ver","imprimir")),
+        "accounts_receivable": ("Cuentas a Cobrar", ("ver","imprimir","exportar")),
+        "accounts_payable": ("Cuentas a Pagar", ("ver","imprimir","exportar")),
     },
     "contabilidad": {
         "journal_report": ("Libro Diario", ("ver","imprimir")),
