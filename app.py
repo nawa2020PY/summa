@@ -11639,6 +11639,7 @@ def fiscal_auxiliary_inventory(kind):
         )
     account_value = account_filter or None
     auxiliary_value = int(auxiliary_filter) if auxiliary_filter else None
+    # Solo partidas del auxiliar (mismo criterio que Libro Diario con filtro de cuenta).
     lines = rows(
         f"""SELECT d.id, d.numero, d.fecha, d.comentario, s.nombre AS sucursal, s.codigo AS sucursal_codigo,
                    t.nombre AS origen, d.numero_origen, p.comentario AS concepto,
@@ -11651,19 +11652,15 @@ def fiscal_auxiliary_inventory(kind):
             JOIN cuentas_contables a ON (a.empresa_id, a.id)=(p.empresa_id, p.cuenta)
             JOIN sucursales s ON (s.empresa, s.id)=(d.empresa_id, d.sucursal)
             JOIN registros_transaccionales t ON t.codigo=d.transaccion_origen
-            LEFT JOIN {table} x ON x.id=p.{aux_type}
+            JOIN {table} x ON x.id=p.{aux_type}
             WHERE d.empresa_id=%s AND d.estado IN ('aprobado','registrado')
               AND d.fecha BETWEEN %s AND %s
               AND d.moneda_{base}=%s
               AND (%s::bigint IS NULL OR d.sucursal=%s)
               AND (%s::text IS NULL OR d.transaccion_origen=%s)
-              AND EXISTS (
-                    SELECT 1 FROM asiento_partidas q
-                    WHERE (q.empresa_id, q.asiento)=(d.empresa_id, d.id)
-                      AND q.tipo_auxiliar=%s AND q.{aux_type} IS NOT NULL
-                      AND (%s::bigint IS NULL OR q.{aux_type}=%s)
-                      AND (%s::bigint IS NULL OR q.cuenta=%s)
-              )
+              AND p.tipo_auxiliar=%s AND p.{aux_type} IS NOT NULL
+              AND (%s::bigint IS NULL OR p.{aux_type}=%s)
+              AND (%s::bigint IS NULL OR p.cuenta=%s)
             ORDER BY d.fecha, d.numero, d.id, p.linea""",
         g.user["empresa"],
         start,
