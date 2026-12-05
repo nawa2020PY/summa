@@ -242,7 +242,8 @@ class ValesComprasStaticTest(unittest.TestCase):
             r"^/(?:seguridad/(?:perfiles|asignaciones)|listado/[^/]+|vales|ventas/recibos|"
             r"finanzas/(?:cambio-divisas|pagos-proveedores|reportes/(?:mayor-bancos|cheques-propios))|"
             r"(?:ventas|compras)/reportes/(?:facturas|libro-iva)|"
-            r"contabilidad/reportes/(?:diario|mayor|estados/(?:balance|analitico|resultados)))/?$"
+            r"contabilidad/reportes/(?:diario|mayor|inventario-fiscal/(?:articulos|clientes|proveedores)|"
+            r"estados/(?:balance|analitico|resultados)))/?$"
         )
         record_re = re.compile(
             r"^/(?:catalogo/[^/]+/(?:vista|editar)(?:/\d+)?|ficha/[^/]+|documento/\d+(?:/comprobante)?|"

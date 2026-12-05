@@ -667,9 +667,10 @@ https://www.oas.org/es/sla/dlc/mesicic/docs/mesicic6_pry_anex36.pdf.
 ## Inventarios fiscales por auxiliar
 
 En **Contabilidad → Reportes** están el Inventario fiscal de Artículos, Clientes
-y Proveedores. Usan el mismo modelo que el Libro Diario: filtros de período,
-cuenta, sucursal, transacción de origen, moneda y auxiliar, con impresión
-paginada (transporte, asientos, partidas, sumas y total general).
+y Proveedores. Usan el mismo modelo que el Libro Diario: se abren en ventana
+flotante (maximizar / cerrar), con filtros de período, cuenta, sucursal,
+transacción de origen, moneda y auxiliar, e impresión paginada (transporte,
+asientos, partidas, sumas y total general).
 
 El reporte lista los asientos que imputan el auxiliar correspondiente y muestra
 el código/nombre del artículo, cliente o proveedor en la descripción de cada

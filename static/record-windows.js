@@ -210,7 +210,7 @@
 
     function listingUrl(url) {
         return url.origin === location.origin &&
-            /^\/(?:seguridad\/(?:perfiles|asignaciones)|listado\/[^/]+|vales|ventas\/recibos|finanzas\/(?:cambio-divisas|pagos-proveedores|reportes\/(?:mayor-bancos|cheques-propios))|(?:ventas|compras)\/reportes\/(?:facturas|libro-iva)|contabilidad\/reportes\/(?:diario|mayor|estados\/(?:balance|analitico|resultados)))\/?$/.test(url.pathname) &&
+            /^\/(?:seguridad\/(?:perfiles|asignaciones)|listado\/[^/]+|vales|ventas\/recibos|finanzas\/(?:cambio-divisas|pagos-proveedores|reportes\/(?:mayor-bancos|cheques-propios))|(?:ventas|compras)\/reportes\/(?:facturas|libro-iva)|contabilidad\/reportes\/(?:diario|mayor|inventario-fiscal\/(?:articulos|clientes|proveedores)|estados\/(?:balance|analitico|resultados)))\/?$/.test(url.pathname) &&
             !url.searchParams.has('exportar') && !url.searchParams.has('imprimir');
     }
 
