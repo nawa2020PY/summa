@@ -71,7 +71,10 @@ class MenuStyleTest(unittest.TestCase):
     def test_admin_menu_guarda_modo_y_estilo(self):
         # Administración general usa sesión propia; validamos helpers y schema.
         self.assertEqual(application.MENU_STYLES["sap"], "SAP")
-        self.assertIn("estilo", (ROOT / "templates/general_menu.html").read_text(encoding="utf-8"))
+        page = (ROOT / "templates/general_menu.html").read_text(encoding="utf-8")
+        self.assertIn("estilo", page)
+        self.assertIn("menu-preference-form", page)
+        self.assertIn("field-sizing: content", page)
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         self.assertIn("MENU_STYLES", source)
         self.assertIn("def menu_style(", source)

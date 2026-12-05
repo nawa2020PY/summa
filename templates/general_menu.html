@@ -8,17 +8,17 @@
 
     {% if request.args.get('guardado') %}<p role="status">Preferencia guardada.</p>{% endif %}
     {% if installed %}
-    <form id="general-editor" method="post">
+    <form id="general-editor" class="menu-preference-form" method="post">
         <input type="hidden" name="csrf" value="{{ session.general_csrf }}">
         <label>Modo para todos los usuarios
-            <select name="modo">
+            <select name="modo" data-field-size="modo">
                 {% for key, label in modes.items() %}
                 <option value="{{ key }}"{% if key == current %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
         </label>
         <label>Estilo del menú de módulos
-            <select name="estilo"{% if not styles_ready %} disabled{% endif %}>
+            <select name="estilo" data-field-size="estilo"{% if not styles_ready %} disabled{% endif %}>
                 {% for key, label in styles.items() %}
                 <option value="{{ key }}"{% if key == current_style %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}
@@ -35,4 +35,41 @@
     {% endif %}
 
 </section>
+<style>
+    .menu-preference-form {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+        max-width: 100%;
+    }
+    .menu-preference-form > label {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        width: max-content;
+        max-width: 100%;
+    }
+    .menu-preference-form select {
+        width: max-content;
+        max-width: 100%;
+        field-sizing: content;
+    }
+    .menu-preference-form select[data-field-size="modo"] {
+        min-inline-size: 16ch;
+        padding-inline-end: 2rem;
+    }
+    .menu-preference-form select[data-field-size="estilo"] {
+        min-inline-size: 10ch;
+        padding-inline-end: 2rem;
+    }
+    .menu-preference-form .hint,
+    .menu-preference-form > p {
+        max-width: 42rem;
+        margin: 0;
+        font-size: 13px;
+        color: #45666b;
+        font-weight: 400;
+    }
+</style>
 {% endblock %}
