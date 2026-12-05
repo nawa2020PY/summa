@@ -687,8 +687,9 @@ Venta (filtros, Exportar Excel/PDF/CSV e impresión):
 - **Cuentas a Pagar:** facturas de compra.
 
 Vista **Resumen** (una fila por factura: total, aplicado, saldo) y **Detalle**
-(factura + líneas de artículo). Filtros: emisión, sucursal, cliente/proveedor,
-condición, moneda y saldo.
+(factura + líneas de artículo). Filtros: período (**por fecha de documento** o
+**por fecha de vencimiento**), sucursal, cliente/proveedor, condición, moneda y
+saldo.
 
 ## Inventarios fiscales por auxiliar
 

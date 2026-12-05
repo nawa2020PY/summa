@@ -5874,21 +5874,43 @@ def accounts_balance_report(kind):
         params.append(g.user["sucursal"])
         branches = [row for row in branches if row["id"] == g.user["sucursal"]]
     party_options = option_rows(party_table)
+    period_options = [
+        ("documento", "Por fecha de documento"),
+        ("vencimiento", "Por fecha de vencimiento"),
+    ]
+    period_filter = request.args.get("periodo", "documento") or "documento"
+    if period_filter not in {code for code, _ in period_options}:
+        abort(400)
     choices = {
+        "periodo": ("Período", period_options),
         "sucursal": ("Sucursal", [(row["id"], row["nombre"]) for row in branches]),
         party: (party_label, [(row["id"], row["nombre"]) for row in party_options]),
         "condicion": ("Condición", [(v, v) for v in (("Crédito", "Cuotas") if receivable else ("Contado", "Crédito", "Cuotas"))]),
         "moneda": ("Moneda", [(row["id"], row["codigo"]) for row in rows("SELECT id,codigo FROM monedas ORDER BY codigo")]),
         "saldo": ("Saldo", [("con", "Con saldo"), ("sin", "Sin saldo")]),
     }
-    filters = {"vista": view}
+    filters = {"vista": view, "periodo": period_filter}
     dates = {key: date.fromisoformat(request.args[key]) for key in ("desde", "hasta") if request.args.get(key)}
     if "desde" in dates and "hasta" in dates and dates["desde"] > dates["hasta"]:
         raise ValueError("La fecha Desde debe ser anterior o igual a la fecha Hasta.")
+    # Documento = emisión. Vencimiento = vencimiento de factura (o cuotas) / emisión si no hay.
+    due_sql = "coalesce(d.vencimiento, d.emision)"
+    date_column = "d.emision" if period_filter == "documento" else due_sql
     for key, operator in (("desde", ">="), ("hasta", "<=")):
         if key in dates:
-            criteria.append(f"d.emision {operator} %s")
-            params.append(dates[key])
+            if period_filter == "vencimiento":
+                criteria.append(
+                    f"""(CASE WHEN EXISTS (
+                            SELECT 1 FROM documento_vencimientos v WHERE v.documento=d.id
+                         ) THEN EXISTS (
+                            SELECT 1 FROM documento_vencimientos v
+                            WHERE v.documento=d.id AND v.vencimiento {operator} %s
+                         ) ELSE {due_sql} {operator} %s END)"""
+                )
+                params.extend([dates[key], dates[key]])
+            else:
+                criteria.append(f"{date_column} {operator} %s")
+                params.append(dates[key])
             filters[key] = dates[key].isoformat()
     columns_by_filter = {
         "sucursal": "d.sucursal",
@@ -5897,7 +5919,10 @@ def accounts_balance_report(kind):
         "moneda": "d.moneda",
     }
     for key, (label, options) in choices.items():
-        value = request.args.get(key, "")
+        value = request.args.get(key, "") if key != "periodo" else period_filter
+        if key == "periodo":
+            filters[key] = value
+            continue
         if not value:
             continue
         matches = {str(code): code for code, _ in options}
@@ -6007,6 +6032,7 @@ def accounts_balance_report(kind):
         title=spec["title"],
         choices=choices,
         filters=filters,
+        required_filters=["periodo"],
     )
 
 

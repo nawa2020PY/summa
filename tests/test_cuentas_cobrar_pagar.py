@@ -57,12 +57,29 @@ class AccountsBalanceReportTest(unittest.TestCase):
             body = page.get_data(as_text=True)
             form = re.search(r'<form id="invoice-report-filters".*?</form>', body, re.S).group(0)
             self.assertIn(title, body)
-            for marker in ("Desde", "Hasta", "Sucursal", party, "Condición", "Moneda", "Saldo", "Vista", "Resumen", "Detalle", "Ejecutar", "Limpiar"):
+            for marker in (
+                "Desde", "Hasta", "Período", "Por fecha de documento", "Por fecha de vencimiento",
+                "Sucursal", party, "Condición", "Moneda", "Saldo", "Vista", "Resumen", "Detalle",
+                "Ejecutar", "Limpiar",
+            ):
                 self.assertIn(marker, form, f"{kind}:{marker}")
+            self.assertIn('name="periodo"', form)
             self.assertIn("↓ Exportar", body)
             self.assertIn('name="exportar" value="xlsx"', body)
             self.assertIn('name="exportar" value="pdf"', body)
             self.assertIn('name="exportar" value="csv"', body)
+
+    def test_filtro_por_vencimiento(self):
+        self.login()
+        for kind in ("cobrar", "pagar"):
+            printed = self.client.get(
+                f"/finanzas/reportes/cuentas-a-{kind}"
+                "?imprimir=1&vista=resumen&periodo=vencimiento&desde=2020-01-01&hasta=2030-12-31"
+            )
+            self.assertEqual(printed.status_code, 200, kind)
+            text = printed.get_data(as_text=True)
+            self.assertIn("Vencimiento · 2020-01-01 a 2030-12-31", text)
+            self.assertIn("Por fecha de vencimiento", text)
 
     def test_impresion_resumen_y_detalle(self):
         self.login()

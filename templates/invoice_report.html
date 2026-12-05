@@ -8,7 +8,7 @@
             <label>{{ label }}<input name="{{ key }}" type="date" value="{{ filters.get(key,'') }}"></label>
             {% endfor %}
             {% for key, (label, values) in choices.items() %}
-            <label>{{ label }}<select name="{{ key }}"{% if key == 'auxiliar' and journal_aux_filters and not filters.get('tipo_auxiliar') %} disabled{% endif %}><option value="">Todos</option>
+            <label>{{ label }}<select name="{{ key }}"{% if key == 'auxiliar' and journal_aux_filters and not filters.get('tipo_auxiliar') %} disabled{% endif %}>{% if key not in (required_filters or []) %}<option value="">Todos</option>{% endif %}
                 {% for code,name in values %}
                 <option value="{{ code }}"{% if filters.get(key)==code|string %} selected{% endif %}>{{ name }}</option>
                 {% endfor %}

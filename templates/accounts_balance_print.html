@@ -59,7 +59,7 @@
     <div><h1 data-report-title>{{ title }}</h1><p>{{ 'Detalle por factura' if view == 'detalle' else 'Resumen' }}</p></div>
     <div class="meta"><strong>{{ company.nombre }}</strong><p>Fecha del reporte · {{ today.strftime('%d/%m/%Y') }}</p></div>
 </header>
-{% if filters.desde or filters.hasta %}<p>Emisión · {{ filters.get('desde','Desde el inicio') }} a {{ filters.get('hasta','Sin límite') }}</p>{% endif %}
+{% if filters.desde or filters.hasta %}<p>{{ 'Vencimiento' if filters.get('periodo') == 'vencimiento' else 'Emisión' }} · {{ filters.get('desde','Desde el inicio') }} a {{ filters.get('hasta','Sin límite') }}</p>{% endif %}
 {% if applied_filters %}<p>{% for label, value in applied_filters %}{{ label }} · {{ value }}{% if not loop.last %} | {% endif %}{% endfor %}</p>{% endif %}
 {% if invoices %}
 <table>
