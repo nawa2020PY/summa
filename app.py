@@ -664,7 +664,7 @@ def stock_database_error(error, context=None):
 
 @app.context_processor
 def layout():
-    return dict(accounting_catalogs=ACCOUNTING_CATALOGS, accounting_trees=ACCOUNTING_TREES, plan_catalogs=PLAN_CATALOGS, cat=CAT, types=TYPES, read=READ, stock_types=STOCK_TYPES, can_list=can_list, supplier_payments_installed=supplier_payments_installed, menu_mode=menu_mode)
+    return dict(accounting_catalogs=ACCOUNTING_CATALOGS, accounting_trees=ACCOUNTING_TREES, plan_catalogs=PLAN_CATALOGS, cat=CAT, types=TYPES, read=READ, stock_types=STOCK_TYPES, can_list=can_list, supplier_payments_installed=supplier_payments_installed, menu_mode=menu_mode, menu_style=menu_style)
 
 
 def can_list(section):
@@ -3030,33 +3030,98 @@ def can_operate_turn(turn):
 
 
 MENU_MODES = {"desplegable": "Desplegable", "modulos": "Menú Módulos", "ambos": "Ambos"}
+MENU_STYLES = {"actual": "Actual", "sap": "SAP"}
 
 
 def menu_mode_installed():
     return one("SELECT to_regclass('public.preferencia_menu') IS NOT NULL AS listo")["listo"]
 
 
+def menu_style_installed():
+    return bool(one("""SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='preferencia_menu' AND column_name='estilo'
+    ) AS listo""")["listo"])
+
+
+def menu_preference():
+    if "menu_preference" not in g:
+        setting = None
+        if g.multi_company and menu_mode_installed():
+            if menu_style_installed():
+                setting = one("SELECT modo, estilo FROM public.preferencia_menu WHERE unico")
+            else:
+                setting = one("SELECT modo, 'actual'::text AS estilo FROM public.preferencia_menu WHERE unico")
+        g.menu_preference = setting or {"modo": "ambos", "estilo": "actual"}
+    return g.menu_preference
+
+
 def menu_mode():
     if "menu_mode" not in g:
-        setting = one("SELECT modo FROM public.preferencia_menu WHERE unico") if g.multi_company and menu_mode_installed() else None
-        g.menu_mode = setting["modo"] if setting else "ambos"
+        g.menu_mode = menu_preference()["modo"]
     return g.menu_mode
+
+
+def menu_style():
+    if "menu_style" not in g:
+        style = menu_preference().get("estilo") or "actual"
+        g.menu_style = style if style in MENU_STYLES else "actual"
+    return g.menu_style
+
+
+def ensure_menu_preference_schema(db, admin_role=None):
+    """Crea/actualiza preferencia_menu con modo + estilo."""
+    db.execute("""CREATE TABLE IF NOT EXISTS public.preferencia_menu (
+        unico boolean PRIMARY KEY CHECK (unico),
+        modo text NOT NULL CHECK (modo IN ('desplegable','modulos','ambos')),
+        estilo text NOT NULL DEFAULT 'actual' CHECK (estilo IN ('actual','sap')))""")
+    db.execute("""ALTER TABLE public.preferencia_menu
+        ADD COLUMN IF NOT EXISTS estilo text NOT NULL DEFAULT 'actual'""")
+    db.execute("""UPDATE public.preferencia_menu SET estilo='actual' WHERE estilo IS NULL OR estilo NOT IN ('actual','sap')""")
+    db.execute("""ALTER TABLE public.preferencia_menu DROP CONSTRAINT IF EXISTS preferencia_menu_estilo_check""")
+    db.execute("""ALTER TABLE public.preferencia_menu
+        ADD CONSTRAINT preferencia_menu_estilo_check CHECK (estilo IN ('actual','sap'))""")
+    db.execute("INSERT INTO public.preferencia_menu(unico,modo,estilo) VALUES(true,'ambos','actual') ON CONFLICT DO NOTHING")
+    db.execute("GRANT SELECT ON public.preferencia_menu TO nawa_operativo")
+    if admin_role:
+        db.execute(psycopg.sql.SQL("GRANT SELECT, INSERT, UPDATE ON public.preferencia_menu TO {}")
+                   .format(psycopg.sql.Identifier(admin_role)))
 
 
 @app.route("/administracion-general/menu", methods=["GET", "POST"])
 def general_menu():
     installed = menu_mode_installed()
+    styles_ready = menu_style_installed()
     if request.method == "POST" and installed:
         mode = request.form.get("modo")
+        style = request.form.get("estilo") or "actual"
         if mode not in MENU_MODES:
             abort(400, description="Seleccioná un modo de menú válido.")
-        sql("""INSERT INTO public.preferencia_menu(unico,modo) VALUES(true,%s)
-            ON CONFLICT(unico) DO UPDATE SET modo=excluded.modo""", mode)
+        if styles_ready:
+            if style not in MENU_STYLES:
+                abort(400, description="Seleccioná un estilo de menú válido.")
+            sql("""INSERT INTO public.preferencia_menu(unico,modo,estilo) VALUES(true,%s,%s)
+                ON CONFLICT(unico) DO UPDATE SET modo=excluded.modo, estilo=excluded.estilo""", mode, style)
+        else:
+            sql("""INSERT INTO public.preferencia_menu(unico,modo) VALUES(true,%s)
+                ON CONFLICT(unico) DO UPDATE SET modo=excluded.modo""", mode)
+        g.pop("menu_preference", None)
+        g.pop("menu_mode", None)
+        g.pop("menu_style", None)
         g.db.commit()
         return redirect(url_for("general_menu", guardado=1), code=303)
-    current = one("SELECT modo FROM public.preferencia_menu WHERE unico") if installed else None
-    return render_template("general_menu.html", installed=installed, modes=MENU_MODES,
-                           current=current["modo"] if current else "ambos")
+    current = one("SELECT modo, estilo FROM public.preferencia_menu WHERE unico") if installed and styles_ready else (
+        one("SELECT modo, 'actual'::text AS estilo FROM public.preferencia_menu WHERE unico") if installed else None
+    )
+    return render_template(
+        "general_menu.html",
+        installed=installed,
+        styles_ready=styles_ready,
+        modes=MENU_MODES,
+        styles=MENU_STYLES,
+        current=current["modo"] if current else "ambos",
+        current_style=current["estilo"] if current else "actual",
+    )
 
 
 @app.cli.command("actualizar-menu")
@@ -3067,19 +3132,17 @@ def update_menu():
     with psycopg.connect(dsn) as admin:
         admin_role = admin.execute("SELECT current_user").fetchone()[0]
     with connection() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS public.preferencia_menu (
-            unico boolean PRIMARY KEY CHECK (unico),
-            modo text NOT NULL CHECK (modo IN ('desplegable','modulos','ambos')))""")
-        db.execute("INSERT INTO public.preferencia_menu VALUES(true,'ambos') ON CONFLICT DO NOTHING")
-        db.execute("GRANT SELECT ON public.preferencia_menu TO nawa_operativo")
-        db.execute(psycopg.sql.SQL("GRANT SELECT, INSERT, UPDATE ON public.preferencia_menu TO {}")
-                   .format(psycopg.sql.Identifier(admin_role)))
+        ensure_menu_preference_schema(db, admin_role)
         assert db.execute("""SELECT
             has_table_privilege('nawa_operativo','public.preferencia_menu','SELECT') AND
             has_table_privilege(%s,'public.preferencia_menu','UPDATE') AND
-            EXISTS(SELECT 1 FROM public.preferencia_menu WHERE unico AND modo IN ('ambos','modulos','desplegable')) AS ok""",
+            EXISTS(SELECT 1 FROM information_schema.columns
+                   WHERE table_schema='public' AND table_name='preferencia_menu' AND column_name='estilo') AND
+            EXISTS(SELECT 1 FROM public.preferencia_menu
+                   WHERE unico AND modo IN ('ambos','modulos','desplegable')
+                     AND estilo IN ('actual','sap')) AS ok""",
             (admin_role,)).fetchone()["ok"]
-    click.echo("Preferencia de menú instalada y verificada.")
+    click.echo("Preferencia de menú (modo + estilo) instalada y verificada.")
 
 
 @app.get("/inicio")

@@ -664,6 +664,20 @@ mapeo propuesto y resolver las cuentas pendientes antes de emitir informes.
 El PDF de los anexos consultado está publicado en
 https://www.oas.org/es/sla/dlc/mesicic/docs/mesicic6_pry_anex36.pdf.
 
+## Preferencia de menú (modo + estilo)
+
+En **Administración General → Menú** podés elegir:
+
+- **Modo:** Desplegable, Menú Módulos o Ambos.
+- **Estilo:** Actual (mosaicos de color) o SAP (cards blancas con ícono y texto).
+
+El estilo SAP aplica al menú de módulos. Si la base aún no tiene la columna
+`estilo`, ejecutá:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app actualizar-menu
+```
+
 ## Inventarios fiscales por auxiliar
 
 En **Contabilidad → Reportes** están el Inventario fiscal de Artículos, Clientes

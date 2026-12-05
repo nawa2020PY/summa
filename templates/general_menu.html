@@ -10,13 +10,25 @@
     {% if installed %}
     <form id="general-editor" method="post">
         <input type="hidden" name="csrf" value="{{ session.general_csrf }}">
-        <label>Menú para todos los usuarios
+        <label>Modo para todos los usuarios
             <select name="modo">
                 {% for key, label in modes.items() %}
                 <option value="{{ key }}"{% if key == current %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
         </label>
+        <label>Estilo del menú de módulos
+            <select name="estilo"{% if not styles_ready %} disabled{% endif %}>
+                {% for key, label in styles.items() %}
+                <option value="{{ key }}"{% if key == current_style %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% if styles_ready %}
+        <p class="hint">El estilo <strong>SAP</strong> aplica cuando el modo es Menú Módulos o Ambos. En Desplegable solo se usa el menú lateral.</p>
+        {% else %}
+        <p>Ejecutá la actualización <code>actualizar-menu</code> para habilitar el estilo SAP.</p>
+        {% endif %}
     </form>
     {% else %}
     <p>Ejecutá la actualización <code>actualizar-menu</code> para habilitar esta configuración.</p>

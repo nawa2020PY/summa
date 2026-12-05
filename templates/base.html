@@ -234,7 +234,7 @@
     {% endif %}
     {% endfor %}
     {% if request.endpoint == 'module_menu' %}
-    <section aria-labelledby="modules-title">
+    <section class="module-menu module-menu--{{ menu_style() }}" aria-labelledby="modules-title" data-menu-style="{{ menu_style() }}">
         <h1 id="modules-title">Módulos</h1>
         <div class="module-browser">
             <div class="module-picker" role="group" aria-label="Módulos"></div>
@@ -265,8 +265,23 @@
         .module-shortcuts a:hover {filter:brightness(1.13)}
         .module-shortcuts .nav-symbol {width:2.4rem;height:2.4rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
         @media(max-width:580px){.module-browser{grid-template-columns:minmax(0,1fr)}.module-picker{flex-direction:row;flex-wrap:wrap}}
+
+        /* Estilo SAP: cards blancas horizontales (ícono + texto). */
+        .module-menu--sap #modules-title {margin:0 0 1rem;font-size:1.85rem;font-weight:700;color:#083c46}
+        .module-menu--sap .module-browser {grid-template-columns:minmax(10rem,13rem) minmax(0,1fr);gap:1.25rem}
+        .module-menu--sap .module-picker {gap:.35rem}
+        .module-menu--sap .module-picker button {background:#f3f6f6;border:1px solid transparent;color:#23464d;border-radius:.55rem;padding:.65rem .75rem}
+        .module-menu--sap .module-picker button[aria-pressed=true] {background:#d7eceb;color:#083c46;border-color:#b7d4d2;font-weight:600}
+        .module-menu--sap .module-switch {gap:.5rem;margin-bottom:.15rem}
+        .module-menu--sap .module-switch button {background:#fff;border:1px solid #c5d4d7;border-radius:999px;padding:.4rem 1rem;color:#23464d}
+        .module-menu--sap .module-switch button[aria-pressed=true] {background:#083c46;border-color:#083c46;color:#fff}
+        .module-menu--sap .module-shortcuts {grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));gap:.75rem;margin-top:1rem}
+        .module-menu--sap .module-shortcuts a {aspect-ratio:auto;min-height:3.4rem;flex-direction:row;justify-content:flex-start;align-items:center;gap:.75rem;padding:.75rem .9rem;text-align:left;border-radius:.65rem;background:#fff;color:#083c46;border:1px solid #d5e0e2;box-shadow:0 1px 2px #083c4610;font-size:.92rem}
+        .module-menu--sap .module-shortcuts a:nth-child(n) {background:#fff}
+        .module-menu--sap .module-shortcuts a:hover {filter:none;border-color:#9fc0c2;background:#f7fbfb}
+        .module-menu--sap .module-shortcuts .nav-symbol {width:1.55rem;height:1.55rem;stroke:#083c46}
     </style>
-    <script src="{{ url_for('static', filename='module-menu.js', v='5') }}" defer></script>
+    <script src="{{ url_for('static', filename='module-menu.js', v='6-sap-style') }}" defer></script>
     {% endif %}
     {% block body %}{% endblock %}
     {% if g.user %}

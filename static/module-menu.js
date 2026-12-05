@@ -1,10 +1,13 @@
 (() => {
     const source = document.getElementById('module-source');
+    const menu = document.querySelector('.module-menu');
+    const title = document.getElementById('modules-title');
     const picker = document.querySelector('.module-picker');
     const shortcuts = document.querySelector('.module-shortcuts');
     const empty = document.querySelector('.module-empty');
     const modes = [...document.querySelectorAll('.module-switch button')];
     const groups = [...source.querySelectorAll(':scope > details')];
+    const sapStyle = menu?.dataset.menuStyle === 'sap';
     let selected = Math.max(0, groups.findIndex(group => group.firstElementChild.dataset.module === source.dataset.principal));
     let mode = 'records';
 
@@ -50,9 +53,18 @@
         return icon;
     }
 
+    function selectedLabel() {
+        const summary = groups[selected]?.firstElementChild;
+        if (!summary) return 'Módulos';
+        const labelNode = summary.cloneNode(true);
+        labelNode.querySelector('.nav-symbol')?.remove();
+        return labelNode.textContent.trim() || 'Módulos';
+    }
+
     function render() {
         [...picker.children].forEach((button, index) => button.setAttribute('aria-pressed', index === selected));
         modes.forEach(button => button.setAttribute('aria-pressed', button.dataset.mode === mode));
+        if (title) title.textContent = sapStyle ? selectedLabel() : 'Módulos';
         const links = [...(groups[selected]?.querySelectorAll('a[href]') ?? [])];
         shortcuts.replaceChildren(...links.filter(link =>
             Boolean(link.closest('.nav-report-group')) === (mode === 'reports')
