@@ -125,8 +125,8 @@
             </details>
         </details>
         {% endif %}
-        {% if can_list('tasas_cambio') or (supplier_payments_installed() and security_allowed('registros','pagos_proveedores','ver','finanzas')) or (g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas')) %}
-        <details {% if request.endpoint in ('bank_ledger_report','own_cheques_report') %}open{% endif %}>
+        {% if can_list('tasas_cambio') or (supplier_payments_installed() and security_allowed('registros','pagos_proveedores','ver','finanzas')) or (g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas')) or can_list('ventas') or can_list('compras') %}
+        <details {% if request.endpoint in ('bank_ledger_report','own_cheques_report','accounts_balance_report') %}open{% endif %}>
             <summary data-module="finanzas"><span class="nav-symbol" aria-hidden="true">¤</span>Finanzas</summary>
             {% if can_list('tasas_cambio') %}{{nav_link('tasas_cambio','Tasas de Cambio','⇆')}}{% endif %}
             {% if can_list('bancos') %}{{nav_link('bancos','Bancos','▣')}}{% endif %}
@@ -143,10 +143,12 @@
             <a href="{{ url_for('supplier_payments') }}"><span class="nav-symbol" aria-hidden="true">▤</span>Pagos a Proveedores</a>
             {% endif %}
             {% if can_list('conceptos_financieros') %}{{nav_link('conceptos_financieros','Conceptos Financieros','▣')}}{% endif %}
-            {% if (g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas')) or (can_list('cuentas_bancarias') and can_list('asientos_contables')) %}
-            <details class="nav-report-group" {% if request.endpoint in ('bank_ledger_report','own_cheques_report') %}open{% endif %}>
+            {% if (g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas')) or (can_list('cuentas_bancarias') and can_list('asientos_contables')) or can_list('ventas') or can_list('compras') %}
+            <details class="nav-report-group" {% if request.endpoint in ('bank_ledger_report','own_cheques_report','accounts_balance_report') %}open{% endif %}>
                 <summary>Reportes</summary>
                 {% if can_list('asientos_contables') and can_list('cuentas_bancarias') %}{{ report_link('bank_ledger_report','bank_ledger_report','finanzas','Mayor de Bancos') }}{% endif %}
+                {{ report_link('accounts_balance_report','accounts_receivable','finanzas','Cuentas a Cobrar', {'kind':'cobrar'}) if can_list('ventas') }}
+                {{ report_link('accounts_balance_report','accounts_payable','finanzas','Cuentas a Pagar', {'kind':'pagar'}) if can_list('compras') }}
                 {% if g.finance_masters and security_allowed('reportes','cheques_propios','ver','finanzas') %}<a href="{{ url_for('own_cheques_report') }}">Listado de Cheques Propios</a>{% endif %}
             </details>
             {% endif %}

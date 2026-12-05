@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+    @page { size: A4 {% if view == 'detalle' %}landscape{% else %}portrait{% endif %}; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #142f36; font: 7.5pt Arial, sans-serif; }
+    h1 { text-align: center; margin: 0 0 2mm; font-size: 12pt; }
+    header { margin-bottom: 3mm; }
+    header p { margin: 1mm 0; }
+    .meta { display: flex; justify-content: space-between; gap: 3mm; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: .6mm 1.2mm; line-height: 1.2; text-align: left; vertical-align: top; overflow-wrap: anywhere;
+             border: .4pt solid #7a9096; }
+    th { background: #dcebec; color: #083c46; }
+    tr { break-inside: avoid; }
+    .amount { text-align: right; white-space: nowrap; }
+    .totals { font-weight: bold; background: #e9f1f1; }
+    @media screen {
+        body { background: #dce4e6; }
+        .controls { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 1rem;
+            padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
+        .preview-area { padding: 14px; overflow-x: auto; }
+        .sheet { margin: 0 auto 12px; width: {% if view == 'detalle' %}297mm{% else %}210mm{% endif %};
+            min-height: {% if view == 'detalle' %}210mm{% else %}297mm{% endif %}; padding: 10mm;
+            background: white; box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
+    }
+    @media print {
+        .controls { display: none; }
+        body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+<div class="controls">
+    {% if g.profile_report_print|default(true) %}<button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button>{% endif %}
+    <label>Zoom <select id="preview-zoom">
+        <option value=".75">75 %</option><option value="1">100 %</option>
+        <option value="1.25" selected>125 %</option><option value="1.5">150 %</option>
+    </select></label>
+    <a target="_parent" href="{{ filter_url }}">Volver a filtros</a>
+</div>
+<main class="preview-area">
+<section class="sheet">
+    <header>
+        <h1>{{ title }} · {{ 'Detallado' if view == 'detalle' else 'Resumido' }}</h1>
+        <div class="meta"><p>Empresa: {{ company }}</p><p>Fecha y hora: {{ printed.strftime('%d/%m/%Y %H:%M') }}</p></div>
+        <p>Corte {{ end.strftime('%d/%m/%Y') }}{% if start %} · Desde {{ start.strftime('%d/%m/%Y') }}{% endif %}</p>
+    </header>
+{% if view == 'resumen' %}
+    <table>
+        <colgroup>
+            <col style="width:16%"><col style="width:28%"><col style="width:10%">
+            <col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:12%">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>Documento</th>
+                <th>{{ party_label }}</th>
+                <th>Moneda</th>
+                <th class="amount">Docs.</th>
+                <th class="amount">Total</th>
+                <th class="amount">Aplicado</th>
+                <th class="amount">Saldo</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in report %}
+        <tr>
+            <td>{{ row.party_documento }}</td>
+            <td>{{ row.party_nombre }}</td>
+            <td>{{ row.moneda }}</td>
+            <td class="amount">{{ row.documentos }}</td>
+            <td class="amount">{{ format_decimal(row.total, row.decimales) }}</td>
+            <td class="amount">{{ format_decimal(row.aplicado, row.decimales) }}</td>
+            <td class="amount">{{ format_decimal(row.saldo, row.decimales) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7">Sin {{ party_label|lower }}s con saldo para los filtros seleccionados.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <table>
+        <colgroup>
+            <col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:22%">
+            <col style="width:9%"><col style="width:7%"><col style="width:11%">
+            <col style="width:11%"><col style="width:10%">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>Emisión</th>
+                <th>Vencimiento</th>
+                <th>Comprobante</th>
+                <th>{{ party_label }}</th>
+                <th>Condición</th>
+                <th>Moneda</th>
+                <th class="amount">Total</th>
+                <th class="amount">Aplicado</th>
+                <th class="amount">Saldo</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in report %}
+        <tr>
+            <td>{{ row.emision.strftime('%d/%m/%Y') }}</td>
+            <td>{{ row.vencimiento.strftime('%d/%m/%Y') }}</td>
+            <td>{{ row.numero }}</td>
+            <td>{{ row.party_documento }} · {{ row.party_nombre }}</td>
+            <td>{{ row.condicion }}</td>
+            <td>{{ row.moneda }}</td>
+            <td class="amount">{{ format_decimal(row.total, row.decimales) }}</td>
+            <td class="amount">{{ format_decimal(row.aplicado, row.decimales) }}</td>
+            <td class="amount">{{ format_decimal(row.saldo, row.decimales) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9">Sin comprobantes con saldo para los filtros seleccionados.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endif %}
+</section>
+</main>
+<script>
+    document.getElementById('preview-zoom').addEventListener('change', event => {
+        document.documentElement.style.setProperty('--preview-zoom', event.target.value);
+    });
+</script>
+</body>
+</html>

@@ -25,17 +25,17 @@
             <label class="option-checkbox"><input type="checkbox" name="incluir_cierre" value="1"{% if filters.incluir_cierre %} checked{% endif %}> Incluir asientos de cierre</label>
             <input type="hidden" name="generar" value="1">
             {% endif %}
-            {% if not journal_report or ledger_report %}
+            {% if not journal_report or ledger_report or show_view %}
             <label>Vista<select name="vista">
-                <option value="resumen"{% if filters.vista=='resumen' %} selected{% endif %}>{{ 'Resumido' if ledger_report else 'Resumen' }}</option>
-                <option value="detalle"{% if filters.vista=='detalle' %} selected{% endif %}>{{ 'Detallado' if ledger_report else 'Detalle' }}</option>
+                <option value="resumen"{% if filters.vista=='resumen' %} selected{% endif %}>{{ 'Resumido' if ledger_report or show_view else 'Resumen' }}</option>
+                <option value="detalle"{% if filters.vista=='detalle' %} selected{% endif %}>{{ 'Detallado' if ledger_report or show_view else 'Detalle' }}</option>
             </select></label>
             {% endif %}
             <button type="submit" name="imprimir" value="1" formtarget="invoice-report-preview" class="button record-filter">Ejecutar</button>
             <a class="button secondary" href="{{ url_for(endpoint, **(report_route or {})) }}">Limpiar</a>
             {% if balance_report %}<a class="button secondary balance-return" href="{{ url_for('home') }}">Volver al inicio</a>{% endif %}
         </div>
-        {% if not journal_report %}
+        {% if not journal_report and not hide_export %}
         <div class="record-commands">
             <details class="action-menu"><summary class="button">↓ Exportar</summary><div class="action-menu-options">
                 <button type="submit" name="exportar" value="xlsx">Excel</button>

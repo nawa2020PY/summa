@@ -240,7 +240,7 @@ class ValesComprasStaticTest(unittest.TestCase):
         # Misma lógica que listingUrl / recordUrl (origen local, sin exportar/imprimir).
         listing_re = re.compile(
             r"^/(?:seguridad/(?:perfiles|asignaciones)|listado/[^/]+|vales|ventas/recibos|"
-            r"finanzas/(?:cambio-divisas|pagos-proveedores|reportes/(?:mayor-bancos|cheques-propios))|"
+            r"finanzas/(?:cambio-divisas|pagos-proveedores|reportes/(?:mayor-bancos|cheques-propios|cuentas-a-(?:cobrar|pagar)))|"
             r"(?:ventas|compras)/reportes/(?:facturas|libro-iva)|"
             r"contabilidad/reportes/(?:diario|mayor|inventario-fiscal/(?:articulos|clientes|proveedores)|"
             r"estados/(?:balance|analitico|resultados)))/?$"

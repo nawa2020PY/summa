@@ -72,7 +72,11 @@ def configure_catalog(accounting, plans):
 REPORTS = {
     "ventas": {"sale_invoice_report": ("Listado de Facturas de Venta", ("ver","imprimir","exportar"))},
     "compras": {"purchase_invoice_report": ("Listado de Facturas de Compra", ("ver","imprimir","exportar"))},
-    "finanzas": {"bank_ledger_report": ("Mayor de Bancos", ("ver","imprimir"))},
+    "finanzas": {
+        "bank_ledger_report": ("Mayor de Bancos", ("ver","imprimir")),
+        "accounts_receivable": ("Cuentas a Cobrar", ("ver","imprimir")),
+        "accounts_payable": ("Cuentas a Pagar", ("ver","imprimir")),
+    },
     "contabilidad": {
         "journal_report": ("Libro Diario", ("ver","imprimir")),
         "ledger_report": ("Libro Mayor", ("ver","imprimir")),
@@ -238,6 +242,8 @@ def install(app, one, rows, sql, connection, admin, csrf_json):
             report = "dnit_" + args["kind"]
         if endpoint == "fiscal_auxiliary_inventory":
             report = "fiscal_inventory_" + args["kind"]
+        if endpoint == "accounts_balance_report":
+            report = {"cobrar": "accounts_receivable", "pagar": "accounts_payable"}.get(args.get("kind"))
         if report:
             module = resource_module("reportes",report)
             guard("reportes",report,"ver",module)

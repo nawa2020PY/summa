@@ -678,6 +678,19 @@ El estilo SAP aplica al menú de módulos. Si la base aún no tiene la columna
 .\.venv\Scripts\python.exe -m flask --app app actualizar-menu
 ```
 
+## Cuentas a cobrar y a pagar
+
+En **Finanzas → Reportes**:
+
+- **Cuentas a Cobrar:** facturas de venta a crédito/cuotas con saldo pendiente
+  (recibos y notas de crédito aplicados).
+- **Cuentas a Pagar:** facturas de compra con saldo pendiente (pagos a
+  proveedores y notas de crédito aplicadas).
+
+Cada uno tiene vista **Resumido** (totales por cliente/proveedor y moneda) y
+**Detallado** (comprobante a comprobante: emisión, vencimiento, total,
+aplicado, saldo). Filtros: desde/hasta, sucursal, auxiliar, moneda y saldo.
+
 ## Inventarios fiscales por auxiliar
 
 En **Contabilidad → Reportes**:
