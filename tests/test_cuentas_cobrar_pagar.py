@@ -100,15 +100,17 @@ class AccountsBalanceReportTest(unittest.TestCase):
             )
             self.assertEqual(printed.status_code, 200, kind)
             text = printed.get_data(as_text=True)
-            for marker in (title, "Resumen", "Volver al listado", "Nro. factura", party, "Aplicado", "Saldo"):
+            for marker in (title, f"Resumen por {party.lower()}", "Volver al listado", "Docs.", party, "Aplicado", "Saldo"):
                 self.assertIn(marker, text, f"{kind}:resumen:{marker}")
+            self.assertNotIn("Nro. factura", text)
             detail = self.client.get(
                 f"/finanzas/reportes/cuentas-a-{kind}?imprimir=1&vista=detalle&saldo=con&{period}"
             )
             self.assertEqual(detail.status_code, 200, kind)
             detail_text = detail.get_data(as_text=True)
-            for marker in (title, "Detalle por factura", "Código", "Descripción", "Importe"):
+            for marker in (title, f"Detalle por {party.lower()}", "Facturas pendientes", "Emisión", "Vencimiento", "party-row"):
                 self.assertIn(marker, detail_text, f"{kind}:detalle:{marker}")
+            self.assertNotIn("Código", detail_text)
 
     def test_export_csv(self):
         self.login()

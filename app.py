@@ -5951,63 +5951,75 @@ def accounts_balance_report(kind):
             criteria.append(f"{columns_by_filter[key]}=%s")
             params.append(matches[value])
 
-    columns = {
-        "id": "ID",
-        "fecha": "Fecha de emisión",
-        "vencimiento": "Vencimiento",
-        "numero": "Número",
-        party: party_label,
-        "sucursal": "Sucursal",
-        "condicion": "Condición",
-        "moneda": "Moneda",
-        "total": "Total",
-        "aplicado": "Aplicado",
-        "saldo": "Saldo",
-    }
     select = f"""d.id, d.emision fecha, coalesce(d.vencimiento, d.emision) vencimiento,
                  coalesce(d.numero_legal, d.numero, d.id::text) numero,
-                 p.nombre {party}, s.nombre sucursal, d.condicion, m.codigo moneda,
+                 d.{party} AS party_id,
+                 coalesce(nullif(p.documento, ''), p.id::text) AS party_documento,
+                 p.nombre AS {party},
+                 s.nombre sucursal, d.condicion, m.codigo moneda,
                  d.total, greatest(0, d.total - ({balance_sql})) aplicado, ({balance_sql}) saldo,
                  m.decimales decimales_moneda, d.timbrado"""
     joins = f"""FROM documentos d
                 JOIN {party_table} p ON p.id=d.{party}
                 JOIN sucursales s ON s.id=d.sucursal
                 JOIN monedas m ON m.id=d.moneda"""
-    ordering = "d.emision DESC, d.id DESC"
-    if view == "detalle":
-        columns = {key: columns[key] for key in ("fecha", "numero", party, "sucursal", "moneda", "total", "aplicado", "saldo")}
-        unit_price = "costo_unitario" if not receivable else "precio_unitario"
-        columns.update(
-            codigo="Código",
-            descripcion="Artículo",
-            unidad="Unidad",
-            cantidad="Cantidad",
-            **{unit_price: "Costo unitario con IVA" if not receivable else "Precio unitario con IVA"},
-            descuento="Descuento",
-            iva="IVA (%)",
-            importe="Importe de línea",
+    ordering = f"p.nombre, p.id, m.codigo, d.emision, d.id"
+    statement = f"SELECT {select} {joins} WHERE {' AND '.join(criteria)} ORDER BY {ordering}"
+    invoices = rows(statement, *params)
+    groups = []
+    for (party_id, moneda), grouped in groupby(invoices, key=lambda row: (row["party_id"], row["moneda"])):
+        items = list(grouped)
+        first = items[0]
+        groups.append(
+            {
+                "party_id": party_id,
+                "party_documento": first["party_documento"],
+                party: first[party],
+                "moneda": moneda,
+                "decimales_moneda": first["decimales_moneda"],
+                "documentos": len(items),
+                "total": sum((row["total"] or Decimal(0) for row in items), Decimal(0)),
+                "aplicado": sum((row["aplicado"] or Decimal(0) for row in items), Decimal(0)),
+                "saldo": sum((row["saldo"] or Decimal(0) for row in items), Decimal(0)),
+                "invoices": items,
+            }
         )
-        select += f""", l.codigo, l.descripcion, l.unidad, l.cantidad, l.precio {unit_price},
-                      l.descuento, l.iva, l.total importe, coalesce(u.decimales, 3) decimales_unidad"""
-        joins += """ LEFT JOIN documento_articulos l ON l.documento=d.id
-                     LEFT JOIN unidades_medida u ON u.codigo=l.unidad AND u.empresa_id=d.empresa_id"""
-        ordering += ", l.id"
-    base = joins + " WHERE " + " AND ".join(criteria)
-    statement = f"SELECT {select} {base} ORDER BY {ordering}"
 
     def places(key, record):
-        if key in ("total", "aplicado", "saldo", "costo_unitario", "precio_unitario", "descuento", "importe"):
+        if key in ("total", "aplicado", "saldo"):
             return record["decimales_moneda"]
-        if key == "cantidad":
-            return record.get("decimales_unidad")
         return None
 
+    if view == "resumen":
+        columns = {
+            "party_documento": "Documento",
+            party: party_label,
+            "moneda": "Moneda",
+            "documentos": "Docs.",
+            "total": "Total",
+            "aplicado": "Aplicado",
+            "saldo": "Saldo",
+        }
+        export_rows = groups
+    else:
+        columns = {
+            party: party_label,
+            "fecha": "Fecha de emisión",
+            "vencimiento": "Vencimiento",
+            "numero": "Número",
+            "sucursal": "Sucursal",
+            "condicion": "Condición",
+            "moneda": "Moneda",
+            "total": "Total",
+            "aplicado": "Aplicado",
+            "saldo": "Saldo",
+        }
+        export_rows = []
+        for group in groups:
+            for invoice in group["invoices"]:
+                export_rows.append(invoice)
+
     if print_view:
-        records = rows(statement, *params)
-        invoices = []
-        for _, grouped in groupby(records, key=lambda row: row["id"]):
-            group = list(grouped)
-            invoices.append((group[0], group))
         company = one("SELECT nombre FROM empresas WHERE id=%s", g.user["empresa"])
         applied_filters = [
             (label, dict((str(code), name) for code, name in options)[filters[key]])
@@ -6019,11 +6031,12 @@ def accounts_balance_report(kind):
             title=spec["title"],
             purchase=not receivable,
             party_label=party_label,
+            party_key=party,
             view=view,
             endpoint="accounts_balance_report",
             filters=dict(kind=kind, **filters),
             applied_filters=applied_filters,
-            invoices=invoices,
+            groups=groups,
             places=places,
             company=company,
             today=date.today(),
@@ -6035,7 +6048,7 @@ def accounts_balance_report(kind):
             f"cuentas_a_{kind}_{view}",
             f"{spec['title']} · {label}",
             list(columns),
-            rows(statement, *params),
+            export_rows,
             places,
             format_decimal,
             header_labels=columns,

@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }} · {{ 'Detalle' if view == 'detalle' else 'Resumen' }}</title>
 <style>
-    @page { size: A4 {{ 'landscape' if view == 'resumen' else 'portrait' }}; margin: 10mm; }
+    @page { size: A4 {{ 'landscape' if view == 'detalle' else 'portrait' }}; margin: 10mm; }
     body { margin: 0; color: #142f36; font: 6pt Arial, sans-serif; }
     header { display: flex; justify-content: space-between; gap: 8mm; margin: 4mm 0; }
     h1 { margin: 0 0 2mm; font-size: 10pt; }
@@ -19,18 +19,18 @@
     th { color: #083c46; background: #dcebec; border-bottom: 1px solid #719396; }
     .line-label th { background: #eef3f3; font-weight: normal; }
     td { border-bottom: 1px solid #e1e8e8; }
-    .invoice-row td { background: #e9f1f1; font-weight: bold; }
+    .party-row td { background: #e9f1f1; font-weight: bold; }
     .amount { text-align: right; white-space: nowrap; }
     tr { break-inside: avoid; }
-    .invoice-row { break-after: avoid; }
+    .party-row { break-after: avoid; }
     a { color: inherit; }
     @media screen {
         body { background: #dce4e6; }
         .controls { position: sticky; top: 0; z-index: 1; padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
         .controls button, .controls select { font: inherit; }
         .preview-area { overflow-x: auto; padding: 14px; }
-        .preview-sheet { box-sizing: border-box; margin: 0 auto; width: {{ '297mm' if view == 'resumen' else '210mm' }};
-            min-height: {{ '210mm' if view == 'resumen' else '297mm' }}; padding: 10mm; background: white;
+        .preview-sheet { box-sizing: border-box; margin: 0 auto; width: {{ '297mm' if view == 'detalle' else '210mm' }};
+            min-height: {{ '210mm' if view == 'detalle' else '297mm' }}; padding: 10mm; background: white;
             box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
     }
     @media print { .controls { display: none; } body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
@@ -40,11 +40,8 @@
 {% macro money(value, record) -%}
 {{ value|decimal_places(record.decimales_moneda) }}
 {%- endmacro %}
-{% macro party(record) -%}
-{{ record.proveedor if purchase else record.cliente }}
-{%- endmacro %}
-{% macro number(record) -%}
-<a href="{{ url_for('document_view',item=record.id) }}">{{ record.id }}</a>
+{% macro party_name(record) -%}
+{{ record[party_key] }}
 {%- endmacro %}
 <div class="controls">
     {% if g.profile_report_print|default(true) %}<button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button>{% endif %}
@@ -56,72 +53,74 @@
 </div>
 <div class="preview-area"><main class="preview-sheet">
 <header>
-    <div><h1 data-report-title>{{ title }}</h1><p>{{ 'Detalle por factura' if view == 'detalle' else 'Resumen' }}</p></div>
+    <div><h1 data-report-title>{{ title }}</h1><p>{{ 'Detalle por ' + party_label|lower if view == 'detalle' else 'Resumen por ' + party_label|lower }}</p></div>
     <div class="meta"><strong>{{ company.nombre }}</strong><p>Fecha del reporte · {{ today.strftime('%d/%m/%Y') }}</p></div>
 </header>
 {% if filters.desde or filters.hasta %}<p>{{ 'Vencimiento' if filters.get('periodo') == 'vencimiento' else 'Emisión' }} · {{ filters.get('desde','Desde el inicio') }} a {{ filters.get('hasta','Sin límite') }}</p>{% endif %}
 {% if applied_filters %}<p>{% for label, value in applied_filters %}{{ label }} · {{ value }}{% if not loop.last %} | {% endif %}{% endfor %}</p>{% endif %}
-{% if invoices %}
+{% if groups %}
 <table>
 {% if view == 'resumen' %}
     <thead><tr>
-        <th>Número</th><th>Nro. factura</th><th>Emisión</th><th>Vencimiento</th>
-        <th>{{ party_label }}</th><th>Sucursal</th><th>Condición</th><th>Moneda</th>
-        <th class="amount">Total</th><th class="amount">Aplicado</th><th class="amount">Saldo</th><th>Timbrado</th>
+        <th>Documento</th>
+        <th>{{ party_label }}</th>
+        <th>Moneda</th>
+        <th class="amount">Docs.</th>
+        <th class="amount">Total</th>
+        <th class="amount">Aplicado</th>
+        <th class="amount">Saldo</th>
     </tr></thead>
     <tbody>
-    {% for invoice, lines in invoices %}
+    {% for group in groups %}
     <tr>
-        <td>{{ number(invoice) }}</td>
-        <td>{{ invoice.numero }}</td>
-        <td>{{ invoice.fecha.strftime('%d/%m/%y') }}</td>
-        <td>{{ invoice.vencimiento.strftime('%d/%m/%y') }}</td>
-        <td>{{ party(invoice) }}</td>
-        <td>{{ invoice.sucursal }}</td>
-        <td>{{ invoice.condicion }}</td>
-        <td>{{ invoice.moneda }}</td>
-        <td class="amount">{{ money(invoice.total, invoice) }}</td>
-        <td class="amount">{{ money(invoice.aplicado, invoice) }}</td>
-        <td class="amount">{{ money(invoice.saldo, invoice) }}</td>
-        <td>{{ invoice.timbrado or '—' }}</td>
+        <td>{{ group.party_documento }}</td>
+        <td>{{ party_name(group) }}</td>
+        <td>{{ group.moneda }}</td>
+        <td class="amount">{{ group.documentos }}</td>
+        <td class="amount">{{ money(group.total, group) }}</td>
+        <td class="amount">{{ money(group.aplicado, group) }}</td>
+        <td class="amount">{{ money(group.saldo, group) }}</td>
     </tr>
     {% endfor %}
     </tbody>
 {% else %}
     <thead>
         <tr>
-            <th>Número</th><th>Emisión</th><th>{{ party_label }}</th><th>Moneda</th>
-            <th class="amount">Total</th><th class="amount">Aplicado</th><th class="amount">Saldo</th><th>Sucursal</th>
+            <th>{{ party_label }} / Número</th>
+            <th>Emisión</th>
+            <th>Vencimiento</th>
+            <th>Sucursal</th>
+            <th>Condición</th>
+            <th>Moneda</th>
+            <th class="amount">Total</th>
+            <th class="amount">Aplicado</th>
+            <th class="amount">Saldo</th>
         </tr>
         <tr class="line-label">
-            <th></th><th>Código</th><th>Descripción</th><th class="amount">Cantidad</th>
-            <th class="amount">{{ 'Costo' if purchase else 'Precio' }}</th><th class="amount">Importe</th><th></th><th></th>
+            <th></th><th colspan="5">Facturas pendientes</th><th></th><th></th><th></th>
         </tr>
     </thead>
-    {% for invoice, lines in invoices %}
+    {% for group in groups %}
     <tbody>
-        <tr class="invoice-row">
-            <td>{{ number(invoice) }}</td>
+        <tr class="party-row">
+            <td colspan="5">{{ group.party_documento }} · {{ party_name(group) }} · {{ group.documentos }} doc{{ 's' if group.documentos != 1 else '' }}</td>
+            <td>{{ group.moneda }}</td>
+            <td class="amount">{{ money(group.total, group) }}</td>
+            <td class="amount">{{ money(group.aplicado, group) }}</td>
+            <td class="amount">{{ money(group.saldo, group) }}</td>
+        </tr>
+        {% for invoice in group.invoices %}
+        <tr>
+            <td><a href="{{ url_for('document_view', item=invoice.id) }}">{{ invoice.numero }}</a></td>
             <td>{{ invoice.fecha.strftime('%d/%m/%y') }}</td>
-            <td>{{ party(invoice) }}<br>{{ invoice.numero }} · {{ invoice.condicion }}</td>
+            <td>{{ invoice.vencimiento.strftime('%d/%m/%y') }}</td>
+            <td>{{ invoice.sucursal }}</td>
+            <td>{{ invoice.condicion }}</td>
             <td>{{ invoice.moneda }}</td>
             <td class="amount">{{ money(invoice.total, invoice) }}</td>
             <td class="amount">{{ money(invoice.aplicado, invoice) }}</td>
             <td class="amount">{{ money(invoice.saldo, invoice) }}</td>
-            <td>{{ invoice.sucursal }}</td>
         </tr>
-        {% for line in lines if line.cantidad is not none %}
-        <tr>
-            <td></td>
-            <td>{{ line.codigo }}</td>
-            <td>{{ line.descripcion }}</td>
-            <td class="amount">{{ line.cantidad|decimal_places(line.decimales_unidad) }} {{ line.unidad }}</td>
-            <td class="amount">{{ money(line.costo_unitario if purchase else line.precio_unitario, invoice) }}</td>
-            <td class="amount">{{ money(line.importe, invoice) }}</td>
-            <td></td><td></td>
-        </tr>
-        {% else %}
-        <tr><td></td><td colspan="7">Sin artículos registrados.</td></tr>
         {% endfor %}
     </tbody>
     {% endfor %}

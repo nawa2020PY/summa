@@ -686,11 +686,11 @@ Venta (filtros, Exportar Excel/PDF/CSV e impresión):
 - **Cuentas a Cobrar:** facturas de venta a crédito/cuotas.
 - **Cuentas a Pagar:** facturas de compra.
 
-Vista **Resumen** (una fila por factura: total, aplicado, saldo) y **Detalle**
-(factura + líneas de artículo). Filtros: período (**por fecha de documento** o
-**por fecha de vencimiento**), sucursal, cliente/proveedor, condición, moneda y
-saldo. Por defecto, **Desde** es el primer día del mes y **Hasta** la fecha
-actual (misma regla para los reportes con período).
+Vista **Resumen** (totales por cliente/proveedor y moneda) y **Detalle** (fila
+de resumen del auxiliar y debajo cada factura pendiente). Filtros: período
+(**por fecha de documento** o **por fecha de vencimiento**), sucursal,
+cliente/proveedor, condición, moneda y saldo. Por defecto, **Desde** es el
+primer día del mes y **Hasta** la fecha actual.
 
 ## Inventarios fiscales por auxiliar
 
