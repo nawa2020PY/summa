@@ -697,6 +697,13 @@ class ValesComprasLogicTest(unittest.TestCase):
                 self.assertEqual(values[0], 1)
                 return {"decimales": 0}
             if "INSERT INTO documentos" in q:
+                self.assertIn("solicitud", q)
+                # solicitud debe ser UUID (NOT NULL en documentos).
+                solicitud = next(
+                    (v for v in values if hasattr(v, "hex") or isinstance(v, application.uuid.UUID)),
+                    None,
+                )
+                self.assertIsNotNone(solicitud)
                 return {"id": 88}
             if "INSERT INTO documento_articulos" in q:
                 return {"id": 1}
@@ -722,6 +729,9 @@ class ValesComprasLogicTest(unittest.TestCase):
         self.assertTrue(
             any("FROM monedas WHERE id=%s" in " ".join(str(q).split()) for q, _ in one_calls)
         )
+        nc_src = inspect.getsource(application.create_vale_redemption_credit_notes)
+        self.assertIn("uuid.uuid4()", nc_src)
+        self.assertIn("solicitud", nc_src)
 
     def test_purchase_vouchers_redirige_al_listado(self):
         with application.app.test_request_context("/vales"):

@@ -4784,15 +4784,17 @@ def create_vale_redemption_credit_notes(sale_id):
     numbers = ", ".join(str(line["vale_numero"]) for line in lines)
     motivo = f"{VALE_REDEMPTION_NC_MOTIVO_PREFIX} N.º {numbers}"
     snapshot = sale.get("copia_ticket") or {}
+    # documentos.solicitud es NOT NULL (idempotencia); misma regla que document_new.
+    nonce = uuid.uuid4()
     note = one(
         """INSERT INTO documentos(
                tipo, sucursal, deposito, cliente, origen, sesion, usuario, lista, emision,
-               condicion, vencimiento, motivo, total, copia_ticket, moneda, termino_pago,
+               condicion, vencimiento, motivo, total, copia_ticket, solicitud, moneda, termino_pago,
                moneda_local, tasa_cambio, tasa_aplicada, conversion, total_local,
                caja_emision, numero_legal_origen, actualiza_stock, aprobado
            ) VALUES (
                'Nota de crédito', %s, %s, %s, %s, %s, %s, %s, %s,
-               %s, %s, %s, %s, %s, %s, %s,
+               %s, %s, %s, %s, %s, %s, %s, %s,
                %s, %s, %s, %s, %s,
                %s, %s, false, false
            ) RETURNING id""",
@@ -4809,6 +4811,7 @@ def create_vale_redemption_credit_notes(sale_id):
         motivo,
         total,
         Jsonb(snapshot),
+        nonce,
         sale["moneda"],
         sale["termino_pago"],
         sale["moneda_local"],
