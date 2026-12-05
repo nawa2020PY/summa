@@ -680,15 +680,16 @@ El estilo SAP aplica al menú de módulos. Si la base aún no tiene la columna
 
 ## Cuentas a cobrar y a pagar
 
-En **Finanzas → Reportes**, con el mismo estilo del Listado de Facturas de
-Venta (filtros, Exportar Excel/PDF/CSV e impresión):
+En **Finanzas → Reportes** (gestión comercial, no fiscal; no usan auxiliares
+contables). Mismo estilo del Listado de Facturas de Venta (filtros, Exportar
+Excel/PDF/CSV e impresión):
 
-- **Cuentas a Cobrar:** facturas de venta a crédito/cuotas.
-- **Cuentas a Pagar:** facturas de compra.
+- **Cuentas a Cobrar:** clientes con facturas de venta a crédito/cuotas y saldo.
+- **Cuentas a Pagar:** proveedores con facturas de compra y saldo.
 
 Vista **Resumen** (totales por cliente/proveedor y moneda) y **Detalle** (fila
-de resumen del auxiliar y debajo cada factura pendiente). Filtros: período
-(**por fecha de documento** o **por fecha de vencimiento**), sucursal,
+de resumen del cliente/proveedor y debajo cada factura pendiente). Filtros:
+período (**por fecha de documento** o **por fecha de vencimiento**), sucursal,
 cliente/proveedor, condición, moneda y saldo. Por defecto, **Desde** es el
 primer día del mes y **Hasta** la fecha actual.
 

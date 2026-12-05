@@ -5858,7 +5858,7 @@ ACCOUNTS_BALANCE_KINDS = {
 
 @app.get("/finanzas/reportes/cuentas-a-<kind>")
 def accounts_balance_report(kind):
-    """Cuentas a cobrar / a pagar: mismo estilo que Listado de Facturas de Venta."""
+    """Cuentas a cobrar / a pagar: clientes o proveedores con facturas y saldo (no fiscal)."""
     from itertools import groupby
     from exports import export_listing
 
