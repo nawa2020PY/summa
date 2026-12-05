@@ -11432,62 +11432,88 @@ def render_dnit_statement(context, report, unmapped):
     return render_template(template, **context)
 
 
-# Modelos publicados DNIT (RG 23/14 Planilla de Inventario; mayor auxiliar clientes/proveedores).
-# Misma UX de filtros/impresión que Balance Analítico y Libros IVA.
+# Inventarios fiscales por auxiliar con el mismo modelo de filtros e impresión del Libro Diario.
 FISCAL_INVENTORY_KINDS = {
     "articulos": {
         "title": "Inventario fiscal de Artículos",
         "aux_type": "articulo",
         "table": "articulos",
         "code_sql": "x.codigo",
-        "extra_select": "x.iva AS alicuota_iva",
-        "model": "Planilla de Inventario (RG 23/14, Art. 4 Numeral 2 Inc. f)",
+        "label": "Artículo",
     },
     "clientes": {
         "title": "Inventario fiscal de Clientes",
         "aux_type": "cliente",
         "table": "clientes",
         "code_sql": "coalesce(nullif(x.documento, ''), x.id::text)",
-        "extra_select": "null::numeric AS alicuota_iva",
-        "model": "Inventario de saldos por auxiliar de clientes",
+        "label": "Cliente",
     },
     "proveedores": {
         "title": "Inventario fiscal de Proveedores",
         "aux_type": "proveedor",
         "table": "proveedores",
         "code_sql": "coalesce(nullif(x.documento, ''), x.id::text)",
-        "extra_select": "null::numeric AS alicuota_iva",
-        "model": "Inventario de saldos por auxiliar de proveedores",
+        "label": "Proveedor",
     },
 }
 
 
 @app.get("/contabilidad/reportes/inventario-fiscal/<kind>")
 def fiscal_auxiliary_inventory(kind):
-    """Inventarios fiscales por auxiliar, con el mismo flujo que Balance Analítico / Libros IVA."""
+    """Inventario fiscal por auxiliar con el modelo de Libro Diario."""
     if not can_list("asientos_contables"):
         abort(403)
     spec = FISCAL_INVENTORY_KINDS.get(kind)
     if not spec:
         abort(404)
-    aux_type, table = spec["aux_type"], spec["table"]
+    aux_type, table, code_sql = spec["aux_type"], spec["table"], spec["code_sql"]
     if aux_type == "articulo" and "articulo" not in journal_storage_columns():
         abort(503, description="Ejecutá actualizar-auxiliares-asientos para habilitar auxiliares de artículos.")
-    company_id = g.user["empresa"]
-    currencies = required(journal_currencies(company_id, None), "Configurá las dos monedas contables.")
+    company = required(one("SELECT nombre FROM empresas WHERE id=%s", g.user["empresa"]), "Empresa inexistente.")
+    currencies = required(journal_currencies(g.user["empresa"], None), "Configurá las dos monedas contables.")
     today = date.today()
+    bases = [(key, currencies[key]) for key in ("principal", "secundaria")]
     base = request.args.get("base", "principal")
-    if base not in ("principal", "secundaria"):
+    if base not in dict(bases):
         abort(400)
     try:
-        start = date.fromisoformat(request.args.get("desde") or today.replace(month=1, day=1).isoformat())
+        start = date.fromisoformat(request.args.get("desde") or today.replace(day=1).isoformat())
         end = date.fromisoformat(request.args.get("hasta") or today.isoformat())
     except ValueError:
         abort(400, description="Ingresá fechas válidas.")
     if start > end:
         abort(400, description="Desde debe ser anterior o igual a Hasta.")
-    include_closing = request.args.get("incluir_cierre") == "1"
-    filters = dict(desde=start.isoformat(), hasta=end.isoformat(), base=base, incluir_cierre=include_closing)
+    branches = option_rows("sucursales")
+    origins = rows("SELECT codigo,nombre FROM registros_transaccionales ORDER BY nombre,codigo")
+    accounts = account_option_rows("a.imputable")
+    auxiliaries = rows(
+        f"""SELECT x.id, {code_sql} || ' · ' || x.nombre AS nombre
+            FROM {table} x
+            WHERE x.empresa_id=%s
+            ORDER BY {code_sql}, x.nombre, x.id""",
+        g.user["empresa"],
+    )
+    branch_filter = request.args.get("sucursal", "")
+    origin_filter = request.args.get("origen", "")
+    account_filter = request.args.get("cuenta", "")
+    auxiliary_filter = request.args.get("auxiliar", "")
+    if branch_filter and branch_filter not in {str(branch["id"]) for branch in branches}:
+        abort(400)
+    if origin_filter and origin_filter not in {origin["codigo"] for origin in origins}:
+        abort(400)
+    if account_filter and account_filter not in {str(account["id"]) for account in accounts}:
+        abort(400)
+    if auxiliary_filter and auxiliary_filter not in {str(row["id"]) for row in auxiliaries}:
+        abort(400)
+    filters = dict(
+        desde=start.isoformat(),
+        hasta=end.isoformat(),
+        base=base,
+        sucursal=branch_filter,
+        origen=origin_filter,
+        cuenta=account_filter,
+        auxiliar=auxiliary_filter,
+    )
     if request.args.get("imprimir") != "1":
         return render_template(
             "invoice_report.html",
@@ -11495,112 +11521,85 @@ def fiscal_auxiliary_inventory(kind):
             endpoint="fiscal_auxiliary_inventory",
             report_route={"kind": kind},
             filters=filters,
-            choices={},
             journal_report=True,
-            balance_report=True,
-            journal_bases=[(key, currencies[key]) for key in ("principal", "secundaria")],
+            choices={
+                "cuenta": ("Cuenta", [(account["id"], account["nombre"]) for account in accounts]),
+                "sucursal": ("Sucursal", [(branch["id"], branch["nombre"]) for branch in branches]),
+                "origen": ("Transacción de origen", [(origin["codigo"], origin["nombre"]) for origin in origins]),
+                "auxiliar": (spec["label"], [(row["id"], row["nombre"]) for row in auxiliaries]),
+            },
+            journal_bases=bases,
         )
-    closing_filter = "" if include_closing or not journal_type_available() else "AND d.tipo_asiento <> 'cierre'"
-    currency_id = currencies[f"moneda_{base}"]
-    places = currencies[f"dec_{base}"]
-    group_extra = ", x.iva" if kind == "articulos" else ""
-    report = rows(
-        f"""SELECT p.{aux_type} AS auxiliar_id,
-                   {spec['code_sql']} AS codigo,
-                   x.nombre,
-                   {spec['extra_select']},
-                   coalesce(sum(p.debe_{base}-p.haber_{base}) FILTER (WHERE d.fecha<%s),0) AS inicial,
-                   coalesce(sum(p.debe_{base}) FILTER (WHERE d.fecha>=%s),0) AS debe,
-                   coalesce(sum(p.haber_{base}) FILTER (WHERE d.fecha>=%s),0) AS haber,
-                   sum(p.debe_{base}-p.haber_{base}) AS final
-            FROM asiento_partidas p
-            JOIN asientos_contables d ON (d.empresa_id, d.id)=(p.empresa_id, p.asiento)
-            JOIN {table} x ON x.id=p.{aux_type}
-            WHERE d.empresa_id=%s AND d.fecha<=%s AND d.moneda_{base}=%s
-              AND d.estado IN ('aprobado','registrado') {closing_filter}
-              AND p.tipo_auxiliar=%s AND p.{aux_type} IS NOT NULL
-            GROUP BY p.{aux_type}, {spec['code_sql']}, x.nombre{group_extra}
-            HAVING sum(p.debe_{base}-p.haber_{base}) <> 0
-                OR coalesce(sum(p.debe_{base}) FILTER (WHERE d.fecha>=%s),0) <> 0
-                OR coalesce(sum(p.haber_{base}) FILTER (WHERE d.fecha>=%s),0) <> 0
-            ORDER BY codigo, x.nombre, p.{aux_type}""",
+    account_value = account_filter or None
+    auxiliary_value = int(auxiliary_filter) if auxiliary_filter else None
+    lines = rows(
+        f"""SELECT d.id, d.numero, d.fecha, d.comentario, s.nombre AS sucursal, s.codigo AS sucursal_codigo,
+                   t.nombre AS origen, d.numero_origen, p.comentario AS concepto,
+                   a.id AS cuenta, a.codigo, a.nombre,
+                   p.tipo_auxiliar, p.{aux_type} AS auxiliar_id,
+                   {code_sql} AS auxiliar_codigo, x.nombre AS auxiliar_nombre,
+                   p.debe_{base} AS debe, p.haber_{base} AS haber
+            FROM asientos_contables d
+            JOIN asiento_partidas p ON (p.empresa_id, p.asiento)=(d.empresa_id, d.id)
+            JOIN cuentas_contables a ON (a.empresa_id, a.id)=(p.empresa_id, p.cuenta)
+            JOIN sucursales s ON (s.empresa, s.id)=(d.empresa_id, d.sucursal)
+            JOIN registros_transaccionales t ON t.codigo=d.transaccion_origen
+            LEFT JOIN {table} x ON x.id=p.{aux_type}
+            WHERE d.empresa_id=%s AND d.estado IN ('aprobado','registrado')
+              AND d.fecha BETWEEN %s AND %s
+              AND d.moneda_{base}=%s
+              AND (%s::bigint IS NULL OR d.sucursal=%s)
+              AND (%s::text IS NULL OR d.transaccion_origen=%s)
+              AND EXISTS (
+                    SELECT 1 FROM asiento_partidas q
+                    WHERE (q.empresa_id, q.asiento)=(d.empresa_id, d.id)
+                      AND q.tipo_auxiliar=%s AND q.{aux_type} IS NOT NULL
+                      AND (%s::bigint IS NULL OR q.{aux_type}=%s)
+                      AND (%s::bigint IS NULL OR q.cuenta=%s)
+              )
+            ORDER BY d.fecha, d.numero, d.id, p.linea""",
+        g.user["empresa"],
         start,
-        start,
-        start,
-        company_id,
         end,
-        currency_id,
+        currencies[f"moneda_{base}"],
+        branch_filter or None,
+        branch_filter or None,
+        origin_filter or None,
+        origin_filter or None,
         aux_type,
-        start,
-        start,
+        auxiliary_value,
+        auxiliary_value,
+        account_value,
+        account_value,
     )
-    if kind == "articulos":
-        report = enrich_fiscal_article_inventory(report, currencies[base])
-    totals = {key: sum((row[key] for row in report), Decimal(0)) for key in ("inicial", "debe", "haber", "final")}
-    if kind == "articulos":
-        totals["cantidad"] = sum((row["cantidad"] or 0 for row in report), Decimal(0))
-    company = one("SELECT nombre, ruc FROM empresas WHERE id=%s", company_id)
+    for line in lines:
+        if line.get("auxiliar_codigo") or line.get("auxiliar_nombre"):
+            aux_label = " · ".join(
+                str(value) for value in (line.get("auxiliar_codigo"), line.get("auxiliar_nombre")) if value
+            )
+            line["nombre"] = f"{line['nombre']} · {aux_label}"
+    pages = journal_report_pages(lines) or [
+        {"incoming": (Decimal(0), Decimal(0)), "outgoing": (Decimal(0), Decimal(0)), "rows": [], "units": 0}
+    ]
+    account_label = next((account["nombre"] for account in accounts if str(account["id"]) == account_filter), None)
+    auxiliary_label = next((row["nombre"] for row in auxiliaries if str(row["id"]) == auxiliary_filter), None)
     return render_template(
         "fiscal_inventory_print.html",
         title=spec["title"],
         kind=kind,
-        model_name=spec["model"],
-        report=report,
-        totals=totals,
+        pages=pages,
         filters=filters,
+        filter_url=url_for("fiscal_auxiliary_inventory", kind=kind, **filters),
         start=start,
         end=end,
-        base=base,
-        include_closing=include_closing,
         company=company["nombre"],
-        ruc=company["ruc"],
         currency=currencies[base],
-        places=places,
-        issued=one("SELECT now() AS fecha")["fecha"],
-        operator=g.user["usuario"],
-        format_decimal=format_decimal,
+        precision=currencies[f"dec_{base}"],
+        account_label=account_label,
+        auxiliary_label=auxiliary_label,
+        aux_label=spec["label"],
+        printed=one("SELECT localtimestamp AS hora")["hora"],
     )
-
-
-def enrich_fiscal_article_inventory(report, currency_code):
-    """Completa cantidad y costo unitario para la Planilla de Inventario RG 23/14."""
-    if not report:
-        return report
-    article_ids = [row["auxiliar_id"] for row in report]
-    qty_by_article = {
-        row["articulo"]: row["cantidad"]
-        for row in rows(
-            """SELECT articulo, coalesce(sum(cantidad), 0) AS cantidad
-               FROM stock WHERE empresa_id=%s AND articulo=ANY(%s)
-               GROUP BY articulo""",
-            g.user["empresa"],
-            article_ids,
-        )
-    }
-    cost_by_article = {}
-    for row in rows(
-        """SELECT articulo, costo_actual, costo_promedio, cantidad_costeada, moneda
-           FROM costos_articulos WHERE empresa=%s AND articulo=ANY(%s)""",
-        g.user["empresa"],
-        article_ids,
-    ):
-        if currency_code and row["moneda"] and row["moneda"] != currency_code:
-            continue
-        cost_by_article[row["articulo"]] = row
-    enriched = []
-    for row in report:
-        article_id = row["auxiliar_id"]
-        quantity = qty_by_article.get(article_id)
-        cost = cost_by_article.get(article_id)
-        if quantity is None and cost and cost["cantidad_costeada"] is not None:
-            quantity = cost["cantidad_costeada"]
-        unit_cost = None
-        if cost:
-            unit_cost = cost["costo_actual"] if cost["costo_actual"] is not None else cost["costo_promedio"]
-        if unit_cost is None and quantity and quantity != 0:
-            unit_cost = (row["final"] / quantity).quantize(Decimal("0.0001"))
-        enriched.append({**row, "cantidad": quantity, "costo_unitario": unit_cost})
-    return enriched
 
 
 @app.cli.command("actualizar-cierre-stock")

@@ -1,4 +1,4 @@
-"""Inventarios fiscales con el mismo flujo de Balance Analítico / Libros IVA."""
+"""Inventarios fiscales con el modelo de filtros e impresión del Libro Diario."""
 import os
 import re
 import unittest
@@ -36,40 +36,43 @@ class FiscalInventoryRouteTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302)
 
-    def test_filtros_como_balance_analitico(self):
+    def test_filtros_como_libro_diario(self):
         self.login()
-        for kind in ("articulos", "clientes", "proveedores"):
+        for kind, label in (
+            ("articulos", "Artículo"),
+            ("clientes", "Cliente"),
+            ("proveedores", "Proveedor"),
+        ):
             page = self.client.get(f"/contabilidad/reportes/inventario-fiscal/{kind}")
             self.assertEqual(page.status_code, 200, kind)
             body = page.get_data(as_text=True)
-            self.assertIn("Desde", body)
-            self.assertIn("Hasta", body)
-            self.assertIn("Moneda", body)
-            self.assertIn("Incluir asientos de cierre", body)
-            self.assertIn('name="generar" value="1"', body)
-            self.assertIn("Ejecutar", body)
+            for marker in ("Desde", "Hasta", "Cuenta", "Sucursal", "Transacción de origen", "Moneda", label, "Ejecutar"):
+                self.assertIn(marker, body, f"{kind}:{marker}")
+            self.assertNotIn("Incluir asientos de cierre", body)
             self.assertNotIn('name="vista"', body)
 
-    def test_impresion_columnas_modelo(self):
+    def test_impresion_como_libro_diario(self):
         self.login()
-        common = "imprimir=1&generar=1&desde=2020-01-01&hasta=2030-12-31&base=principal"
-        articles = self.client.get(f"/contabilidad/reportes/inventario-fiscal/articulos?{common}")
-        self.assertEqual(articles.status_code, 200)
-        text = articles.get_data(as_text=True)
-        self.assertIn("Planilla de Inventario (RG 23/14", text)
-        for label in ("Código", "Descripción", "Cantidad", "Costo unitario", "Alícuota IVA", "Saldo final"):
-            self.assertIn(label, text)
-
-        clients = self.client.get(f"/contabilidad/reportes/inventario-fiscal/clientes?{common}")
-        self.assertEqual(clients.status_code, 200)
-        clients_text = clients.get_data(as_text=True)
-        self.assertIn("Inventario de saldos por auxiliar de clientes", clients_text)
-        for label in ("Código / RUC", "Nombre", "Saldo inicial", "Debe", "Haber", "Saldo final"):
-            self.assertIn(label, clients_text)
-
-        suppliers = self.client.get(f"/contabilidad/reportes/inventario-fiscal/proveedores?{common}")
-        self.assertEqual(suppliers.status_code, 200)
-        self.assertIn("Inventario de saldos por auxiliar de proveedores", suppliers.get_data(as_text=True))
+        common = "imprimir=1&desde=2020-01-01&hasta=2030-12-31&base=principal"
+        for kind in ("articulos", "clientes", "proveedores"):
+            printed = self.client.get(f"/contabilidad/reportes/inventario-fiscal/{kind}?{common}")
+            self.assertEqual(printed.status_code, 200, kind)
+            text = printed.get_data(as_text=True)
+            for marker in (
+                "Inventario fiscal",
+                "Empresa:",
+                "Página:",
+                "Período:",
+                "Transporte",
+                "Nro.",
+                "Fecha / Cuenta",
+                "Descripción",
+                "Comentario",
+                "Debe",
+                "Haber",
+                "Total general",
+            ):
+                self.assertIn(marker, text, f"{kind}:{marker}")
 
     def test_menu_contiene_tres_inventarios(self):
         self.login()
@@ -81,16 +84,6 @@ class FiscalInventoryRouteTest(unittest.TestCase):
         self.login()
         response = self.client.get("/contabilidad/reportes/inventario-fiscal/otros")
         self.assertEqual(response.status_code, 404)
-
-    def test_articulos_incluye_cantidad_o_costo_cuando_hay_datos(self):
-        self.login()
-        printed = self.client.get(
-            "/contabilidad/reportes/inventario-fiscal/articulos"
-            "?imprimir=1&generar=1&desde=2020-01-01&hasta=2030-12-31&base=principal"
-        )
-        self.assertEqual(printed.status_code, 200)
-        text = printed.get_data(as_text=True)
-        self.assertTrue("Cantidad" in text and "Costo unitario" in text)
 
 
 if __name__ == "__main__":

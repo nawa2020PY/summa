@@ -667,13 +667,13 @@ https://www.oas.org/es/sla/dlc/mesicic/docs/mesicic6_pry_anex36.pdf.
 ## Inventarios fiscales por auxiliar
 
 En **Contabilidad → Reportes** están el Inventario fiscal de Artículos, Clientes
-y Proveedores. Usan el mismo flujo de filtros e impresión que el Balance
-Analítico y los Libros IVA (período, moneda, incluir cierre, Ejecutar).
+y Proveedores. Usan el mismo modelo que el Libro Diario: filtros de período,
+cuenta, sucursal, transacción de origen, moneda y auxiliar, con impresión
+paginada (transporte, asientos, partidas, sumas y total general).
 
-Los saldos salen de los auxiliares de asientos. Artículos sigue la Planilla de
-Inventario publicada por DNIT (RG 23/14): código, descripción, cantidad, costo
-unitario y alícuota IVA, más saldos contables. Clientes y proveedores muestran
-código/RUC, nombre y saldos inicial/debe/haber/final.
+El reporte lista los asientos que imputan el auxiliar correspondiente y muestra
+el código/nombre del artículo, cliente o proveedor en la descripción de cada
+partida.
 
 ## Ajustes del plan de cuentas de NAWA
 
