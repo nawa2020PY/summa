@@ -4621,6 +4621,7 @@ def lookup_vale_for_redemption(numero, *, currency_id, as_of=None, for_update=Fa
     vale = one(
         """SELECT v.id, v.numero, v.tipo, v.estado, v.monto, v.moneda, v.beneficiario,
                   v.validez_desde, v.validez_hasta, v.fecha_emision, v.aprobado, v.anulado,
+                  v.articulo, v.origen_documento, v.origen_tipo,
                   m.codigo AS moneda_codigo
            FROM vales v JOIN monedas m ON m.id=v.moneda
            WHERE v.empresa_id=%s AND v.numero=%s""" + lock,
@@ -4637,6 +4638,12 @@ def lookup_vale_for_redemption(numero, *, currency_id, as_of=None, for_update=Fa
         raise ValueError(f"El vale {vale['numero']} no está aprobado. Aprobalo antes de canjearlo.")
     if vale["estado"] != "Emitido":
         raise ValueError(f"El vale {vale['numero']} está {vale['estado']} y no se puede canjear.")
+    beneficiary = (vale.get("beneficiario") or "").strip()
+    if not beneficiary or beneficiary.casefold() == VALE_BENEFICIARIO_DEFAULT.casefold():
+        raise ValueError(
+            f"El vale {vale['numero']} aún tiene el beneficiario por defecto. "
+            "Editá el beneficiario real antes de canjearlo."
+        )
     if vale["moneda"] != currency_id:
         raise ValueError(f"El vale está en {vale['moneda_codigo']}; la factura usa otra moneda.")
     if day < vale["validez_desde"] or day > vale["validez_hasta"]:
@@ -4679,6 +4686,172 @@ def transition_sale_vales(item, expected, target):
                        canjeado_en=NULL, canjeado_por=NULL WHERE id=%s""",
                 vale["id"],
             )
+
+
+VALE_REDEMPTION_NC_MOTIVO_PREFIX = "Canje de vale"
+
+
+def vale_redemption_credit_note_lines(sale_id):
+    """Líneas de NC por vales canjeados originados en factura de venta."""
+    if not vales_schema_installed():
+        return []
+    prepared = []
+    for vale in rows(
+        """SELECT v.id, v.numero, v.monto, v.articulo, v.origen_documento, v.beneficiario,
+                  a.codigo AS articulo_codigo, a.nombre AS articulo_nombre, a.iva, a.unidad, a.barras,
+                  a.controla_stock
+           FROM vales v
+           JOIN documento_pagos p ON p.vale=v.id
+           LEFT JOIN articulos a ON a.id=v.articulo
+           WHERE p.documento=%s AND v.estado='Canjeado'
+           ORDER BY v.numero, v.id""",
+        sale_id,
+    ):
+        if not vale["origen_documento"] or not vale["articulo"]:
+            continue
+        origin = one(
+            "SELECT id, tipo, aprobado, anulado FROM documentos WHERE id=%s",
+            vale["origen_documento"],
+        )
+        if not origin or origin["tipo"] != "Venta" or not origin["aprobado"] or origin["anulado"]:
+            continue
+        if not vale["articulo_codigo"]:
+            raise ValueError(
+                f"El vale N.º {vale['numero']} no tiene artículo de origen para la nota de crédito."
+            )
+        monto = Decimal(str(vale["monto"])).quantize(Decimal("0.01"))
+        if monto <= 0:
+            continue
+        tax_rate = Decimal(str(vale["iva"] or 0))
+        tax = rounded(monto * tax_rate / (100 + tax_rate), 2) if tax_rate else Decimal("0.00")
+        prepared.append(
+            {
+                "vale_id": vale["id"],
+                "vale_numero": vale["numero"],
+                "articulo": vale["articulo"],
+                "codigo": vale["articulo_codigo"],
+                "descripcion": vale["articulo_nombre"],
+                "unidad": vale["unidad"],
+                "barras": vale["barras"],
+                "iva": tax_rate,
+                "importe_iva": tax,
+                "precio": monto,
+                "total": monto,
+                "beneficiario": vale["beneficiario"],
+            }
+        )
+    return prepared
+
+
+def create_vale_redemption_credit_notes(sale_id):
+    """Genera NC por canje: origen = factura actual; artículo = factura que emitió el vale."""
+    if not vales_schema_installed():
+        return []
+    if has_credit_note(sale_id):
+        return [
+            row["id"]
+            for row in rows(
+                """SELECT id FROM documentos
+                   WHERE tipo='Nota de crédito' AND origen=%s AND NOT anulado
+                     AND motivo LIKE %s
+                   ORDER BY id""",
+                sale_id,
+                VALE_REDEMPTION_NC_MOTIVO_PREFIX + "%",
+            )
+        ]
+    lines = vale_redemption_credit_note_lines(sale_id)
+    if not lines:
+        return []
+    sale = required(
+        one(
+            """SELECT * FROM documentos WHERE id=%s AND tipo='Venta' AND aprobado AND NOT anulado""",
+            sale_id,
+        ),
+        "La factura de canje debe estar aprobada para emitir la nota de crédito del vale.",
+    )
+    if not sale.get("numero_legal"):
+        raise ValueError("La factura debe tener número legal para emitir la nota de crédito del vale.")
+    if not sale.get("caja_emision"):
+        raise ValueError("La factura no tiene caja de emisión para la nota de crédito del vale.")
+    places = precision_for("monedas", sale["moneda"], 2) if sale.get("moneda") else 2
+    total = sum((line["total"] for line in lines), Decimal("0"))
+    numbers = ", ".join(str(line["vale_numero"]) for line in lines)
+    motivo = f"{VALE_REDEMPTION_NC_MOTIVO_PREFIX} N.º {numbers}"
+    snapshot = sale.get("copia_ticket") or {}
+    note = one(
+        """INSERT INTO documentos(
+               tipo, sucursal, deposito, cliente, origen, sesion, usuario, lista, emision,
+               condicion, vencimiento, motivo, total, copia_ticket, moneda, termino_pago,
+               moneda_local, tasa_cambio, tasa_aplicada, conversion, total_local,
+               caja_emision, numero_legal_origen, actualiza_stock, aprobado
+           ) VALUES (
+               'Nota de crédito', %s, %s, %s, %s, %s, %s, %s, %s,
+               %s, %s, %s, %s, %s, %s, %s,
+               %s, %s, %s, %s, %s,
+               %s, %s, false, false
+           ) RETURNING id""",
+        sale["sucursal"],
+        sale["deposito"],
+        sale["cliente"],
+        sale_id,
+        sale["sesion"],
+        g.user["id"],
+        sale["lista"],
+        sale["emision"],
+        sale["condicion"],
+        sale["vencimiento"],
+        motivo,
+        total,
+        Jsonb(snapshot),
+        sale["moneda"],
+        sale["termino_pago"],
+        sale["moneda_local"],
+        sale["tasa_cambio"],
+        sale["tasa_aplicada"],
+        sale["conversion"],
+        sale["total_local"] if sale["total"] == total else rounded(
+            total * (sale["tasa_aplicada"] or 1), places
+        ),
+        sale["caja_emision"],
+        sale["numero_legal"],
+    )
+    note_id = note["id"]
+    for line in lines:
+        one(
+            """INSERT INTO documento_articulos(
+                   documento, articulo, codigo, descripcion, cantidad, precio, descuento,
+                   iva, importe_iva, total, repone, unidad, barras
+               ) VALUES (%s,%s,%s,%s,1,%s,0,%s,%s,%s,false,%s,%s) RETURNING id""",
+            note_id,
+            line["articulo"],
+            line["codigo"],
+            line["descripcion"],
+            line["precio"],
+            line["iva"],
+            line["importe_iva"],
+            line["total"],
+            line["unidad"],
+            line["barras"],
+        )
+    sql("SELECT set_config('pos.usuario_stock',%s,true)", str(g.user["id"]))
+    approve_issued_document(note_id)
+    balance = sale_balance(sale)
+    applied = min(total, balance)
+    sql("UPDATE documentos SET aplicado_saldo_nc=%s WHERE id=%s", applied, note_id)
+    return [note_id]
+
+
+def load_vale_redemption_credit_notes(sale_id):
+    if not vales_schema_installed():
+        return []
+    return rows(
+        """SELECT id, numero_legal, total FROM documentos
+           WHERE tipo='Nota de crédito' AND origen=%s AND aprobado AND NOT anulado
+             AND motivo LIKE %s
+           ORDER BY id""",
+        sale_id,
+        VALE_REDEMPTION_NC_MOTIVO_PREFIX + "%",
+    )
 
 
 def format_vale_amount(amount, currency_code=None):
@@ -9518,6 +9691,18 @@ def print_pos_sale_ticket(item):
     try:
         printer = silent_print_sale_ticket(item)
         flash(f"Ticket enviado a {printer}.", "saved")
+        for note in load_vale_redemption_credit_notes(item):
+            try:
+                silent_print_sale_ticket(note["id"])
+                flash(
+                    f"Ticket de nota de crédito {note.get('numero_legal') or note['id']} enviado a {printer}.",
+                    "saved",
+                )
+            except windows_printer.WindowsPrintError as note_error:
+                flash(
+                    f"La nota de crédito del vale se generó, pero no se pudo imprimir: {note_error}",
+                    "error",
+                )
         return printer
     except windows_printer.WindowsPrintError as error:
         flash(f"La factura se guardó y aprobó, pero no se pudo imprimir el ticket: {error}", "error")
@@ -9691,6 +9876,8 @@ def approve_issued_document(item, from_pos=False):
                 item,
             )
             emit_vales_compras_propios(g.db, doc, lines)
+        # Canje POS: NC referenciando esta factura, con artículo de la factura que emitió el vale.
+        create_vale_redemption_credit_notes(item)
     if doc["tipo"] not in ("Venta", "Nota de crédito"):
         return
     settings = sale_print_options()

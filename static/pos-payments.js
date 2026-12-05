@@ -240,6 +240,13 @@
             valeNumber?.focus();
             return null;
         }
+        if (!/^\d+$/.test(number)) {
+            clearValeSelection();
+            showPaymentAlert('Ingresá un número de vale válido.', valeStatus);
+            valeNumber?.focus();
+            valeNumber?.select?.();
+            return null;
+        }
         const currency = pos.elements.moneda?.value;
         showPaymentStatus('Buscando vale…');
         try {
@@ -257,13 +264,33 @@
                 return null;
             }
             const vale = payload.vale;
+            const due = balance();
+            const valeAmountValue = Number(vale.monto);
+            if (!(valeAmountValue > 0)) {
+                clearValeSelection();
+                showPaymentAlert('El vale no tiene un monto válido.', valeStatus);
+                return null;
+            }
+            // El vale se aplica siempre completo: no puede superar el saldo a pagar.
+            if (valeAmountValue > due) {
+                clearValeSelection();
+                showPaymentAlert(
+                    'El vale supera el saldo pendiente de la factura. No se permite canje parcial.',
+                    valeStatus,
+                );
+                valeNumber?.focus();
+                valeNumber?.select?.();
+                return null;
+            }
             valeId.value = String(vale.id);
             valeBeneficiary.value = vale.beneficiario || '';
-            valeAmount.value = display(Number(vale.monto));
+            valeAmount.value = display(valeAmountValue);
             valeValidity.value = formatValeDate(vale.validez_desde) + ' a ' + formatValeDate(vale.validez_hasta);
-            amount.value = String(Number(vale.monto));
+            // Monto de pago = importe del vale (campo bloqueado).
+            amount.value = String(valeAmountValue);
+            amount.readOnly = true;
             reference.value = 'VALE:' + vale.id;
-            showPaymentStatus('Vale ' + vale.numero + ' listo para canjear.');
+            showPaymentStatus('Vale ' + vale.numero + ' listo para canjear · ' + display(valeAmountValue));
             return vale;
         } catch {
             clearValeSelection();
@@ -952,15 +979,21 @@
                 valeNumber?.focus();
                 return;
             }
+            // Monto fijo = importe del vale; no se edita.
             payAmount = Number(amount.value);
             if (!(payAmount > 0)) {
                 showPaymentAlert('El vale no tiene un monto válido.', valeStatus);
                 return;
             }
             if (payAmount > due) {
-                showPaymentAlert('El vale supera el saldo pendiente de la factura.', valeStatus);
+                showPaymentAlert(
+                    'El vale supera el saldo pendiente de la factura. No se permite canje parcial.',
+                    valeStatus,
+                );
                 return;
             }
+            amount.value = String(payAmount);
+            amount.readOnly = true;
             reference.value = 'VALE:' + valeId.value.trim();
         } else if (needsCheque(chosen)) {
             const due = balance();

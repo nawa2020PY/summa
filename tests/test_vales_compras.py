@@ -88,7 +88,7 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
         self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
-        self.assertIn("1.41.0-vale-transaccional", page)
+        self.assertIn("1.42.0-vale-canje-nc", page)
         self.assertIn("data-vale-check-url", page)
         self.assertIn("pos-vale-beneficiario-dialog", page)
         self.assertIn(">Aceptar<", page)
@@ -160,8 +160,19 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn("requiere_vale", payments)
         self.assertIn("valeLookupUrl", payments)
         self.assertIn("pos-vale-id", payments)
-        # Importe del cobro toma el monto del vale
-        self.assertRegex(payments, r"amount\.value\s*=\s*.*vale\.monto|vale\.monto")
+        # Importe del cobro toma el monto del vale (completo, sin editar).
+        self.assertRegex(payments, r"amount\.value\s*=\s*.*valeAmountValue|vale\.monto")
+        self.assertIn("amount.readOnly = true", payments)
+        self.assertIn("No se permite canje parcial", payments)
+        self.assertIn("valeNumber?.focus()", payments)
+        self.assertIn("/^\\d+$/", payments)
+        source = Path(application.__file__).read_text(encoding="utf-8")
+        self.assertIn("create_vale_redemption_credit_notes", source)
+        self.assertIn("vale_redemption_credit_note_lines", source)
+        self.assertIn("load_vale_redemption_credit_notes", source)
+        self.assertIn("VALE_REDEMPTION_NC_MOTIVO_PREFIX", source)
+        self.assertIn("beneficiario por defecto", source)
+        self.assertIn("silent_print_sale_ticket(note[\"id\"])", source)
 
     def test_opciones_ventas_condicionan_grupos_vales(self):
         page = (ROOT / "templates/article_options.html").read_text(encoding="utf-8")
@@ -511,10 +522,13 @@ class ValesComprasLogicTest(unittest.TestCase):
             "monto": Decimal("100"),
             "moneda": 1,
             "moneda_codigo": "PYG",
-            "beneficiario": "X",
+            "beneficiario": "Ana Perez",
             "validez_desde": date(2026, 4, 1),
             "validez_hasta": date(2026, 4, 30),
             "fecha_emision": date(2026, 4, 1),
+            "articulo": 7,
+            "origen_documento": 55,
+            "origen_tipo": "Factura",
         }
         with application.app.test_request_context("/"):
             application.g.user = {"empresa": 1}
@@ -539,6 +553,14 @@ class ValesComprasLogicTest(unittest.TestCase):
                 with self.assertRaises(ValueError) as pendiente:
                     application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
                 self.assertIn("aprobado", str(pendiente.exception).lower())
+
+                one_mock.return_value = {
+                    **base,
+                    "beneficiario": application.VALE_BENEFICIARIO_DEFAULT,
+                }
+                with self.assertRaises(ValueError) as innominado:
+                    application.lookup_vale_for_redemption("1001", currency_id=1, as_of=today)
+                self.assertIn("beneficiario", str(innominado.exception).lower())
 
                 one_mock.return_value = {**base, "estado": "Canjeado"}
                 with self.assertRaises(ValueError) as estado:
@@ -786,7 +808,7 @@ class ValesComprasHttpTest(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('id="pos-vale-beneficiario"', body)
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
-        self.assertIn("1.41.0-vale-transaccional", body)
+        self.assertIn("1.42.0-vale-canje-nc", body)
         self.assertIn("articulo-es-vale", body)
         self.assertIn(">Aceptar<", body)
         self.assertIn('name="vale_beneficiario"', body)
