@@ -173,6 +173,9 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn("VALE_REDEMPTION_NC_MOTIVO_PREFIX", source)
         self.assertIn("beneficiario por defecto", source)
         self.assertIn("silent_print_sale_ticket(note[\"id\"])", source)
+        nc_src = inspect.getsource(application.create_vale_redemption_credit_notes)
+        self.assertIn("FROM monedas WHERE id=%s", nc_src)
+        self.assertNotIn('precision_for("monedas", sale["moneda"]', nc_src)
 
     def test_opciones_ventas_condicionan_grupos_vales(self):
         page = (ROOT / "templates/article_options.html").read_text(encoding="utf-8")
@@ -628,6 +631,81 @@ class ValesComprasLogicTest(unittest.TestCase):
                 with self.assertRaises(ValueError) as bad:
                     application.transition_sale_vales(100, "Emitido", "Canjeado")
                 self.assertIn("Anulado", str(bad.exception))
+
+    def test_nc_canje_usa_decimales_por_id_moneda(self):
+        """documentos.moneda es id; no pasar el id a precision_for(codigo)."""
+        sale = {
+            "id": 50,
+            "sucursal": 1,
+            "deposito": 1,
+            "cliente": 2,
+            "sesion": 3,
+            "lista": 1,
+            "emision": date(2026, 12, 5),
+            "condicion": "Contado",
+            "vencimiento": date(2026, 12, 5),
+            "numero_legal": "001-001-0000099",
+            "caja_emision": 1,
+            "moneda": 1,
+            "termino_pago": None,
+            "moneda_local": 1,
+            "tasa_cambio": None,
+            "tasa_aplicada": None,
+            "conversion": None,
+            "total_local": Decimal("200000"),
+            "total": Decimal("200000"),
+            "copia_ticket": {},
+        }
+        line = {
+            "vale_id": 9,
+            "vale_numero": 4,
+            "articulo": 7,
+            "codigo": "VALE",
+            "descripcion": "Vale compras",
+            "unidad": "UN",
+            "barras": None,
+            "iva": Decimal("10"),
+            "importe_iva": Decimal("18182"),
+            "precio": Decimal("200000"),
+            "total": Decimal("200000"),
+            "beneficiario": "Fulano",
+        }
+        one_calls = []
+
+        def fake_one(query, *values):
+            one_calls.append((query, values))
+            q = " ".join(str(query).split())
+            if "FROM documentos WHERE id=%s AND tipo='Venta'" in q:
+                return sale
+            if "FROM monedas WHERE id=%s" in q:
+                self.assertEqual(values[0], 1)
+                return {"decimales": 0}
+            if "INSERT INTO documentos" in q:
+                return {"id": 88}
+            if "INSERT INTO documento_articulos" in q:
+                return {"id": 1}
+            return None
+
+        with application.app.test_request_context("/"):
+            application.g.user = {"id": 1, "empresa": 1}
+            with mock.patch.object(application, "vales_schema_installed", return_value=True), \
+                 mock.patch.object(application, "has_credit_note", return_value=False), \
+                 mock.patch.object(
+                     application, "vale_redemption_credit_note_lines", return_value=[line]
+                 ), \
+                 mock.patch.object(application, "one", side_effect=fake_one), \
+                 mock.patch.object(application, "sql"), \
+                 mock.patch.object(application, "approve_issued_document"), \
+                 mock.patch.object(
+                     application, "sale_balance", return_value=Decimal("200000")
+                 ), \
+                 mock.patch.object(application, "precision_for") as prec_mock:
+                note_ids = application.create_vale_redemption_credit_notes(50)
+        self.assertEqual(note_ids, [88])
+        prec_mock.assert_not_called()
+        self.assertTrue(
+            any("FROM monedas WHERE id=%s" in " ".join(str(q).split()) for q, _ in one_calls)
+        )
 
     def test_purchase_vouchers_redirige_al_listado(self):
         with application.app.test_request_context("/vales"):

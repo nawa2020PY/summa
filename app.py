@@ -4773,7 +4773,13 @@ def create_vale_redemption_credit_notes(sale_id):
         raise ValueError("La factura debe tener número legal para emitir la nota de crédito del vale.")
     if not sale.get("caja_emision"):
         raise ValueError("La factura no tiene caja de emisión para la nota de crédito del vale.")
-    places = precision_for("monedas", sale["moneda"], 2) if sale.get("moneda") else 2
+    # documentos.moneda es id (smallint); precision_for(monedas) espera codigo texto.
+    currency = (
+        one("SELECT decimales FROM monedas WHERE id=%s", sale["moneda"])
+        if sale.get("moneda")
+        else None
+    )
+    places = currency["decimales"] if currency else 2
     total = sum((line["total"] for line in lines), Decimal("0"))
     numbers = ", ".join(str(line["vale_numero"]) for line in lines)
     motivo = f"{VALE_REDEMPTION_NC_MOTIVO_PREFIX} N.º {numbers}"
