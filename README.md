@@ -669,7 +669,7 @@ https://www.oas.org/es/sla/dlc/mesicic/docs/mesicic6_pry_anex36.pdf.
 En **Administración General → Menú** podés elegir:
 
 - **Modo:** Desplegable, Menú Módulos o Ambos.
-- **Estilo:** Actual (mosaicos de color) o SAP (cards blancas con ícono y texto).
+- **Estilo:** Colossus (mosaicos de color) o SAP (cards blancas con ícono y texto).
 
 El estilo SAP aplica al menú de módulos. Si la base aún no tiene la columna
 `estilo`, ejecutá:

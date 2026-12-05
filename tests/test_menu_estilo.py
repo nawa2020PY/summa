@@ -1,4 +1,4 @@
-"""Preferencia de menú: modo + estilo Actual/SAP."""
+"""Preferencia de menú: modo + estilo Colossus/SAP."""
 import os
 import re
 import unittest
@@ -70,6 +70,7 @@ class MenuStyleTest(unittest.TestCase):
 
     def test_admin_menu_guarda_modo_y_estilo(self):
         # Administración general usa sesión propia; validamos helpers y schema.
+        self.assertEqual(application.MENU_STYLES["actual"], "Colossus")
         self.assertEqual(application.MENU_STYLES["sap"], "SAP")
         page = (ROOT / "templates/general_menu.html").read_text(encoding="utf-8")
         self.assertIn("estilo", page)

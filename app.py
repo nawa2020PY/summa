@@ -3030,7 +3030,7 @@ def can_operate_turn(turn):
 
 
 MENU_MODES = {"desplegable": "Desplegable", "modulos": "Menú Módulos", "ambos": "Ambos"}
-MENU_STYLES = {"actual": "Actual", "sap": "SAP"}
+MENU_STYLES = {"actual": "Colossus", "sap": "SAP"}
 
 
 def menu_mode_installed():
