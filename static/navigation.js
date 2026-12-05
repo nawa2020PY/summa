@@ -169,8 +169,15 @@ for (const notice of document.querySelectorAll('[data-save-notice]')) {
 
     function maintainShellFullscreen() {
         if (!holdShellFullscreen) return;
-        void enterShellFullscreen();
-        queueMicrotask(() => { void enterShellFullscreen(); });
+        const bounce = () => {
+            if (!holdShellFullscreen) return;
+            void enterShellFullscreen();
+        };
+        // Escape del UA sale de fullscreen; reentrar con varios reintentos.
+        bounce();
+        queueMicrotask(bounce);
+        requestAnimationFrame(bounce);
+        [0, 16, 50, 100, 200, 400].forEach(ms => setTimeout(bounce, ms));
     }
 
     function ensurePosLayer() {
@@ -264,11 +271,16 @@ for (const notice of document.querySelectorAll('[data-save-notice]')) {
 
     document.addEventListener('keydown', event => {
         if (!holdShellFullscreen) return;
+        if (event.key === 'Escape') {
+            // Evitar que Escape salga de F11 mientras el POS está abierto en la capa.
+            event.preventDefault();
+        }
         maintainShellFullscreen();
-        if (event.key === 'Escape') maintainShellFullscreen();
     }, true);
     document.addEventListener('keyup', event => {
-        if (holdShellFullscreen && event.key === 'Escape') maintainShellFullscreen();
+        if (!holdShellFullscreen || event.key !== 'Escape') return;
+        event.preventDefault();
+        maintainShellFullscreen();
     }, true);
     document.addEventListener('fullscreenchange', () => {
         if (holdShellFullscreen && !document.fullscreenElement) maintainShellFullscreen();

@@ -72,7 +72,7 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('id="pos-payment-delete-confirm"', page)
         self.assertNotIn('id="pos-clear-payments"', page)
         self.assertNotIn("Ver / quitar", page)
-        self.assertIn("pos-payments.js?v=1.42.1-vale-ocasional-escape", page)
+        self.assertIn("pos-payments.js?v=1.42.2-f11-escape", page)
         self.assertIn("1.20.270-vale-beneficiario", page)
         self.assertIn('id="pos-sale-saved"', page)
         self.assertIn('id="pos-sale-saved-number"', page)

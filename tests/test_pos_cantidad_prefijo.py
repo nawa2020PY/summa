@@ -54,7 +54,7 @@ class PosQuantityPrefixTest(unittest.TestCase):
         page = Path(application.__file__).parent.joinpath(
             "templates", "document_form.html").read_text(encoding="utf-8")
         self.assertIn("cantidad*", page)
-        self.assertIn("pos.js', v='1.34.1'", page.replace('"', "'"))
+        self.assertIn("pos.js', v='1.42.2-f11-escape'", page.replace('"', "'"))
         source = (Path(application.__file__).parent / "static" / "pos.js").read_text(encoding="utf-8")
         self.assertIn("releasePosFullscreen", source)
         self.assertIn("isLeavingPosControl", source)
@@ -66,6 +66,10 @@ class PosQuantityPrefixTest(unittest.TestCase):
         self.assertIn("closePosFullscreenLayer", nav)
         self.assertIn("pos-fullscreen-layer", nav)
         self.assertIn("focusPosArticleField", nav)
+        # Escape en la capa POS no debe sacar F11.
+        self.assertIn("event.preventDefault()", nav)
+        self.assertIn("[0, 16, 50, 100, 200, 400]", nav)
+        self.assertIn("1.20.271-pos-f11-escape", (Path(application.__file__).parent / "templates" / "base.html").read_text(encoding="utf-8"))
         css = (Path(application.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
         self.assertIn("#pos-fullscreen-layer", css)
 

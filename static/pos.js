@@ -20,6 +20,12 @@
     const embeddedInPosShell = window.frameElement?.id === 'pos-frame'
         || window.name === 'pos-fullscreen-frame';
     let holdPosFullscreen = !embeddedInPosShell;
+    const POS_PAYMENT_DIALOG_IDS = [
+        'pos-payments',
+        'pos-payment-types',
+        'pos-payment-review',
+        'pos-payment-delete-confirm',
+    ];
     function enterPosFullscreen() {
         if (embeddedInPosShell) {
             try { window.parent.posShellMaintainFullscreen?.(); } catch { /* ignore */ }
@@ -31,13 +37,35 @@
         return document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
     }
     function maintainPosFullscreen() {
-        if (embeddedInPosShell) {
-            try { window.parent.posShellMaintainFullscreen?.(); } catch { /* ignore */ }
-            return;
+        const bounce = () => {
+            if (embeddedInPosShell) {
+                try { window.parent.posShellMaintainFullscreen?.(); } catch { /* ignore */ }
+                return;
+            }
+            if (!holdPosFullscreen) return;
+            void enterPosFullscreen();
+        };
+        // Varios intentos: Escape del navegador sale de fullscreen y hay que reentrar.
+        bounce();
+        queueMicrotask(bounce);
+        requestAnimationFrame(bounce);
+        [0, 16, 50, 100, 200, 400].forEach(ms => setTimeout(bounce, ms));
+    }
+    function paymentDialogIsOpen() {
+        return POS_PAYMENT_DIALOG_IDS.some(id => document.getElementById(id)?.open);
+    }
+    function closeTopNonPaymentDialog() {
+        const beneficiary = document.getElementById('pos-vale-beneficiario');
+        if (beneficiary?.open) {
+            try { beneficiary.close('cancel'); } catch { /* ignore */ }
+            return true;
         }
-        if (!holdPosFullscreen) return;
-        void enterPosFullscreen();
-        queueMicrotask(() => { void enterPosFullscreen(); });
+        const open = [...document.querySelectorAll('dialog[open]')]
+            .filter(dialog => !POS_PAYMENT_DIALOG_IDS.includes(dialog.id));
+        const top = open[open.length - 1];
+        if (!top) return false;
+        try { top.close(); } catch { /* ignore */ }
+        return true;
     }
     function releasePosFullscreen() {
         holdPosFullscreen = false;
@@ -108,57 +136,41 @@
         if (!isLeavingPosControl(event.target)) maintainPosFullscreen();
     }, true);
     document.addEventListener('keydown', event => {
-        maintainPosFullscreen();
-        if (event.key !== 'Escape') return;
-        // Escape en Beneficiario cancela el diálogo sin salir de F11.
-        const beneficiaryDialog = document.getElementById('pos-vale-beneficiario');
-        if (beneficiaryDialog?.open) {
-            event.preventDefault();
+        if (event.key !== 'Escape') {
+            maintainPosFullscreen();
+            return;
+        }
+        // Crítico: sin preventDefault el navegador sale de pantalla completa (F11).
+        // En POS Escape solo cierra modales; nunca debe abandonar fullscreen.
+        event.preventDefault();
+        if (paymentDialogIsOpen()) {
+            // pos-payments.js cierra pagos y vuelve al artículo.
+            maintainPosFullscreen();
+            return;
+        }
+        if (closeTopNonPaymentDialog()) {
             event.stopPropagation();
-            try { beneficiaryDialog.close('cancel'); } catch { /* ignore */ }
-            maintainPosFullscreen();
-            queueMicrotask(() => maintainPosFullscreen());
-            setTimeout(maintainPosFullscreen, 0);
-            setTimeout(maintainPosFullscreen, 50);
-            return;
-        }
-        // Escape en ventanas de pago (Vale, cheque, etc.): no salir de F11;
-        // pos-payments.js cierra y vuelve al campo artículo.
-        const paymentOpen = [
-            'pos-payments',
-            'pos-payment-types',
-            'pos-payment-review',
-            'pos-payment-delete-confirm',
-        ].some(id => document.getElementById(id)?.open);
-        if (paymentOpen) {
-            event.preventDefault();
-            // No stopPropagation: deja que pos-payments.js cierre al artículo.
-            maintainPosFullscreen();
-            queueMicrotask(() => maintainPosFullscreen());
-            setTimeout(maintainPosFullscreen, 0);
-            setTimeout(maintainPosFullscreen, 50);
-            return;
+            focusArticleField();
         }
         maintainPosFullscreen();
-        queueMicrotask(() => maintainPosFullscreen());
-        setTimeout(maintainPosFullscreen, 0);
-        setTimeout(maintainPosFullscreen, 50);
     }, true);
     document.addEventListener('keyup', event => {
-        if (event.key === 'Escape') {
-            maintainPosFullscreen();
-            queueMicrotask(() => maintainPosFullscreen());
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        maintainPosFullscreen();
+        if (!paymentDialogIsOpen() && !document.querySelector('dialog[open]')) {
+            focusArticleField();
         }
     }, true);
-    if (!embeddedInPosShell) {
-        document.addEventListener('fullscreenchange', () => {
-            if (holdPosFullscreen && !document.fullscreenElement) maintainPosFullscreen();
-        });
-        window.addEventListener('focus', maintainPosFullscreen);
-        document.addEventListener('visibilitychange', () => {
-            if (holdPosFullscreen && document.visibilityState === 'visible') maintainPosFullscreen();
-        });
-    }
+    // Siempre escuchar fullscreenchange: en iframe el padre sostiene F11, pero
+    // avisamos igual para rearmar la capa si Escape la cortó.
+    document.addEventListener('fullscreenchange', () => {
+        if (embeddedInPosShell || holdPosFullscreen) maintainPosFullscreen();
+    });
+    window.addEventListener('focus', maintainPosFullscreen);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') maintainPosFullscreen();
+    });
     function keepPosFullscreenOnInteraction() {
         maintainPosFullscreen();
     }

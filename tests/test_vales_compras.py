@@ -88,7 +88,7 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
         self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
-        self.assertIn("1.42.1-vale-ocasional-escape", page)
+        self.assertIn("1.42.2-f11-escape", page)
         self.assertIn("data-vale-check-url", page)
         self.assertIn("pos-vale-beneficiario-dialog", page)
         self.assertIn(">Aceptar<", page)
@@ -138,9 +138,13 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn("addEventListener('cancel'", script)
         self.assertIn("focusArticleField()", script)
         self.assertIn("pos-vale-beneficiario", script)
-        self.assertIn("beneficiaryDialog.close('cancel')", script)
         self.assertIn("maintainPosFullscreen()", script)
         self.assertIn("sin salir de F11", script)
+        # Escape nunca debe dejar salir de pantalla completa en el POS.
+        self.assertIn("event.preventDefault()", script)
+        self.assertIn("paymentDialogIsOpen()", script)
+        self.assertIn("closeTopNonPaymentDialog()", script)
+        self.assertIn("[0, 16, 50, 100, 200, 400]", script)
         # Fallo al abrir el diálogo no debe aceptar el default silenciosamente.
         self.assertRegex(
             script,
@@ -932,7 +936,7 @@ class ValesComprasHttpTest(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('id="pos-vale-beneficiario"', body)
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
-        self.assertIn("1.42.1-vale-ocasional-escape", body)
+        self.assertIn("1.42.2-f11-escape", body)
         self.assertIn("articulo-es-vale", body)
         self.assertIn(">Aceptar<", body)
         self.assertIn('name="vale_beneficiario"', body)

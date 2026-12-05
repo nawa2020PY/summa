@@ -1143,13 +1143,14 @@
             window.posMaintainFullscreen();
             return;
         }
-        if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
-        document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
-        queueMicrotask(() => {
-            if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
-            }
-        });
+        const bounce = () => {
+            if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+            document.documentElement.requestFullscreen().catch(() => { /* sin permiso */ });
+        };
+        bounce();
+        queueMicrotask(bounce);
+        requestAnimationFrame(bounce);
+        [0, 16, 50, 100, 200, 400].forEach(ms => setTimeout(bounce, ms));
     }
 
     function closePaymentsToSale() {
@@ -1182,11 +1183,12 @@
 
     document.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || !(paymentDialogOpen() || closingPaymentsToSale)) return;
+        // preventDefault evita que el navegador abandone F11; luego cerramos pagos.
         event.preventDefault();
         event.stopPropagation();
-        // Escape (también en canje Vale): cierra pagos y vuelve al artículo sin salir de F11.
         if (paymentDialogOpen()) closePaymentsToSale();
         else restorePosFullscreen();
+        restorePosFullscreen();
     }, true);
     document.addEventListener('keyup', event => {
         if (event.key !== 'Escape' || !(paymentDialogOpen() || closingPaymentsToSale)) return;
