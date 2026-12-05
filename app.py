@@ -5878,9 +5878,8 @@ def accounting_movement_report(ledger=False, bank=False):
             },journal_bases=bases)
 
     date_filter = "d.fecha <= %s" if ledger else "d.fecha BETWEEN %s AND %s"
-    account_criteria = "p.cuenta=%s" if ledger else """EXISTS (
-        SELECT 1 FROM asiento_partidas q
-        WHERE (q.empresa_id,q.asiento)=(d.empresa_id,d.id) AND q.cuenta=%s)"""
+    # Diario y Mayor: el filtro de cuenta limita partidas (no el asiento completo).
+    account_criteria = "p.cuenta=%s"
     order = "a.codigo,a.id,d.fecha,d.numero,d.id,p.linea" if ledger else "d.fecha,d.numero,d.id,p.linea"
     amount_base = "principal" if base == "original" else base
     bank_accounts = {account["cuenta_contable"]: account for account in accounts} if bank else {}
