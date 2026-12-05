@@ -319,6 +319,10 @@ class ValesComprasStaticTest(unittest.TestCase):
         script = (ROOT / "empaquetar_zip.sh").read_text(encoding="utf-8")
         self.assertIn("pos-nawa.env", script)
         self.assertRegex(script, r"exclude|\.env|ENV")
+        # No anidar ZIPs: inflan la descarga de forma absurda.
+        self.assertIn("--exclude='*.zip'", script)
+        self.assertIn("zip -9", script)
+        self.assertIn("ZIP anidados", script)
 
 
 class ValesComprasLogicTest(unittest.TestCase):
