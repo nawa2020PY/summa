@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+    @page { size: A4 {% if kind == 'articulos' %}landscape{% else %}portrait{% endif %}; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #142f36; font: 7pt Arial, sans-serif; }
+    h1 { text-align: center; margin: 0 0 2mm; font-size: 12pt; }
+    header { margin-bottom: 3mm; }
+    header p { margin: 1mm 0; }
+    .meta { display: flex; justify-content: space-between; gap: 3mm; }
+    .model { color: #3a555c; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: .5mm 1mm; line-height: 1.15; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    th { background: #dcebec; color: #083c46; }
+    tr { break-inside: avoid; }
+    .sumas { font-weight: bold; border-top: 1px solid #aabfc3; }
+    .amount { text-align: right; white-space: nowrap; }
+    @media screen {
+        body { background: #dce4e6; }
+        .controls { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 1rem;
+            padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
+        .preview-area { padding: 14px; overflow-x: auto; }
+        .sheet { margin: 0 auto 12px; width: {% if kind == 'articulos' %}297mm{% else %}210mm{% endif %};
+            min-height: {% if kind == 'articulos' %}210mm{% else %}297mm{% endif %}; padding: 10mm;
+            background: white; box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
+    }
+    @media print {
+        .controls { display: none; }
+        body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+<div class="controls">
+    {% if g.profile_report_print|default(true) %}<button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button>{% endif %}
+    <label>Zoom <select id="preview-zoom">
+        <option value=".75">75 %</option><option value="1">100 %</option>
+        <option value="1.25" selected>125 %</option><option value="1.5">150 %</option>
+    </select></label>
+    <a target="_parent" href="{{ url_for('fiscal_auxiliary_inventory', kind=kind, desde=start, hasta=end, base=base, incluir_cierre=1 if include_closing else 0) }}">Volver a filtros</a>
+</div>
+<main class="preview-area"><section class="sheet">
+<header>
+    <h1>{{ title }}</h1>
+    <p class="model">Modelo: {{ model_name }}</p>
+    <div class="meta">
+        <p>{{ company }}{% if ruc %} · RUC {{ ruc }}{% endif %}</p>
+        <p>Emitido {{ issued.strftime('%d/%m/%Y %H:%M') }} · {{ operator }}</p>
+    </div>
+    <p>{{ currency }} · {{ start.strftime('%d/%m/%Y') }} al {{ end.strftime('%d/%m/%Y') }} · Asientos de cierre {{ "incluidos" if include_closing else "excluidos" }}</p>
+</header>
+
+{% if kind == 'articulos' %}
+<table>
+<thead>
+<tr>
+    <th>Código</th>
+    <th>Descripción</th>
+    <th class="amount">Cantidad</th>
+    <th class="amount">Costo unitario</th>
+    <th class="amount">Alícuota IVA</th>
+    <th class="amount">Saldo inicial</th>
+    <th class="amount">Debe</th>
+    <th class="amount">Haber</th>
+    <th class="amount">Saldo final</th>
+</tr>
+</thead>
+<tbody>
+{% for row in report %}
+<tr>
+    <td>{{ row.codigo }}</td>
+    <td>{{ row.nombre }}</td>
+    <td class="amount">{% if row.cantidad is not none %}{{ format_decimal(row.cantidad, 3) }}{% else %}—{% endif %}</td>
+    <td class="amount">{% if row.costo_unitario is not none %}{{ format_decimal(row.costo_unitario, 4) }}{% else %}—{% endif %}</td>
+    <td class="amount">{% if row.alicuota_iva is not none %}{{ format_decimal(row.alicuota_iva, 0) }}%{% else %}—{% endif %}</td>
+    <td class="amount">{{ format_decimal(row.inicial, places) }}</td>
+    <td class="amount">{{ format_decimal(row.debe, places) }}</td>
+    <td class="amount">{{ format_decimal(row.haber, places) }}</td>
+    <td class="amount">{{ format_decimal(row.final, places) }}</td>
+</tr>
+{% else %}
+<tr><td colspan="9">Sin movimientos ni saldos auxiliares para los filtros seleccionados.</td></tr>
+{% endfor %}
+</tbody>
+{% if report %}
+<tfoot>
+<tr class="sumas">
+    <th colspan="2">Totales</th>
+    <th class="amount">{{ format_decimal(totals.cantidad, 3) }}</th>
+    <th></th><th></th>
+    {% for key in ('inicial','debe','haber','final') %}
+    <th class="amount">{{ format_decimal(totals[key], places) }}</th>
+    {% endfor %}
+</tr>
+</tfoot>
+{% endif %}
+</table>
+{% else %}
+<table>
+<thead>
+<tr>
+    <th>Código / RUC</th>
+    <th>Nombre</th>
+    <th class="amount">Saldo inicial</th>
+    <th class="amount">Debe</th>
+    <th class="amount">Haber</th>
+    <th class="amount">Saldo final</th>
+</tr>
+</thead>
+<tbody>
+{% for row in report %}
+<tr>
+    <td>{{ row.codigo }}</td>
+    <td>{{ row.nombre }}</td>
+    {% for key in ('inicial','debe','haber','final') %}
+    <td class="amount">{{ format_decimal(row[key], places) }}</td>
+    {% endfor %}
+</tr>
+{% else %}
+<tr><td colspan="6">Sin movimientos ni saldos auxiliares para los filtros seleccionados.</td></tr>
+{% endfor %}
+</tbody>
+{% if report %}
+<tfoot>
+<tr class="sumas">
+    <th colspan="2">Totales</th>
+    {% for key in ('inicial','debe','haber','final') %}
+    <th class="amount">{{ format_decimal(totals[key], places) }}</th>
+    {% endfor %}
+</tr>
+</tfoot>
+{% endif %}
+</table>
+{% endif %}
+</section></main>
+<script>
+    document.getElementById('preview-zoom').addEventListener('change', event => {
+        document.documentElement.style.setProperty('--preview-zoom', event.target.value);
+    });
+</script>
+</body>
+</html>

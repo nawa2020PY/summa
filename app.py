@@ -695,7 +695,7 @@ def can_list(section):
         return security_record_allowed(section) or (
             g.get("profile_authorized") and request.endpoint in (
                 "journal_report","ledger_report","bank_ledger_report","purchase_invoice_report","sale_invoice_report",
-                "marangatu_report","vat_book","dnit_statement"))
+                "marangatu_report","vat_book","dnit_statement","fiscal_auxiliary_inventory"))
     return is_admin() or section in CASHIER_SECTIONS
 
 
@@ -11430,6 +11430,177 @@ def render_dnit_statement(context, report, unmapped):
                    operator=g.user["usuario"], format_decimal=format_decimal)
     template = "dnit_estado_print.html" if request.args.get("imprimir") == "1" else "dnit_estado.html"
     return render_template(template, **context)
+
+
+# Modelos publicados DNIT (RG 23/14 Planilla de Inventario; mayor auxiliar clientes/proveedores).
+# Misma UX de filtros/impresión que Balance Analítico y Libros IVA.
+FISCAL_INVENTORY_KINDS = {
+    "articulos": {
+        "title": "Inventario fiscal de Artículos",
+        "aux_type": "articulo",
+        "table": "articulos",
+        "code_sql": "x.codigo",
+        "extra_select": "x.iva AS alicuota_iva",
+        "model": "Planilla de Inventario (RG 23/14, Art. 4 Numeral 2 Inc. f)",
+    },
+    "clientes": {
+        "title": "Inventario fiscal de Clientes",
+        "aux_type": "cliente",
+        "table": "clientes",
+        "code_sql": "coalesce(nullif(x.documento, ''), x.id::text)",
+        "extra_select": "null::numeric AS alicuota_iva",
+        "model": "Inventario de saldos por auxiliar de clientes",
+    },
+    "proveedores": {
+        "title": "Inventario fiscal de Proveedores",
+        "aux_type": "proveedor",
+        "table": "proveedores",
+        "code_sql": "coalesce(nullif(x.documento, ''), x.id::text)",
+        "extra_select": "null::numeric AS alicuota_iva",
+        "model": "Inventario de saldos por auxiliar de proveedores",
+    },
+}
+
+
+@app.get("/contabilidad/reportes/inventario-fiscal/<kind>")
+def fiscal_auxiliary_inventory(kind):
+    """Inventarios fiscales por auxiliar, con el mismo flujo que Balance Analítico / Libros IVA."""
+    if not can_list("asientos_contables"):
+        abort(403)
+    spec = FISCAL_INVENTORY_KINDS.get(kind)
+    if not spec:
+        abort(404)
+    aux_type, table = spec["aux_type"], spec["table"]
+    if aux_type == "articulo" and "articulo" not in journal_storage_columns():
+        abort(503, description="Ejecutá actualizar-auxiliares-asientos para habilitar auxiliares de artículos.")
+    company_id = g.user["empresa"]
+    currencies = required(journal_currencies(company_id, None), "Configurá las dos monedas contables.")
+    today = date.today()
+    base = request.args.get("base", "principal")
+    if base not in ("principal", "secundaria"):
+        abort(400)
+    try:
+        start = date.fromisoformat(request.args.get("desde") or today.replace(month=1, day=1).isoformat())
+        end = date.fromisoformat(request.args.get("hasta") or today.isoformat())
+    except ValueError:
+        abort(400, description="Ingresá fechas válidas.")
+    if start > end:
+        abort(400, description="Desde debe ser anterior o igual a Hasta.")
+    include_closing = request.args.get("incluir_cierre") == "1"
+    filters = dict(desde=start.isoformat(), hasta=end.isoformat(), base=base, incluir_cierre=include_closing)
+    if request.args.get("imprimir") != "1":
+        return render_template(
+            "invoice_report.html",
+            title=spec["title"],
+            endpoint="fiscal_auxiliary_inventory",
+            report_route={"kind": kind},
+            filters=filters,
+            choices={},
+            journal_report=True,
+            balance_report=True,
+            journal_bases=[(key, currencies[key]) for key in ("principal", "secundaria")],
+        )
+    closing_filter = "" if include_closing or not journal_type_available() else "AND d.tipo_asiento <> 'cierre'"
+    currency_id = currencies[f"moneda_{base}"]
+    places = currencies[f"dec_{base}"]
+    group_extra = ", x.iva" if kind == "articulos" else ""
+    report = rows(
+        f"""SELECT p.{aux_type} AS auxiliar_id,
+                   {spec['code_sql']} AS codigo,
+                   x.nombre,
+                   {spec['extra_select']},
+                   coalesce(sum(p.debe_{base}-p.haber_{base}) FILTER (WHERE d.fecha<%s),0) AS inicial,
+                   coalesce(sum(p.debe_{base}) FILTER (WHERE d.fecha>=%s),0) AS debe,
+                   coalesce(sum(p.haber_{base}) FILTER (WHERE d.fecha>=%s),0) AS haber,
+                   sum(p.debe_{base}-p.haber_{base}) AS final
+            FROM asiento_partidas p
+            JOIN asientos_contables d ON (d.empresa_id, d.id)=(p.empresa_id, p.asiento)
+            JOIN {table} x ON x.id=p.{aux_type}
+            WHERE d.empresa_id=%s AND d.fecha<=%s AND d.moneda_{base}=%s
+              AND d.estado IN ('aprobado','registrado') {closing_filter}
+              AND p.tipo_auxiliar=%s AND p.{aux_type} IS NOT NULL
+            GROUP BY p.{aux_type}, {spec['code_sql']}, x.nombre{group_extra}
+            HAVING sum(p.debe_{base}-p.haber_{base}) <> 0
+                OR coalesce(sum(p.debe_{base}) FILTER (WHERE d.fecha>=%s),0) <> 0
+                OR coalesce(sum(p.haber_{base}) FILTER (WHERE d.fecha>=%s),0) <> 0
+            ORDER BY codigo, x.nombre, p.{aux_type}""",
+        start,
+        start,
+        start,
+        company_id,
+        end,
+        currency_id,
+        aux_type,
+        start,
+        start,
+    )
+    if kind == "articulos":
+        report = enrich_fiscal_article_inventory(report, currencies[base])
+    totals = {key: sum((row[key] for row in report), Decimal(0)) for key in ("inicial", "debe", "haber", "final")}
+    if kind == "articulos":
+        totals["cantidad"] = sum((row["cantidad"] or 0 for row in report), Decimal(0))
+    company = one("SELECT nombre, ruc FROM empresas WHERE id=%s", company_id)
+    return render_template(
+        "fiscal_inventory_print.html",
+        title=spec["title"],
+        kind=kind,
+        model_name=spec["model"],
+        report=report,
+        totals=totals,
+        filters=filters,
+        start=start,
+        end=end,
+        base=base,
+        include_closing=include_closing,
+        company=company["nombre"],
+        ruc=company["ruc"],
+        currency=currencies[base],
+        places=places,
+        issued=one("SELECT now() AS fecha")["fecha"],
+        operator=g.user["usuario"],
+        format_decimal=format_decimal,
+    )
+
+
+def enrich_fiscal_article_inventory(report, currency_code):
+    """Completa cantidad y costo unitario para la Planilla de Inventario RG 23/14."""
+    if not report:
+        return report
+    article_ids = [row["auxiliar_id"] for row in report]
+    qty_by_article = {
+        row["articulo"]: row["cantidad"]
+        for row in rows(
+            """SELECT articulo, coalesce(sum(cantidad), 0) AS cantidad
+               FROM stock WHERE empresa_id=%s AND articulo=ANY(%s)
+               GROUP BY articulo""",
+            g.user["empresa"],
+            article_ids,
+        )
+    }
+    cost_by_article = {}
+    for row in rows(
+        """SELECT articulo, costo_actual, costo_promedio, cantidad_costeada, moneda
+           FROM costos_articulos WHERE empresa=%s AND articulo=ANY(%s)""",
+        g.user["empresa"],
+        article_ids,
+    ):
+        if currency_code and row["moneda"] and row["moneda"] != currency_code:
+            continue
+        cost_by_article[row["articulo"]] = row
+    enriched = []
+    for row in report:
+        article_id = row["auxiliar_id"]
+        quantity = qty_by_article.get(article_id)
+        cost = cost_by_article.get(article_id)
+        if quantity is None and cost and cost["cantidad_costeada"] is not None:
+            quantity = cost["cantidad_costeada"]
+        unit_cost = None
+        if cost:
+            unit_cost = cost["costo_actual"] if cost["costo_actual"] is not None else cost["costo_promedio"]
+        if unit_cost is None and quantity and quantity != 0:
+            unit_cost = (row["final"] / quantity).quantize(Decimal("0.0001"))
+        enriched.append({**row, "cantidad": quantity, "costo_unitario": unit_cost})
+    return enriched
 
 
 @app.cli.command("actualizar-cierre-stock")

@@ -152,21 +152,24 @@
             {% endif %}
         </details>
         {% endif %}
-        {% if can_list('centros_costos') or g.accounting_closures or security_allowed('reportes','journal_report','ver','contabilidad') or security_allowed('reportes','ledger_report','ver','contabilidad') or security_allowed('reportes','dnit_balance','ver','contabilidad') or security_allowed('reportes','dnit_analitico','ver','contabilidad') or security_allowed('reportes','dnit_resultados','ver','contabilidad') or security_allowed('reportes','vat_compras','ver','contabilidad') or security_allowed('reportes','vat_ventas','ver','contabilidad') or security_allowed('reportes','marangatu_report','ver','contabilidad') %}
-        <details {% if request.endpoint in ('journal_report', 'ledger_report', 'vat_book', 'marangatu_report', 'dnit_statement') %}open{% endif %}>
+        {% if can_list('centros_costos') or g.accounting_closures or security_allowed('reportes','journal_report','ver','contabilidad') or security_allowed('reportes','ledger_report','ver','contabilidad') or security_allowed('reportes','dnit_balance','ver','contabilidad') or security_allowed('reportes','dnit_analitico','ver','contabilidad') or security_allowed('reportes','dnit_resultados','ver','contabilidad') or security_allowed('reportes','fiscal_inventory_articulos','ver','contabilidad') or security_allowed('reportes','fiscal_inventory_clientes','ver','contabilidad') or security_allowed('reportes','fiscal_inventory_proveedores','ver','contabilidad') or security_allowed('reportes','vat_compras','ver','contabilidad') or security_allowed('reportes','vat_ventas','ver','contabilidad') or security_allowed('reportes','marangatu_report','ver','contabilidad') %}
+        <details {% if request.endpoint in ('journal_report', 'ledger_report', 'vat_book', 'marangatu_report', 'dnit_statement', 'fiscal_auxiliary_inventory') %}open{% endif %}>
             <summary data-module="contabilidad"><span class="nav-symbol" aria-hidden="true">▤</span>Contabilidad</summary>
             {% for key, title in accounting_catalogs.items() if can_list(key) %}{{nav_link(key,title,'▤')}}{% endfor %}
             {% for key, spec in plan_catalogs.items() if can_list(key) %}{{nav_link(key,spec[0],'▤')}}{% endfor %}
             {% if g.manual_journals %}{{nav_link('asientos_contables','Asientos Contables','▤')}}{% endif %}
             {% if g.accounting_closures %}{{nav_link('cierres_contables','Cierre de períodos','▤')}}{% endif %}
             {% if g.manual_journals %}
-            <details class="nav-report-group" {% if request.endpoint in ('journal_report', 'ledger_report', 'vat_book', 'marangatu_report', 'dnit_statement') %}open{% endif %}>
+            <details class="nav-report-group" {% if request.endpoint in ('journal_report', 'ledger_report', 'vat_book', 'marangatu_report', 'dnit_statement', 'fiscal_auxiliary_inventory') %}open{% endif %}>
                 <summary>Reportes</summary>
                 {{ report_link('journal_report','journal_report','contabilidad','Libro Diario') }}
                 {{ report_link('ledger_report','ledger_report','contabilidad','Libro Mayor') }}
                 {{ report_link('dnit_statement','dnit_balance','contabilidad','Balance General', {'kind':'balance'}) }}
                 {{ report_link('dnit_statement','dnit_analitico','contabilidad','Balance Analítico', {'kind':'analitico'}) }}
                 {{ report_link('dnit_statement','dnit_resultados','contabilidad','Estado de Resultados', {'kind':'resultados'}) }}
+                {{ report_link('fiscal_auxiliary_inventory','fiscal_inventory_articulos','contabilidad','Inventario fiscal de Artículos', {'kind':'articulos'}) }}
+                {{ report_link('fiscal_auxiliary_inventory','fiscal_inventory_clientes','contabilidad','Inventario fiscal de Clientes', {'kind':'clientes'}) }}
+                {{ report_link('fiscal_auxiliary_inventory','fiscal_inventory_proveedores','contabilidad','Inventario fiscal de Proveedores', {'kind':'proveedores'}) }}
                 {{ report_link('vat_book','vat_compras','contabilidad','Libro Compras IVA', {'section':'compras'}) }}
                 {{ report_link('vat_book','vat_ventas','contabilidad','Libro Ventas IVA', {'section':'ventas'}) }}
                 {% if g.multi_company and can_list('asientos_contables') %}{{ report_link('marangatu_report','marangatu_report','contabilidad','Registro de Comprobantes (Marangatu)') }}{% endif %}

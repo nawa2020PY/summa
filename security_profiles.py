@@ -81,6 +81,9 @@ REPORTS = {
         "dnit_balance": ("Balance General", ("ver","imprimir")),
         "dnit_analitico": ("Balance Analítico", ("ver","imprimir")),
         "dnit_resultados": ("Estado de Resultados", ("ver","imprimir")),
+        "fiscal_inventory_articulos": ("Inventario fiscal de Artículos", ("ver","imprimir")),
+        "fiscal_inventory_clientes": ("Inventario fiscal de Clientes", ("ver","imprimir")),
+        "fiscal_inventory_proveedores": ("Inventario fiscal de Proveedores", ("ver","imprimir")),
         "marangatu_report": ("Registro de Comprobantes", ("ver","exportar")),
     },
 }
@@ -233,6 +236,8 @@ def install(app, one, rows, sql, connection, admin, csrf_json):
             report = "vat_" + args["section"]
         if endpoint == "dnit_statement":
             report = "dnit_" + args["kind"]
+        if endpoint == "fiscal_auxiliary_inventory":
+            report = "fiscal_inventory_" + args["kind"]
         if report:
             module = resource_module("reportes",report)
             guard("reportes",report,"ver",module)

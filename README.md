@@ -664,6 +664,17 @@ mapeo propuesto y resolver las cuentas pendientes antes de emitir informes.
 El PDF de los anexos consultado está publicado en
 https://www.oas.org/es/sla/dlc/mesicic/docs/mesicic6_pry_anex36.pdf.
 
+## Inventarios fiscales por auxiliar
+
+En **Contabilidad → Reportes** están el Inventario fiscal de Artículos, Clientes
+y Proveedores. Usan el mismo flujo de filtros e impresión que el Balance
+Analítico y los Libros IVA (período, moneda, incluir cierre, Ejecutar).
+
+Los saldos salen de los auxiliares de asientos. Artículos sigue la Planilla de
+Inventario publicada por DNIT (RG 23/14): código, descripción, cantidad, costo
+unitario y alícuota IVA, más saldos contables. Clientes y proveedores muestran
+código/RUC, nombre y saldos inicial/debe/haber/final.
+
 ## Ajustes del plan de cuentas de NAWA
 
 Luego de cargar los modelos DNIT, correr `ajustar-plan-nawa` en PowerShell.
