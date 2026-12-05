@@ -82,8 +82,8 @@ REPORTS = {
         "dnit_analitico": ("Balance Analítico", ("ver","imprimir")),
         "dnit_resultados": ("Estado de Resultados", ("ver","imprimir")),
         "fiscal_inventory_articulos": ("Planilla de Inventario (Artículos)", ("ver","imprimir")),
-        "fiscal_inventory_clientes": ("Inventario fiscal de Clientes", ("ver","imprimir")),
-        "fiscal_inventory_proveedores": ("Inventario fiscal de Proveedores", ("ver","imprimir")),
+        "fiscal_inventory_clientes": ("Planilla de Inventario (Clientes)", ("ver","imprimir")),
+        "fiscal_inventory_proveedores": ("Planilla de Inventario (Proveedores)", ("ver","imprimir")),
         "marangatu_report": ("Registro de Comprobantes", ("ver","exportar")),
     },
 }

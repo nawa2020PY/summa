@@ -1,4 +1,4 @@
-"""Planilla de Inventario DNIT RG 23/14 para artículos."""
+"""Planillas de inventario estilo DNIT: artículos, clientes y proveedores."""
 import os
 import re
 import unittest
@@ -71,7 +71,7 @@ class DnitInventoryPlanillaTest(unittest.TestCase):
         self.assertNotIn("Sumas del asiento", text)
         self.assertNotIn(">Debe<", text)
 
-    def test_clientes_siguen_formato_diario(self):
+    def test_clientes_planilla_auxiliar(self):
         self.login()
         printed = self.client.get(
             "/contabilidad/reportes/inventario-fiscal/clientes"
@@ -79,9 +79,12 @@ class DnitInventoryPlanillaTest(unittest.TestCase):
         )
         self.assertEqual(printed.status_code, 200)
         text = printed.get_data(as_text=True)
-        self.assertIn("Inventario fiscal de Clientes", text)
-        self.assertIn("Debe", text)
-        self.assertIn("Haber", text)
+        self.assertIn("Planilla de Inventario de Clientes", text)
+        self.assertIn("Documento", text)
+        self.assertIn("Nombre / Razón social", text)
+        self.assertIn("Saldo", text)
+        self.assertNotIn("Fecha / Cuenta", text)
+        self.assertNotIn("Sumas del asiento", text)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Inventarios fiscales: filtro de auxiliar limita a ese artículo/cliente."""
+"""Planillas fiscales: filtro de auxiliar limita a ese cliente/artículo."""
 import os
 import re
 import unittest
@@ -38,6 +38,15 @@ class FiscalInventoryAuxiliaryFilterTest(unittest.TestCase):
                 raise unittest.SkipTest("Sin partidas de artículo para probar.")
             cls.aux_id = sample["auxiliar_id"]
             cls.aux_code = sample["codigo"]
+            customer = db.execute(
+                """SELECT p.cliente AS auxiliar_id, c.documento, c.nombre
+                   FROM asiento_partidas p
+                   JOIN clientes c ON c.id=p.cliente
+                   WHERE p.empresa_id=%s AND p.tipo_auxiliar='cliente' AND p.cliente IS NOT NULL
+                   ORDER BY p.asiento, p.linea LIMIT 1""",
+                (COMPANY,),
+            ).fetchone()
+            cls.customer = customer
             db.commit()
         cls.client = application.app.test_client()
 
@@ -69,7 +78,6 @@ class FiscalInventoryAuxiliaryFilterTest(unittest.TestCase):
                 (COMPANY, self.aux_id),
             ).fetchall()
         for row in other:
-            # En la planilla DNIT el código va en celda propia; no debe listar otros artículos.
             self.assertNotIn(f">{row['codigo']}</td>", text)
 
     def test_sin_filtro_auxiliar_planilla_dnit(self):
@@ -83,6 +91,31 @@ class FiscalInventoryAuxiliaryFilterTest(unittest.TestCase):
         self.assertIn("class=\"dnit\"", text)
         self.assertIn("Código", text)
         self.assertNotIn("class=\"asiento\"", text)
+
+    def test_filtro_cliente_solo_ese_auxiliar(self):
+        if not self.customer:
+            self.skipTest("Sin partidas de cliente para probar.")
+        self.login()
+        printed = self.client.get(
+            "/contabilidad/reportes/inventario-fiscal/clientes"
+            f"?imprimir=1&desde=2020-01-01&hasta=2030-12-31&base=principal&auxiliar={self.customer['auxiliar_id']}"
+        )
+        self.assertEqual(printed.status_code, 200)
+        text = printed.get_data(as_text=True)
+        self.assertIn("Planilla de Inventario de Clientes", text)
+        self.assertIn(self.customer["nombre"], text)
+        self.assertIn("Saldo", text)
+        with application.connection() as db:
+            other = db.execute(
+                """SELECT DISTINCT c.nombre
+                   FROM asiento_partidas p
+                   JOIN clientes c ON c.id=p.cliente
+                   WHERE p.empresa_id=%s AND p.tipo_auxiliar='cliente'
+                     AND p.cliente IS DISTINCT FROM %s""",
+                (COMPANY, self.customer["auxiliar_id"]),
+            ).fetchall()
+        for row in other:
+            self.assertNotIn(f">{row['nombre']}</td>", text)
 
 
 if __name__ == "__main__":

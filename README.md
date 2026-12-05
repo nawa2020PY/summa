@@ -685,11 +685,12 @@ En **Contabilidad → Reportes**:
 - **Planilla de Inventario (Artículos):** modelo DNIT RG 23/14 (ejercicio,
   código, descripción, cantidad, costo unitario, alícuota IVA), con datos de
   stock, costos e IVA del artículo.
-- **Inventario fiscal de Clientes / Proveedores:** mismo modelo que el Libro
-  Diario (filtros de período, cuenta, sucursal, origen, moneda y auxiliar;
-  impresión por asientos/partidas).
+- **Planilla de Inventario (Clientes / Proveedores):** estilo DNIT con
+  auxiliares de Colossus (ejercicio, documento, nombre, debe, haber, saldo del
+  período). Clientes: saldo = debe − haber. Proveedores: saldo = haber − debe.
 
-Se abren en ventana flotante (maximizar / cerrar).
+Filtros: período, moneda y auxiliar. Se abren en ventana flotante (maximizar /
+cerrar).
 
 ## Ajustes del plan de cuentas de NAWA
 
