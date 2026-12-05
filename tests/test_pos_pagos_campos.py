@@ -72,7 +72,7 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('id="pos-payment-delete-confirm"', page)
         self.assertNotIn('id="pos-clear-payments"', page)
         self.assertNotIn("Ver / quitar", page)
-        self.assertIn("pos-payments.js?v=1.42.0-vale-canje-nc", page)
+        self.assertIn("pos-payments.js?v=1.42.1-vale-ocasional-escape", page)
         self.assertIn("1.20.270-vale-beneficiario", page)
         self.assertIn('id="pos-sale-saved"', page)
         self.assertIn('id="pos-sale-saved-number"', page)
@@ -146,6 +146,10 @@ class PosPaymentFieldsTest(unittest.TestCase):
         self.assertIn('payment["medio_nombre"] == "Transferencia"', source)
         self.assertIn("def create_sale_client_cheque", source)
         self.assertIn("No se permiten pagos con cheque para Consumidor final.", source)
+        self.assertIn(
+            "No se permiten pagos con vale para Consumidor final. Cambiá el cliente.",
+            source,
+        )
         self.assertIn('Seleccioná un cheque de cliente para el pago.', source)
         self.assertNotIn(
             'kind == "Venta" and not quick and condition == "Contado" and payment["medio_nombre"] == "Cheque"',

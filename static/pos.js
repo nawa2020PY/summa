@@ -116,6 +116,28 @@
             event.preventDefault();
             event.stopPropagation();
             try { beneficiaryDialog.close('cancel'); } catch { /* ignore */ }
+            maintainPosFullscreen();
+            queueMicrotask(() => maintainPosFullscreen());
+            setTimeout(maintainPosFullscreen, 0);
+            setTimeout(maintainPosFullscreen, 50);
+            return;
+        }
+        // Escape en ventanas de pago (Vale, cheque, etc.): no salir de F11;
+        // pos-payments.js cierra y vuelve al campo artículo.
+        const paymentOpen = [
+            'pos-payments',
+            'pos-payment-types',
+            'pos-payment-review',
+            'pos-payment-delete-confirm',
+        ].some(id => document.getElementById(id)?.open);
+        if (paymentOpen) {
+            event.preventDefault();
+            // No stopPropagation: deja que pos-payments.js cierre al artículo.
+            maintainPosFullscreen();
+            queueMicrotask(() => maintainPosFullscreen());
+            setTimeout(maintainPosFullscreen, 0);
+            setTimeout(maintainPosFullscreen, 50);
+            return;
         }
         maintainPosFullscreen();
         queueMicrotask(() => maintainPosFullscreen());

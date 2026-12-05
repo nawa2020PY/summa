@@ -619,12 +619,28 @@
         if (!deleteDialog.open) deleteDialog.showModal();
     }
 
+    function isValeMediumButton(medium) {
+        if (!medium) return false;
+        if (typesForMedium(medium).some(needsVale)) return true;
+        return /vale/i.test((medium.textContent || '').trim());
+    }
+
     function choose(type) {
         if (needsCheque(type) && isFinalConsumerCustomer()) {
             if (typeHint) {
                 typeHint.hidden = false;
                 showPaymentAlert(
                     'No se permiten pagos con cheque para Consumidor final. Cambiá el cliente.',
+                    typeHint,
+                );
+            }
+            return;
+        }
+        if (needsVale(type) && isFinalConsumerCustomer()) {
+            if (typeHint) {
+                typeHint.hidden = false;
+                showPaymentAlert(
+                    'No se permiten pagos con vale para Consumidor final. Cambiá el cliente.',
                     typeHint,
                 );
             }
@@ -841,6 +857,19 @@
 
     for (const medium of media) {
         medium.addEventListener('click', () => {
+            // Vale + Consumidor final: aviso y no abrir la ventana de tipos/canje.
+            if (isValeMediumButton(medium) && isFinalConsumerCustomer()) {
+                clearPaymentAlert();
+                if (status) {
+                    status.hidden = false;
+                    showPaymentAlert(
+                        'No se permiten pagos con vale para Consumidor final. Cambiá el cliente.',
+                        status,
+                    );
+                }
+                medium.focus();
+                return;
+            }
             activeMedium = medium;
             showTypeList();
             typeList.replaceChildren();
@@ -969,6 +998,13 @@
                 cupon: cardCoupon.value.trim(),
             };
         } else if (needsVale(chosen)) {
+            if (isFinalConsumerCustomer()) {
+                showPaymentAlert(
+                    'No se permiten pagos con vale para Consumidor final. Cambiá el cliente.',
+                    valeStatus || entryStatus,
+                );
+                return;
+            }
             const due = balance();
             if (!(valeId?.value || '').trim()) {
                 const found = await lookupVale();
@@ -1148,6 +1184,7 @@
         if (event.key !== 'Escape' || !(paymentDialogOpen() || closingPaymentsToSale)) return;
         event.preventDefault();
         event.stopPropagation();
+        // Escape (también en canje Vale): cierra pagos y vuelve al artículo sin salir de F11.
         if (paymentDialogOpen()) closePaymentsToSale();
         else restorePosFullscreen();
     }, true);
@@ -1164,12 +1201,18 @@
     for (const dialog of [modal, typeModal, reviewModal, deleteDialog]) {
         dialog?.addEventListener('cancel', event => {
             event.preventDefault();
+            // Igual que Efectivo/Cheque: Escape cierra todo y vuelve al artículo.
             closePaymentsToSale();
         });
     }
 
     modal.querySelector('[data-close-payment]').addEventListener('click', () => closePaymentsToSale());
     typeModal.querySelector('[data-payment-types-back]').addEventListener('click', () => {
+        // En canje de Vale, Volver/Escape deben salir al artículo (como las demás formas).
+        if (enteringPayment && chosen && needsVale(chosen)) {
+            closePaymentsToSale();
+            return;
+        }
         if (enteringPayment) {
             showTypeList();
             byId('pos-payment-types-title').textContent = activeMedium?.textContent.trim() || 'Tipos de Pago';

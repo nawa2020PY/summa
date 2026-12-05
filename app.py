@@ -8401,6 +8401,11 @@ def document_new(section,source=None,quick=False,purchase_id=None,viewing=False,
             if kind == "Venta" and condition == "Contado" and payment["medio_nombre"] == "Vale":
                 if not vales_schema_installed():
                     raise PaymentValidationError("Instalá vales de compras antes de canjear.")
+                occasional_id = occasional_sale_customer()
+                if not client_id or (occasional_id and int(client_id) == int(occasional_id)):
+                    raise PaymentValidationError(
+                        "No se permiten pagos con vale para Consumidor final. Cambiá el cliente."
+                    )
                 if not ref or not ref.startswith("VALE:") or not ref[5:].isascii() or not ref[5:].isdecimal():
                     raise PaymentValidationError("Seleccioná o escaneá un vale de compras para el pago.")
                 try:

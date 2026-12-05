@@ -88,7 +88,7 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', page)
         self.assertIn('data-vale-grupo=', page)
         self.assertIn('name="vale_beneficiario"', page)
-        self.assertIn("1.42.0-vale-canje-nc", page)
+        self.assertIn("1.42.1-vale-ocasional-escape", page)
         self.assertIn("data-vale-check-url", page)
         self.assertIn("pos-vale-beneficiario-dialog", page)
         self.assertIn(">Aceptar<", page)
@@ -166,7 +166,23 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertIn("No se permite canje parcial", payments)
         self.assertIn("valeNumber?.focus()", payments)
         self.assertIn("/^\\d+$/", payments)
+        # Vale + Consumidor final: error y no abrir ventana de canje.
+        self.assertIn("isValeMediumButton", payments)
+        self.assertIn(
+            "No se permiten pagos con vale para Consumidor final. Cambiá el cliente.",
+            payments,
+        )
+        self.assertIn("needsVale(type) && isFinalConsumerCustomer()", payments)
+        self.assertIn("isValeMediumButton(medium) && isFinalConsumerCustomer()", payments)
+        # Escape en canje Vale cierra pagos y vuelve al artículo sin salir de F11.
+        self.assertIn("enteringPayment && chosen && needsVale(chosen)", payments)
+        self.assertIn("closePaymentsToSale()", payments)
+        self.assertIn("restorePosFullscreen()", payments)
         source = Path(application.__file__).read_text(encoding="utf-8")
+        self.assertIn(
+            "No se permiten pagos con vale para Consumidor final. Cambiá el cliente.",
+            source,
+        )
         self.assertIn("create_vale_redemption_credit_notes", source)
         self.assertIn("vale_redemption_credit_note_lines", source)
         self.assertIn("load_vale_redemption_credit_notes", source)
@@ -906,7 +922,7 @@ class ValesComprasHttpTest(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('id="pos-vale-beneficiario"', body)
         self.assertIn('data-default-beneficiario="Innominado (Confirma antes de usar)"', body)
-        self.assertIn("1.42.0-vale-canje-nc", body)
+        self.assertIn("1.42.1-vale-ocasional-escape", body)
         self.assertIn("articulo-es-vale", body)
         self.assertIn(">Aceptar<", body)
         self.assertIn('name="vale_beneficiario"', body)
