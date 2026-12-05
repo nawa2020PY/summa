@@ -123,7 +123,7 @@ PLAN_CHOICES = {
 }
 FINANCE_MASTERS = {"bancos", "cuentas_bancarias", "chequeras", "conceptos_financieros", "causas_movimientos_financieros", *CHEQUE_STATES}
 TYPES = {"ventas": "Venta", "compras": "Compra", "notas": "Nota de crédito"}
-READ = {"asientos_contables": "Asientos Contables", "cierres_contables": "Cierre de períodos", "movimientos_financieros": "Movimientos Financieros", "depositos_bancarios": "Depósitos Bancarios", "conciliaciones_bancarias": "Conciliaciones Bancarias", "ordenes_venta": "Órdenes de Venta", "costos_articulos": "Costo de Artículos", "ordenes_compra": "Órdenes de Compra", "stock": "Existencias", "movimientos_stock": "Movimientos de Stock", "sesiones": "Historial de Turnos", "conteos": "Conteos de Stock"}
+READ = {"asientos_contables": "Asientos Contables", "cierres_contables": "Cierre de períodos", "movimientos_financieros": "Movimientos Financieros", "depositos_bancarios": "Depósitos Bancarios", "conciliaciones_bancarias": "Conciliaciones Bancarias", "ordenes_venta": "Órdenes de Venta", "costos_articulos": "Costo de Artículos", "ordenes_compra": "Órdenes de Compra", "stock": "Existencias", "movimientos_stock": "Movimientos de Stock", "sesiones": "Historial de Turnos", "conteos": "Conteos de Stock", "vales": "Vales"}
 STOCK_TYPES = {
     "entradas_stock": ("Entrada", "Entradas de Stock"),
     "salidas_stock": ("Salida", "Salidas de Stock"),
@@ -4916,56 +4916,10 @@ def build_vale_ticket_payload(vale, company_name=None, currency_symbol=None):
 
 @app.get("/vales")
 def purchase_vouchers():
+    """Compatibilidad: el listado transaccional vive en /listado/vales."""
     if not can_list("vales"):
         abort(403)
-    if not vales_schema_installed():
-        abort(503, description="Ejecutá actualizar-vales-compras con el usuario dueño de la base.")
-    q = (request.args.get("q") or "").strip()
-    tipo = field("tipo")
-    estado = field("estado")
-    params = [g.user["empresa"]]
-    query = """SELECT v.id, v.numero, v.tipo, v.estado, v.aprobado, v.anulado,
-                      v.fecha_emision, v.validez_desde, v.validez_hasta,
-                      v.monto, v.beneficiario, v.origen_documento, v.origen_numero_interno,
-                      v.canje_documento,
-                      m.codigo AS moneda_codigo, c.nombre AS cliente_nombre,
-                      coalesce(d.numero_legal, d.numero::text) AS factura_numero,
-                      coalesce(cj.numero_legal, cj.numero::text) AS canje_factura
-               FROM vales v
-               JOIN monedas m ON m.id=v.moneda
-               LEFT JOIN clientes c ON c.id=v.cliente
-               LEFT JOIN documentos d ON d.id=v.origen_documento
-               LEFT JOIN documentos cj ON cj.id=v.canje_documento
-               WHERE v.empresa_id=%s"""
-    if tipo in VALE_TIPOS:
-        query += " AND v.tipo=%s"
-        params.append(tipo)
-    if estado in VALE_ESTADOS:
-        query += " AND v.estado=%s"
-        params.append(estado)
-    if q:
-        pattern = "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
-        query += (
-            " AND (v.beneficiario ILIKE %s ESCAPE '!' OR cast(v.numero AS text) ILIKE %s ESCAPE '!' "
-            "OR coalesce(c.nombre,'') ILIKE %s ESCAPE '!' "
-            "OR coalesce(v.origen_numero_interno,'') ILIKE %s ESCAPE '!')"
-        )
-        params.extend([pattern, pattern, pattern, pattern])
-    if not is_admin():
-        query += " AND (v.sucursal=%s OR v.sucursal IS NULL)"
-        params.append(g.user["sucursal"])
-    query += " ORDER BY v.numero DESC LIMIT 500"
-    records = rows(query, *params)
-    return render_template(
-        "vales.html",
-        records=records,
-        tipo_labels=VALE_TIPO_LABELS,
-        estados=VALE_ESTADOS,
-        tipos=VALE_TIPOS,
-        q=q,
-        tipo=tipo if tipo in VALE_TIPOS else "",
-        estado=estado if estado in VALE_ESTADOS else "",
-    )
+    return redirect(url_for("listing", section="vales", **request.args.to_dict(flat=True)), code=302)
 
 
 @app.route("/vales/<int:item>", methods=["GET", "POST"])
@@ -5604,7 +5558,31 @@ def listing(section):
                          CASE WHEN c.anulado_en IS NOT NULL THEN 'Anulado'
                               WHEN c.aplicado IS NOT NULL THEN 'Aprobado' ELSE 'Pendiente' END estado
                          FROM conteos c JOIN depositos d ON d.id=c.deposito JOIN usuarios u ON u.id=c.usuario""",
+            "vales": """SELECT v.id, v.numero, v.fecha_emision::date AS fecha,
+                              CASE v.tipo
+                                  WHEN 'compras_propios' THEN 'Compras propios'
+                                  WHEN 'compras_terceros' THEN 'Compras de terceros'
+                                  WHEN 'descuentos' THEN 'Descuentos'
+                                  ELSE v.tipo END AS tipo,
+                              v.estado, v.aprobado, v.anulado, v.beneficiario,
+                              coalesce(c.nombre, '') AS cliente, m.codigo AS moneda, v.monto,
+                              v.validez_hasta::date AS validez_hasta,
+                              coalesce(d.numero_legal, d.numero::text, v.origen_numero_interno) AS factura_origen,
+                              coalesce(cj.numero_legal, cj.numero::text) AS canje
+                       FROM vales v
+                       JOIN monedas m ON m.id=v.moneda
+                       LEFT JOIN clientes c ON c.id=v.cliente
+                       LEFT JOIN documentos d ON d.id=v.origen_documento
+                       LEFT JOIN documentos cj ON cj.id=v.canje_documento""",
         }[section]
+        if section == "vales":
+            if not vales_schema_installed():
+                abort(503, description="Ejecutá actualizar-vales-compras con el usuario dueño de la base.")
+            query += " WHERE v.empresa_id=%s"
+            params.append(g.user["empresa"])
+            if not is_admin():
+                query += " AND (v.sucursal=%s OR v.sucursal IS NULL)"
+                params.append(g.user["sucursal"])
         if section == "sesiones" and not is_admin():
             query += " WHERE s.usuario=%s"
             params.append(g.user["id"])
@@ -5622,6 +5600,7 @@ def listing(section):
             "movimientos_stock": [("deposito", "Depósito"), ("concepto", "Movimiento")],
             "sesiones": [("caja", "Caja"), ("estado", "Estado")],
             "conteos": [("deposito", "Depósito"), ("estado", "Estado")],
+            "vales": [("tipo", "Tipo"), ("estado", "Estado"), ("moneda", "Moneda")],
         }[section]
     else:
         abort(404)

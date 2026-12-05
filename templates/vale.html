@@ -7,7 +7,7 @@
     <button class="action-save" form="vale-form" name="accion" value="guardar">Guardar</button>
     <a class="button action-cancel" href="{{ url_for('purchase_voucher', item=vale.id) }}">Cancelar</a>
 {% else %}
-    <a class="button" href="{{ url_for('purchase_vouchers') }}">« Volver a la lista</a>
+    <a class="button" href="{{ url_for('listing', section='vales') }}">« Volver a la lista</a>
     {% if not vale.anulado %}
     {% if not vale.aprobado %}<a class="button" href="{{ url_for('purchase_voucher', item=vale.id, editar=1) }}">Editar</a>{% endif %}
     <form method="post">

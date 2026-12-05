@@ -183,19 +183,19 @@ class ValesComprasStaticTest(unittest.TestCase):
 
     def test_listado_vales_en_menu_y_plantillas(self):
         menu = (ROOT / "templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("purchase_vouchers", menu)
-        self.assertIn(">Vales<", menu)
+        self.assertIn("nav_link('vales','Vales'", menu)
         self.assertIn("1.20.264-vales-window", menu)
-        listing = (ROOT / "templates/vales.html").read_text(encoding="utf-8")
-        self.assertIn('data-list-section="vales"', listing)
-        self.assertIn('class="records-panel"', listing)
-        self.assertIn('class="records-heading"', listing)
-        self.assertIn('class="records-toolbar"', listing)
-        self.assertIn('class="records-table"', listing)
-        for needle in ("Beneficiario", "Factura origen", "Canje", "Estado", "Tipo", "Aprobado", "Anulado"):
-            self.assertIn(needle, listing)
+        source = Path(application.__file__).read_text(encoding="utf-8")
+        self.assertIn('"vales": "Vales"', source)
+        self.assertIn('"vales": """SELECT v.id', source)
+        listing = (ROOT / "templates/list.html").read_text(encoding="utf-8")
+        self.assertIn("'vales'", listing)
+        self.assertIn("purchase_voucher", listing)
+        self.assertIn("factura_origen", listing)
+        self.assertIn("Beneficiario", listing)
         detail = (ROOT / "templates/vale.html").read_text(encoding="utf-8")
         self.assertIn("Volver a la lista", detail)
+        self.assertIn("listing", detail)
         self.assertIn('value="aprobar"', detail)
         self.assertIn('value="desaprobar"', detail)
         self.assertIn('value="anular"', detail)
@@ -237,10 +237,12 @@ class ValesComprasStaticTest(unittest.TestCase):
         self.assertTrue(listing_re.match("/vales"))
         self.assertTrue(listing_re.match("/vales/"))
         self.assertTrue(listing_re.match("/listado/ventas"))
+        self.assertTrue(listing_re.match("/listado/vales"))
         self.assertFalse(listing_re.match("/vales/12"))
         self.assertTrue(record_re.match("/vales/12"))
         self.assertTrue(record_re.match("/vales/12/"))
         self.assertFalse(record_re.match("/vales"))
+        self.assertFalse(record_re.match("/listado/vales"))
         self.assertIn("Cerrar ventana", script)
         self.assertIn("Minimizar ventana", script)
         self.assertIn("Maximizar ventana", script)
@@ -627,14 +629,23 @@ class ValesComprasLogicTest(unittest.TestCase):
                     application.transition_sale_vales(100, "Emitido", "Canjeado")
                 self.assertIn("Anulado", str(bad.exception))
 
-    def test_purchase_vouchers_503_si_falta_schema(self):
+    def test_purchase_vouchers_redirige_al_listado(self):
         with application.app.test_request_context("/vales"):
+            application.g.user = {"empresa": 1, "sucursal": 1, "usuario": "a", "rol": "Administrador"}
+            with mock.patch.object(application, "can_list", return_value=True):
+                response = application.purchase_vouchers()
+            self.assertEqual(response.status_code, 302)
+            self.assertIn("/listado/vales", response.headers["Location"])
+
+    def test_listado_vales_503_si_falta_schema(self):
+        with application.app.test_request_context("/listado/vales"):
             application.g.user = {"empresa": 1, "sucursal": 1, "usuario": "a", "rol": "Administrador"}
             with mock.patch.object(application, "can_list", return_value=True), \
                  mock.patch.object(application, "vales_schema_installed", return_value=False), \
-                 mock.patch.object(application, "is_admin", return_value=True):
+                 mock.patch.object(application, "is_admin", return_value=True), \
+                 mock.patch.object(application, "security_installed", return_value=False):
                 with self.assertRaises(HTTPException) as ctx:
-                    application.purchase_vouchers()
+                    application.listing("vales")
                 self.assertEqual(ctx.exception.code, 503)
 
     def test_pos_vale_lookup_sin_schema_y_sin_moneda(self):
@@ -786,11 +797,20 @@ class ValesComprasHttpTest(unittest.TestCase):
         self.assertIn('name="venta_grupo_emisores_vales"', body)
 
     def test_listado_vales_abre(self):
-        response = self.client.get("/vales")
+        redirected = self.client.get("/vales")
+        self.assertEqual(redirected.status_code, 302)
+        self.assertIn("/listado/vales", redirected.headers["Location"])
+        response = self.client.get("/listado/vales")
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:500])
         body = response.get_data(as_text=True)
         self.assertIn("Beneficiario", body)
+        self.assertIn("Aprob.", body)
+        self.assertIn("Anul.", body)
         self.assertIn('data-list-section="vales"', body)
+        self.assertIn("Exportar", body)
+        self.assertIn("Por página", body)
+        self.assertIn("Filtrar", body)
+        self.assertIn("Limpiar", body)
         self.assertIn("record-windows.js", body)
         self.assertIn("1.20.264-vales-window", body)
         self.assertNotIn("debe ser dueño de la tabla", body)
