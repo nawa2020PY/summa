@@ -11539,14 +11539,15 @@ def render_dnit_statement(context, report, unmapped):
     return render_template(template, **context)
 
 
-# Inventarios fiscales por auxiliar con el mismo modelo de filtros e impresión del Libro Diario.
+# Artículos: Planilla DNIT RG 23/14. Clientes/proveedores: modelo Libro Diario por auxiliar.
 FISCAL_INVENTORY_KINDS = {
     "articulos": {
-        "title": "Inventario fiscal de Artículos",
+        "title": "Planilla de Inventario (RG 23/14, Art. 4 Numeral 2 Inc. f)",
         "aux_type": "articulo",
         "table": "articulos",
         "code_sql": "x.codigo",
         "label": "Artículo",
+        "model": "dnit",
     },
     "clientes": {
         "title": "Inventario fiscal de Clientes",
@@ -11554,6 +11555,7 @@ FISCAL_INVENTORY_KINDS = {
         "table": "clientes",
         "code_sql": "coalesce(nullif(x.documento, ''), x.id::text)",
         "label": "Cliente",
+        "model": "diario",
     },
     "proveedores": {
         "title": "Inventario fiscal de Proveedores",
@@ -11561,19 +11563,73 @@ FISCAL_INVENTORY_KINDS = {
         "table": "proveedores",
         "code_sql": "coalesce(nullif(x.documento, ''), x.id::text)",
         "label": "Proveedor",
+        "model": "diario",
     },
 }
 
 
+def fiscal_article_inventory_rows(company_id, currency_code, end, auxiliary_value=None):
+    """Filas de la Planilla de Inventario DNIT: código, descripción, cantidad, costo, IVA."""
+    report = rows(
+        """SELECT a.id AS auxiliar_id, a.codigo, a.nombre AS descripcion, a.iva AS alicuota_iva,
+                  coalesce((SELECT sum(s.cantidad) FROM stock s
+                            WHERE s.empresa_id=a.empresa_id AND s.articulo=a.id), 0) AS cantidad,
+                  c.costo_actual, c.costo_promedio, c.cantidad_costeada, c.moneda AS costo_moneda
+           FROM articulos a
+           LEFT JOIN costos_articulos c ON c.empresa=a.empresa_id AND c.articulo=a.id
+           WHERE a.empresa_id=%s
+             AND (%s::bigint IS NULL OR a.id=%s)
+             AND (
+                EXISTS (
+                    SELECT 1 FROM asiento_partidas p
+                    JOIN asientos_contables d ON (d.empresa_id, d.id)=(p.empresa_id, p.asiento)
+                    WHERE p.articulo=a.id AND p.tipo_auxiliar='articulo'
+                      AND d.empresa_id=a.empresa_id AND d.estado IN ('aprobado','registrado')
+                      AND d.fecha <= %s
+                )
+                OR EXISTS (
+                    SELECT 1 FROM stock s
+                    WHERE s.empresa_id=a.empresa_id AND s.articulo=a.id AND s.cantidad <> 0
+                )
+             )
+           ORDER BY a.codigo, a.nombre, a.id""",
+        company_id,
+        auxiliary_value,
+        auxiliary_value,
+        end,
+    )
+    enriched = []
+    for row in report:
+        if currency_code and row["costo_moneda"] and row["costo_moneda"] != currency_code:
+            unit_cost = None
+            quantity = row["cantidad"]
+        else:
+            quantity = row["cantidad"]
+            if (quantity is None or quantity == 0) and row["cantidad_costeada"] is not None:
+                quantity = row["cantidad_costeada"]
+            unit_cost = row["costo_actual"] if row["costo_actual"] is not None else row["costo_promedio"]
+        enriched.append(
+            {
+                "codigo": row["codigo"],
+                "descripcion": row["descripcion"],
+                "cantidad": quantity,
+                "costo_unitario": unit_cost,
+                "alicuota_iva": row["alicuota_iva"],
+            }
+        )
+    return enriched
+
+
 @app.get("/contabilidad/reportes/inventario-fiscal/<kind>")
 def fiscal_auxiliary_inventory(kind):
-    """Inventario fiscal por auxiliar con el modelo de Libro Diario."""
+    """Inventario fiscal: planilla DNIT (artículos) o Diario por auxiliar (clientes/proveedores)."""
     if not can_list("asientos_contables"):
         abort(403)
     spec = FISCAL_INVENTORY_KINDS.get(kind)
     if not spec:
         abort(404)
     aux_type, table, code_sql = spec["aux_type"], spec["table"], spec["code_sql"]
+    dnit_model = spec["model"] == "dnit"
     if aux_type == "articulo" and "articulo" not in journal_storage_columns():
         abort(503, description="Ejecutá actualizar-auxiliares-asientos para habilitar auxiliares de artículos.")
     company = required(one("SELECT nombre FROM empresas WHERE id=%s", g.user["empresa"]), "Empresa inexistente.")
@@ -11584,15 +11640,12 @@ def fiscal_auxiliary_inventory(kind):
     if base not in dict(bases):
         abort(400)
     try:
-        start = date.fromisoformat(request.args.get("desde") or today.replace(day=1).isoformat())
+        start = date.fromisoformat(request.args.get("desde") or today.replace(month=1, day=1).isoformat())
         end = date.fromisoformat(request.args.get("hasta") or today.isoformat())
     except ValueError:
         abort(400, description="Ingresá fechas válidas.")
     if start > end:
         abort(400, description="Desde debe ser anterior o igual a Hasta.")
-    branches = option_rows("sucursales")
-    origins = rows("SELECT codigo,nombre FROM registros_transaccionales ORDER BY nombre,codigo")
-    accounts = account_option_rows("a.imputable")
     auxiliaries = rows(
         f"""SELECT x.id, {code_sql} || ' · ' || x.nombre AS nombre
             FROM {table} x
@@ -11600,27 +11653,34 @@ def fiscal_auxiliary_inventory(kind):
             ORDER BY {code_sql}, x.nombre, x.id""",
         g.user["empresa"],
     )
-    branch_filter = request.args.get("sucursal", "")
-    origin_filter = request.args.get("origen", "")
-    account_filter = request.args.get("cuenta", "")
     auxiliary_filter = request.args.get("auxiliar", "")
-    if branch_filter and branch_filter not in {str(branch["id"]) for branch in branches}:
-        abort(400)
-    if origin_filter and origin_filter not in {origin["codigo"] for origin in origins}:
-        abort(400)
-    if account_filter and account_filter not in {str(account["id"]) for account in accounts}:
-        abort(400)
     if auxiliary_filter and auxiliary_filter not in {str(row["id"]) for row in auxiliaries}:
         abort(400)
-    filters = dict(
-        desde=start.isoformat(),
-        hasta=end.isoformat(),
-        base=base,
-        sucursal=branch_filter,
-        origen=origin_filter,
-        cuenta=account_filter,
-        auxiliar=auxiliary_filter,
-    )
+    filters = dict(desde=start.isoformat(), hasta=end.isoformat(), base=base, auxiliar=auxiliary_filter)
+    choices = {"auxiliar": (spec["label"], [(row["id"], row["nombre"]) for row in auxiliaries])}
+    if not dnit_model:
+        branches = option_rows("sucursales")
+        origins = rows("SELECT codigo,nombre FROM registros_transaccionales ORDER BY nombre,codigo")
+        accounts = account_option_rows("a.imputable")
+        branch_filter = request.args.get("sucursal", "")
+        origin_filter = request.args.get("origen", "")
+        account_filter = request.args.get("cuenta", "")
+        if branch_filter and branch_filter not in {str(branch["id"]) for branch in branches}:
+            abort(400)
+        if origin_filter and origin_filter not in {origin["codigo"] for origin in origins}:
+            abort(400)
+        if account_filter and account_filter not in {str(account["id"]) for account in accounts}:
+            abort(400)
+        filters.update(sucursal=branch_filter, origen=origin_filter, cuenta=account_filter)
+        choices = {
+            "cuenta": ("Cuenta", [(account["id"], account["nombre"]) for account in accounts]),
+            "sucursal": ("Sucursal", [(branch["id"], branch["nombre"]) for branch in branches]),
+            "origen": ("Transacción de origen", [(origin["codigo"], origin["nombre"]) for origin in origins]),
+            **choices,
+        }
+    else:
+        branch_filter = origin_filter = account_filter = ""
+        accounts = []
     if request.args.get("imprimir") != "1":
         return render_template(
             "invoice_report.html",
@@ -11629,17 +11689,35 @@ def fiscal_auxiliary_inventory(kind):
             report_route={"kind": kind},
             filters=filters,
             journal_report=True,
-            choices={
-                "cuenta": ("Cuenta", [(account["id"], account["nombre"]) for account in accounts]),
-                "sucursal": ("Sucursal", [(branch["id"], branch["nombre"]) for branch in branches]),
-                "origen": ("Transacción de origen", [(origin["codigo"], origin["nombre"]) for origin in origins]),
-                "auxiliar": (spec["label"], [(row["id"], row["nombre"]) for row in auxiliaries]),
-            },
+            choices=choices,
             journal_bases=bases,
         )
-    account_value = account_filter or None
     auxiliary_value = int(auxiliary_filter) if auxiliary_filter else None
-    # Solo partidas del auxiliar (mismo criterio que Libro Diario con filtro de cuenta).
+    auxiliary_label = next((row["nombre"] for row in auxiliaries if str(row["id"]) == auxiliary_filter), None)
+    if dnit_model:
+        report = fiscal_article_inventory_rows(g.user["empresa"], currencies[base], end, auxiliary_value)
+        return render_template(
+            "fiscal_inventory_print.html",
+            title=spec["title"],
+            kind=kind,
+            model="dnit",
+            report=report,
+            pages=[],
+            filters=filters,
+            filter_url=url_for("fiscal_auxiliary_inventory", kind=kind, **filters),
+            start=start,
+            end=end,
+            ejercicio=end.year,
+            company=company["nombre"],
+            currency=currencies[base],
+            precision=currencies[f"dec_{base}"],
+            account_label=None,
+            auxiliary_label=auxiliary_label,
+            aux_label=spec["label"],
+            format_decimal=format_decimal,
+            printed=one("SELECT localtimestamp AS hora")["hora"],
+        )
+    account_value = account_filter or None
     lines = rows(
         f"""SELECT d.id, d.numero, d.fecha, d.comentario, s.nombre AS sucursal, s.codigo AS sucursal_codigo,
                    t.nombre AS origen, d.numero_origen, p.comentario AS concepto,
@@ -11686,22 +11764,25 @@ def fiscal_auxiliary_inventory(kind):
         {"incoming": (Decimal(0), Decimal(0)), "outgoing": (Decimal(0), Decimal(0)), "rows": [], "units": 0}
     ]
     account_label = next((account["nombre"] for account in accounts if str(account["id"]) == account_filter), None)
-    auxiliary_label = next((row["nombre"] for row in auxiliaries if str(row["id"]) == auxiliary_filter), None)
     return render_template(
         "fiscal_inventory_print.html",
         title=spec["title"],
         kind=kind,
+        model="diario",
+        report=[],
         pages=pages,
         filters=filters,
         filter_url=url_for("fiscal_auxiliary_inventory", kind=kind, **filters),
         start=start,
         end=end,
+        ejercicio=end.year,
         company=company["nombre"],
         currency=currencies[base],
         precision=currencies[f"dec_{base}"],
         account_label=account_label,
         auxiliary_label=auxiliary_label,
         aux_label=spec["label"],
+        format_decimal=format_decimal,
         printed=one("SELECT localtimestamp AS hora")["hora"],
     )
 

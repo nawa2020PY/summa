@@ -1,4 +1,4 @@
-"""Inventarios fiscales con el modelo de filtros e impresión del Libro Diario."""
+"""Inventarios fiscales: planilla DNIT (artículos) y modelo Diario (clientes/proveedores)."""
 import os
 import re
 import unittest
@@ -38,13 +38,9 @@ class FiscalInventoryRouteTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302)
 
-    def test_filtros_como_libro_diario(self):
+    def test_filtros_clientes_proveedores_como_libro_diario(self):
         self.login()
-        for kind, label in (
-            ("articulos", "Artículo"),
-            ("clientes", "Cliente"),
-            ("proveedores", "Proveedor"),
-        ):
+        for kind, label in (("clientes", "Cliente"), ("proveedores", "Proveedor")):
             page = self.client.get(f"/contabilidad/reportes/inventario-fiscal/{kind}")
             self.assertEqual(page.status_code, 200, kind)
             body = page.get_data(as_text=True)
@@ -53,10 +49,24 @@ class FiscalInventoryRouteTest(unittest.TestCase):
             self.assertNotIn("Incluir asientos de cierre", body)
             self.assertNotIn('name="vista"', body)
 
-    def test_impresion_como_libro_diario(self):
+    def test_filtros_articulos_planilla_dnit(self):
+        self.login()
+        page = self.client.get("/contabilidad/reportes/inventario-fiscal/articulos")
+        self.assertEqual(page.status_code, 200)
+        body = page.get_data(as_text=True)
+        form = re.search(r'<form id="invoice-report-filters".*?</form>', body, re.S).group(0)
+        for marker in ("Planilla de Inventario (RG 23/14",):
+            self.assertIn(marker, body)
+        for marker in ("Desde", "Hasta", "Moneda", "Artículo", "Ejecutar"):
+            self.assertIn(marker, form)
+        self.assertNotIn(">Cuenta<", form)
+        self.assertNotIn("Sucursal", form)
+        self.assertNotIn("Transacción de origen", form)
+
+    def test_impresion_clientes_proveedores_como_libro_diario(self):
         self.login()
         common = "imprimir=1&desde=2020-01-01&hasta=2030-12-31&base=principal"
-        for kind in ("articulos", "clientes", "proveedores"):
+        for kind in ("clientes", "proveedores"):
             printed = self.client.get(f"/contabilidad/reportes/inventario-fiscal/{kind}?{common}")
             self.assertEqual(printed.status_code, 200, kind)
             text = printed.get_data(as_text=True)
@@ -76,11 +86,34 @@ class FiscalInventoryRouteTest(unittest.TestCase):
             ):
                 self.assertIn(marker, text, f"{kind}:{marker}")
 
+    def test_impresion_articulos_planilla_dnit(self):
+        self.login()
+        printed = self.client.get(
+            "/contabilidad/reportes/inventario-fiscal/articulos"
+            "?imprimir=1&desde=2020-01-01&hasta=2030-12-31&base=principal"
+        )
+        self.assertEqual(printed.status_code, 200)
+        text = printed.get_data(as_text=True)
+        for marker in (
+            "Planilla de Inventario (RG 23/14",
+            "Ejercicio Fiscal",
+            "Producto o Bien",
+            "Código",
+            "Descripción",
+            "Cantidad",
+            "Costo unitario",
+            "Alícuota IVA",
+        ):
+            self.assertIn(marker, text)
+        self.assertNotIn("Sumas del asiento", text)
+        self.assertNotIn(">Debe<", text)
+
     def test_menu_contiene_tres_inventarios(self):
         self.login()
         html = self.client.get("/dashboard").get_data(as_text=True)
         for kind in ("articulos", "clientes", "proveedores"):
             self.assertIn(f"/contabilidad/reportes/inventario-fiscal/{kind}", html)
+        self.assertIn("Planilla de Inventario (Artículos)", html)
 
     def test_kind_invalido(self):
         self.login()

@@ -5,27 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
 <style>
-    @page { size: A4 portrait; margin: 10mm; }
+    @page { size: A4 {% if model == 'dnit' %}landscape{% else %}portrait{% endif %}; margin: 10mm; }
     * { box-sizing: border-box; }
     body { margin: 0; color: #142f36; font: 7pt Arial, sans-serif; }
     h1 { text-align: center; margin: 0 0 2mm; font-size: 12pt; }
     header { margin-bottom: 3mm; }
     header p { margin: 1mm 0; }
     .meta { display: flex; justify-content: space-between; gap: 3mm; }
+    .note { color: #3a555c; margin-top: 3mm; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     th, td { padding: .5mm 1mm; line-height: 1.15; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
     th { background: #dcebec; color: #083c46; }
     tr { break-inside: avoid; }
     .asiento { background: #e9f1f1; font-weight: bold; break-after: avoid; }
     .sumas, .transport { font-weight: bold; border-top: 1px solid #aabfc3; }
-    .amount { text-align: right; }
+    .group { background: #e9f1f1; font-weight: bold; text-align: center; }
+    .amount { text-align: right; white-space: nowrap; }
+    .dnit th, .dnit td { border: .4pt solid #7a9096; }
     @media screen {
         body { background: #dce4e6; }
         .controls { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 1rem;
             padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
         .preview-area { padding: 14px; overflow-x: auto; }
-        .sheet { margin: 0 auto 12px; width: 210mm; min-height: 297mm; padding: 10mm; background: white;
-            box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
+        .sheet { margin: 0 auto 12px; width: {% if model == 'dnit' %}297mm{% else %}210mm{% endif %};
+            min-height: {% if model == 'dnit' %}210mm{% else %}297mm{% endif %}; padding: 10mm;
+            background: white; box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
     }
     @media print {
         .controls { display: none; }
@@ -47,6 +51,50 @@
     <a target="_parent" href="{{ filter_url }}">Volver a filtros</a>
 </div>
 <main class="preview-area">
+{% if model == 'dnit' %}
+<section class="sheet">
+    <header>
+        <h1>{{ title }}</h1>
+        <div class="meta"><p>Empresa: {{ company }}</p><p>Fecha y hora: {{ printed.strftime('%d/%m/%Y %H:%M') }}</p></div>
+        <p>Ejercicio fiscal: {{ ejercicio }} · Corte {{ end.strftime('%d/%m/%Y') }} · {{ currency }}</p>
+        {% if auxiliary_label %}<p>{{ aux_label }}: {{ auxiliary_label }}</p>{% endif %}
+    </header>
+    <table class="dnit">
+        <colgroup>
+            <col style="width:10%"><col style="width:12%"><col style="width:38%">
+            <col style="width:13%"><col style="width:14%"><col style="width:13%">
+        </colgroup>
+        <thead>
+            <tr>
+                <th rowspan="2">Ejercicio Fiscal</th>
+                <th class="group" colspan="5">Producto o Bien</th>
+            </tr>
+            <tr>
+                <th>Código</th>
+                <th>Descripción</th>
+                <th class="amount">Cantidad</th>
+                <th class="amount">Costo unitario</th>
+                <th class="amount">Alícuota IVA</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in report %}
+        <tr>
+            <td>{{ ejercicio }}</td>
+            <td>{{ row.codigo }}</td>
+            <td>{{ row.descripcion }}</td>
+            <td class="amount">{% if row.cantidad is not none %}{{ format_decimal(row.cantidad, 3) }}{% else %}—{% endif %}</td>
+            <td class="amount">{% if row.costo_unitario is not none %}{{ format_decimal(row.costo_unitario, 4) }}{% else %}—{% endif %}</td>
+            <td class="amount">{% if row.alicuota_iva is not none %}{{ format_decimal(row.alicuota_iva, 0) }}%{% else %}—{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6">Sin artículos con existencias o movimientos auxiliares para los filtros seleccionados.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <p class="note">Nota: esta planilla se presenta en archivo tipo Excel (modelo DNIT RG 23/14).</p>
+</section>
+{% else %}
 {% for page in pages %}
 <section class="sheet">
     <header>
@@ -81,6 +129,7 @@
     </table>
 </section>
 {% endfor %}
+{% endif %}
 </main>
 <script>
     document.getElementById('preview-zoom').addEventListener('change', event => {

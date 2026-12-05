@@ -1,4 +1,4 @@
-"""Inventarios fiscales: filtro de auxiliar limita a partidas de ese auxiliar."""
+"""Inventarios fiscales: filtro de auxiliar limita a ese artículo/cliente."""
 import os
 import re
 import unittest
@@ -50,7 +50,7 @@ class FiscalInventoryAuxiliaryFilterTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302)
 
-    def test_filtro_articulo_solo_partidas_de_ese_articulo(self):
+    def test_filtro_articulo_solo_ese_codigo_en_planilla(self):
         self.login()
         printed = self.client.get(
             "/contabilidad/reportes/inventario-fiscal/articulos"
@@ -58,9 +58,8 @@ class FiscalInventoryAuxiliaryFilterTest(unittest.TestCase):
         )
         self.assertEqual(printed.status_code, 200)
         text = printed.get_data(as_text=True)
-        self.assertIn("Inventario fiscal de Artículos", text)
+        self.assertIn("Planilla de Inventario (RG 23/14", text)
         self.assertIn(str(self.aux_code), text)
-        # En descripción de partida: "cuenta · codigo · nombre". Otras líneas de artículo distinto no deben aparecer.
         with application.connection() as db:
             other = db.execute(
                 """SELECT DISTINCT a.codigo
@@ -70,9 +69,10 @@ class FiscalInventoryAuxiliaryFilterTest(unittest.TestCase):
                 (COMPANY, self.aux_id),
             ).fetchall()
         for row in other:
-            self.assertNotIn(f" · {row['codigo']} · ", text)
+            # En la planilla DNIT el código va en celda propia; no debe listar otros artículos.
+            self.assertNotIn(f">{row['codigo']}</td>", text)
 
-    def test_sin_filtro_auxiliar_solo_lineas_con_articulo(self):
+    def test_sin_filtro_auxiliar_planilla_dnit(self):
         self.login()
         printed = self.client.get(
             "/contabilidad/reportes/inventario-fiscal/articulos"
@@ -80,8 +80,9 @@ class FiscalInventoryAuxiliaryFilterTest(unittest.TestCase):
         )
         self.assertEqual(printed.status_code, 200)
         text = printed.get_data(as_text=True)
-        # Debe haber partidas; las filas de descripción de cuenta incluyen auxiliar.
-        self.assertIn("class=\"asiento\"", text)
+        self.assertIn("class=\"dnit\"", text)
+        self.assertIn("Código", text)
+        self.assertNotIn("class=\"asiento\"", text)
 
 
 if __name__ == "__main__":

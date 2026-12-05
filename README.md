@@ -680,15 +680,16 @@ El estilo SAP aplica al menú de módulos. Si la base aún no tiene la columna
 
 ## Inventarios fiscales por auxiliar
 
-En **Contabilidad → Reportes** están el Inventario fiscal de Artículos, Clientes
-y Proveedores. Usan el mismo modelo que el Libro Diario: se abren en ventana
-flotante (maximizar / cerrar), con filtros de período, cuenta, sucursal,
-transacción de origen, moneda y auxiliar, e impresión paginada (transporte,
-asientos, partidas, sumas y total general).
+En **Contabilidad → Reportes**:
 
-El reporte lista los asientos que imputan el auxiliar correspondiente y muestra
-el código/nombre del artículo, cliente o proveedor en la descripción de cada
-partida.
+- **Planilla de Inventario (Artículos):** modelo DNIT RG 23/14 (ejercicio,
+  código, descripción, cantidad, costo unitario, alícuota IVA), con datos de
+  stock, costos e IVA del artículo.
+- **Inventario fiscal de Clientes / Proveedores:** mismo modelo que el Libro
+  Diario (filtros de período, cuenta, sucursal, origen, moneda y auxiliar;
+  impresión por asientos/partidas).
+
+Se abren en ventana flotante (maximizar / cerrar).
 
 ## Ajustes del plan de cuentas de NAWA
 
