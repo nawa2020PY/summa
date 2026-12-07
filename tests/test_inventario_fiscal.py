@@ -79,6 +79,10 @@ class FiscalInventoryRouteTest(unittest.TestCase):
         ):
             self.assertIn(marker, text)
         self.assertNotIn("Sumas del asiento", text)
+        self.assertIn("@page { size: A4 portrait;", text)
+        self.assertNotIn("@page { size: A4 landscape;", text)
+        self.assertIn("width: 210mm;", text)
+        self.assertIn("min-height: 297mm;", text)
 
     def test_impresion_clientes_proveedores_planilla(self):
         self.login()
@@ -101,6 +105,24 @@ class FiscalInventoryRouteTest(unittest.TestCase):
             self.assertNotIn("Sumas del asiento", text, kind)
             self.assertNotIn("Fecha / Cuenta", text, kind)
             self.assertNotIn("class=\"asiento\"", text, kind)
+            self.assertIn("@page { size: A4 portrait;", text, kind)
+            self.assertNotIn("@page { size: A4 landscape;", text, kind)
+            self.assertIn("width: 210mm;", text, kind)
+            self.assertIn("min-height: 297mm;", text, kind)
+
+    def test_tres_planillas_hoja_vertical(self):
+        self.login()
+        for kind in ("articulos", "clientes", "proveedores"):
+            printed = self.client.get(
+                f"/contabilidad/reportes/inventario-fiscal/{kind}"
+                "?imprimir=1&desde=2020-01-01&hasta=2030-12-31&base=principal"
+            )
+            self.assertEqual(printed.status_code, 200, kind)
+            text = printed.get_data(as_text=True)
+            self.assertIn("@page { size: A4 portrait;", text, kind)
+            self.assertNotIn("@page { size: A4 landscape;", text, kind)
+            self.assertIn("width: 210mm;", text, kind)
+            self.assertIn("min-height: 297mm;", text, kind)
 
     def test_menu_contiene_tres_planillas(self):
         self.login()

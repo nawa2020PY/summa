@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
 <style>
-    @page { size: A4 landscape; margin: 10mm; }
+    @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; }
     body { margin: 0; color: #142f36; font: 7pt Arial, sans-serif; }
     h1 { text-align: center; margin: 0 0 2mm; font-size: 12pt; }
@@ -25,7 +25,7 @@
         .controls { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 1rem;
             padding: 8px 14px; background: #f8fafb; border-bottom: 1px solid #aabfc3; font-size: 13px; }
         .preview-area { padding: 14px; overflow-x: auto; }
-        .sheet { margin: 0 auto 12px; width: 297mm; min-height: 210mm; padding: 10mm;
+        .sheet { margin: 0 auto 12px; width: 210mm; min-height: 297mm; padding: 10mm;
             background: white; box-shadow: 0 2px 12px #142f3630; zoom: var(--preview-zoom, 1.25); }
     }
     @media print {
