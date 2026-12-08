@@ -14,14 +14,19 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const nextEmail = String(fd.get("email") || email).trim();
+    const nextPassword = String(fd.get("password") || password);
+    setEmail(nextEmail);
+    setPassword(nextPassword);
     setLoading(true);
     setError(null);
     const res = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: nextEmail, password: nextPassword }),
     });
     const data = await res.json();
     setLoading(false);
@@ -39,14 +44,24 @@ export default function LoginPage() {
         onSubmit={onSubmit}
         className="w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur"
         autoComplete="on"
+        method="post"
       >
         <div className="mb-6 font-[family-name:var(--font-display)] text-3xl">SUMMA</div>
         <h1 className="mb-6 text-xl font-semibold">Ingresar</h1>
         <div className="space-y-4">
           <div>
-            <Label className="text-white/80">Correo</Label>
+            <Label htmlFor="summa-email" className="text-white/80">
+              Correo
+            </Label>
             <Input
+              id="summa-email"
+              name="email"
               type="email"
+              inputMode="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -54,9 +69,14 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <Label className="text-white/80">Clave</Label>
+            <Label htmlFor="summa-password" className="text-white/80">
+              Clave
+            </Label>
             <Input
+              id="summa-password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
