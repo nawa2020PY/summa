@@ -2,21 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { createSession, hashPassword } from "@/lib/auth";
+import { hashPassword } from "@/lib/auth";
 import { guardMutation } from "@/lib/security";
 
 const schema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(10),
-  planCode: z.enum(["trial", "profesional", "estudio"]).default("trial"),
+  // Autoregistro solo Trial; planes pagos se asignan manualmente después.
+  planCode: z.literal("trial").default("trial"),
 });
 
 export async function POST(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
 
-  const body = schema.safeParse(await request.json());
+  const raw = await request.json();
+  // Ignorar cualquier planCode distinto de trial enviado por el cliente.
+  const body = schema.safeParse({ ...raw, planCode: "trial" });
   if (!body.success) {
     return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
   }
@@ -27,9 +30,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "El correo ya está registrado" }, { status: 409 });
   }
 
-  const plan = await prisma.plan.findUnique({ where: { code: body.data.planCode } });
+  const plan = await prisma.plan.findUnique({ where: { code: "trial" } });
   if (!plan?.active) {
-    return NextResponse.json({ error: "Plan no disponible" }, { status: 400 });
+    return NextResponse.json({ error: "Plan Trial no disponible" }, { status: 400 });
   }
 
   const setting = await prisma.appSetting.findUnique({ where: { key: "trial_days" } });
@@ -39,11 +42,8 @@ export async function POST(request: NextRequest) {
   const subscription = await prisma.subscription.create({
     data: {
       planId: plan.id,
-      status: plan.code === "trial" ? "trial" : "active",
-      trialEndsAt:
-        plan.code === "trial"
-          ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000)
-          : null,
+      status: "trial",
+      trialEndsAt: new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000),
       billingManual: true,
       users: {
         create: {
@@ -59,16 +59,15 @@ export async function POST(request: NextRequest) {
   });
 
   const user = subscription.users[0];
+  // Sin SMTP en desarrollo local: devolvemos el enlace solo en la respuesta HTTP
+  // (no se registra en logs).
   const confirmPath = `/confirmar?token=${token}`;
-
-  // Sin SMTP en MVP: devolvemos el enlace de confirmación (también log).
-  console.info("[SUMMA] Confirmación de correo:", confirmPath, "para", email);
 
   return NextResponse.json({
     ok: true,
     userId: user.id,
     confirmPath,
     message:
-      "Cuenta creada. Confirmá el correo con el enlace (en este entorno se muestra aquí; en producción irá por email).",
+      "Cuenta Trial creada. Confirmá el correo con el enlace (en local se muestra aquí; con SMTP irá por email).",
   });
 }

@@ -9,6 +9,7 @@ import { guardMutation } from "@/lib/security";
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  // Lectura de empresas de la suscripción: necesaria para elegir empresa activa.
   const companies = await prisma.company.findMany({
     where: { subscriptionId: user.subscriptionId, active: true },
     orderBy: { legalName: "asc" },

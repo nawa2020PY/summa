@@ -1,45 +1,68 @@
 # SUMMA
 
-Contabilidad SaaS para Paraguay: plan de cuentas RG 49/14, asientos, personas, comprobantes y libros IVA.
+Contabilidad para Paraguay: plan RG 49/14, asientos, personas, comprobantes y libros IVA.
 
-## Requisitos
+## Desarrollo local
+
+Durante el desarrollo SUMMA corre en tu equipo (Postgres + Next). La nube se verá cuando la primera versión esté terminada.
+
+### Requisitos
 
 - Node.js 20+
 - PostgreSQL
 
-## Configuración
+### Arranque rápido
 
 ```bash
-cp .env.example .env   # o editá .env
-# DATABASE_URL=postgresql://USER:PASS@127.0.0.1:5432/summa?schema=public
+cp .env.example .env   # ajustá DATABASE_URL y SUMMA_SESSION_SECRET
 npm install
+chmod +x scripts/iniciar_summa.sh
+./scripts/iniciar_summa.sh
+```
+
+O paso a paso:
+
+```bash
 npx prisma db push
 npm run db:seed
 npm run dev
 ```
 
-App en [http://127.0.0.1:4310](http://127.0.0.1:4310).
+Abrí [http://127.0.0.1:4310](http://127.0.0.1:4310).
 
-### Demo
+### Cuenta de prueba (solo seed local)
 
-- Usuario: `demo@summa.py`
-- Contraseña: `SummaDemo123!`
+Tras `npm run db:seed`:
 
-## Flujo MVP
+- Correo: `demo@summa.py`
+- Clave: `SummaDemo123!`
 
-1. Registro de suscriptor (trial) y confirmación de correo
-2. Crear empresa → importa plan RG 49/14 (TODAS)
-3. Personas (cliente / proveedor unificado)
-4. Asientos (Debe + Haber en una sola grilla)
-5. Comprobantes compra/venta/NC y consulta de libros IVA
+No uses esta cuenta en un entorno expuesto.
+
+### Pruebas
+
+Con el servidor levantado:
+
+```bash
+npm run test:api
+```
+
+## Qué incluye esta versión
+
+1. Registro Trial + confirmación de correo (enlace en pantalla en local)
+2. Empresas con importación automática del plan RG 49/14
+3. Personas (cliente / proveedor)
+4. Asientos Debe + Haber
+5. Comprobantes y libros IVA
+6. Operadores con permisos por módulo (solo el suscriptor los crea)
 
 ## Roles
 
-- **Suscriptor**: acceso total, crea empresas y usuarios (cuotas del plan)
-- **Operador**: permisos (campo preparado; UI de permisos en siguiente iteración)
+- **Suscriptor:** acceso total; crea empresas y operadores
+- **Operador:** según permisos otorgados
 
 ## Stack
 
 Next.js · TypeScript · Tailwind · shadcn/ui · Prisma · PostgreSQL
 
-La carpeta `reference/colossus/` conserva el sistema de referencia del dominio contable (no forma parte del runtime).
+`reference/colossus/` es material de referencia del dominio contable; no forma parte del runtime.

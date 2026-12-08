@@ -56,7 +56,7 @@ export default function HomePage() {
           </Link>
         </div>
         <p className="text-sm text-white/45">
-          Demo local: demo@summa.py / SummaDemo123!
+          Desarrollo local · ver README para cuenta de prueba del seed.
         </p>
       </main>
     </div>

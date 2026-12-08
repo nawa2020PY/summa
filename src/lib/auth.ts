@@ -8,7 +8,13 @@ const COOKIE = "summa_session";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function secret() {
-  return process.env.SUMMA_SESSION_SECRET || "dev-summa-session-secret-change-in-production-32b";
+  const fromEnv = process.env.SUMMA_SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SUMMA_SESSION_SECRET es obligatorio en producción");
+  }
+  // Solo desarrollo local.
+  return "dev-summa-session-secret-local-only";
 }
 
 export function hashPassword(password: string) {

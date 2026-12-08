@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { money } from "@/lib/money";
+import { hasPermission } from "@/lib/permissions";
 import { guardMutation } from "@/lib/security";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
@@ -14,6 +15,9 @@ async function companyOfUser(companyId: string, subscriptionId: string) {
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  if (!hasPermission(user, "asientos")) {
+    return NextResponse.json({ error: "Sin permiso de asientos" }, { status: 403 });
+  }
   const companyId = request.nextUrl.searchParams.get("companyId");
   if (!companyId) return NextResponse.json({ error: "companyId requerido" }, { status: 400 });
   const company = await companyOfUser(companyId, user.subscriptionId);
@@ -51,6 +55,9 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  if (!hasPermission(user, "asientos")) {
+    return NextResponse.json({ error: "Sin permiso de asientos" }, { status: 403 });
+  }
 
   const body = schema.safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });

@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { money } from "@/lib/money";
+import { hasPermission } from "@/lib/permissions";
 
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  if (!hasPermission(user, "libros_iva")) {
+    return NextResponse.json({ error: "Sin permiso de libros IVA" }, { status: 403 });
+  }
 
   const companyId = request.nextUrl.searchParams.get("companyId");
   const section = request.nextUrl.searchParams.get("section"); // compras | ventas

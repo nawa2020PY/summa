@@ -10,6 +10,7 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "test:api": "node tests/test_vouchers_isolation.mjs",
     "postinstall": "prisma generate"
   },
   "prisma": {

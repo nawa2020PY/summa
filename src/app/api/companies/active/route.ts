@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
   jar.set("summa_company", company.id, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
   });
   return NextResponse.json({ ok: true, company });

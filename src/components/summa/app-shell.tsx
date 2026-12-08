@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   NotebookPen,
+  UserCog,
   Users,
 } from "lucide-react";
 import { WindowLayer, WindowManagerProvider } from "@/components/summa/window-manager";
@@ -21,6 +22,7 @@ const nav = [
   { href: "/app/plan-cuentas", label: "Plan de cuentas", icon: BookOpen },
   { href: "/app/asientos", label: "Asientos", icon: NotebookPen },
   { href: "/app/libros-iva", label: "Libros IVA", icon: FileSpreadsheet },
+  { href: "/app/operadores", label: "Operadores", icon: UserCog },
 ];
 
 export function AppShell({
