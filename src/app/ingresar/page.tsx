@@ -29,7 +29,7 @@ export default function LoginPage() {
       setError(data.error || "No se pudo ingresar");
       return;
     }
-    router.push("/app");
+    router.push("/app/seleccionar-empresa");
     router.refresh();
   }
 

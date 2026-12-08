@@ -18,7 +18,7 @@ export default async function AppHome() {
   return (
     <div className="relative h-full overflow-auto p-8">
       <div className="mx-auto max-w-5xl">
-        <p className="text-sm uppercase tracking-[0.18em] text-teal-200/70">Workspace</p>
+        <p className="text-sm uppercase tracking-[0.18em] text-teal-200/70">Espacio de trabajo</p>
         <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-white">
           Hola, {user.name.split(" ")[0]}
         </h1>

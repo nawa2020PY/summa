@@ -51,6 +51,7 @@ export async function destroySession() {
     await prisma.session.deleteMany({ where: { token } });
     jar.delete(COOKIE);
   }
+  jar.delete("summa_company");
 }
 
 export type SessionUser = User & {
@@ -58,6 +59,7 @@ export type SessionUser = User & {
     id: string;
     status: string;
     trialEndsAt: Date | null;
+    billingManual: boolean;
     plan: { code: string; name: string; maxCompanies: number; maxUsers: number };
   };
 };

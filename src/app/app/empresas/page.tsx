@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import { DataTable, FilterInput, RecordsChrome } from "@/components/summa/records-list";
 import { Button } from "@/components/ui/button";
@@ -145,19 +147,24 @@ function CompanyForm({ onSaved }: { onSaved: () => void }) {
 
 export default function EmpresasPage() {
   const { openWindow } = useWindowManager();
+  const router = useRouter();
 
   useEffect(() => {
-    openWindow({
-      id: "empresas-list",
-      title: "Empresas",
-      kind: "list",
-      content: <EmpresasWorkspace />,
-    });
-  }, [openWindow]);
+    void fetch("/api/account")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.account?.kind === "OPERATOR") {
+          router.replace("/app");
+          return;
+        }
+        openWindow({
+          id: "empresas-list",
+          title: "Empresas",
+          kind: "list",
+          content: <EmpresasWorkspace />,
+        });
+      });
+  }, [openWindow, router]);
 
-  return (
-    <div className="flex h-full items-center justify-center p-8 text-white/45">
-      Ventana de empresas
-    </div>
-  );
+  return <ModuleBackdrop title="Empresas" hint="Gestión de empresas · solo Suscriptor." />;
 }

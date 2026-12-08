@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { AppShell } from "@/components/summa/app-shell";
+import { CompanyGate } from "@/components/summa/company-gate";
 
 async function ProtectedShell({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
@@ -12,12 +13,21 @@ async function ProtectedShell({ children }: { children: React.ReactNode }) {
   const jar = await cookies();
   const companyId = jar.get("summa_company")?.value;
   let companyName: string | null = null;
+  let hasCompany = false;
   if (companyId) {
     const company = await prisma.company.findFirst({
-      where: { id: companyId, subscriptionId: user.subscriptionId },
+      where: { id: companyId, subscriptionId: user.subscriptionId, active: true },
     });
-    companyName = company?.legalName || null;
+    if (company) {
+      hasCompany = true;
+      companyName = company.legalName;
+    }
   }
+
+  const permissions =
+    user.permissions && typeof user.permissions === "object"
+      ? (user.permissions as Record<string, boolean>)
+      : null;
 
   return (
     <AppShell
@@ -27,9 +37,12 @@ async function ProtectedShell({ children }: { children: React.ReactNode }) {
         kind: user.kind,
         planName: user.subscription.plan.name,
         companyName,
+        permissions,
       }}
     >
-      {children}
+      <CompanyGate hasCompany={hasCompany} isSubscriber={user.kind === "SUBSCRIBER"}>
+        {children}
+      </CompanyGate>
     </AppShell>
   );
 }

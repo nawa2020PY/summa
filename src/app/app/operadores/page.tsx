@@ -180,8 +180,13 @@ export default function OperadoresPage() {
   }, [openWindow]);
 
   return (
-    <div className="flex h-full items-center justify-center p-8 text-white/45">
-      Ventana de operadores
+    <div className="flex h-full flex-col justify-end p-8 pb-20">
+      <div className="max-w-md rounded-2xl border border-white/10 bg-black/20 p-5 text-white/70 backdrop-blur-sm">
+        <p className="text-xs uppercase tracking-[0.16em] text-teal-200/60">Módulo</p>
+        <h2 className="mt-1 font-[family-name:var(--font-display)] text-2xl text-white/90">
+          Operadores
+        </h2>
+      </div>
     </div>
   );
 }

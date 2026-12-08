@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createSession, verifyPassword } from "@/lib/auth";
@@ -34,5 +35,8 @@ export async function POST(request: NextRequest) {
   }
 
   await createSession(user.id);
-  return NextResponse.json({ ok: true });
+  // Forzar elección de empresa en cada login.
+  const jar = await cookies();
+  jar.delete("summa_company");
+  return NextResponse.json({ ok: true, next: "/app/seleccionar-empresa" });
 }

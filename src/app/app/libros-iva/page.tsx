@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import { DataTable, RecordsChrome } from "@/components/summa/records-list";
 import { Button } from "@/components/ui/button";
@@ -58,7 +60,6 @@ function VoucherForm({
     Number(exempt || 0);
   const net = Number(base10 || 0) + Number(base5 || 0) + Number(exempt || 0);
   const vat = Number(vat10 || 0) + Number(vat5 || 0);
-
   const isPurchase = kind === "PURCHASE" || kind === "PURCHASE_CREDIT_NOTE";
 
   async function save(e: React.FormEvent) {
@@ -120,11 +121,11 @@ function VoucherForm({
 
   return (
     <form onSubmit={save} className="mx-auto max-w-2xl space-y-4 p-6">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex flex-wrap gap-3">
         <div>
           <Label>Tipo</Label>
           <select
-            className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+            className="mt-1 w-44 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
             value={kind}
             onChange={(e) => setKind(e.target.value)}
           >
@@ -136,47 +137,46 @@ function VoucherForm({
         </div>
         <div>
           <Label>Fecha</Label>
-          <Input type="date" className="mt-1" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div>
-          <Label>Persona</Label>
-          <select
-            className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-            value={partyId}
-            onChange={(e) => setPartyId(e.target.value)}
-          >
-            <option value="">—</option>
-            {parties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.document})
-              </option>
-            ))}
-          </select>
+          <Input type="date" className="mt-1 w-44" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div>
           <Label>Timbrado</Label>
-          <Input className="mt-1" value={timbrado} onChange={(e) => setTimbrado(e.target.value)} />
+          <Input className="mt-1 w-36" value={timbrado} onChange={(e) => setTimbrado(e.target.value)} />
         </div>
         <div>
           <Label>Número</Label>
-          <Input className="mt-1" value={number} onChange={(e) => setNumber(e.target.value)} />
+          <Input className="mt-1 w-40" value={number} onChange={(e) => setNumber(e.target.value)} />
         </div>
       </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div>
+        <Label>Persona</Label>
+        <select
+          className="mt-1 w-full max-w-md rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+          value={partyId}
+          onChange={(e) => setPartyId(e.target.value)}
+        >
+          <option value="">—</option>
+          {parties.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.document})
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-wrap gap-3">
         {(
           [
-            ["base10", "Base 10%", base10, setBase10],
-            ["vat10", "IVA 10%", vat10, setVat10],
-            ["base5", "Base 5%", base5, setBase5],
-            ["vat5", "IVA 5%", vat5, setVat5],
-            ["exempt", "Exento", exempt, setExempt],
+            ["Base 10%", base10, setBase10],
+            ["IVA 10%", vat10, setVat10],
+            ["Base 5%", base5, setBase5],
+            ["IVA 5%", vat5, setVat5],
+            ["Exento", exempt, setExempt],
           ] as const
-        ).map(([key, label, value, setter]) => (
-          <div key={key}>
+        ).map(([label, value, setter]) => (
+          <div key={label}>
             <Label>{label}</Label>
             <Input
-              className="mt-1"
+              className="mt-1 w-32"
               inputMode="decimal"
               value={value}
               onChange={(e) => setter(e.target.value)}
@@ -185,16 +185,21 @@ function VoucherForm({
         ))}
       </div>
       <p className="text-sm text-black/55">Total {formatPyg(total)}</p>
-
-      <div className="grid gap-3 sm:grid-cols-1">
-        <div>
-          <Label>{isPurchase ? "Cuenta gasto / costo" : "Cuenta ingreso"}</Label>
+      {(
+        [
+          [isPurchase ? "Cuenta gasto / costo" : "Cuenta ingreso", expenseAccountId, setExpenseAccountId],
+          ["Cuenta IVA (opcional)", vatAccountId, setVatAccountId],
+          [isPurchase ? "Cuenta a pagar / caja" : "Cuenta a cobrar / caja", counterAccountId, setCounterAccountId],
+        ] as const
+      ).map(([label, value, setter]) => (
+        <div key={label}>
+          <Label>{label}</Label>
           <select
-            className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-            value={expenseAccountId}
-            onChange={(e) => setExpenseAccountId(e.target.value)}
+            className="mt-1 w-full max-w-xl rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+            value={value}
+            onChange={(e) => setter(e.target.value)}
           >
-            <option value="">Seleccionar…</option>
+            <option value="">{label.includes("opcional") ? "Incluir en gasto/ingreso" : "Seleccionar…"}</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} · {a.name}
@@ -202,38 +207,7 @@ function VoucherForm({
             ))}
           </select>
         </div>
-        <div>
-          <Label>Cuenta IVA (opcional)</Label>
-          <select
-            className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-            value={vatAccountId}
-            onChange={(e) => setVatAccountId(e.target.value)}
-          >
-            <option value="">Incluir en gasto/ingreso</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} · {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <Label>{isPurchase ? "Cuenta a pagar / caja" : "Cuenta a cobrar / caja"}</Label>
-          <select
-            className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-            value={counterAccountId}
-            onChange={(e) => setCounterAccountId(e.target.value)}
-          >
-            <option value="">Seleccionar…</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} · {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
+      ))}
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <Button type="submit" disabled={saving} className="bg-teal-700 text-white hover:bg-teal-600">
         {saving ? "Guardando…" : "Registrar comprobante"}
@@ -245,8 +219,11 @@ function VoucherForm({
 function LibrosWorkspace() {
   const { companyId, loading } = useActiveCompany();
   const { openWindow, closeWindow } = useWindowManager();
+  const searchParams = useSearchParams();
   const bounds = useMemo(() => monthBounds(), []);
-  const [section, setSection] = useState<"compras" | "ventas">("compras");
+  const [section, setSection] = useState<"compras" | "ventas">(
+    searchParams.get("section") === "ventas" ? "ventas" : "compras",
+  );
   const [desde, setDesde] = useState(bounds.desde);
   const [hasta, setHasta] = useState(bounds.hasta);
   const [rows, setRows] = useState<
@@ -290,6 +267,11 @@ function LibrosWorkspace() {
   }
 
   useEffect(() => {
+    const s = searchParams.get("section");
+    if (s === "ventas" || s === "compras") setSection(s);
+  }, [searchParams]);
+
+  useEffect(() => {
     if (!companyId) return;
     void Promise.all([
       fetch(`/api/accounts?companyId=${companyId}&imputable=1`).then((r) => r.json()),
@@ -326,14 +308,14 @@ function LibrosWorkspace() {
     return <div className="p-8 text-sm text-black/50">Cargando…</div>;
   }
   if (!companyId) {
-    return <div className="p-8 text-sm text-black/50">Activá una empresa primero.</div>;
+    return <div className="p-8 text-sm text-black/50">Elegí una empresa primero.</div>;
   }
 
   return (
     <RecordsChrome
-      title="Libros IVA"
+      title={section === "ventas" ? "Libro IVA ventas" : "Libro IVA compras"}
       onNew={openVoucher}
-      newLabel="Nuevo comprobante"
+      newLabel="+ Nuevo"
       toolbar={
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -404,7 +386,7 @@ function LibrosWorkspace() {
   );
 }
 
-export default function LibrosIvaPage() {
+function LibrosIvaInner() {
   const { openWindow } = useWindowManager();
 
   useEffect(() => {
@@ -416,9 +398,13 @@ export default function LibrosIvaPage() {
     });
   }, [openWindow]);
 
+  return <ModuleBackdrop title="Libros IVA" />;
+}
+
+export default function LibrosIvaPage() {
   return (
-    <div className="flex h-full items-center justify-center p-8 text-white/45">
-      Ventana de libros IVA
-    </div>
+    <Suspense fallback={<ModuleBackdrop title="Libros IVA" hint="Cargando…" />}>
+      <LibrosIvaInner />
+    </Suspense>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import { DataTable, FilterInput, RecordsChrome } from "@/components/summa/records-list";
 import { Button } from "@/components/ui/button";
@@ -214,9 +215,5 @@ export default function PersonasPage() {
     });
   }, [openWindow]);
 
-  return (
-    <div className="flex h-full items-center justify-center p-8 text-white/45">
-      Ventana de personas
-    </div>
-  );
+  return <ModuleBackdrop title="Personas" />;
 }
