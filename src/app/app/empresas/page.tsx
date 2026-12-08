@@ -4,7 +4,17 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
-import { DataTable, FilterInput, RecordsChrome } from "@/components/summa/records-list";
+import {
+  FilterInput,
+  RecordsChrome,
+  RecordsTable,
+  type ColumnDef,
+} from "@/components/summa/records-list";
+import {
+  FormField,
+  FormFieldGrid,
+  RecordFormShell,
+} from "@/components/summa/record-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,88 +22,145 @@ import { useActiveCompany, type CompanyRow } from "@/hooks/use-active-company";
 import {
   COMPANY_ACTIVITIES,
   DEFAULT_COMPANY_ACTIVITY,
+  type CompanyActivity,
 } from "@/lib/company-activities";
 
-function EmpresasWorkspace() {
-  const { companies, reload, setCompanyId, loading, error } = useActiveCompany();
-  const { openWindow, closeWindow } = useWindowManager();
-  const [filter, setFilter] = useState("");
+const columns: ColumnDef<CompanyRow>[] = [
+  {
+    key: "legalName",
+    header: "Razón social",
+    cell: (c) => c.legalName,
+    sortValue: (c) => c.legalName,
+    filterValue: (c) => c.legalName,
+  },
+  {
+    key: "ruc",
+    header: "RUC",
+    cell: (c) => <span className="font-mono text-xs">{c.ruc}</span>,
+    sortValue: (c) => c.ruc,
+    filterValue: (c) => c.ruc,
+  },
+  {
+    key: "activity",
+    header: "Actividad",
+    cell: (c) => c.activity || "—",
+    sortValue: (c) => c.activity || "",
+    filterValue: (c) => c.activity || "",
+  },
+  {
+    key: "accounts",
+    header: "Cuentas",
+    cell: (c) => String(c._count?.accounts ?? 0),
+    sortValue: (c) => c._count?.accounts ?? 0,
+    filterValue: (c) => String(c._count?.accounts ?? 0),
+  },
+  {
+    key: "journals",
+    header: "Asientos",
+    cell: (c) => String(c._count?.journals ?? 0),
+    sortValue: (c) => c._count?.journals ?? 0,
+    filterValue: (c) => String(c._count?.journals ?? 0),
+  },
+];
 
-  function openForm() {
-    openWindow({
-      id: "empresa-nueva",
-      title: "Nueva empresa",
-      kind: "form",
-      content: (
-        <CompanyForm
-          onSaved={() => {
-            closeWindow("empresa-nueva");
-            void reload();
-          }}
-        />
-      ),
-    });
-  }
-
-  const rows = companies
-    .filter(
-      (c) =>
-        !filter ||
-        c.legalName.toLowerCase().includes(filter.toLowerCase()) ||
-        c.ruc.includes(filter),
-    )
-    .map((c: CompanyRow) => [
-      <button
-        key="name"
-        type="button"
-        className="text-left font-medium text-teal-800 hover:underline"
-        onClick={() => void setCompanyId(c.id)}
-      >
-        {c.legalName}
-      </button>,
-      c.ruc,
-      c.activity || "—",
-      String(c._count?.accounts ?? 0),
-      String(c._count?.journals ?? 0),
-      <Button key="act" size="sm" variant="outline" onClick={() => void setCompanyId(c.id)}>
-        Activar
-      </Button>,
-    ]);
-
-  if (loading) {
-    return <div className="p-8 text-sm text-black/50">Cargando empresas…</div>;
-  }
+function CompanyFormView({
+  company,
+  onActivate,
+  onNew,
+}: {
+  company: CompanyRow;
+  onActivate: (id: string) => void;
+  onNew: () => void;
+}) {
+  const { closeWindow } = useWindowManager();
+  const [tab, setTab] = useState("datos");
+  const journals = company._count?.journals ?? 0;
+  const accounts = company._count?.accounts ?? 0;
+  const canDelete = journals === 0;
 
   return (
-    <RecordsChrome
-      title="Empresas"
-      onNew={openForm}
-      newLabel="Nueva empresa"
-      toolbar={
-        <FilterInput
-          placeholder="Buscar razón social o RUC…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+    <RecordFormShell
+      badge={`Empresa - ${company.legalName}`}
+      tabs={[
+        { id: "datos", label: "Datos" },
+        { id: "resumen", label: "Resumen" },
+        { id: "auditoria", label: "Auditoría" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      onBack={() => closeWindow(`empresa-${company.id}`)}
+      onNew={onNew}
+      onEdit={() => undefined}
+      onDelete={() => undefined}
+      deleteDisabled={!canDelete}
+      actions={
+        <Button
+          type="button"
+          onClick={() => void onActivate(company.id)}
+          className="bg-teal-700 text-white hover:bg-teal-600"
+        >
+          Activar empresa
+        </Button>
       }
     >
-      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      <DataTable
-        headers={["Razón social", "RUC", "Actividad", "Cuentas", "Asientos", ""]}
-        rows={rows}
-      />
-    </RecordsChrome>
+      {tab === "datos" && (
+        <FormFieldGrid>
+          <FormField label="Razón social" width="xl">
+            {company.legalName}
+          </FormField>
+          <FormField label="Nombre comercial" width="lg">
+            {company.tradeName || "—"}
+          </FormField>
+          <FormField label="RUC" width="sm">
+            {company.ruc}
+          </FormField>
+          <FormField label="Actividad / régimen" width="md">
+            {company.activity || "—"}
+          </FormField>
+          <FormField label="Dirección" width="xl">
+            {company.address || "—"}
+          </FormField>
+          <FormField label="Ciudad" width="md">
+            {company.city || "—"}
+          </FormField>
+          <FormField label="Teléfono" width="sm">
+            {company.phone || "—"}
+          </FormField>
+          <FormField label="Correo" width="lg">
+            {company.email || "—"}
+          </FormField>
+          <FormField label="Activo" width="xs">
+            {company.active === false ? "No" : "Sí"}
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "resumen" && (
+        <FormFieldGrid>
+          <FormField label="Cuentas del plan" width="sm">
+            {accounts}
+          </FormField>
+          <FormField label="Asientos" width="sm">
+            {journals}
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "auditoria" && (
+        <p className="text-sm text-black/50">
+          Historial de cambios: próximo avance.
+        </p>
+      )}
+    </RecordFormShell>
   );
 }
 
-function CompanyForm({ onSaved }: { onSaved: () => void }) {
+function CompanyCreateForm({ onSaved }: { onSaved: () => void }) {
   const [form, setForm] = useState({
     legalName: "",
     tradeName: "",
     ruc: "",
     address: "",
     city: "Asunción",
-    activity: DEFAULT_COMPANY_ACTIVITY,
+    activity: DEFAULT_COMPANY_ACTIVITY as CompanyActivity,
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -150,7 +217,7 @@ function CompanyForm({ onSaved }: { onSaved: () => void }) {
           onChange={(e) =>
             setForm((f) => ({
               ...f,
-              activity: e.target.value as typeof DEFAULT_COMPANY_ACTIVITY,
+              activity: e.target.value as CompanyActivity,
             }))
           }
           required
@@ -168,6 +235,83 @@ function CompanyForm({ onSaved }: { onSaved: () => void }) {
         {saving ? "Guardando…" : "Crear empresa"}
       </Button>
     </form>
+  );
+}
+
+function EmpresasWorkspace() {
+  const { companies, reload, setCompanyId, loading, error } = useActiveCompany();
+  const { openWindow, closeWindow } = useWindowManager();
+  const [filter, setFilter] = useState("");
+
+  function openCreate() {
+    openWindow({
+      id: "empresa-nueva",
+      title: "Nueva empresa",
+      kind: "form",
+      content: (
+        <CompanyCreateForm
+          onSaved={() => {
+            closeWindow("empresa-nueva");
+            void reload();
+          }}
+        />
+      ),
+    });
+  }
+
+  function openView(company: CompanyRow) {
+    openWindow({
+      id: `empresa-${company.id}`,
+      title: `Empresa - ${company.legalName}`,
+      kind: "form",
+      content: (
+        <CompanyFormView
+          company={company}
+          onActivate={setCompanyId}
+          onNew={openCreate}
+        />
+      ),
+    });
+  }
+
+  const q = filter.toLowerCase();
+  const visible = companies.filter(
+    (c) =>
+      !q ||
+      c.legalName.toLowerCase().includes(q) ||
+      c.ruc.toLowerCase().includes(q) ||
+      (c.activity || "").toLowerCase().includes(q),
+  );
+
+  if (loading) {
+    return <div className="p-8 text-sm text-black/50">Cargando empresas…</div>;
+  }
+
+  return (
+    <RecordsChrome
+      title="Empresas"
+      onNew={openCreate}
+      newLabel="+ Nuevo"
+      toolbar={
+        <FilterInput
+          placeholder="Razón social o RUC…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      }
+    >
+      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
+      <p className="mb-3 text-sm text-black/50">
+        Solo el suscriptor gestiona empresas. Activá una desde la ficha o con
+        Cambiar empresa. Eliminar: solo sin asientos (próximo avance).
+      </p>
+      <RecordsTable
+        columns={columns}
+        rows={visible}
+        onView={openView}
+        canDelete={(row) => (row._count?.journals ?? 0) === 0}
+      />
+    </RecordsChrome>
   );
 }
 

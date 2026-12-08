@@ -7,7 +7,12 @@ export type CompanyRow = {
   legalName: string;
   tradeName: string | null;
   ruc: string;
+  address?: string | null;
+  city?: string | null;
+  phone?: string | null;
+  email?: string | null;
   activity: string | null;
+  active?: boolean;
   _count?: { accounts: number; journals: number };
 };
 
