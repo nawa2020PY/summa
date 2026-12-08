@@ -13,7 +13,7 @@ Instalá esto **antes** de clonar/abrir el proyecto:
 | Herramienta | Versión sugerida | Notas |
 |-------------|------------------|--------|
 | **Node.js** | 20 o 22 LTS | Incluye `npm`. [nodejs.org](https://nodejs.org/) |
-| **PostgreSQL** | 14+ | Servicio local en puerto `5432` |
+| **PostgreSQL** | **17** | Servicio local en puerto **`5433`** (versión de trabajo del proyecto) |
 | **Git** | cualquiera reciente | Para clonar / actualizar el repo |
 
 Comprobá en una terminal:
@@ -78,7 +78,7 @@ Copy-Item .env.example .env
 Editá `.env` y dejá algo así (ajustá usuario/clave si no usaste `summa` / `summa_dev`):
 
 ```env
-DATABASE_URL="postgresql://summa:summa_dev@127.0.0.1:5432/summa?schema=public"
+DATABASE_URL="postgresql://summa:summa_dev@127.0.0.1:5433/summa?schema=public"
 SUMMA_SESSION_SECRET="poné-acá-una-cadena-larga-y-aleatoria"
 ```
 
