@@ -22,8 +22,8 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es" className={`${display.variable} ${sans.variable} h-full`}>
-      <body className="min-h-full font-sans antialiased">{children}<Toaster /></body>
+    <html lang="es" className={`${display.variable} ${sans.variable} h-full overflow-hidden`}>
+      <body className="h-full overflow-hidden font-sans antialiased">{children}<Toaster /></body>
     </html>
   );
 }

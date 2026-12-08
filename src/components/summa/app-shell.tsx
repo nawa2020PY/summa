@@ -166,12 +166,12 @@ export function AppShell({
 
   return (
     <WindowManagerProvider>
-      <div className="relative flex min-h-screen overflow-hidden bg-[oklch(0.14_0.02_250)] text-white">
+      <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-[oklch(0.14_0.02_250)] text-white">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,oklch(0.35_0.08_210_/0.35),transparent_55%),radial-gradient(ellipse_at_bottom_right,oklch(0.28_0.06_40_/0.25),transparent_50%)]" />
 
         <aside
           className={cn(
-            "relative z-50 flex shrink-0 flex-col border-r border-white/10 bg-black/25 backdrop-blur-xl transition-[width] duration-200",
+            "relative z-50 flex h-full shrink-0 flex-col border-r border-white/10 bg-black/25 backdrop-blur-xl transition-[width] duration-200",
             collapsed ? "w-0 overflow-hidden border-0" : "w-64",
           )}
         >
@@ -246,8 +246,8 @@ export function AppShell({
           </nav>
         </aside>
 
-        <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-          <header className="relative z-[60] flex h-12 items-center gap-2 border-b border-white/10 bg-black/30 px-3 backdrop-blur-xl">
+        <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="relative z-[60] flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-black/30 px-3 backdrop-blur-xl">
             <button
               type="button"
               onClick={toggleSidebar}
@@ -306,8 +306,8 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="relative min-h-0 flex-1">
-            <div className="relative h-[calc(100vh-3rem)] overflow-hidden">
+          <main className="relative min-h-0 flex-1 overflow-hidden">
+            <div className="relative h-full min-h-0 overflow-hidden">
               {children}
               <WindowLayer />
             </div>
