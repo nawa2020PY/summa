@@ -1,0 +1,152 @@
+"use client";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+
+export type FormTab = {
+  id: string;
+  label: string;
+};
+
+export function RecordFormShell({
+  badge,
+  tabs,
+  activeTab,
+  onTabChange,
+  onBack,
+  onNew,
+  onEdit,
+  onDelete,
+  deleteDisabled,
+  actions,
+  children,
+}: {
+  badge: string;
+  tabs?: FormTab[];
+  activeTab?: string;
+  onTabChange?: (id: string) => void;
+  onBack?: () => void;
+  onNew?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  deleteDisabled?: boolean;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const tabList = tabs?.length ? tabs : [{ id: "datos", label: "Datos" }];
+  const current = activeTab || tabList[0].id;
+
+  return (
+    <div className="flex h-full flex-col bg-[oklch(0.96_0.01_95)]">
+      <div className="border-b border-black/8 bg-white px-4 py-3">
+        <div className="inline-flex rounded-lg bg-[oklch(0.55_0.1_230)] px-3 py-1 text-sm font-medium text-white">
+          {badge}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {onBack && (
+            <Button
+              type="button"
+              onClick={onBack}
+              className="bg-teal-700 text-white hover:bg-teal-600"
+            >
+              « Volver a la lista
+            </Button>
+          )}
+          {onNew && (
+            <Button
+              type="button"
+              onClick={onNew}
+              className="bg-teal-700 text-white hover:bg-teal-600"
+            >
+              + Nuevo
+            </Button>
+          )}
+          {onEdit && (
+            <Button
+              type="button"
+              onClick={onEdit}
+              className="bg-teal-700 text-white hover:bg-teal-600"
+            >
+              Editar
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              type="button"
+              disabled={deleteDisabled}
+              onClick={onDelete}
+              className="bg-amber-500 text-white hover:bg-amber-400 disabled:opacity-40"
+            >
+              Eliminar
+            </Button>
+          )}
+          {actions}
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1">
+          {tabList.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onTabChange?.(tab.id)}
+              className={cn(
+                "rounded-t-md px-3 py-1.5 text-sm font-medium",
+                current === tab.id
+                  ? "bg-[oklch(0.55_0.1_230)] text-white"
+                  : "bg-[oklch(0.92_0.01_95)] text-black/55 hover:bg-[oklch(0.9_0.01_95)]",
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto p-4">
+        <div className="rounded-xl border border-black/10 bg-white p-4 shadow-sm">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function FormFieldGrid({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap content-start gap-x-4 gap-y-3">{children}</div>
+  );
+}
+
+/** Caja de campo: etiqueta arriba + valor (lectura o control). */
+export function FormField({
+  label,
+  children,
+  width = "md",
+}: {
+  label: string;
+  children: React.ReactNode;
+  width?: "xs" | "sm" | "md" | "lg" | "xl" | "full";
+}) {
+  const w =
+    width === "xs"
+      ? "w-[7rem]"
+      : width === "sm"
+        ? "w-[10rem]"
+        : width === "md"
+          ? "w-[14rem]"
+          : width === "lg"
+            ? "w-[20rem]"
+            : width === "xl"
+              ? "w-[28rem]"
+              : "w-full";
+
+  return (
+    <div className={cn("min-w-0", w)}>
+      <div className="mb-1 text-xs font-semibold text-[oklch(0.35_0.03_250)]">{label}</div>
+      <div className="min-h-9 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-[oklch(0.25_0.02_250)]">
+        {children}
+      </div>
+    </div>
+  );
+}

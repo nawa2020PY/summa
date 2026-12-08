@@ -8,6 +8,11 @@ import {
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
+import {
+  FormField,
+  FormFieldGrid,
+  RecordFormShell,
+} from "@/components/summa/record-form";
 import { useWindowManager } from "@/components/summa/window-manager";
 import { useActiveCompany } from "@/hooks/use-active-company";
 
@@ -36,6 +41,79 @@ const columns: ColumnDef<Account>[] = [
     filterValue: (a) => a.type,
   },
 ];
+
+function AccountFormView({
+  account,
+  onBack,
+}: {
+  account: Account;
+  onBack?: () => void;
+}) {
+  const { closeWindow, openWindow } = useWindowManager();
+  const [tab, setTab] = useState("datos");
+
+  return (
+    <RecordFormShell
+      badge={`Plan de cuentas - ${account.code}`}
+      tabs={[
+        { id: "datos", label: "Datos" },
+        { id: "arbol", label: "Árbol" },
+        { id: "auditoria", label: "Auditoría" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      onBack={() => {
+        closeWindow(`cuenta-${account.id}`);
+        onBack?.();
+      }}
+      onNew={() =>
+        openWindow({
+          id: "cuenta-nueva",
+          title: "Nueva cuenta",
+          kind: "form",
+          content: (
+            <div className="p-6 text-sm text-black/55">
+              Alta manual de cuentas se habilitará en el próximo avance.
+            </div>
+          ),
+        })
+      }
+      onEdit={() => undefined}
+      onDelete={() => undefined}
+      deleteDisabled
+    >
+      {tab === "datos" && (
+        <FormFieldGrid>
+          <FormField label="Código" width="sm">
+            {account.code}
+          </FormField>
+          <FormField label="Nombre" width="xl">
+            {account.name}
+          </FormField>
+          <FormField label="Tipo" width="md">
+            {account.type}
+          </FormField>
+          <FormField label="Imputable" width="xs">
+            {account.type === "IMPUTABLE" ? "Sí" : "No"}
+          </FormField>
+          <FormField label="Activo" width="xs">
+            Sí
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "arbol" && (
+        <p className="text-sm text-black/50">
+          Vista de árbol del plan: próximo avance.
+        </p>
+      )}
+      {tab === "auditoria" && (
+        <p className="text-sm text-black/50">
+          Historial de cambios: próximo avance.
+        </p>
+      )}
+    </RecordFormShell>
+  );
+}
 
 function PlanWorkspace() {
   const { companyId, companies, loading } = useActiveCompany();
@@ -100,20 +178,15 @@ function PlanWorkspace() {
         onView={(row) =>
           openWindow({
             id: `cuenta-${row.id}`,
-            title: `Cuenta ${row.code}`,
+            title: `Plan de cuentas - ${row.code}`,
             kind: "form",
             content: (
-              <div className="space-y-2 p-6 text-sm">
-                <div>
-                  <span className="text-black/45">Código</span> {row.code}
-                </div>
-                <div>
-                  <span className="text-black/45">Descripción</span> {row.name}
-                </div>
-                <div>
-                  <span className="text-black/45">Tipo</span> {row.type}
-                </div>
-              </div>
+              <AccountFormView
+                account={row}
+                onBack={() => {
+                  // la lista sigue abierta debajo
+                }}
+              />
             ),
           })
         }
