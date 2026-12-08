@@ -1,68 +1,210 @@
-# SUMMA
+# SUMMA — guía de arranque local
 
-Contabilidad para Paraguay: plan RG 49/14, asientos, personas, comprobantes y libros IVA.
+Contabilidad para Paraguay (plan RG 49/14, asientos, personas, comprobantes, libros IVA).
 
-## Desarrollo local
+Durante el desarrollo corre **solo en tu equipo**. La nube se verá cuando la primera versión esté terminada.
 
-Durante el desarrollo SUMMA corre en tu equipo (Postgres + Next). La nube se verá cuando la primera versión esté terminada.
+---
 
-### Requisitos
+## 1. Requisitos
 
-- Node.js 20+
-- PostgreSQL
+Instalá esto **antes** de clonar/abrir el proyecto:
 
-### Arranque rápido
+| Herramienta | Versión sugerida | Notas |
+|-------------|------------------|--------|
+| **Node.js** | 20 o 22 LTS | Incluye `npm`. [nodejs.org](https://nodejs.org/) |
+| **PostgreSQL** | 14+ | Servicio local en puerto `5432` |
+| **Git** | cualquiera reciente | Para clonar / actualizar el repo |
+
+Comprobá en una terminal:
 
 ```bash
-cp .env.example .env   # ajustá DATABASE_URL y SUMMA_SESSION_SECRET
-npm install
-chmod +x scripts/iniciar_summa.sh
-./scripts/iniciar_summa.sh
+node -v
+npm -v
+psql --version
 ```
 
-O paso a paso:
+---
+
+## 2. Crear la base de datos PostgreSQL
+
+En `psql` (o pgAdmin), como superusuario (`postgres`):
+
+```sql
+CREATE USER summa WITH PASSWORD 'summa_dev';
+CREATE DATABASE summa OWNER summa;
+GRANT ALL PRIVILEGES ON DATABASE summa TO summa;
+```
+
+Si usás otra clave o usuario, anotalos: van en el `.env` del paso 4.
+
+**Windows (pgAdmin):** conectá al servidor local → Databases → Create → Database `summa` → Owner el usuario que creaste.
+
+**Linux (ejemplo):**
+
+```bash
+sudo -u postgres psql -c "CREATE USER summa WITH PASSWORD 'summa_dev';"
+sudo -u postgres psql -c "CREATE DATABASE summa OWNER summa;"
+```
+
+---
+
+## 3. Obtener el código
+
+```bash
+git clone <URL-DEL-REPO>
+cd <carpeta-del-repo>
+git checkout cursor/summa-primera-version-cbbb
+```
+
+Si ya tenés el repo abierto en Cursor / VS Code, solo asegurate de estar en esa rama.
+
+---
+
+## 4. Configurar variables de entorno
+
+En la raíz del proyecto:
+
+```bash
+cp .env.example .env
+```
+
+**Windows (PowerShell):**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Editá `.env` y dejá algo así (ajustá usuario/clave si no usaste `summa` / `summa_dev`):
+
+```env
+DATABASE_URL="postgresql://summa:summa_dev@127.0.0.1:5432/summa?schema=public"
+SUMMA_SESSION_SECRET="poné-acá-una-cadena-larga-y-aleatoria"
+```
+
+| Variable | Qué es |
+|----------|--------|
+| `DATABASE_URL` | Conexión a Postgres (usuario, clave, host, puerto, nombre de BD) |
+| `SUMMA_SESSION_SECRET` | Secreto para cookies de sesión (en local puede ser cualquier string largo) |
+
+No subas el archivo `.env` a git (ya está en `.gitignore`).
+
+---
+
+## 5. Instalar dependencias
+
+En la raíz del proyecto:
+
+```bash
+npm install
+```
+
+Eso también genera el cliente Prisma (`postinstall`).
+
+---
+
+## 6. Crear tablas y datos iniciales
+
+Con Postgres **encendido** y el `.env` correcto:
 
 ```bash
 npx prisma db push
 npm run db:seed
+```
+
+- `db push` crea/actualiza el esquema.
+- `db:seed` carga planes (Trial, etc.), el plan de cuentas demo y la cuenta de prueba.
+
+Si el seed ya corrió antes, no duplica la cuenta demo.
+
+---
+
+## 7. Levantar el servicio
+
+```bash
 npm run dev
 ```
 
-Abrí [http://127.0.0.1:4310](http://127.0.0.1:4310).
+Abrí el navegador en:
 
-### Cuenta de prueba (solo seed local)
+**http://127.0.0.1:4310**
 
-Tras `npm run db:seed`:
+El servidor escucha solo en `127.0.0.1`, puerto **4310**.
 
-- Correo: `demo@summa.py`
-- Clave: `SummaDemo123!`
+### Atajo (Linux / macOS / Git Bash)
 
-No uses esta cuenta en un entorno expuesto.
+```bash
+chmod +x scripts/iniciar_summa.sh
+./scripts/iniciar_summa.sh
+```
 
-### Pruebas
+Ese script: copia `.env` si falta → `npm install` si falta → `db push` → `seed` → `dev`.
 
-Con el servidor levantado:
+---
+
+## 8. Ingresar
+
+Tras el seed:
+
+| Campo | Valor |
+|-------|--------|
+| Correo | `demo@summa.py` |
+| Clave | `SummaDemo123!` |
+
+También podés crear otra cuenta desde **Probar Trial** / **Registro** (solo plan Trial; el enlace de confirmación aparece en pantalla porque en local no hay SMTP).
+
+---
+
+## 9. Qué probar primero
+
+1. **Inicio** — resumen de la empresa demo  
+2. **Empresas** — listado / activar  
+3. **Plan de cuentas** — ~338 cuentas RG 49/14  
+4. **Personas** — cliente y proveedor demo  
+5. **Asientos** — alta Debe/Haber  
+6. **Libros IVA** — comprobante y consulta  
+7. **Operadores** — alta con permisos (solo suscriptor)
+
+---
+
+## 10. Prueba automática (opcional)
+
+Con el servidor ya en marcha (`npm run dev` en otra terminal):
 
 ```bash
 npm run test:api
 ```
 
-## Qué incluye esta versión
+Debe imprimir: `OK tests aislamiento comprobantes + registro solo Trial`.
 
-1. Registro Trial + confirmación de correo (enlace en pantalla en local)
-2. Empresas con importación automática del plan RG 49/14
-3. Personas (cliente / proveedor)
-4. Asientos Debe + Haber
-5. Comprobantes y libros IVA
-6. Operadores con permisos por módulo (solo el suscriptor los crea)
+---
 
-## Roles
+## Problemas frecuentes
 
-- **Suscriptor:** acceso total; crea empresas y operadores
-- **Operador:** según permisos otorgados
+| Síntoma | Qué revisar |
+|---------|-------------|
+| `Can't reach database server` | Postgres encendido; `DATABASE_URL` (usuario/clave/puerto); firewall local |
+| `Authentication failed` | Usuario/clave de Postgres distintos a los del `.env` |
+| Puerto en uso | Cambiá el puerto en `package.json` (`-p 4310`) o liberá el 4310 |
+| `SUMMA_SESSION_SECRET` | En local hace falta en `.env`; sin eso en producción la app no debe arrancar |
+| Página en blanco / error al entrar | Corré de nuevo `npx prisma db push` y `npm run db:seed` |
+
+---
+
+## Scripts útiles
+
+| Comando | Acción |
+|---------|--------|
+| `npm run dev` | Servidor de desarrollo |
+| `npx prisma db push` | Aplicar esquema |
+| `npm run db:seed` | Datos iniciales / demo |
+| `npm run test:api` | Pruebas de API (servidor arriba) |
+| `npm run build` / `npm start` | Build y modo “producción” local |
+
+---
 
 ## Stack
 
-Next.js · TypeScript · Tailwind · shadcn/ui · Prisma · PostgreSQL
+Next.js · TypeScript · Tailwind · shadcn/ui · Prisma · PostgreSQL  
 
-`reference/colossus/` es material de referencia del dominio contable; no forma parte del runtime.
+`reference/colossus/` es solo referencia del dominio contable; no se ejecuta con SUMMA.
