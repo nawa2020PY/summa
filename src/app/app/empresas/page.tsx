@@ -9,6 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useActiveCompany, type CompanyRow } from "@/hooks/use-active-company";
+import {
+  COMPANY_ACTIVITIES,
+  DEFAULT_COMPANY_ACTIVITY,
+} from "@/lib/company-activities";
 
 function EmpresasWorkspace() {
   const { companies, reload, setCompanyId, loading, error } = useActiveCompany();
@@ -89,7 +93,7 @@ function CompanyForm({ onSaved }: { onSaved: () => void }) {
     ruc: "",
     address: "",
     city: "Asunción",
-    activity: "IRE-GENERAL/IRACIS",
+    activity: DEFAULT_COMPANY_ACTIVITY,
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -115,7 +119,8 @@ function CompanyForm({ onSaved }: { onSaved: () => void }) {
   return (
     <form onSubmit={save} className="mx-auto max-w-lg space-y-4 p-6">
       <p className="text-sm text-black/55">
-        Al crear la empresa se importa el plan de cuentas RG 49/14 (TODAS).
+        Al crear la empresa se importa el plan de cuentas RG 49/14 (TODAS). La
+        actividad es un perfil fiscal y no cambia el plan importado.
       </p>
       {(
         [
@@ -124,12 +129,12 @@ function CompanyForm({ onSaved }: { onSaved: () => void }) {
           ["ruc", "RUC"],
           ["address", "Dirección"],
           ["city", "Ciudad"],
-          ["activity", "Actividad / régimen"],
         ] as const
       ).map(([key, label]) => (
         <div key={key}>
-          <Label>{label}</Label>
+          <Label htmlFor={`empresa-${key}`}>{label}</Label>
           <Input
+            id={`empresa-${key}`}
             value={form[key]}
             onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
             required={key === "legalName" || key === "ruc"}
@@ -137,6 +142,27 @@ function CompanyForm({ onSaved }: { onSaved: () => void }) {
           />
         </div>
       ))}
+      <div>
+        <Label htmlFor="empresa-activity">Actividad / régimen</Label>
+        <select
+          id="empresa-activity"
+          value={form.activity}
+          onChange={(e) =>
+            setForm((f) => ({
+              ...f,
+              activity: e.target.value as typeof DEFAULT_COMPANY_ACTIVITY,
+            }))
+          }
+          required
+          className="mt-1 flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {COMPANY_ACTIVITIES.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </div>
       {error && <p className="text-sm text-rose-600">{error}</p>}
       <Button type="submit" disabled={saving} className="bg-teal-700 text-white hover:bg-teal-600">
         {saving ? "Guardando…" : "Crear empresa"}

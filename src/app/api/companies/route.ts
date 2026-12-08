@@ -5,6 +5,10 @@ import { getSessionUser, isSubscriber } from "@/lib/auth";
 import { importMasterPlan } from "@/lib/accounting";
 import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
+import {
+  COMPANY_ACTIVITIES,
+  DEFAULT_COMPANY_ACTIVITY,
+} from "@/lib/company-activities";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -26,7 +30,7 @@ const schema = z.object({
   city: z.string().optional(),
   phone: z.string().optional(),
   email: z.string().email().optional().or(z.literal("")),
-  activity: z.string().optional(),
+  activity: z.enum(COMPANY_ACTIVITIES).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -67,7 +71,7 @@ export async function POST(request: NextRequest) {
         city: body.data.city?.trim() || null,
         phone: body.data.phone?.trim() || null,
         email: body.data.email?.trim() || null,
-        activity: body.data.activity?.trim() || null,
+        activity: body.data.activity || DEFAULT_COMPANY_ACTIVITY,
       },
     });
     await importMasterPlan(created.id, tx);
