@@ -79,7 +79,6 @@ export function RecordsTable<T extends { id: string }>({
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [openFilter, setOpenFilter] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
 
   const filtered = useMemo(() => {
     let data = [...rows];
@@ -113,27 +112,14 @@ export function RecordsTable<T extends { id: string }>({
     setSortDir((d) => (d === "asc" ? "desc" : "asc"));
   }
 
-  const allSelected = filtered.length > 0 && filtered.every((r) => selected[r.id]);
-
   return (
     <div className="overflow-hidden rounded-xl border border-black/8 bg-white shadow-sm">
-      <table className="w-full text-left text-sm">
+      <table className="w-full text-left text-[12px] leading-tight">
         <thead className="sticky top-0 bg-[oklch(0.94_0.02_210)] text-[oklch(0.35_0.03_250)]">
           <tr>
-            <th className="w-10 px-3 py-2">
-              <input
-                type="checkbox"
-                checked={allSelected}
-                onChange={(e) => {
-                  const next: Record<string, boolean> = {};
-                  if (e.target.checked) filtered.forEach((r) => (next[r.id] = true));
-                  setSelected(next);
-                }}
-              />
-            </th>
             {columns.map((col) => (
-              <th key={col.key} className={cn("px-3 py-2.5 font-medium", col.className)}>
-                <div className="flex items-center gap-1">
+              <th key={col.key} className={cn("px-2 py-1.5 font-medium", col.className)}>
+                <div className="flex items-center gap-0.5">
                   <span>{col.header}</span>
                   {col.sortable !== false && (
                     <button
@@ -144,12 +130,12 @@ export function RecordsTable<T extends { id: string }>({
                     >
                       {sortKey === col.key ? (
                         sortDir === "asc" ? (
-                          <ArrowUp className="size-3.5" />
+                          <ArrowUp className="size-3" />
                         ) : (
-                          <ArrowDown className="size-3.5" />
+                          <ArrowDown className="size-3" />
                         )
                       ) : (
-                        <ArrowUpDown className="size-3.5 opacity-40" />
+                        <ArrowUpDown className="size-3 opacity-40" />
                       )}
                     </button>
                   )}
@@ -162,7 +148,7 @@ export function RecordsTable<T extends { id: string }>({
                     >
                       <Filter
                         className={cn(
-                          "size-3.5",
+                          "size-3",
                           filters[col.key] ? "text-teal-700" : "opacity-40",
                         )}
                       />
@@ -172,7 +158,7 @@ export function RecordsTable<T extends { id: string }>({
                 {openFilter === col.key && (
                   <Input
                     autoFocus
-                    className="mt-1 h-7 text-xs"
+                    className="mt-1 h-6 text-[11px]"
                     placeholder={`Filtrar ${col.header}…`}
                     value={filters[col.key] || ""}
                     onChange={(e) =>
@@ -183,7 +169,7 @@ export function RecordsTable<T extends { id: string }>({
               </th>
             ))}
             {(onView || onDelete) && (
-              <th className="px-3 py-2.5 font-medium">Acciones</th>
+              <th className="px-2 py-1.5 font-medium">Acciones</th>
             )}
           </tr>
         </thead>
@@ -191,8 +177,8 @@ export function RecordsTable<T extends { id: string }>({
           {filtered.length === 0 ? (
             <tr>
               <td
-                colSpan={columns.length + 2}
-                className="px-3 py-8 text-center text-black/40"
+                colSpan={columns.length + 1}
+                className="px-2 py-6 text-center text-black/40"
               >
                 Sin datos
               </td>
@@ -206,44 +192,35 @@ export function RecordsTable<T extends { id: string }>({
                   i % 2 === 1 && "bg-black/[0.015]",
                 )}
               >
-                <td className="px-3 py-2">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selected[row.id])}
-                    onChange={(e) =>
-                      setSelected((s) => ({ ...s, [row.id]: e.target.checked }))
-                    }
-                  />
-                </td>
                 {columns.map((col) => (
                   <td
                     key={col.key}
-                    className="px-3 py-2 align-middle text-[oklch(0.28_0.02_250)]"
+                    className="px-2 py-1 align-middle text-[oklch(0.28_0.02_250)]"
                   >
                     {col.cell(row)}
                   </td>
                 ))}
                 {(onView || onDelete) && (
-                  <td className="px-3 py-2">
+                  <td className="px-2 py-1">
                     <div className="flex items-center gap-1">
                       {onView && (
                         <button
                           type="button"
-                          className="rounded-full bg-teal-100 p-1.5 text-teal-800 hover:bg-teal-200"
+                          className="rounded-full bg-teal-100 p-1 text-teal-800 hover:bg-teal-200"
                           title="Visualizar"
                           onClick={() => onView(row)}
                         >
-                          <Eye className="size-3.5" />
+                          <Eye className="size-3" />
                         </button>
                       )}
                       {onDelete && (canDelete?.(row) ?? true) && (
                         <button
                           type="button"
-                          className="rounded-full bg-rose-100 p-1.5 text-rose-800 hover:bg-rose-200"
+                          className="rounded-full bg-rose-100 p-1 text-rose-800 hover:bg-rose-200"
                           title="Eliminar"
                           onClick={() => onDelete(row)}
                         >
-                          <Trash2 className="size-3.5" />
+                          <Trash2 className="size-3" />
                         </button>
                       )}
                     </div>
@@ -268,11 +245,11 @@ export function DataTable({
 }) {
   return (
     <div className="overflow-hidden rounded-xl border border-black/8 bg-white shadow-sm">
-      <table className="w-full text-left text-sm">
+      <table className="w-full text-left text-[12px] leading-tight">
         <thead className="sticky top-0 bg-[oklch(0.94_0.02_210)] text-[oklch(0.35_0.03_250)]">
           <tr>
             {headers.map((h) => (
-              <th key={h} className="px-3 py-2.5 font-medium">
+              <th key={h} className="px-2 py-1.5 font-medium">
                 {h}
               </th>
             ))}
@@ -281,7 +258,7 @@ export function DataTable({
         <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={headers.length} className="px-3 py-8 text-center text-black/40">
+              <td colSpan={headers.length} className="px-2 py-6 text-center text-black/40">
                 Sin datos
               </td>
             </tr>
@@ -295,7 +272,7 @@ export function DataTable({
                 )}
               >
                 {row.map((cell, j) => (
-                  <td key={j} className="px-3 py-2 align-middle text-[oklch(0.28_0.02_250)]">
+                  <td key={j} className="px-2 py-1 align-middle text-[oklch(0.28_0.02_250)]">
                     {cell}
                   </td>
                 ))}
