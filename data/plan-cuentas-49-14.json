@@ -1,0 +1,2494 @@
+{
+  "fuente": "INFORME DE PLAN DE CUENTAS.xlsx (Actividad=TODAS, Resolución 49/14)",
+  "contribuyente_demo": "5555-7 CONTRIBUYENTE DEMOSTRATIVO",
+  "columnas": [
+    "CÓDIGO",
+    "DESCRIPCIÓN",
+    "TIPO",
+    "EQUIVALENCIAS"
+  ],
+  "total": 338,
+  "tipos": {
+    "MAYORIZADOR": 78,
+    "IMPUTABLE": 253,
+    "FORMULADO": 7
+  },
+  "niveles": {
+    "1": 20,
+    "2": 78,
+    "3": 90,
+    "4": 122,
+    "5": 24,
+    "6": 4
+  },
+  "raices": [
+    {
+      "codigo": "01",
+      "descripcion": "ACTIVO",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "02",
+      "descripcion": "PASIVO",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "03",
+      "descripcion": "PATRIMONIO NETO",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "04",
+      "descripcion": "INGRESOS OPERATIVOS",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "05",
+      "descripcion": "COSTOS OPERATIVOS",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "06",
+      "descripcion": "GANANCIAS (O PÉRDIDAS) BRUTAS EN VENTAS",
+      "tipo": "FORMULADO"
+    },
+    {
+      "codigo": "07",
+      "descripcion": "INGRESOS POR ACTIVOS BIOLÓGICOS",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "08",
+      "descripcion": "OTROS INGRESOS",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "09",
+      "descripcion": "GANANCIAS (O PÉRDIDAS) BRUTAS TOTALES",
+      "tipo": "FORMULADO"
+    },
+    {
+      "codigo": "10",
+      "descripcion": "GASTOS DE VENTAS O COMERCIALIZACIÓN",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "11",
+      "descripcion": "GASTOS DE ADMINISTRACIÓN",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "12",
+      "descripcion": "GANANCIAS (O PÉRDIDAS) ANTES DE GASTOS FINANCIEROS",
+      "tipo": "FORMULADO"
+    },
+    {
+      "codigo": "13",
+      "descripcion": "GASTOS BANCARIOS Y FINANCIEROS",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "14",
+      "descripcion": "PREVISIONES",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "15",
+      "descripcion": "DEPRECIACIONES Y AMORTIZACIONES DE ACTIVOS",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "16",
+      "descripcion": "GANANCIAS (O PÉRDIDAS) OPERATIVAS",
+      "tipo": "FORMULADO"
+    },
+    {
+      "codigo": "17",
+      "descripcion": "OTROS RESULTADOS NO OPERATIVOS",
+      "tipo": "MAYORIZADOR"
+    },
+    {
+      "codigo": "18",
+      "descripcion": "GANANCIAS (O PÉRDIDAS ) ANTES DEL IMPUESTO A LA RENTA",
+      "tipo": "FORMULADO"
+    },
+    {
+      "codigo": "19",
+      "descripcion": "IMPUESTO A LA RENTA",
+      "tipo": "IMPUTABLE"
+    },
+    {
+      "codigo": "20",
+      "descripcion": "GANANCIAS/PÉRDIDAS NETAS DEL EJERCICIO",
+      "tipo": "FORMULADO"
+    }
+  ],
+  "cuentas": [
+    {
+      "code": "01",
+      "desc": "ACTIVO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "01.01",
+      "desc": "ACTIVO CORRIENTE",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "01.01.01",
+      "desc": "DISPONIBILIDADES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.01.01.01",
+      "desc": "RECAUDACIONES A DEPOSITAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.01.02",
+      "desc": "CAJA",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.01.02.01",
+      "desc": "CAJA GUARANÍES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.01.03",
+      "desc": "FONDOS FIJOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.01.04",
+      "desc": "BANCOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.02",
+      "desc": "INVERSIONES TEMPORARIAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.01.02.01",
+      "desc": "INVERSIONES FINANCIERAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.02.02",
+      "desc": "INVERSIONES EN ENTIDADES VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.02.03",
+      "desc": "OTRAS INVERSIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.02.04",
+      "desc": "INTERESES, REGALÍAS Y OTROS RENDIMIENTOS DE INVERSIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.03",
+      "desc": "CRÉDITOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.01.03.01",
+      "desc": "DEUDORES POR VENTAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.03.02",
+      "desc": "DEUDORES POR PRÉSTAMOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.03.03",
+      "desc": "CUENTAS A COBRAR A DIRECTORES Y FUNCIONARIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.03.04",
+      "desc": "CUENTAS A COBRAR A SOCIOS O A ENTIDADES VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.03.05",
+      "desc": "CRÉDITOS POR IMPUESTOS CORRIENTES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.03.05.01",
+      "desc": "ANTICIPOS Y RETENCIONES DE IMPUESTO A LA RENTA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.03.05.02",
+      "desc": "RETENCIÓN DE IVA CRÉDITO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.03.05.03",
+      "desc": "IVA - CRÉDITO FISCAL",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.03.05.03.01",
+      "desc": "IVA CRÉDITO 10%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 6
+    },
+    {
+      "code": "01.01.03.05.03.02",
+      "desc": "IVA CRÉDITO 05%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 6
+    },
+    {
+      "code": "01.01.03.05.04",
+      "desc": "IVA - CRÉDITO FISCAL - RÉGIMEN DE TURISMO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.03.06",
+      "desc": "ANTICIPO A PROVEEDORES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.03.06.01",
+      "desc": "ANTICIPOS A PROVEEDORES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.03.06.02",
+      "desc": "ANTICIPOS A PROVEEDORES DEL EXTERIOR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.03.99",
+      "desc": "(-) PREVISIÓN PARA CRÉDITOS DE DUDOSO COBRO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04",
+      "desc": "INVENTARIOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.01.04.01",
+      "desc": "MERCADERÍAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.01.01",
+      "desc": "MERCADERÍAS GRAVADAS POR EL IVA AL 10%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.01.02",
+      "desc": "MERCADERÍAS GRAVADAS POR EL IVA AL 5%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.01.03",
+      "desc": "MERCADERÍAS EXENTAS DEL IVA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.02",
+      "desc": "MERCADERÍAS REGÍMENES ESPECIALES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.02.01",
+      "desc": "MERCADERÍAS RÉGIMEN DE TURISMO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.02.02",
+      "desc": "MERCADERÍAS ZONA FRANCA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.02.03",
+      "desc": "MERCADERÍAS RÉGIMEN DE MAQUILA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.02.04",
+      "desc": "MERCADERÍAS OTROS REGÍMENES ESPECIALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.03",
+      "desc": "PRODUCTOS TERMINADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.03.01",
+      "desc": "PRODUCTOS TERMINADOS GRAVADOS POR EL IVA AL 10%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.03.02",
+      "desc": "PRODUCTOS TERMINADOS GRAVADOS POR EL IVA AL 5%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.03.03",
+      "desc": "PRODUCTOS TERMINADOS EXENTOS DEL IVA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.01.04.04",
+      "desc": "PRODUCTOS EN PROCESO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.05",
+      "desc": "MATERIAS PRIMAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.06",
+      "desc": "MATERIALES, SUMINISTROS Y REPUESTOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.07",
+      "desc": "PRODUCTOS AGRÍCOLAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.08",
+      "desc": "PRODUCTOS FORESTALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.09",
+      "desc": "ACTIVOS BIOLÓGICOS EN PRODUCCIÓN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.10",
+      "desc": "ACTIVOS BIOLÓGICOS EN DESARROLLO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.11",
+      "desc": "IMPORTACIONES EN CURSO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.04.99",
+      "desc": "(-) PREVISIÓN POR DEVALUACIÓN DE INVENTARIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.05",
+      "desc": "GASTOS PAGADOS POR ADELANTADO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.01.05.01",
+      "desc": "ALQUILERES PAGADOS POR ADELANTADO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.05.02",
+      "desc": "SEGUROS A DEVENGAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.01.06",
+      "desc": "OTROS ACTIVOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02",
+      "desc": "ACTIVO NO CORRIENTE",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "01.02.01",
+      "desc": "CRÉDITOS A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02.01.01",
+      "desc": "DEUDORES POR VENTAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.01.02",
+      "desc": "DEUDORES POR PRÉSTAMOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.01.03",
+      "desc": "CUENTAS A COBRAR A DIRECTORES Y FUNCIONARIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.01.04",
+      "desc": "CUENTAS A COBRAR A SOCIOS O ENTIDADES VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.01.05",
+      "desc": "DEUDORES EN GESTIÓN DE COBRO – MOROSOS O SIMILARES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.01.06",
+      "desc": "ANTICIPOS A PROVEEDORES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.01.06.01",
+      "desc": "ANTICIPOS A PROVEEDORES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.02.01.06.02",
+      "desc": "ANTICIPOS A PROVEEDORES DEL EXTERIOR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "01.02.01.07",
+      "desc": "CRÉDITOS POR IMPUESTOS DIFERIDOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.01.99",
+      "desc": "(-) PREVISIÓN PARA CRÉDITOS DE DUDOSO COBRO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.02",
+      "desc": "INVENTARIOS A REALIZAR A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02.02.01",
+      "desc": "ACTIVOS BIOLÓGICOS EN PRODUCCIÓN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.02.02",
+      "desc": "ACTIVOS BIOLÓGICOS EN DESARROLLO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.02.99",
+      "desc": "(-) PREVISIÓN POR DEVALUACIÓN DE ACTIVOS BIOLÓGICOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.03",
+      "desc": "INVERSIONES A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02.03.01",
+      "desc": "INVERSIONES FINANCIERAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.03.02",
+      "desc": "INVERSIONES EN ENTIDADES VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.03.03",
+      "desc": "INVERSIONES INMOBILIARIAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.03.04",
+      "desc": "OTRAS INVERSIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.03.05",
+      "desc": "INTERESES, REGALÍAS Y OTROS RENDIMIENTOS DE INVERSIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.03.99",
+      "desc": "(-) PREVISIÓN POR DEVALUACIÓN DE INVERSIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04",
+      "desc": "PROPIEDAD, PLANTA Y EQUIPO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02.04.01",
+      "desc": "INMUEBLES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.02",
+      "desc": "RODADOS /TRANSPORTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.03",
+      "desc": "MUEBLES, ÚTILES Y ENSERES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.04",
+      "desc": "MAQUINARIAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.05",
+      "desc": "EQUIPOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.06",
+      "desc": "HERRAMIENTAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.07",
+      "desc": "BIENES FUERA DE OPERACIÓN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.08",
+      "desc": "MEJORAS EN PREDIO AJENO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.97",
+      "desc": "BIENES INCORPORADOS AL AMPARO DE LA LEY N° 60/90",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.98",
+      "desc": "BIENES EN ARRENDAMIENTO FINANCIERO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.04.99",
+      "desc": "(-) DEPRECIACIÓN ACUMULADA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.05",
+      "desc": "OTROS ACTIVOS A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02.05.01",
+      "desc": "DERECHOS FIDUCIARIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.06",
+      "desc": "CARGOS DIFERIDOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02.06.01",
+      "desc": "GASTOS DE CONSTITUCIÓN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.06.02",
+      "desc": "GASTOS DE ORGANIZACIÓN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.06.03",
+      "desc": "GASTOS DE DESARROLLO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.06.04",
+      "desc": "GASTOS DE PROYECTOS DE INVERSIÓN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.06.99",
+      "desc": "(-) AMORTIZACIÓN ACUMULADA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.07",
+      "desc": "ACTIVOS INTANGIBLES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "01.02.07.01",
+      "desc": "LICENCIAS, MARCAS Y PATENTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.07.02",
+      "desc": "FRANQUICIAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "01.02.07.99",
+      "desc": "(-) AMORTIZACIÓN ACUMULADA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02",
+      "desc": "PASIVO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "02.01",
+      "desc": "PASIVO CORRIENTE",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "02.01.01",
+      "desc": "ACREEDORES COMERCIALES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.01.01.01",
+      "desc": "PROVEEDORES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.01.02",
+      "desc": "PROVEEDORES DEL EXTERIOR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.01.03",
+      "desc": "INTERESES A PAGAR A PROVEEDORES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.01.04",
+      "desc": "OTROS ACREEDORES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.02",
+      "desc": "DEUDAS FINANCIERAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.01.02.01",
+      "desc": "PRÉSTAMOS DE BANCOS Y OTRAS ENTIDADES FINANCIERAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.02.02",
+      "desc": "PRÉSTAMOS DEL DUEÑO, SOCIOS O  ENTIDADES VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.02.03",
+      "desc": "ARRENDAMIENTOS FINANCIEROS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.02.04",
+      "desc": "OTROS PRÉSTAMOS A PAGAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.02.05",
+      "desc": "INTERESES A PAGAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.03",
+      "desc": "OTRAS CUENTAS POR PAGAR",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.01.03.01",
+      "desc": "DEUDAS FISCALES CORRIENTES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.03.01.01",
+      "desc": "IMPUESTO A LA RENTA A PAGAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "02.01.03.01.02",
+      "desc": "IVA A PAGAR",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "02.01.03.01.02.01",
+      "desc": "IVA DÉBITO 10%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 6
+    },
+    {
+      "code": "02.01.03.01.02.02",
+      "desc": "IVA DÉBITO 05%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 6
+    },
+    {
+      "code": "02.01.03.01.03",
+      "desc": "RETENCIÓN DE IVA DÉBITO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "02.01.03.02",
+      "desc": "OBLIGACIONES LABORALES Y CARGAS SOCIALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.03.03",
+      "desc": "DIVIDENDOS A PAGAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.03.04",
+      "desc": "PASIVOS FIDUCIARIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.04",
+      "desc": "PROVISIONES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.01.04.01",
+      "desc": "OBLIGACIONES POR GARANTÍAS OTORGADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.04.02",
+      "desc": "OBLIGACIONES LEGALES POR LITIGIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.04.03",
+      "desc": "PROVISIÓN PARA BENEFICIOS A EMPLEADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.05",
+      "desc": "INGRESOS DIFERIDOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.01.05.01",
+      "desc": "ANTICIPOS DE CLIENTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.05.02",
+      "desc": "SUBVENCIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.05.03",
+      "desc": "DERECHOS DE FIDELIZACIÓN DE CLIENTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.01.05.04",
+      "desc": "ALQUILERES COBRADOS POR ADELANTADO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02",
+      "desc": "PASIVO  NO CORRIENTE",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "02.02.01",
+      "desc": "ACREEDORES COMERCIALES A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.02.01.01",
+      "desc": "PROVEEDORES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.01.02",
+      "desc": "PROVEEDORES DEL EXTERIOR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.01.03",
+      "desc": "INTERESES A  PAGAR A PROVEEDORES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.01.04",
+      "desc": "OTROS ACREEDORES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.02",
+      "desc": "DEUDAS FINANCIERAS A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.02.02.01",
+      "desc": "PRÉSTAMOS DE BANCOS Y OTRAS ENTIDADES FINANCIERAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.02.02",
+      "desc": "PRÉSTAMOS DEL DUEÑO, SOCIOS O  ENTIDADES VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.02.03",
+      "desc": "ARRENDAMIENTOS FINANCIEROS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.02.04",
+      "desc": "OTROS PRÉSTAMOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.02.05",
+      "desc": "INTERESES A PAGAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.03",
+      "desc": "OTRAS CUENTAS POR PAGAR",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.02.03.01",
+      "desc": "PASIVOS POR IMPUESTOS DIFERIDOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.03.02",
+      "desc": "PASIVOS FIDUCIARIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.04",
+      "desc": "PROVISIONES PARA OBLIGACIONES A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.02.04.01",
+      "desc": "OBLIGACIONES POR GARANTÍAS OTORGADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.04.02",
+      "desc": "OBLIGACIONES LEGALES POR LITIGIOS PENDIENTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.04.03",
+      "desc": "PROVISIONES PARA BENEFICIOS A EMPLEADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.05",
+      "desc": "INGRESOS DIFERIDOS A LARGO PLAZO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "02.02.05.01",
+      "desc": "ANTICIPOS DE CLIENTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.05.02",
+      "desc": "SUBVENCIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.05.03",
+      "desc": "DERECHO DE FIDELIZACIÓN DE CLIENTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "02.02.05.04",
+      "desc": "ALQUILERES COBRADOS POR ADELANTADO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "03",
+      "desc": "PATRIMONIO NETO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "03.01",
+      "desc": "CAPITAL",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "03.01.01",
+      "desc": "CAPITAL INTEGRADO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "03.01.01.01",
+      "desc": "CAPITAL SUSCRIPTO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "03.01.01.02",
+      "desc": "(-) CAPITAL A INTEGRAR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "03.02",
+      "desc": "RESERVAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "03.02.01",
+      "desc": "RESERVA LEGAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "03.02.02",
+      "desc": "RESERVA DE REVALÚO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "03.02.02.01",
+      "desc": "RESERVA DE REVALÚO FISCAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "03.02.02.02",
+      "desc": "RESERVA DE REVALÚO TÉCNICO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "03.02.03",
+      "desc": "OTRAS RESERVAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "03.03",
+      "desc": "RESULTADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "03.03.01",
+      "desc": "RESULTADOS ACUMULADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "03.03.02",
+      "desc": "RESULTADO DEL EJERCICIO",
+      "tipo": "FORMULADO",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04",
+      "desc": "INGRESOS OPERATIVOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "04.01",
+      "desc": "VENTAS DE MERCADERÍAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.01.01",
+      "desc": "VENTAS DE MERCADERÍAS GRAVADAS POR EL IVA",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.01.01.01",
+      "desc": "VENTA DE MERCADERÍAS GRAV. 10%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.01.01.02",
+      "desc": "VENTA DE MERCADERÍAS GRAV. 05%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.01.02",
+      "desc": "VENTAS DE MERCADERÍAS EXENTAS DEL IVA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.02",
+      "desc": "VENTAS DE PRODUCTOS AGRÍCOLAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.02.01",
+      "desc": "VENTAS DE SOJA Y SUS DERIVADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.02.02",
+      "desc": "VENTAS DE MAÍZ",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.02.03",
+      "desc": "VENTAS DE TRIGO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.02.04",
+      "desc": "OTROS PRODUCTOS AGRÍCOLAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.03",
+      "desc": "VENTAS DE GANADO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.04",
+      "desc": "VENTAS DE PRODUCTOS FRUTÍCOLAS Y HORTÍCOLAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.05",
+      "desc": "VENTAS DE PRODUCTOS DE LA EXPLOTACIÓN FORESTAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.06",
+      "desc": "EXPORTACIONES DE PRODUCTOS AGRÍCOLAS EXPORTADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.06.01",
+      "desc": "EXPORTACIONES DE SOJA Y SUS DERIVADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.06.01.01",
+      "desc": "EXPORTACIONES A EMPRESAS VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.06.01.02",
+      "desc": "EXPORTACIONES A TERCEROS NO VINCULADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.06.02",
+      "desc": "EXPORTACIONES DE OTROS PRODUCTOS AGRÍCOLAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.07",
+      "desc": "EXPORTACIONES DE BIENES INDUSTRIALIZADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.07.01",
+      "desc": "EXPORTACIONES DE PRODUCTOS FARMACÉUTICOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.07.02",
+      "desc": "EXPORTACIONES DE MAQUINARIAS Y EQUIPOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.07.03",
+      "desc": "EXPORTACIONES DE OTROS PRODUCTOS INDUSTRIALIZADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.08",
+      "desc": "EXPORTACIONES DE OTROS PRODUCTOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.09",
+      "desc": "VENTAS DE SERVICIOS GRAVADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.10",
+      "desc": "VENTAS DE BIENES - REGÍMENES ESPECIALES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.10.01",
+      "desc": "VENTAS DE MERCADERIAS - REGIMEN DE TURISMO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.10.01.01",
+      "desc": "VENTAS A EXTRANJEROS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.10.01.02",
+      "desc": "VENTAS A DISTRIBUIDORES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.10.01.03",
+      "desc": "VENTAS A CLIENTES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.10.02",
+      "desc": "VENTAS DE MERCADERÍAS - ZONA FRANCA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.10.03",
+      "desc": "VENTAS POR RÉGIMEN DE MAQUILA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.10.04",
+      "desc": "VENTAS BAJO OTROS REGÍMENES ESPECIALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.11",
+      "desc": "OTRAS VENTAS EXENTAS DEL IVA",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.11.01",
+      "desc": "APORTES RECIBIDOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.11.02",
+      "desc": "DONACIONES RECIBIDAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.11.03",
+      "desc": "DIEZMOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.11.04",
+      "desc": "CUOTAS COBRADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.11.05",
+      "desc": "MATRÍCULAS COBRADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.11.06",
+      "desc": "DERECHO DE EXAMEN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.12",
+      "desc": "VENTAS DE BIENES INDUSTRIALIZADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.13",
+      "desc": "SERVICIOS DE FLETES INTERNACIONAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.98",
+      "desc": "(-) DESCUENTOS CONCEDIDOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.99",
+      "desc": "(-) DEVOLUCIONES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "04.99.01",
+      "desc": "DEVOLUCIÓN DE MERCADERÍAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.99.01.01",
+      "desc": "DEVOLUCIÓN DE MERCADERÍAS GRAVADAS POR EL IVA",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.99.01.01.01",
+      "desc": "DEVOLUCIÓN DE MERCADERÍAS GRAV. 10%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "04.99.01.01.02",
+      "desc": "DEVOLUCIÓN DE MERCADERÍAS GRAV. 05%",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 5
+    },
+    {
+      "code": "04.99.01.02",
+      "desc": "DEVOLUCIÓN DE MERCADERÍAS EXENTAS DEL IVA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "04.99.02",
+      "desc": "NOTA DE CRÉDITO POR SERVICIOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.99.03",
+      "desc": "DEVOLUCIÓN DE BIENES INDUSTRIALIZADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "04.99.04",
+      "desc": "NOTA DE CRÉDITO POR FLETES INTERNACIONALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05",
+      "desc": "COSTOS OPERATIVOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "05.01",
+      "desc": "COSTO DE MERCADERÍAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.01.01",
+      "desc": "COSTO DE MERCADERÍAS GRAVADAS POR EL IVA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.01.02",
+      "desc": "COSTO DE MERCADERÍAS EXENTAS DEL IVA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.02",
+      "desc": "COSTO DE PRODUCTOS AGRÍCOLAS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.02.01",
+      "desc": "COSTO DE VENTAS DE SOJA Y SUS DERIVADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.02.02",
+      "desc": "COSTO DE VENTAS DE MAÍZ",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.02.03",
+      "desc": "COSTO DE VENTAS DE TRIGO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.02.04",
+      "desc": "COSTO DE VENTAS DE OTROS PRODUCTOS AGRÍCOLAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.03",
+      "desc": "COSTO DE VENTAS DE GANADO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.04",
+      "desc": "COSTO DE VENTAS DE PRODUCTOS FRUTÍCOLAS Y HORTÍCOLAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.05",
+      "desc": "COSTO DE VENTAS DE PRODUCTOS DE LA EXPLOTACIÓN FORESTAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.06",
+      "desc": "COSTO DE PRODUCTOS AGRÍCOLAS EXPORTADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.06.01",
+      "desc": "COSTO  DE SOJA Y SUS DERIVADOS EXPORTADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.06.01.01",
+      "desc": "COSTO DE EXPORTACIONES A EMPRESAS VINCULADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "05.06.01.02",
+      "desc": "COSTO DE EXPORTACIONES A TERCEROS NO VINCULADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "05.06.02",
+      "desc": "COSTO DE OTROS PRODUCTOS AGRÍCOLAS EXPORTADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.07",
+      "desc": "COSTO DE BIENES INDUSTRIALIZADOS EXPORTADOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.07.01",
+      "desc": "COSTO DE PRODUCTOS FARMACEÚTICOS EXPORTADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.07.02",
+      "desc": "COSTO DE MAQUINARIAS Y EQUIPOS EXPORTADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.07.03",
+      "desc": "COSTO DE OTROS PRODUCTOS INDUSTRIALIZADOS EXPORTADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.08",
+      "desc": "COSTO DE OTROS PRODUCTOS EXPORTADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.09",
+      "desc": "COSTO DE SERVICIOS GRAVADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.10",
+      "desc": "COSTO DE VENTAS DE BIENES - REGÍMENES ESPECIALES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "05.10.01",
+      "desc": "COSTO DE VENTAS DE MERCADERÍAS - RÉGIMEN DE TURISMO",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.10.01.01",
+      "desc": "COSTO DE VENTAS A EXTRANJEROS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "05.10.01.02",
+      "desc": "COSTO DE VENTAS A DISTRIBUIDORES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "05.10.01.03",
+      "desc": "COSTO DE VENTAS A CLIENTES LOCALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 4
+    },
+    {
+      "code": "05.10.02",
+      "desc": "COSTO DE VENTAS DE MERCADERÍAS - ZONA FRANCA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.10.03",
+      "desc": "COSTO DE VENTAS POR RÉGIMEN DE MAQUILA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.10.04",
+      "desc": "COSTO DE VENTAS BAJO OTROS REGÍMENES ESPECIALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "05.11",
+      "desc": "COSTO DE VENTAS EXENTAS DEL IVA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "06",
+      "desc": "GANANCIAS (O PÉRDIDAS) BRUTAS EN VENTAS",
+      "tipo": "FORMULADO",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "07",
+      "desc": "INGRESOS POR ACTIVOS BIOLÓGICOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "07.01",
+      "desc": "INGRESOS POR PRODUCCIÓN Y/O TENENCIA DE ACTIVOS BIOLÓGICOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "07.01.01",
+      "desc": "INGRESOS POR PRODUCCIÓN Y/O TENENCIA DE BIENES DEL SECTOR AGRÍCOLA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "07.01.02",
+      "desc": "INGRESOS POR PRODUCCIÓN Y/O TENENCIA DE GANADO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "07.01.03",
+      "desc": "INGRESOS POR PRODUCCIÓN Y/O TENENCIA DE BIENES DE LA ACTIVIDAD FORESTAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "07.02",
+      "desc": "(-) COSTO DE PRODUCCIÓN Y/O TENENCIA DE ACTIVOS BIOLÓGICOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "07.02.01",
+      "desc": "(-) COSTO DE PRODUCCIÓN Y/O TENENCIA DE BIENES DEL SECTOR AGRÍCOLA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "07.02.02",
+      "desc": "(-) COSTO DE PRODUCCIÓN Y/O TENENCIA DE GANADO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "07.02.03",
+      "desc": "(-) COSTO DE PRODUCCIÓN Y/O TENENCIA DE BIENES DE LA ACTIVIDAD FORESTAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "07.02.04",
+      "desc": "(-) MERMAS Y MORTANDAD",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "08",
+      "desc": "OTROS INGRESOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "08.01",
+      "desc": "INTERESES GANADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "08.02",
+      "desc": "COMISIONES COBRADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "08.03",
+      "desc": "DESCUENTOS OBTENIDOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "08.04",
+      "desc": "SUBVENCIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "08.05",
+      "desc": "GANANCIAS POR DIFERENCIA DE CAMBIO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "08.06",
+      "desc": "GANANCIAS POR REDONDEO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "09",
+      "desc": "GANANCIAS (O PÉRDIDAS) BRUTAS TOTALES",
+      "tipo": "FORMULADO",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "10",
+      "desc": "GASTOS DE VENTAS O COMERCIALIZACIÓN",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "10.01",
+      "desc": "SUELDOS Y OTRAS REMUNERACIONES AL PERSONAL",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "10.01.01",
+      "desc": "SUELDOS Y JORNALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "10.01.02",
+      "desc": "APORTE PATRONAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "10.01.03",
+      "desc": "OTROS BENEFICIOS AL PERSONAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "10.02",
+      "desc": "COMISIONES PAGADAS SOBRE VENTAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "10.03",
+      "desc": "VIÁTICOS A VENDEDORES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "10.04",
+      "desc": "PUBLICIDAD Y PROPAGANDA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "10.05",
+      "desc": "FLETES PAGADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "10.99",
+      "desc": "OTROS GASTOS DE VENTAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11",
+      "desc": "GASTOS DE ADMINISTRACIÓN",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "11.01",
+      "desc": "SUELDOS Y OTRAS REMUNERACIONES AL PERSONAL",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.01.01",
+      "desc": "SUELDOS Y JORNALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "11.01.02",
+      "desc": "APORTE PATRONAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "11.01.03",
+      "desc": "OTROS BENEFICIOS AL PERSONAL",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "11.02",
+      "desc": "REMUNERACIÓN PERSONAL SUPERIOR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.03",
+      "desc": "GASTOS DE REPRESENTACIÓN",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.04",
+      "desc": "HONORARIOS PROFESIONALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.05",
+      "desc": "ALQUILERES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.06",
+      "desc": "AGUA, LUZ, TELÉFONO E INTERNET",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.07",
+      "desc": "MOVILIDAD",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.08",
+      "desc": "COMBUSTIBLES Y LUBRICANTES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.09",
+      "desc": "REPARACIONES Y MANTENIMIENTOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.10",
+      "desc": "SEGUROS PAGADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.11",
+      "desc": "ÚTILES DE OFICINA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.12",
+      "desc": "GASTOS PAGADOS EN EL EXTERIOR",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.13",
+      "desc": "JUICIOS Y GASTOS JUDICIALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.14",
+      "desc": "GASTOS DE COBRANZAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.15",
+      "desc": "DONACIONES Y CONTRIBUCIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.16",
+      "desc": "COMISIONES Y GASTOS BANCARIOS OPERACIONALES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.17",
+      "desc": "IMPUESTOS, PATENTES, TASAS Y OTRAS CONTRIBUCIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "11.18",
+      "desc": "MULTAS Y SANCIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "12",
+      "desc": "GANANCIAS (O PÉRDIDAS) ANTES DE GASTOS FINANCIEROS",
+      "tipo": "FORMULADO",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "13",
+      "desc": "GASTOS BANCARIOS Y FINANCIEROS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "13.01",
+      "desc": "INTERESES PAGADOS A ENTIDADES BANCARIAS Y FINANCIERAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "13.02",
+      "desc": "OTROS INTERESES PAGADOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "13.03",
+      "desc": "COMISIONES Y GASTOS BANCARIOS SOBRE OPERACIONES CREDITICIAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "13.04",
+      "desc": "PÉRDIDAS POR DIFERENCIA DE CAMBIO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "13.05",
+      "desc": "PÉRDIDAS POR REDONDEO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "14",
+      "desc": "PREVISIONES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "14.01",
+      "desc": "DESAFECTACIÓN DE PREVISIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "14.02",
+      "desc": "(-) CONSTITUCIÓN DE PREVISIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "15",
+      "desc": "DEPRECIACIONES Y AMORTIZACIONES DE ACTIVOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "15.01",
+      "desc": "DEPRECIACIONES DEL EJERCICIO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "15.02",
+      "desc": "AMORTIZACIONES DEL EJERCICIO",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "15.03",
+      "desc": "GASTOS NO DEDUCIBLES",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "15.03.01",
+      "desc": "GASTOS VARIOS (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "15.03.02",
+      "desc": "COMBUSTIBLES (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "15.03.03",
+      "desc": "REMUNERACION PERSONAL SUPERIOR (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "15.03.04",
+      "desc": "HONORARIOS (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "15.03.05",
+      "desc": "MULTAS (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "15.03.06",
+      "desc": "SUELDOS (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "15.03.07",
+      "desc": "RETENCION 2051/03 (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "15.03.08",
+      "desc": "RESERVA LEGAL (GND)",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 3
+    },
+    {
+      "code": "16",
+      "desc": "GANANCIAS (O PÉRDIDAS) OPERATIVAS",
+      "tipo": "FORMULADO",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "17",
+      "desc": "OTROS RESULTADOS NO OPERATIVOS",
+      "tipo": "MAYORIZADOR",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "17.01",
+      "desc": "UTILIDAD/PÉRDIDA EN VENTA DE ACTIVOS FIJOS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "17.02",
+      "desc": "UTILIDAD/PÉRDIDA EN VENTA DE INVERSIONES",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "17.03",
+      "desc": "CUENTAS INCOBRABLES RECUPERADAS",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 2
+    },
+    {
+      "code": "18",
+      "desc": "GANANCIAS (O PÉRDIDAS ) ANTES DEL IMPUESTO A LA RENTA",
+      "tipo": "FORMULADO",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "19",
+      "desc": "IMPUESTO A LA RENTA",
+      "tipo": "IMPUTABLE",
+      "equiv": null,
+      "level": 1
+    },
+    {
+      "code": "20",
+      "desc": "GANANCIAS/PÉRDIDAS NETAS DEL EJERCICIO",
+      "tipo": "FORMULADO",
+      "equiv": null,
+      "level": 1
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+import { cookies } from "next/headers";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/db";
+import type { User, UserKind } from "@prisma/client";
+
+const COOKIE = "summa_session";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function secret() {
+  return process.env.SUMMA_SESSION_SECRET || "dev-summa-session-secret-change-in-production-32b";
+}
+
+export function hashPassword(password: string) {
+  return bcrypt.hash(password, 10);
+}
+
+export function verifyPassword(password: string, hash: string) {
+  return bcrypt.compare(password, hash);
+}
+
+export function signToken(value: string) {
+  return createHmac("sha256", secret()).update(value).digest("hex");
+}
+
+export async function createSession(userId: string) {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 14 * DAY_MS);
+  await prisma.session.create({ data: { token, userId, expiresAt } });
+  const jar = await cookies();
+  jar.set(COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: expiresAt,
+  });
+  return token;
+}
+
+export async function destroySession() {
+  const jar = await cookies();
+  const token = jar.get(COOKIE)?.value;
+  if (token) {
+    await prisma.session.deleteMany({ where: { token } });
+    jar.delete(COOKIE);
+  }
+}
+
+export type SessionUser = User & {
+  subscription: {
+    id: string;
+    status: string;
+    trialEndsAt: Date | null;
+    plan: { code: string; name: string; maxCompanies: number; maxUsers: number };
+  };
+};
+
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const jar = await cookies();
+  const token = jar.get(COOKIE)?.value;
+  if (!token) return null;
+  const session = await prisma.session.findUnique({
+    where: { token },
+    include: {
+      user: {
+        include: {
+          subscription: { include: { plan: true } },
+        },
+      },
+    },
+  });
+  if (!session || session.expiresAt < new Date() || !session.user.active) return null;
+  if (!session.user.emailConfirmedAt) return null;
+  return session.user as SessionUser;
+}
+
+export function isSubscriber(user: { kind: UserKind }) {
+  return user.kind === "SUBSCRIBER";
+}
+
+export function safeEqual(a: string, b: string) {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  if (ba.length !== bb.length) return false;
+  return timingSafeEqual(ba, bb);
+}

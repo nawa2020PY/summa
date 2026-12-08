@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+import { Fraunces, Manrope } from "next/font/google";
+import { Toaster } from "@/components/ui/sonner";
+import "./globals.css";
+
+const display = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-display",
+});
+
+const sans = Manrope({
+  subsets: ["latin"],
+  variable: "--font-sans",
+});
+
+export const metadata: Metadata = {
+  title: "SUMMA — Contabilidad Paraguay",
+  description: "Sistema contable paraguayo por suscripción",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="es" className={`${display.variable} ${sans.variable} h-full`}>
+      <body className="min-h-full font-sans antialiased">{children}<Toaster /></body>
+    </html>
+  );
+}

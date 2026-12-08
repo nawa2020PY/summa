@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+pos-nawa.env
+.env
+*.zip
+.pytest_cache/
