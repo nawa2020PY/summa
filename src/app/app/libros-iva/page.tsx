@@ -369,7 +369,14 @@ function LibrosWorkspace() {
         ]}
         rows={rows.map((r) => [
           new Date(r.date).toLocaleDateString("es-PY"),
-          r.kind,
+          (
+            {
+              PURCHASE: "Compra",
+              SALE: "Venta",
+              PURCHASE_CREDIT_NOTE: "NC compra",
+              SALE_CREDIT_NOTE: "NC venta",
+            } as Record<string, string>
+          )[r.kind] || r.kind,
           r.timbrado || "—",
           r.number || "—",
           r.document || "—",

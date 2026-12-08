@@ -1,14 +1,11 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { AppShell } from "@/components/summa/app-shell";
 
-export default async function ProtectedLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+async function ProtectedShell({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
   if (!user) redirect("/ingresar");
 
@@ -34,5 +31,23 @@ export default async function ProtectedLayout({
     >
       {children}
     </AppShell>
+  );
+}
+
+export default function ProtectedLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[oklch(0.14_0.02_250)] text-white/60">
+          Cargando SUMMA…
+        </div>
+      }
+    >
+      <ProtectedShell>{children}</ProtectedShell>
+    </Suspense>
   );
 }

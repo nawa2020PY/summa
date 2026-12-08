@@ -110,23 +110,28 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  return <WindowCtx.Provider value={value}>{children}</WindowCtx.Provider>;
+}
+
+export function WindowLayer() {
+  const { windows, focusWindow, minimizeWindow, toggleMaximize, closeWindow, restoreWindow } =
+    useWindowManager();
   const visible = windows.filter((w) => !w.minimized);
   const docked = windows.filter((w) => w.minimized);
 
   return (
-    <WindowCtx.Provider value={value}>
-      {children}
+    <>
       <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
-        {visible.map((w) => {
-          const z = 40 + order.indexOf(w.id);
+        {visible.map((w, idx) => {
+          const z = 40 + idx;
           return (
             <div
               key={w.id}
               className={cn(
                 "pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[oklch(0.18_0.02_250)] shadow-2xl shadow-black/40",
                 w.maximized
-                  ? "inset-3"
-                  : "left-[8%] top-[8%] h-[78%] w-[78%]",
+                  ? "inset-3 bottom-14"
+                  : "left-[6%] top-[6%] h-[72%] w-[88%]",
               )}
               style={{ zIndex: z }}
               onMouseDown={() => focusWindow(w.id)}
@@ -181,6 +186,6 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
           ))}
         </div>
       )}
-    </WindowCtx.Provider>
+    </>
   );
 }

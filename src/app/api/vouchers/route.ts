@@ -104,7 +104,16 @@ export async function POST(request: NextRequest) {
         companyId: company.id,
         voucherId: voucher.id,
         date: new Date(body.data.date),
-        memo: `${body.data.kind} ${body.data.number || ""}`.trim(),
+        memo: `${
+          (
+            {
+              PURCHASE: "Compra",
+              SALE: "Venta",
+              PURCHASE_CREDIT_NOTE: "NC compra",
+              SALE_CREDIT_NOTE: "NC venta",
+            } as Record<string, string>
+          )[body.data.kind] || body.data.kind
+        } ${body.data.number || ""}`.trim(),
         status: post ? "POSTED" : "DRAFT",
         number,
         authorId: user.id,

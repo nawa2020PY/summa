@@ -11,7 +11,7 @@ import {
   NotebookPen,
   Users,
 } from "lucide-react";
-import { WindowManagerProvider } from "@/components/summa/window-manager";
+import { WindowLayer, WindowManagerProvider } from "@/components/summa/window-manager";
 import { cn } from "@/lib/utils";
 
 const nav = [
@@ -49,7 +49,7 @@ export function AppShell({
     <WindowManagerProvider>
       <div className="relative flex min-h-screen overflow-hidden bg-[oklch(0.14_0.02_250)] text-white">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,oklch(0.35_0.08_210_/0.35),transparent_55%),radial-gradient(ellipse_at_bottom_right,oklch(0.28_0.06_40_/0.25),transparent_50%)]" />
-        <aside className="relative z-10 flex w-60 shrink-0 flex-col border-r border-white/10 bg-black/20 backdrop-blur-xl">
+        <aside className="relative z-50 flex w-60 shrink-0 flex-col border-r border-white/10 bg-black/20 backdrop-blur-xl">
           <div className="border-b border-white/10 px-5 py-5">
             <div className="font-[family-name:var(--font-display)] text-2xl tracking-tight">
               SUMMA
@@ -99,7 +99,10 @@ export function AppShell({
           </div>
         </aside>
         <main className="relative z-10 min-w-0 flex-1">
-          <div className="relative h-screen overflow-hidden p-0">{children}</div>
+          <div className="relative h-screen overflow-hidden">
+            {children}
+            <WindowLayer />
+          </div>
         </main>
       </div>
     </WindowManagerProvider>

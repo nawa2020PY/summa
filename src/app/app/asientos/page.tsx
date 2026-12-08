@@ -312,7 +312,11 @@ function AsientosWorkspace() {
         </button>,
         new Date(j.date).toLocaleDateString("es-PY"),
         j.memo || "—",
-        j.status,
+        j.status === "POSTED"
+          ? "Contabilizado"
+          : j.status === "DRAFT"
+            ? "Borrador"
+            : j.status,
         formatPyg(debit),
       ];
     });

@@ -9,8 +9,8 @@ import { Label } from "@/components/ui/label";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("demo@summa.py");
-  const [password, setPassword] = useState("SummaDemo123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -38,6 +38,7 @@ export default function LoginPage() {
       <form
         onSubmit={onSubmit}
         className="w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur"
+        autoComplete="on"
       >
         <div className="mb-6 font-[family-name:var(--font-display)] text-3xl">SUMMA</div>
         <h1 className="mb-6 text-xl font-semibold">Ingresar</h1>
