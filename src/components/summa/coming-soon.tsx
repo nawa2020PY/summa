@@ -22,7 +22,7 @@ export function ComingSoonPage({
       title,
       kind: "list",
       content: (
-        <RecordsChrome title={title}>
+        <RecordsChrome title={title} paginated={false}>
           <div className="rounded-xl border border-dashed border-black/15 bg-white p-8 text-sm text-black/55">
             {detail ||
               "Pantalla prevista en el menú de Movimientos. Se habilitará en el próximo avance funcional."}

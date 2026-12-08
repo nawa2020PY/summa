@@ -1,10 +1,156 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Filter, Trash2 } from "lucide-react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Eye,
+  Filter,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+
+export const PAGE_SIZE_OPTIONS = [15, 30, 50, 100] as const;
+export type PageSize = (typeof PAGE_SIZE_OPTIONS)[number];
+
+type PaginationCtx = {
+  enabled: boolean;
+  page: number;
+  setPage: (page: number) => void;
+  pageSize: PageSize;
+  setPageSize: (size: PageSize) => void;
+  total: number;
+  reportTotal: (total: number) => void;
+};
+
+const RecordsPaginationContext = createContext<PaginationCtx | null>(null);
+
+function useRecordsPagination() {
+  const ctx = useContext(RecordsPaginationContext);
+  if (!ctx) {
+    return {
+      enabled: false,
+      page: 1,
+      setPage: () => undefined,
+      pageSize: 15 as PageSize,
+      setPageSize: () => undefined,
+      total: 0,
+      reportTotal: () => undefined,
+    };
+  }
+  return ctx;
+}
+
+function pageWindow(page: number, pageCount: number) {
+  if (pageCount <= 5) {
+    return Array.from({ length: pageCount }, (_, i) => i + 1);
+  }
+  const start = Math.max(1, Math.min(page - 1, pageCount - 4));
+  return Array.from({ length: 5 }, (_, i) => start + i).filter((p) => p <= pageCount);
+}
+
+function PaginationControls() {
+  const { enabled, page, setPage, pageSize, setPageSize, total } = useRecordsPagination();
+  if (!enabled) return null;
+
+  const pageCount = Math.max(1, Math.ceil(total / pageSize) || 1);
+  const safePage = Math.min(page, pageCount);
+  const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const to = Math.min(safePage * pageSize, total);
+  const pages = pageWindow(safePage, pageCount);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12px] text-[oklch(0.35_0.03_250)]">
+      <label className="flex items-center gap-1.5 whitespace-nowrap">
+        <span className="text-black/45">Por página</span>
+        <select
+          className="h-8 rounded-md border border-black/10 bg-white px-1.5 text-[12px] outline-none focus:border-teal-600"
+          value={pageSize}
+          onChange={(e) => setPageSize(Number(e.target.value) as PageSize)}
+        >
+          {PAGE_SIZE_OPTIONS.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <span className="whitespace-nowrap text-black/55">
+        Mostrando {from} a {to} de {total} registros
+      </span>
+
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          className="rounded p-1 hover:bg-black/5 disabled:opacity-30"
+          disabled={safePage <= 1}
+          onClick={() => setPage(1)}
+          title="Primera"
+        >
+          <ChevronsLeft className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          className="rounded p-1 hover:bg-black/5 disabled:opacity-30"
+          disabled={safePage <= 1}
+          onClick={() => setPage(safePage - 1)}
+          title="Anterior"
+        >
+          <ChevronLeft className="size-3.5" />
+        </button>
+        {pages.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => setPage(p)}
+            className={cn(
+              "min-w-7 rounded px-1.5 py-0.5 font-medium",
+              p === safePage
+                ? "bg-[oklch(0.32_0.05_230)] text-white"
+                : "text-[oklch(0.35_0.03_250)] hover:bg-black/5",
+            )}
+          >
+            {p}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="rounded p-1 hover:bg-black/5 disabled:opacity-30"
+          disabled={safePage >= pageCount}
+          onClick={() => setPage(safePage + 1)}
+          title="Siguiente"
+        >
+          <ChevronRight className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          className="rounded p-1 hover:bg-black/5 disabled:opacity-30"
+          disabled={safePage >= pageCount}
+          onClick={() => setPage(pageCount)}
+          title="Última"
+        >
+          <ChevronsRight className="size-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function RecordsChrome({
   title,
@@ -14,40 +160,80 @@ export function RecordsChrome({
   newLabel = "+ Nuevo",
   onDeleteSelected,
   deleteDisabled,
+  paginated = true,
 }: {
   title: string;
-  toolbar?: React.ReactNode;
-  children: React.ReactNode;
+  toolbar?: ReactNode;
+  children: ReactNode;
   onNew?: () => void;
   newLabel?: string;
   onDeleteSelected?: () => void;
   deleteDisabled?: boolean;
+  /** Activa paginación en la barra (por defecto sí). */
+  paginated?: boolean;
 }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(15);
+  const [total, setTotal] = useState(0);
+
+  const reportTotal = useCallback((next: number) => {
+    setTotal(next);
+  }, []);
+
+  const setPageSizeAndReset = useCallback((size: PageSize) => {
+    setPageSize(size);
+    setPage(1);
+  }, []);
+
+  useEffect(() => {
+    const pageCount = Math.max(1, Math.ceil(total / pageSize) || 1);
+    if (page > pageCount) setPage(pageCount);
+  }, [total, pageSize, page]);
+
+  const ctx = useMemo<PaginationCtx>(
+    () => ({
+      enabled: paginated,
+      page,
+      setPage,
+      pageSize,
+      setPageSize: setPageSizeAndReset,
+      total,
+      reportTotal,
+    }),
+    [paginated, page, pageSize, total, reportTotal, setPageSizeAndReset],
+  );
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-black/5 bg-white/80 px-4 py-3 backdrop-blur">
-        <h2 className="mr-auto font-[family-name:var(--font-display)] text-xl text-[oklch(0.22_0.03_250)]">
-          {title}
-        </h2>
-        {toolbar}
-        {onNew && (
-          <Button onClick={onNew} className="bg-teal-700 text-white hover:bg-teal-600">
-            {newLabel}
-          </Button>
-        )}
-        {onDeleteSelected && (
-          <Button
-            variant="outline"
-            disabled={deleteDisabled}
-            onClick={onDeleteSelected}
-            className="border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-          >
-            Eliminar
-          </Button>
-        )}
+    <RecordsPaginationContext.Provider value={ctx}>
+      <div className="flex h-full flex-col">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-black/5 bg-white/80 px-4 py-2 backdrop-blur">
+          <h2 className="mr-auto font-[family-name:var(--font-display)] text-lg text-[oklch(0.22_0.03_250)]">
+            {title}
+          </h2>
+          {toolbar}
+          {paginated && <PaginationControls />}
+          {onNew && (
+            <Button
+              onClick={onNew}
+              className="h-8 bg-teal-700 px-3 text-sm text-white hover:bg-teal-600"
+            >
+              {newLabel}
+            </Button>
+          )}
+          {onDeleteSelected && (
+            <Button
+              variant="outline"
+              disabled={deleteDisabled}
+              onClick={onDeleteSelected}
+              className="h-8 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+            >
+              Eliminar
+            </Button>
+          )}
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
-    </div>
+    </RecordsPaginationContext.Provider>
   );
 }
 
@@ -57,10 +243,30 @@ export type ColumnDef<T> = {
   sortable?: boolean;
   filterable?: boolean;
   className?: string;
-  cell: (row: T) => React.ReactNode;
+  cell: (row: T) => ReactNode;
   sortValue?: (row: T) => string | number;
   filterValue?: (row: T) => string;
 };
+
+function usePagedRows<T>(rows: T[]) {
+  const { enabled, page, pageSize, reportTotal, setPage } = useRecordsPagination();
+  const total = rows.length;
+
+  useEffect(() => {
+    reportTotal(total);
+  }, [total, reportTotal]);
+
+  // Si cambia el universo de filas (búsqueda/filtro), volver a la primera página.
+  useEffect(() => {
+    setPage(1);
+  }, [total, setPage]);
+
+  return useMemo(() => {
+    if (!enabled) return rows;
+    const start = (page - 1) * pageSize;
+    return rows.slice(start, start + pageSize);
+  }, [enabled, rows, page, pageSize]);
+}
 
 export function RecordsTable<T extends { id: string }>({
   columns,
@@ -102,6 +308,8 @@ export function RecordsTable<T extends { id: string }>({
     }
     return data;
   }, [rows, filters, sortKey, sortDir, columns]);
+
+  const paged = usePagedRows(filtered);
 
   function toggleSort(key: string) {
     if (sortKey !== key) {
@@ -174,7 +382,7 @@ export function RecordsTable<T extends { id: string }>({
           </tr>
         </thead>
         <tbody>
-          {filtered.length === 0 ? (
+          {paged.length === 0 ? (
             <tr>
               <td
                 colSpan={columns.length + 1}
@@ -184,7 +392,7 @@ export function RecordsTable<T extends { id: string }>({
               </td>
             </tr>
           ) : (
-            filtered.map((row, i) => (
+            paged.map((row, i) => (
               <tr
                 key={row.id}
                 className={cn(
@@ -241,8 +449,10 @@ export function DataTable({
   rows,
 }: {
   headers: string[];
-  rows: React.ReactNode[][];
+  rows: ReactNode[][];
 }) {
+  const paged = usePagedRows(rows);
+
   return (
     <div className="overflow-hidden rounded-xl border border-black/8 bg-white shadow-sm">
       <table className="w-full text-left text-[12px] leading-tight">
@@ -256,14 +466,14 @@ export function DataTable({
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 ? (
+          {paged.length === 0 ? (
             <tr>
               <td colSpan={headers.length} className="px-2 py-6 text-center text-black/40">
                 Sin datos
               </td>
             </tr>
           ) : (
-            rows.map((row, i) => (
+            paged.map((row, i) => (
               <tr
                 key={i}
                 className={cn(
@@ -290,7 +500,7 @@ export function FilterInput(props: React.ComponentProps<typeof Input>) {
     <Input
       {...props}
       className={cn(
-        "h-9 max-w-xs border-black/10 bg-white text-[oklch(0.25_0.02_250)]",
+        "h-8 max-w-xs border-black/10 bg-white text-[12px] text-[oklch(0.25_0.02_250)]",
         props.className,
       )}
     />
