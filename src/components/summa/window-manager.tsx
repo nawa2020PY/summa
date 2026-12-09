@@ -11,10 +11,13 @@ import {
 import { Minus, Square, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Ancho máximo (px) de ventanas de alta/edición (`kind: "form"`). Ajustable aquí. */
+/** Ancho mínimo / máximo (px) de ventanas de alta/edición (`kind: "form"`). */
+export const FORM_WINDOW_MIN_WIDTH_PX = 720;
 export const FORM_WINDOW_MAX_WIDTH_PX = 1120;
+/** Altura estable de formularios (porcentaje del escritorio). */
+export const FORM_WINDOW_HEIGHT = "84%";
 
-/** Evento: abrir lista de registros → esconder menú del sistema. */
+/** Evento: al abrir listado o ventana → esconder menú del sistema. */
 export const HIDE_SYSTEM_MENU_EVENT = "summa:hide-system-menu";
 
 export type SummaWindow = {
@@ -45,12 +48,12 @@ export function useWindowManager() {
 }
 
 function defaultMaximized(kind: SummaWindow["kind"]) {
-  // Listas siempre maximizadas; alta/edición siempre normal.
+  // Listas siempre maximizadas; alta/edición y reportes en normal.
   return kind === "list";
 }
 
-function requestHideSystemMenu(kind: SummaWindow["kind"]) {
-  if (kind !== "list" || typeof window === "undefined") return;
+function requestHideSystemMenu() {
+  if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(HIDE_SYSTEM_MENU_EVENT));
 }
 
@@ -77,7 +80,8 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
         return [...prev, { ...w, minimized: false, maximized }];
       });
       focusWindow(w.id);
-      requestHideSystemMenu(w.kind);
+      // E2: al abrir listado o cualquier ventana, ocultar menú.
+      requestHideSystemMenu();
     },
     [focusWindow],
   );
@@ -95,18 +99,17 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
 
   const restoreWindow = useCallback(
     (id: string) => {
-      setWindows((prev) => {
-        const win = prev.find((x) => x.id === id);
-        if (win) queueMicrotask(() => requestHideSystemMenu(win.kind));
-        return prev.map((x) => {
+      setWindows((prev) =>
+        prev.map((x) => {
           if (x.id !== id) return x;
           return {
             ...x,
             minimized: false,
+            // E3/E4: listas → maximizadas; forms → normal (mismo tamaño vía CSS).
             maximized: defaultMaximized(x.kind),
           };
-        });
-      });
+        }),
+      );
       focusWindow(id);
     },
     [focusWindow],
@@ -116,7 +119,6 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
     setWindows((prev) =>
       prev.map((x) => {
         if (x.id !== id) return x;
-        // Alta/edición: no permiten maximizar.
         if (x.kind === "form") return { ...x, maximized: false };
         return { ...x, maximized: !x.maximized };
       }),
@@ -147,6 +149,19 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
   return <WindowCtx.Provider value={value}>{children}</WindowCtx.Provider>;
 }
 
+function formWindowStyle(z: number): React.CSSProperties {
+  // Centrada, altura estable; ancho acotado al contenido de formularios (min–max).
+  return {
+    zIndex: z,
+    left: "50%",
+    top: "4%",
+    height: FORM_WINDOW_HEIGHT,
+    width: `min(92vw, ${FORM_WINDOW_MAX_WIDTH_PX}px)`,
+    minWidth: `min(92vw, ${FORM_WINDOW_MIN_WIDTH_PX}px)`,
+    maxWidth: `min(92vw, ${FORM_WINDOW_MAX_WIDTH_PX}px)`,
+  };
+}
+
 export function WindowLayer() {
   const { windows, focusWindow, minimizeWindow, toggleMaximize, closeWindow, restoreWindow } =
     useWindowManager();
@@ -175,19 +190,16 @@ export function WindowLayer() {
                 w.maximized
                   ? "inset-0 rounded-none"
                   : isForm
-                    ? "top-[4%] h-[84%] -translate-x-1/2 rounded-xl"
+                    ? "-translate-x-1/2 rounded-xl"
                     : "left-[4%] top-[4%] h-[84%] w-[92%] rounded-xl",
               )}
-              style={{
-                zIndex: z,
-                ...(w.maximized || !isForm
-                  ? {}
-                  : {
-                      left: "50%",
-                      width: `min(92vw, ${FORM_WINDOW_MAX_WIDTH_PX}px)`,
-                      maxWidth: FORM_WINDOW_MAX_WIDTH_PX,
-                    }),
-              }}
+              style={
+                w.maximized
+                  ? { zIndex: z }
+                  : isForm
+                    ? formWindowStyle(z)
+                    : { zIndex: z }
+              }
               onMouseDown={() => focusWindow(w.id)}
             >
               <div className="flex shrink-0 items-center gap-1 border-b border-white/10 bg-[oklch(0.22_0.03_250)] px-3 py-1.5">
@@ -221,7 +233,7 @@ export function WindowLayer() {
                   <X className="size-3.5" />
                 </button>
               </div>
-              <div className="min-h-0 flex-1 overflow-hidden bg-[oklch(0.985_0.005_95)] text-[oklch(0.22_0.02_250)]">
+              <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[oklch(0.985_0.005_95)] text-[oklch(0.22_0.02_250)]">
                 {w.content}
               </div>
             </div>
