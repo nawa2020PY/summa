@@ -55,7 +55,7 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
             x.id === w.id ? { ...x, ...w, minimized: false } : x,
           );
         }
-        return [...prev, { ...w, minimized: false, maximized: true }];
+        return [...prev, { ...w, minimized: false, maximized: false }];
       });
       focusWindow(w.id);
     },
