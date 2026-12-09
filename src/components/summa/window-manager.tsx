@@ -11,6 +11,9 @@ import {
 import { Minus, Square, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/** Ancho máximo (px) de ventanas de alta/edición (`kind: "form"`). Ajustable aquí. */
+export const FORM_WINDOW_MAX_WIDTH_PX = 1120;
+
 export type SummaWindow = {
   id: string;
   title: string;
@@ -131,6 +134,7 @@ export function WindowLayer() {
       >
         {visible.map((w, idx) => {
           const z = 40 + idx;
+          const isForm = w.kind === "form";
           return (
             <div
               key={w.id}
@@ -138,9 +142,20 @@ export function WindowLayer() {
                 "pointer-events-auto absolute flex flex-col overflow-hidden border border-white/10 bg-[oklch(0.18_0.02_250)] shadow-2xl shadow-black/40",
                 w.maximized
                   ? "inset-0 rounded-none"
-                  : "left-[4%] top-[4%] h-[84%] w-[92%] rounded-xl",
+                  : isForm
+                    ? "top-[4%] h-[84%] -translate-x-1/2 rounded-xl"
+                    : "left-[4%] top-[4%] h-[84%] w-[92%] rounded-xl",
               )}
-              style={{ zIndex: z }}
+              style={{
+                zIndex: z,
+                ...(w.maximized || !isForm
+                  ? {}
+                  : {
+                      left: "50%",
+                      width: `min(92vw, ${FORM_WINDOW_MAX_WIDTH_PX}px)`,
+                      maxWidth: FORM_WINDOW_MAX_WIDTH_PX,
+                    }),
+              }}
               onMouseDown={() => focusWindow(w.id)}
             >
               <div className="flex shrink-0 items-center gap-1 border-b border-white/10 bg-[oklch(0.22_0.03_250)] px-3 py-1.5">
