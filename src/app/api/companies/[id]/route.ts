@@ -1,0 +1,324 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { getSessionUser, isSubscriber } from "@/lib/auth";
+import { normalizeRuc } from "@/lib/ruc";
+import { guardMutation } from "@/lib/security";
+import {
+  COMPANY_ACTIVITIES,
+} from "@/lib/company-activities";
+import { ALL_SALE_PRESET_TEMPLATES } from "@/lib/company-presets";
+
+const companyInclude = {
+  _count: { select: { accounts: true, journals: true } },
+  establishments: {
+    include: { points: { orderBy: { code: "asc" as const } } },
+    orderBy: { number: "asc" as const },
+  },
+  presetLines: {
+    include: { account: { select: { id: true, code: true, name: true } } },
+    orderBy: [{ mode: "asc" as const }, { sortOrder: "asc" as const }],
+  },
+};
+
+async function loadOwned(id: string, subscriptionId: string) {
+  return prisma.company.findFirst({
+    where: { id, subscriptionId, active: true },
+    include: companyInclude,
+  });
+}
+
+const presetSchema = z.object({
+  mode: z.enum(["SALE_CASH", "SALE_CREDIT"]),
+  role: z.enum([
+    "IVA_10",
+    "IVA_5",
+    "GRAVADAS_10",
+    "GRAVADAS_5",
+    "EXENTAS",
+    "CONTRAPARTIDA",
+  ]),
+  accountId: z.string().min(1),
+  locked: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+  sampleDebit: z.number().nonnegative().optional(),
+  sampleCredit: z.number().nonnegative().optional(),
+});
+
+const pointSchema = z.object({
+  id: z.string().optional(),
+  code: z.string().min(1),
+  name: z.string().min(1),
+  active: z.boolean().optional(),
+});
+
+const establishmentSchema = z.object({
+  id: z.string().optional(),
+  number: z.string().min(1),
+  description: z.string().min(1),
+  activity: z.string().optional().nullable(),
+  active: z.boolean().optional(),
+  points: z.array(pointSchema).optional(),
+});
+
+const updateSchema = z.object({
+  legalName: z.string().min(2).optional(),
+  tradeName: z.string().optional().nullable(),
+  ruc: z.string().min(5).optional(),
+  personType: z.enum(["NATURAL", "LEGAL"]).optional(),
+  address: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  phone: z.string().optional().nullable(),
+  email: z.string().email().optional().or(z.literal("")).nullable(),
+  activity: z.enum(COMPANY_ACTIVITIES).optional().nullable(),
+  vatWithholder: z.boolean().optional(),
+  exporter: z.boolean().optional(),
+  groupName: z.string().optional(),
+  logoDataUrl: z.string().optional().nullable(),
+  representativeDocument: z.string().optional().nullable(),
+  representativeName: z.string().optional().nullable(),
+  accountantDocument: z.string().optional().nullable(),
+  accountantName: z.string().optional().nullable(),
+  auditorDocument: z.string().optional().nullable(),
+  auditorName: z.string().optional().nullable(),
+  presets: z.array(presetSchema).optional(),
+  establishments: z.array(establishmentSchema).optional(),
+});
+
+export async function GET(
+  _request: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  const { id } = await ctx.params;
+  const company = await loadOwned(id, user.subscriptionId);
+  if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+  return NextResponse.json({ company });
+}
+
+export async function PATCH(
+  request: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const blocked = await guardMutation(request);
+  if (blocked) return blocked;
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  if (!isSubscriber(user)) {
+    return NextResponse.json({ error: "Solo el suscriptor puede editar empresas" }, { status: 403 });
+  }
+
+  const { id } = await ctx.params;
+  const existing = await loadOwned(id, user.subscriptionId);
+  if (!existing) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+
+  const body = updateSchema.safeParse(await request.json());
+  if (!body.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+
+  let rucFormatted: string | undefined;
+  if (body.data.ruc) {
+    const ruc = normalizeRuc(body.data.ruc);
+    if (!ruc.ok || !ruc.formatted) {
+      return NextResponse.json({ error: ruc.message || "RUC inválido" }, { status: 400 });
+    }
+    rucFormatted = ruc.formatted;
+  }
+
+  if (body.data.presets?.length) {
+    const accountIds = [...new Set(body.data.presets.map((p) => p.accountId))];
+    const accounts = await prisma.account.findMany({
+      where: { id: { in: accountIds }, companyId: id, active: true },
+    });
+    if (accounts.length !== accountIds.length) {
+      return NextResponse.json(
+        { error: "Hay cuentas inválidas en los asientos propuestos de venta." },
+        { status: 400 },
+      );
+    }
+    for (const line of body.data.presets) {
+      const tpl = ALL_SALE_PRESET_TEMPLATES.find(
+        (t) => t.mode === line.mode && t.role === line.role,
+      );
+      if (tpl?.locked) {
+        const acc = accounts.find((a) => a.id === line.accountId);
+        if (acc && acc.code !== tpl.defaultCode) {
+          return NextResponse.json(
+            { error: `La línea ${tpl.label} es fija y no puede cambiar de cuenta.` },
+            { status: 400 },
+          );
+        }
+      }
+    }
+  }
+
+  const company = await prisma.$transaction(async (tx) => {
+    await tx.company.update({
+      where: { id },
+      data: {
+        legalName: body.data.legalName?.trim(),
+        tradeName:
+          body.data.tradeName === undefined
+            ? undefined
+            : body.data.tradeName?.trim() || null,
+        ruc: rucFormatted,
+        personType: body.data.personType,
+        address:
+          body.data.address === undefined
+            ? undefined
+            : body.data.address?.trim() || null,
+        city:
+          body.data.city === undefined
+            ? undefined
+            : body.data.city?.trim() || null,
+        phone:
+          body.data.phone === undefined
+            ? undefined
+            : body.data.phone?.trim() || null,
+        email:
+          body.data.email === undefined
+            ? undefined
+            : body.data.email?.trim() || null,
+        activity: body.data.activity === undefined ? undefined : body.data.activity,
+        vatWithholder: body.data.vatWithholder,
+        exporter: body.data.exporter,
+        groupName: body.data.groupName?.trim(),
+        logoDataUrl:
+          body.data.logoDataUrl === undefined ? undefined : body.data.logoDataUrl,
+        representativeDocument:
+          body.data.representativeDocument === undefined
+            ? undefined
+            : body.data.representativeDocument?.trim() || null,
+        representativeName:
+          body.data.representativeName === undefined
+            ? undefined
+            : body.data.representativeName?.trim() || null,
+        accountantDocument:
+          body.data.accountantDocument === undefined
+            ? undefined
+            : body.data.accountantDocument?.trim() || null,
+        accountantName:
+          body.data.accountantName === undefined
+            ? undefined
+            : body.data.accountantName?.trim() || null,
+        auditorDocument:
+          body.data.auditorDocument === undefined
+            ? undefined
+            : body.data.auditorDocument?.trim() || null,
+        auditorName:
+          body.data.auditorName === undefined
+            ? undefined
+            : body.data.auditorName?.trim() || null,
+      },
+    });
+
+    if (body.data.presets) {
+      await tx.companyPresetLine.deleteMany({ where: { companyId: id } });
+      if (body.data.presets.length) {
+        await tx.companyPresetLine.createMany({
+          data: body.data.presets.map((p) => {
+            const tpl = ALL_SALE_PRESET_TEMPLATES.find(
+              (t) => t.mode === p.mode && t.role === p.role,
+            );
+            return {
+              companyId: id,
+              mode: p.mode,
+              role: p.role,
+              accountId: p.accountId,
+              locked: tpl?.locked ?? Boolean(p.locked),
+              sortOrder: p.sortOrder ?? tpl?.sortOrder ?? 0,
+              sampleDebit: p.sampleDebit ?? tpl?.sampleDebit ?? 0,
+              sampleCredit: p.sampleCredit ?? tpl?.sampleCredit ?? 0,
+            };
+          }),
+        });
+      }
+    }
+
+    if (body.data.establishments) {
+      const keepIds: string[] = [];
+      for (const est of body.data.establishments) {
+        let establishmentId = est.id;
+        if (establishmentId) {
+          await tx.companyEstablishment.update({
+            where: { id: establishmentId },
+            data: {
+              number: est.number.trim(),
+              description: est.description.trim(),
+              activity: est.activity?.trim() || null,
+              active: est.active ?? true,
+            },
+          });
+        } else {
+          const created = await tx.companyEstablishment.create({
+            data: {
+              companyId: id,
+              number: est.number.trim(),
+              description: est.description.trim(),
+              activity: est.activity?.trim() || null,
+              active: est.active ?? true,
+            },
+          });
+          establishmentId = created.id;
+        }
+        keepIds.push(establishmentId);
+
+        if (est.points) {
+          await tx.establishmentExpeditionPoint.deleteMany({
+            where: { establishmentId },
+          });
+          if (est.points.length) {
+            await tx.establishmentExpeditionPoint.createMany({
+              data: est.points.map((p) => ({
+                establishmentId: establishmentId!,
+                code: p.code.trim(),
+                name: p.name.trim(),
+                active: p.active ?? true,
+              })),
+            });
+          }
+        }
+      }
+      await tx.companyEstablishment.deleteMany({
+        where: { companyId: id, id: { notIn: keepIds } },
+      });
+    }
+
+    return tx.company.findUniqueOrThrow({
+      where: { id },
+      include: companyInclude,
+    });
+  });
+
+  return NextResponse.json({ company });
+}
+
+export async function DELETE(
+  request: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const blocked = await guardMutation(request);
+  if (blocked) return blocked;
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  if (!isSubscriber(user)) {
+    return NextResponse.json({ error: "Solo el suscriptor puede eliminar empresas" }, { status: 403 });
+  }
+
+  const { id } = await ctx.params;
+  const existing = await loadOwned(id, user.subscriptionId);
+  if (!existing) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+
+  if (existing._count.journals > 0) { // eslint-disable-line @typescript-eslint/no-unnecessary-condition
+    return NextResponse.json(
+      { error: "No se puede eliminar: la empresa tiene asientos. Solo empresas sin asientos." },
+      { status: 400 },
+    );
+  }
+
+  await prisma.company.update({
+    where: { id },
+    data: { active: false },
+  });
+  return NextResponse.json({ ok: true });
+}

@@ -9,11 +9,14 @@ import {
   COMPANY_ACTIVITIES,
   DEFAULT_COMPANY_ACTIVITY,
 } from "@/lib/company-activities";
+import {
+  ALL_SALE_PRESET_TEMPLATES,
+  resolveSalePresetTemplates,
+} from "@/lib/company-presets";
 
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  // Lectura de empresas de la suscripción: necesaria para elegir empresa activa.
   const companies = await prisma.company.findMany({
     where: { subscriptionId: user.subscriptionId, active: true },
     orderBy: { legalName: "asc" },
@@ -26,11 +29,22 @@ const schema = z.object({
   legalName: z.string().min(2),
   tradeName: z.string().optional(),
   ruc: z.string().min(5),
+  personType: z.enum(["NATURAL", "LEGAL"]).optional(),
   address: z.string().optional(),
   city: z.string().optional(),
   phone: z.string().optional(),
   email: z.string().email().optional().or(z.literal("")),
   activity: z.enum(COMPANY_ACTIVITIES).optional(),
+  vatWithholder: z.boolean().optional(),
+  exporter: z.boolean().optional(),
+  groupName: z.string().optional(),
+  logoDataUrl: z.string().optional().nullable(),
+  representativeDocument: z.string().optional(),
+  representativeName: z.string().optional(),
+  accountantDocument: z.string().optional(),
+  accountantName: z.string().optional(),
+  auditorDocument: z.string().optional(),
+  auditorName: z.string().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -67,15 +81,75 @@ export async function POST(request: NextRequest) {
         legalName: body.data.legalName.trim(),
         tradeName: body.data.tradeName?.trim() || null,
         ruc: ruc.formatted!,
+        personType: body.data.personType || "LEGAL",
         address: body.data.address?.trim() || null,
         city: body.data.city?.trim() || null,
         phone: body.data.phone?.trim() || null,
         email: body.data.email?.trim() || null,
         activity: body.data.activity || DEFAULT_COMPANY_ACTIVITY,
+        vatWithholder: body.data.vatWithholder ?? false,
+        exporter: body.data.exporter ?? false,
+        groupName: body.data.groupName?.trim() || "PREDETERMINADO",
+        logoDataUrl: body.data.logoDataUrl || null,
+        representativeDocument: body.data.representativeDocument?.trim() || null,
+        representativeName: body.data.representativeName?.trim() || null,
+        accountantDocument: body.data.accountantDocument?.trim() || null,
+        accountantName: body.data.accountantName?.trim() || null,
+        auditorDocument: body.data.auditorDocument?.trim() || null,
+        auditorName: body.data.auditorName?.trim() || null,
       },
     });
     await importMasterPlan(created.id, tx);
-    return created;
+
+    const accounts = await tx.account.findMany({
+      where: { companyId: created.id, active: true },
+      select: { id: true, code: true, name: true },
+    });
+    const presets = resolveSalePresetTemplates(accounts).filter((p) => p.accountId);
+    if (presets.length) {
+      await tx.companyPresetLine.createMany({
+        data: presets.map((p) => {
+          const tpl = ALL_SALE_PRESET_TEMPLATES.find(
+            (t) => t.mode === p.mode && t.role === p.role,
+          );
+          return {
+            companyId: created.id,
+            mode: p.mode,
+            role: p.role,
+            accountId: p.accountId,
+            locked: p.locked,
+            sortOrder: p.sortOrder,
+            sampleDebit: p.sampleDebit,
+            sampleCredit: p.sampleCredit,
+            ...(tpl ? {} : {}),
+          };
+        }),
+      });
+    }
+
+    // Establecimiento CENTRAL 001 por defecto
+    await tx.companyEstablishment.create({
+      data: {
+        companyId: created.id,
+        number: "001",
+        description: "CENTRAL",
+        activity: body.data.activity || DEFAULT_COMPANY_ACTIVITY,
+        points: {
+          create: [{ code: "001", name: "Punto principal" }],
+        },
+      },
+    });
+
+    return tx.company.findUniqueOrThrow({
+      where: { id: created.id },
+      include: {
+        _count: { select: { accounts: true, journals: true } },
+        establishments: { include: { points: true } },
+        presetLines: {
+          include: { account: { select: { id: true, code: true, name: true } } },
+        },
+      },
+    });
   });
 
   return NextResponse.json({

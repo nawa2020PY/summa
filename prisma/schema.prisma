@@ -57,10 +57,22 @@ enum PartyKind {
   BOTH
 }
 
+/** Persona física o jurídica del contribuyente (empresa). */
+enum CompanyPersonType {
+  NATURAL
+  LEGAL
+}
+
 /** Modalidad de asiento predefinido de compra en Persona. */
 enum PartyPresetMode {
   PURCHASE_CASH
   PURCHASE_CREDIT
+}
+
+/** Modalidad de asiento predefinido de venta en Empresa. */
+enum CompanyPresetMode {
+  SALE_CASH
+  SALE_CREDIT
 }
 
 /** Rol de línea en la plantilla (IVA fijo / gravadas / contrapartida). */
@@ -137,11 +149,22 @@ model Company {
   legalName      String
   tradeName      String?
   ruc            String
+  personType     CompanyPersonType @default(LEGAL)
   address        String?
   city           String?
   phone          String?
   email          String?
   activity       String?
+  vatWithholder  Boolean         @default(false)
+  exporter       Boolean         @default(false)
+  groupName      String          @default("PREDETERMINADO")
+  logoDataUrl    String?
+  representativeDocument String?
+  representativeName     String?
+  accountantDocument     String?
+  accountantName         String?
+  auditorDocument        String?
+  auditorName            String?
   fiscalYearStart Int            @default(1)
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now())
@@ -149,6 +172,52 @@ model Company {
   parties        Party[]
   journals       JournalEntry[]
   vouchers       FiscalVoucher[]
+  establishments CompanyEstablishment[]
+  presetLines    CompanyPresetLine[]
+}
+
+model CompanyEstablishment {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  number      String
+  description String
+  activity    String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  points      EstablishmentExpeditionPoint[]
+
+  @@unique([companyId, number])
+  @@index([companyId, active])
+}
+
+model EstablishmentExpeditionPoint {
+  id              String               @id @default(cuid())
+  establishmentId String
+  establishment   CompanyEstablishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  code            String
+  name            String
+  active          Boolean              @default(true)
+
+  @@unique([establishmentId, code])
+  @@index([establishmentId, active])
+}
+
+model CompanyPresetLine {
+  id           String            @id @default(cuid())
+  companyId    String
+  company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  mode         CompanyPresetMode
+  role         PartyPresetRole
+  accountId    String
+  account      Account           @relation(fields: [accountId], references: [id])
+  locked       Boolean           @default(false)
+  sortOrder    Int               @default(0)
+  sampleDebit  Decimal           @default(0) @db.Decimal(18, 2)
+  sampleCredit Decimal           @default(0) @db.Decimal(18, 2)
+
+  @@unique([companyId, mode, role])
+  @@index([companyId, mode])
 }
 
 model Account {
@@ -164,6 +233,7 @@ model Account {
   active             Boolean     @default(true)
   lines              JournalLine[]
   partyPresets       PartyPresetLine[]
+  companyPresets     CompanyPresetLine[]
 
   @@unique([companyId, code])
   @@index([companyId, type])

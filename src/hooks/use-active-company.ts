@@ -7,13 +7,47 @@ export type CompanyRow = {
   legalName: string;
   tradeName: string | null;
   ruc: string;
+  personType?: "NATURAL" | "LEGAL";
   address?: string | null;
   city?: string | null;
   phone?: string | null;
   email?: string | null;
   activity: string | null;
+  vatWithholder?: boolean;
+  exporter?: boolean;
+  groupName?: string;
+  logoDataUrl?: string | null;
+  representativeDocument?: string | null;
+  representativeName?: string | null;
+  accountantDocument?: string | null;
+  accountantName?: string | null;
+  auditorDocument?: string | null;
+  auditorName?: string | null;
   active?: boolean;
   _count?: { accounts: number; journals: number };
+  establishments?: Array<{
+    id: string;
+    number: string;
+    description: string;
+    activity: string | null;
+    active: boolean;
+    points: Array<{
+      id: string;
+      code: string;
+      name: string;
+      active: boolean;
+    }>;
+  }>;
+  presetLines?: Array<{
+    mode: "SALE_CASH" | "SALE_CREDIT";
+    role: string;
+    accountId: string;
+    locked: boolean;
+    sortOrder: number;
+    sampleDebit: string | number;
+    sampleCredit: string | number;
+    account: { id: string; code: string; name: string };
+  }>;
 };
 
 export function useActiveCompany() {

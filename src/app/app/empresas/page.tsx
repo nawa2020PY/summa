@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Settings2 } from "lucide-react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -15,6 +16,8 @@ import {
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
+import { PresetLinesGrid } from "@/components/summa/preset-lines-grid";
+import { RecordFinderModal } from "@/components/summa/record-finder-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +27,26 @@ import {
   DEFAULT_COMPANY_ACTIVITY,
   type CompanyActivity,
 } from "@/lib/company-activities";
+import {
+  COMPANY_GROUPS,
+  companyRoleLabel,
+  resolveSalePresetTemplates,
+  salePresetsForMode,
+  type CompanyPresetModeValue,
+  type CompanyPresetRoleValue,
+  type CompanyResolvedPresetLine,
+} from "@/lib/company-presets";
+type AccountOpt = { id: string; code: string; name: string };
+type PartyOpt = { id: string; name: string; document: string };
+
+type EstDraft = {
+  id?: string;
+  number: string;
+  description: string;
+  activity: string;
+  active: boolean;
+  points: Array<{ id?: string; code: string; name: string; active: boolean }>;
+};
 
 const columns: ColumnDef<CompanyRow>[] = [
   {
@@ -63,26 +86,833 @@ const columns: ColumnDef<CompanyRow>[] = [
   },
 ];
 
+function presetsFromCompany(
+  company: CompanyRow,
+  accounts: AccountOpt[],
+): CompanyResolvedPresetLine[] {
+  if (company.presetLines?.length) {
+    return company.presetLines.map((l) => ({
+      mode: l.mode,
+      role: l.role as CompanyPresetRoleValue,
+      label: l.role,
+      accountId: l.accountId,
+      account: l.account,
+      locked: l.locked,
+      sortOrder: l.sortOrder,
+      sampleDebit: Number(l.sampleDebit) || 0,
+      sampleCredit: Number(l.sampleCredit) || 0,
+    }));
+  }
+  return resolveSalePresetTemplates(accounts);
+}
+
+function CompanyEditor({
+  initial,
+  accounts,
+  parties,
+  onSaved,
+  onCancel,
+}: {
+  initial?: CompanyRow | null;
+  accounts: AccountOpt[];
+  parties: PartyOpt[];
+  onSaved: (company: CompanyRow) => void;
+  onCancel: () => void;
+}) {
+  const isExisting = Boolean(initial?.id);
+  const [tab, setTab] = useState("datos");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [pointsFor, setPointsFor] = useState<number | null>(null);
+  const [partyLookup, setPartyLookup] = useState<
+    null | "representative" | "accountant" | "auditor"
+  >(null);
+
+  const [form, setForm] = useState({
+    legalName: initial?.legalName || "",
+    tradeName: initial?.tradeName || "",
+    ruc: initial?.ruc || "",
+    personType: (initial?.personType || "LEGAL") as "NATURAL" | "LEGAL",
+    address: initial?.address || "",
+    city: initial?.city || "Asunción",
+    phone: initial?.phone || "",
+    email: initial?.email || "",
+    activity: (initial?.activity || DEFAULT_COMPANY_ACTIVITY) as CompanyActivity,
+    vatWithholder: Boolean(initial?.vatWithholder),
+    exporter: Boolean(initial?.exporter),
+    groupName: initial?.groupName || "PREDETERMINADO",
+    logoDataUrl: initial?.logoDataUrl || "",
+    representativeDocument: initial?.representativeDocument || "",
+    representativeName: initial?.representativeName || "",
+    accountantDocument: initial?.accountantDocument || "",
+    accountantName: initial?.accountantName || "",
+    auditorDocument: initial?.auditorDocument || "",
+    auditorName: initial?.auditorName || "",
+  });
+
+  const [presets, setPresets] = useState<CompanyResolvedPresetLine[]>(() =>
+    initial ? presetsFromCompany(initial, accounts) : resolveSalePresetTemplates(accounts),
+  );
+
+  const [establishments, setEstablishments] = useState<EstDraft[]>(() => {
+    if (initial?.establishments?.length) {
+      return initial.establishments.map((e) => ({
+        id: e.id,
+        number: e.number,
+        description: e.description,
+        activity: e.activity || form.activity,
+        active: e.active,
+        points: e.points.map((p) => ({
+          id: p.id,
+          code: p.code,
+          name: p.name,
+          active: p.active,
+        })),
+      }));
+    }
+    return [
+      {
+        number: "001",
+        description: "CENTRAL",
+        activity: form.activity,
+        active: true,
+        points: [{ code: "001", name: "Punto principal", active: true }],
+      },
+    ];
+  });
+
+  const [estDraft, setEstDraft] = useState({
+    number: "",
+    description: "",
+    activity: form.activity,
+  });
+
+  useEffect(() => {
+    if (isExisting) return;
+    setPresets(resolveSalePresetTemplates(accounts));
+  }, [accounts, isExisting]);
+
+  const cashLines = useMemo(
+    () => salePresetsForMode(presets, "SALE_CASH"),
+    [presets],
+  );
+  const creditLines = useMemo(
+    () => salePresetsForMode(presets, "SALE_CREDIT"),
+    [presets],
+  );
+
+  function changePresetAccount(
+    mode: CompanyPresetModeValue,
+    role: string,
+    accountId: string,
+  ) {
+    const acc = accounts.find((a) => a.id === accountId) || null;
+    setPresets((prev) =>
+      prev.map((l) =>
+        l.mode === mode && l.role === role
+          ? { ...l, accountId, account: acc }
+          : l,
+      ),
+    );
+  }
+
+  function onLogoFile(file: File | null) {
+    if (!file) {
+      setForm((f) => ({ ...f, logoDataUrl: "" }));
+      return;
+    }
+    if (file.size > 250_000) {
+      setError("El logo debe pesar menos de 250 KB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setForm((f) => ({ ...f, logoDataUrl: String(reader.result || "") }));
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function addEstablishment() {
+    if (!estDraft.number.trim() || !estDraft.description.trim()) return;
+    setEstablishments((prev) => [
+      ...prev,
+      {
+        number: estDraft.number.trim(),
+        description: estDraft.description.trim(),
+        activity: estDraft.activity,
+        active: true,
+        points: [{ code: "001", name: "Punto principal", active: true }],
+      },
+    ]);
+    setEstDraft({ number: "", description: "", activity: form.activity });
+  }
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    const payload = {
+      ...form,
+      tradeName: form.tradeName || null,
+      email: form.email || "",
+      logoDataUrl: form.logoDataUrl || null,
+      presets: presets
+        .filter((p) => p.accountId)
+        .map((p) => ({
+          mode: p.mode,
+          role: p.role,
+          accountId: p.accountId,
+          locked: p.locked,
+          sortOrder: p.sortOrder,
+          sampleDebit: p.sampleDebit,
+          sampleCredit: p.sampleCredit,
+        })),
+      establishments: establishments.map((e) => ({
+        id: e.id,
+        number: e.number,
+        description: e.description,
+        activity: e.activity,
+        active: e.active,
+        points: e.points,
+      })),
+    };
+
+    const res = await fetch(
+      isExisting ? `/api/companies/${initial!.id}` : "/api/companies",
+      {
+        method: isExisting ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
+    const data = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo guardar");
+      return;
+    }
+    onSaved(data.company as CompanyRow);
+  }
+
+  const pointsEst =
+    pointsFor !== null ? establishments[pointsFor] : null;
+
+  return (
+    <RecordFormShell
+      badge={isExisting ? `Empresa - ${initial?.legalName}` : "Nueva empresa"}
+      tabs={[
+        { id: "datos", label: "Datos" },
+        { id: "establecimientos", label: "Establecimientos" },
+        { id: "venta-contado", label: "Asientos Venta - Contado" },
+        { id: "venta-credito", label: "Asientos Venta - Crédito" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      actions={
+        <>
+          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            disabled={saving}
+            className="bg-teal-700 text-white hover:bg-teal-600"
+            onClick={() => void save()}
+          >
+            Guardar
+          </Button>
+        </>
+      }
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {error && (
+          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+        )}
+
+        {tab === "datos" && (
+          <div className="overflow-auto">
+            <div className="mb-4 flex flex-wrap gap-4">
+              <div className="min-w-0 flex-1 space-y-3">
+                <div className="flex flex-wrap items-end gap-4">
+                  <div>
+                    <Label>R.U.C.</Label>
+                    <Input
+                      className="mt-1 w-40 font-mono"
+                      value={form.ruc}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, ruc: e.target.value }))
+                      }
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label>Persona</Label>
+                    <div className="mt-1 flex gap-3 text-sm">
+                      {(
+                        [
+                          ["NATURAL", "Física"],
+                          ["LEGAL", "Jurídica"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <label key={value} className="flex items-center gap-1.5">
+                          <input
+                            type="radio"
+                            checked={form.personType === value}
+                            onChange={() =>
+                              setForm((f) => ({ ...f, personType: value }))
+                            }
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <Label>Razón social</Label>
+                  <Input
+                    className="mt-1"
+                    value={form.legalName}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, legalName: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Nombre fantasía</Label>
+                  <Input
+                    className="mt-1"
+                    value={form.tradeName}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, tradeName: e.target.value }))
+                    }
+                  />
+                </div>
+                <div>
+                  <Label>Dirección</Label>
+                  <Input
+                    className="mt-1"
+                    value={form.address}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, address: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  <div>
+                    <Label>Ciudad</Label>
+                    <Input
+                      className="mt-1 w-44"
+                      value={form.city}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, city: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label>Teléfono</Label>
+                    <Input
+                      className="mt-1 w-44"
+                      value={form.phone}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, phone: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-6 text-sm">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={form.vatWithholder}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          vatWithholder: e.target.checked,
+                        }))
+                      }
+                    />
+                    Retentor de I.V.A.
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={form.exporter}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, exporter: e.target.checked }))
+                      }
+                    />
+                    Exportador
+                  </label>
+                </div>
+                <div>
+                  <Label>Correo</Label>
+                  <Input
+                    className="mt-1"
+                    type="email"
+                    value={form.email}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, email: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  <div>
+                    <Label>Grupo</Label>
+                    <select
+                      className="mt-1 h-8 w-48 rounded-lg border border-black/10 bg-white px-2 text-sm"
+                      value={form.groupName}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, groupName: e.target.value }))
+                      }
+                    >
+                      {COMPANY_GROUPS.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Actividad / régimen</Label>
+                    <select
+                      className="mt-1 h-8 w-56 rounded-lg border border-black/10 bg-white px-2 text-sm"
+                      value={form.activity}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          activity: e.target.value as CompanyActivity,
+                        }))
+                      }
+                    >
+                      {COMPANY_ACTIVITIES.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="w-44 shrink-0 space-y-2">
+                <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-dashed border-black/20 bg-black/[0.02] text-center text-[11px] text-black/40">
+                  {form.logoDataUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={form.logoDataUrl}
+                      alt="Logo"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    "Su Logo aquí"
+                  )}
+                </div>
+                <label className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-black/10 bg-white px-2 text-[12px] hover:bg-black/[0.03]">
+                  Subir
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => onLogoFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {(
+              [
+                ["representative", "Representante", "representativeDocument", "representativeName"],
+                ["accountant", "Contador", "accountantDocument", "accountantName"],
+                ["auditor", "Auditor", "auditorDocument", "auditorName"],
+              ] as const
+            ).map(([key, label, docKey, nameKey]) => (
+              <div key={key} className="mb-3 flex flex-wrap items-end gap-2">
+                <div>
+                  <Label>{label}</Label>
+                  <Input
+                    className="mt-1 w-36 font-mono text-[12px]"
+                    placeholder="Documento"
+                    value={form[docKey]}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, [docKey]: e.target.value }))
+                    }
+                  />
+                </div>
+                <Input
+                  className="w-64"
+                  placeholder="Nombre"
+                  value={form[nameKey]}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, [nameKey]: e.target.value }))
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-8"
+                  onClick={() => setPartyLookup(key)}
+                >
+                  Buscar
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "establecimientos" && (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+            <div className="flex shrink-0 flex-wrap items-end gap-2">
+              <div>
+                <Label>Actividad</Label>
+                <select
+                  className="mt-1 h-8 w-48 rounded-lg border border-black/10 bg-white px-2 text-sm"
+                  value={estDraft.activity}
+                  onChange={(e) =>
+                    setEstDraft((d) => ({
+                      ...d,
+                      activity: e.target.value as CompanyActivity,
+                    }))
+                  }
+                >
+                  {COMPANY_ACTIVITIES.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label>Nº establecimiento</Label>
+                <Input
+                  className="mt-1 w-28"
+                  value={estDraft.number}
+                  onChange={(e) =>
+                    setEstDraft((d) => ({ ...d, number: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="min-w-[12rem] flex-1">
+                <Label>Descripción</Label>
+                <Input
+                  className="mt-1"
+                  value={estDraft.description}
+                  onChange={(e) =>
+                    setEstDraft((d) => ({ ...d, description: e.target.value }))
+                  }
+                />
+              </div>
+              <Button type="button" className="h-8 bg-teal-700 text-white" onClick={addEstablishment}>
+                +
+              </Button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/10">
+              <table className="w-full text-left text-[12px]">
+                <thead className="sticky top-0 bg-[oklch(0.94_0.02_210)]">
+                  <tr>
+                    <th className="px-2 py-1.5">Actividad</th>
+                    <th className="px-2 py-1.5">Número</th>
+                    <th className="px-2 py-1.5">Descripción</th>
+                    <th className="px-2 py-1.5">Situación</th>
+                    <th className="px-2 py-1.5">Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {establishments.map((est, i) => (
+                    <tr key={`${est.number}-${i}`} className="border-t border-black/5">
+                      <td className="px-2 py-1.5">{est.activity || "—"}</td>
+                      <td className="px-2 py-1.5 font-mono">{est.number}</td>
+                      <td className="px-2 py-1.5">{est.description}</td>
+                      <td className="px-2 py-1.5">
+                        {est.active ? "Activo" : "Deshabilitado"}
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            className="rounded border border-black/10 p-1 hover:bg-teal-50"
+                            title="Puntos de expedición"
+                            onClick={() => setPointsFor(i)}
+                          >
+                            <Settings2 className="size-3.5" />
+                          </button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-7 px-2 text-[11px]"
+                            onClick={() =>
+                              setEstablishments((prev) =>
+                                prev.map((e, idx) =>
+                                  idx === i ? { ...e, active: !e.active } : e,
+                                ),
+                              )
+                            }
+                          >
+                            {est.active ? "Deshabilitar" : "Habilitar"}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {pointsEst && pointsFor !== null && (
+              <div className="shrink-0 rounded-xl border border-black/10 bg-white p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <h4 className="text-sm font-semibold">
+                    Puntos de expedición · {pointsEst.number} {pointsEst.description}
+                  </h4>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-7"
+                    onClick={() => setPointsFor(null)}
+                  >
+                    Cerrar
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  {pointsEst.points.map((p, pi) => (
+                    <div key={pi} className="flex flex-wrap gap-2">
+                      <Input
+                        className="w-24"
+                        value={p.code}
+                        onChange={(e) =>
+                          setEstablishments((prev) =>
+                            prev.map((est, idx) =>
+                              idx === pointsFor
+                                ? {
+                                    ...est,
+                                    points: est.points.map((pt, j) =>
+                                      j === pi
+                                        ? { ...pt, code: e.target.value }
+                                        : pt,
+                                    ),
+                                  }
+                                : est,
+                            ),
+                          )
+                        }
+                      />
+                      <Input
+                        className="min-w-[12rem] flex-1"
+                        value={p.name}
+                        onChange={(e) =>
+                          setEstablishments((prev) =>
+                            prev.map((est, idx) =>
+                              idx === pointsFor
+                                ? {
+                                    ...est,
+                                    points: est.points.map((pt, j) =>
+                                      j === pi
+                                        ? { ...pt, name: e.target.value }
+                                        : pt,
+                                    ),
+                                  }
+                                : est,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8"
+                    onClick={() =>
+                      setEstablishments((prev) =>
+                        prev.map((est, idx) =>
+                          idx === pointsFor
+                            ? {
+                                ...est,
+                                points: [
+                                  ...est.points,
+                                  {
+                                    code: String(est.points.length + 1).padStart(3, "0"),
+                                    name: "Nuevo punto",
+                                    active: true,
+                                  },
+                                ],
+                              }
+                            : est,
+                        ),
+                      )
+                    }
+                  >
+                    + Punto
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "venta-contado" && (
+          <PresetLinesGrid
+            title="Asientos Predefinidos para Ventas al Contado"
+            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos. Se precargarán al cargar una venta al contado."
+            lines={cashLines}
+            accounts={accounts}
+            editable
+            roleLabel={(role) =>
+              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CASH")
+            }
+            onChangeAccount={(role, accountId) =>
+              changePresetAccount("SALE_CASH", role, accountId)
+            }
+          />
+        )}
+
+        {tab === "venta-credito" && (
+          <PresetLinesGrid
+            title="Asientos Predefinidos para Ventas a Crédito"
+            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos. Se precargarán al cargar una venta a crédito."
+            lines={creditLines}
+            accounts={accounts}
+            editable
+            roleLabel={(role) =>
+              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CREDIT")
+            }
+            onChangeAccount={(role, accountId) =>
+              changePresetAccount("SALE_CREDIT", role, accountId)
+            }
+          />
+        )}
+      </div>
+
+      <RecordFinderModal
+        open={Boolean(partyLookup)}
+        onOpenChange={(open) => {
+          if (!open) setPartyLookup(null);
+        }}
+        rows={parties}
+        getRowId={(p) => p.id}
+        onSelect={(p) => {
+          if (partyLookup === "representative") {
+            setForm((f) => ({
+              ...f,
+              representativeDocument: p.document,
+              representativeName: p.name,
+            }));
+          } else if (partyLookup === "accountant") {
+            setForm((f) => ({
+              ...f,
+              accountantDocument: p.document,
+              accountantName: p.name,
+            }));
+          } else if (partyLookup === "auditor") {
+            setForm((f) => ({
+              ...f,
+              auditorDocument: p.document,
+              auditorName: p.name,
+            }));
+          }
+          setPartyLookup(null);
+        }}
+        columns={[
+          {
+            key: "document",
+            header: "Documento",
+            value: (p) => p.document,
+            className: "font-mono",
+          },
+          { key: "name", header: "Nombre", value: (p) => p.name },
+        ]}
+      />
+    </RecordFormShell>
+  );
+}
+
 function CompanyFormView({
-  company,
+  company: initial,
+  accounts,
+  parties,
   onActivate,
+  onChanged,
   onNew,
 }: {
   company: CompanyRow;
+  accounts: AccountOpt[];
+  parties: PartyOpt[];
   onActivate: (id: string) => void;
+  onChanged: () => void;
   onNew: () => void;
 }) {
   const { closeWindow } = useWindowManager();
+  const [company, setCompany] = useState(initial);
   const [tab, setTab] = useState("datos");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const journals = company._count?.journals ?? 0;
-  const accounts = company._count?.accounts ?? 0;
+  const accountsCount = company._count?.accounts ?? 0;
   const canDelete = journals === 0;
+
+  const presets = useMemo(
+    () => presetsFromCompany(company, accounts),
+    [company, accounts],
+  );
+  const cashLines = useMemo(
+    () => salePresetsForMode(presets, "SALE_CASH"),
+    [presets],
+  );
+  const creditLines = useMemo(
+    () => salePresetsForMode(presets, "SALE_CREDIT"),
+    [presets],
+  );
+
+  async function reload() {
+    const res = await fetch(`/api/companies/${company.id}`);
+    const data = await res.json();
+    if (res.ok && data.company) setCompany(data.company);
+  }
+
+  async function remove() {
+    if (!window.confirm(`¿Eliminar ${company.legalName}?`)) return;
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/companies/${company.id}`, { method: "DELETE" });
+    const data = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo eliminar");
+      return;
+    }
+    closeWindow(`empresa-${company.id}`);
+    onChanged();
+  }
+
+  if (editing) {
+    return (
+      <CompanyEditor
+        initial={company}
+        accounts={accounts}
+        parties={parties}
+        onCancel={() => {
+          void reload().then(() => setEditing(false));
+        }}
+        onSaved={(saved) => {
+          setCompany(saved);
+          setEditing(false);
+          onChanged();
+        }}
+      />
+    );
+  }
 
   return (
     <RecordFormShell
       badge={`Empresa - ${company.legalName}`}
       tabs={[
         { id: "datos", label: "Datos" },
+        { id: "establecimientos", label: "Establecimientos" },
+        { id: "venta-contado", label: "Asientos Venta - Contado" },
+        { id: "venta-credito", label: "Asientos Venta - Crédito" },
         { id: "resumen", label: "Resumen" },
         { id: "auditoria", label: "Auditoría" },
       ]}
@@ -90,9 +920,9 @@ function CompanyFormView({
       onTabChange={setTab}
       onBack={() => closeWindow(`empresa-${company.id}`)}
       onNew={onNew}
-      onEdit={() => undefined}
-      onDelete={() => undefined}
-      deleteDisabled={!canDelete}
+      onEdit={() => setEditing(true)}
+      onDelete={() => void remove()}
+      deleteDisabled={!canDelete || busy}
       actions={
         <Button
           type="button"
@@ -103,138 +933,164 @@ function CompanyFormView({
         </Button>
       }
     >
-      {tab === "datos" && (
-        <FormFieldGrid>
-          <FormField label="Razón social" width="xl">
-            {company.legalName}
-          </FormField>
-          <FormField label="Nombre comercial" width="lg">
-            {company.tradeName || "—"}
-          </FormField>
-          <FormField label="RUC" width="sm">
-            {company.ruc}
-          </FormField>
-          <FormField label="Actividad / régimen" width="md">
-            {company.activity || "—"}
-          </FormField>
-          <FormField label="Dirección" width="xl">
-            {company.address || "—"}
-          </FormField>
-          <FormField label="Ciudad" width="md">
-            {company.city || "—"}
-          </FormField>
-          <FormField label="Teléfono" width="sm">
-            {company.phone || "—"}
-          </FormField>
-          <FormField label="Correo" width="lg">
-            {company.email || "—"}
-          </FormField>
-          <FormField label="Activo" width="xs">
-            {company.active === false ? "No" : "Sí"}
-          </FormField>
-        </FormFieldGrid>
-      )}
-      {tab === "resumen" && (
-        <FormFieldGrid>
-          <FormField label="Cuentas del plan" width="sm">
-            {accounts}
-          </FormField>
-          <FormField label="Asientos" width="sm">
-            {journals}
-          </FormField>
-        </FormFieldGrid>
-      )}
-      {tab === "auditoria" && (
-        <p className="text-sm text-black/50">
-          Historial de cambios: próximo avance.
-        </p>
-      )}
-    </RecordFormShell>
-  );
-}
-
-function CompanyCreateForm({ onSaved }: { onSaved: () => void }) {
-  const [form, setForm] = useState({
-    legalName: "",
-    tradeName: "",
-    ruc: "",
-    address: "",
-    city: "Asunción",
-    activity: DEFAULT_COMPANY_ACTIVITY as CompanyActivity,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    const res = await fetch("/api/companies", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) {
-      setError(data.error || "Error al crear");
-      return;
-    }
-    onSaved();
-  }
-
-  return (
-    <form onSubmit={save} className="mx-auto max-w-lg space-y-4 p-6">
-      <p className="text-sm text-black/55">
-        Al crear la empresa se importa el plan de cuentas RG 49/14 (TODAS). La
-        actividad es un perfil fiscal y no cambia el plan importado.
-      </p>
-      {(
-        [
-          ["legalName", "Razón social"],
-          ["tradeName", "Nombre comercial"],
-          ["ruc", "RUC"],
-          ["address", "Dirección"],
-          ["city", "Ciudad"],
-        ] as const
-      ).map(([key, label]) => (
-        <div key={key}>
-          <Label htmlFor={`empresa-${key}`}>{label}</Label>
-          <Input
-            id={`empresa-${key}`}
-            value={form[key]}
-            onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-            required={key === "legalName" || key === "ruc"}
-            className="mt-1"
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {error && (
+          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+        )}
+        {tab === "datos" && (
+          <div className="overflow-auto">
+            <div className="mb-4 flex gap-4">
+              <FormFieldGrid>
+                <FormField label="R.U.C." width="sm">
+                  {company.ruc}
+                </FormField>
+                <FormField label="Persona" width="sm">
+                  {company.personType === "NATURAL" ? "Física" : "Jurídica"}
+                </FormField>
+                <FormField label="Razón social" width="xl">
+                  {company.legalName}
+                </FormField>
+                <FormField label="Nombre fantasía" width="lg">
+                  {company.tradeName || "—"}
+                </FormField>
+                <FormField label="Dirección" width="xl">
+                  {company.address || "—"}
+                </FormField>
+                <FormField label="Ciudad" width="md">
+                  {company.city || "—"}
+                </FormField>
+                <FormField label="Teléfono" width="sm">
+                  {company.phone || "—"}
+                </FormField>
+                <FormField label="Retentor de I.V.A." width="sm">
+                  {company.vatWithholder ? "Sí" : "No"}
+                </FormField>
+                <FormField label="Exportador" width="sm">
+                  {company.exporter ? "Sí" : "No"}
+                </FormField>
+                <FormField label="Correo" width="lg">
+                  {company.email || "—"}
+                </FormField>
+                <FormField label="Grupo" width="md">
+                  {company.groupName || "PREDETERMINADO"}
+                </FormField>
+                <FormField label="Actividad / régimen" width="md">
+                  {company.activity || "—"}
+                </FormField>
+                <FormField label="Representante" width="xl">
+                  {company.representativeName
+                    ? `${company.representativeDocument || ""} · ${company.representativeName}`
+                    : "—"}
+                </FormField>
+                <FormField label="Contador" width="xl">
+                  {company.accountantName
+                    ? `${company.accountantDocument || ""} · ${company.accountantName}`
+                    : "—"}
+                </FormField>
+                <FormField label="Auditor" width="xl">
+                  {company.auditorName
+                    ? `${company.auditorDocument || ""} · ${company.auditorName}`
+                    : "—"}
+                </FormField>
+                <FormField label="Activo" width="xs">
+                  {company.active === false ? "No" : "Sí"}
+                </FormField>
+              </FormFieldGrid>
+              <div className="h-36 w-36 shrink-0 overflow-hidden rounded-xl border border-black/10 bg-black/[0.02]">
+                {company.logoDataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={company.logoDataUrl}
+                    alt="Logo"
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-[11px] text-black/35">
+                    Sin logo
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+        {tab === "establecimientos" && (
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/10">
+            <table className="w-full text-left text-[12px]">
+              <thead className="sticky top-0 bg-[oklch(0.94_0.02_210)]">
+                <tr>
+                  <th className="px-2 py-1.5">Actividad</th>
+                  <th className="px-2 py-1.5">Número</th>
+                  <th className="px-2 py-1.5">Descripción</th>
+                  <th className="px-2 py-1.5">Situación</th>
+                  <th className="px-2 py-1.5">Puntos</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(company.establishments || []).map((est) => (
+                  <tr key={est.id} className="border-t border-black/5">
+                    <td className="px-2 py-1.5">{est.activity || "—"}</td>
+                    <td className="px-2 py-1.5 font-mono">{est.number}</td>
+                    <td className="px-2 py-1.5">{est.description}</td>
+                    <td className="px-2 py-1.5">
+                      {est.active ? "Activo" : "Deshabilitado"}
+                    </td>
+                    <td className="px-2 py-1.5 text-black/60">
+                      {est.points
+                        .map((p) => `${p.code} ${p.name}`)
+                        .join(" · ") || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {tab === "venta-contado" && (
+          <PresetLinesGrid
+            title="Asientos Predefinidos para Ventas al Contado"
+            description="Se precargarán al cargar una venta al contado."
+            lines={cashLines}
+            accounts={accounts}
+            editable={false}
+            roleLabel={(role) =>
+              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CASH")
+            }
+            onChangeAccount={() => undefined}
           />
-        </div>
-      ))}
-      <div>
-        <Label htmlFor="empresa-activity">Actividad / régimen</Label>
-        <select
-          id="empresa-activity"
-          value={form.activity}
-          onChange={(e) =>
-            setForm((f) => ({
-              ...f,
-              activity: e.target.value as CompanyActivity,
-            }))
-          }
-          required
-          className="mt-1 flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          {COMPANY_ACTIVITIES.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
+        )}
+        {tab === "venta-credito" && (
+          <PresetLinesGrid
+            title="Asientos Predefinidos para Ventas a Crédito"
+            description="Se precargarán al cargar una venta a crédito."
+            lines={creditLines}
+            accounts={accounts}
+            editable={false}
+            roleLabel={(role) =>
+              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CREDIT")
+            }
+            onChangeAccount={() => undefined}
+          />
+        )}
+        {tab === "resumen" && (
+          <FormFieldGrid>
+            <FormField label="Cuentas del plan" width="sm">
+              {accountsCount}
+            </FormField>
+            <FormField label="Asientos" width="sm">
+              {journals}
+            </FormField>
+            <FormField label="Establecimientos" width="sm">
+              {company.establishments?.length ?? 0}
+            </FormField>
+          </FormFieldGrid>
+        )}
+        {tab === "auditoria" && (
+          <p className="text-sm text-black/50">
+            Historial de cambios: próximo avance.
+          </p>
+        )}
       </div>
-      {error && <p className="text-sm text-rose-600">{error}</p>}
-      <Button type="submit" disabled={saving} className="bg-teal-700 text-white hover:bg-teal-600">
-        {saving ? "Guardando…" : "Crear empresa"}
-      </Button>
-    </form>
+    </RecordFormShell>
   );
 }
 
@@ -242,6 +1098,26 @@ function EmpresasWorkspace() {
   const { companies, reload, setCompanyId, loading, error } = useActiveCompany();
   const { openWindow, closeWindow } = useWindowManager();
   const [filter, setFilter] = useState("");
+  const [accounts, setAccounts] = useState<AccountOpt[]>([]);
+  const [parties, setParties] = useState<PartyOpt[]>([]);
+
+  async function loadLookups(companyId?: string) {
+    const id = companyId || companies[0]?.id;
+    if (!id) return;
+    const [aRes, pRes] = await Promise.all([
+      fetch(`/api/accounts?companyId=${id}`),
+      fetch(`/api/parties?companyId=${id}`),
+    ]);
+    const aData = await aRes.json();
+    const pData = await pRes.json();
+    setAccounts(aData.accounts || []);
+    setParties(pData.parties || []);
+  }
+
+  useEffect(() => {
+    if (companies[0]?.id) void loadLookups(companies[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companies]);
 
   function openCreate() {
     openWindow({
@@ -249,7 +1125,10 @@ function EmpresasWorkspace() {
       title: "Nueva empresa",
       kind: "form",
       content: (
-        <CompanyCreateForm
+        <CompanyEditor
+          accounts={accounts}
+          parties={parties}
+          onCancel={() => closeWindow("empresa-nueva")}
           onSaved={() => {
             closeWindow("empresa-nueva");
             void reload();
@@ -259,15 +1138,31 @@ function EmpresasWorkspace() {
     });
   }
 
-  function openView(company: CompanyRow) {
+  async function openView(company: CompanyRow) {
+    const [cRes, aRes, pRes] = await Promise.all([
+      fetch(`/api/companies/${company.id}`),
+      fetch(`/api/accounts?companyId=${company.id}`),
+      fetch(`/api/parties?companyId=${company.id}`),
+    ]);
+    const cData = await cRes.json();
+    const aData = await aRes.json();
+    const pData = await pRes.json();
+    const full = (cData.company || company) as CompanyRow;
+    const nextAccounts = (aData.accounts || []) as AccountOpt[];
+    const nextParties = (pData.parties || []) as PartyOpt[];
+    setAccounts(nextAccounts);
+    setParties(nextParties);
     openWindow({
       id: `empresa-${company.id}`,
       title: `Empresa - ${company.legalName}`,
       kind: "form",
       content: (
         <CompanyFormView
-          company={company}
+          company={full}
+          accounts={nextAccounts}
+          parties={nextParties}
           onActivate={setCompanyId}
+          onChanged={() => void reload()}
           onNew={openCreate}
         />
       ),
@@ -301,14 +1196,29 @@ function EmpresasWorkspace() {
     >
       {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
       <p className="mb-3 text-sm text-black/50">
-        Solo el suscriptor gestiona empresas. Activá una desde la ficha o con
-        Cambiar empresa. Eliminar: solo sin asientos (próximo avance).
+        Datos fiscales, establecimientos, puntos de expedición y asientos
+        propuestos de venta. Eliminar: solo sin asientos.
       </p>
       <RecordsTable
         columns={columns}
         rows={visible}
-        onView={openView}
+        onView={(c) => void openView(c)}
         canDelete={(row) => (row._count?.journals ?? 0) === 0}
+        onDelete={(row) => {
+          void (async () => {
+            if (!window.confirm(`¿Eliminar ${row.legalName}?`)) return;
+            const res = await fetch(`/api/companies/${row.id}`, {
+              method: "DELETE",
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              window.alert(data.error || "No se pudo eliminar");
+              return;
+            }
+            closeWindow(`empresa-${row.id}`);
+            void reload();
+          })();
+        }}
       />
     </RecordsChrome>
   );
@@ -335,5 +1245,10 @@ export default function EmpresasPage() {
       });
   }, [openWindow, router]);
 
-  return <ModuleBackdrop title="Empresas" hint="Gestión de empresas · solo Suscriptor." />;
+  return (
+    <ModuleBackdrop
+      title="Empresas"
+      hint="Gestión de empresas · solo Suscriptor."
+    />
+  );
 }
