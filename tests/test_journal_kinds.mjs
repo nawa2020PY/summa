@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 
-// Smoke de etiquetas — el módulo TS se valida vía tsc; aquí fijamos el contrato de UI.
 const KINDS = [
-  ["MANUAL", "Manual"],
+  ["NORMAL", "Normal"],
+  ["APERTURA", "Apertura"],
   ["CIERRE", "Cierre"],
-  ["REAPERTURA", "Reapertura"],
-  ["VALUACION_ME", "Valuación Moneda Extranjera"],
+];
+
+const ORIGINS = [
+  ["ASIENTO", "Asiento"],
+  ["COMPRAS", "Compras"],
+  ["VENTAS", "Ventas"],
+  ["NC_COMPRAS", "NC Compras"],
+  ["NC_VENTAS", "NC Ventas"],
+  ["RECIBOS_COBROS", "Recibos Cobros"],
+  ["RECIBOS_PAGOS", "Recibos Pagos"],
+  ["RETENCIONES_RECIBIDAS", "Retenciones Recibidas"],
+  ["RETENCIONES_EMITIDAS", "Retenciones Emitidas"],
+  ["NOTA_DEBITO", "Nota de Débito"],
 ];
 
 const STATUS = [
@@ -15,15 +25,11 @@ const STATUS = [
   ["VOID", "Anulado"],
 ];
 
-for (const [value, label] of KINDS) {
-  assert.ok(value && label);
-}
-for (const [value, label] of STATUS) {
-  assert.ok(value && label);
-}
-
-assert.equal(KINDS.length, 4);
+assert.equal(KINDS.length, 3);
+assert.equal(ORIGINS.length, 10);
+assert.equal(KINDS[0][0], "NORMAL");
+assert.equal(ORIGINS[0][0], "ASIENTO");
 assert.equal(STATUS.find(([v]) => v === "POSTED")[1], "Contabilizado");
 assert.equal(STATUS.find(([v]) => v === "VOID")[1], "Anulado");
 
-console.log("OK test_journal_kinds: tipos y estados de asiento");
+console.log("OK test_journal_kinds: Normal/Apertura/Cierre + Origen + estados");

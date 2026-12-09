@@ -25,10 +25,22 @@ enum JournalStatus {
 }
 
 enum JournalKind {
-  MANUAL
+  NORMAL
+  APERTURA
   CIERRE
-  REAPERTURA
-  VALUACION_ME
+}
+
+enum JournalOrigin {
+  ASIENTO
+  COMPRAS
+  VENTAS
+  NC_COMPRAS
+  NC_VENTAS
+  RECIBOS_COBROS
+  RECIBOS_PAGOS
+  RETENCIONES_RECIBIDAS
+  RETENCIONES_EMITIDAS
+  NOTA_DEBITO
 }
 
 enum VoucherKind {
@@ -165,7 +177,8 @@ model JournalEntry {
   number      Int?
   date        DateTime      @db.Date
   memo        String?
-  kind        JournalKind   @default(MANUAL)
+  kind        JournalKind   @default(NORMAL)
+  origin      JournalOrigin @default(ASIENTO)
   status      JournalStatus @default(DRAFT)
   partyId     String?
   party       Party?        @relation("JournalHeaderParty", fields: [partyId], references: [id])

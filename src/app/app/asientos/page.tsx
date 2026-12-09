@@ -19,8 +19,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatPyg } from "@/lib/money";
 import {
+  DEFAULT_JOURNAL_KIND,
+  DEFAULT_JOURNAL_ORIGIN,
   JOURNAL_KINDS,
   journalKindLabel,
+  journalOriginLabel,
   journalStatusLabel,
   type JournalKindValue,
 } from "@/lib/journal-kinds";
@@ -55,6 +58,7 @@ type Journal = {
   date: string;
   memo: string | null;
   kind?: string;
+  origin?: string;
   status: string;
   partyId?: string | null;
   party?: Party | null;
@@ -95,6 +99,13 @@ const columns: ColumnDef<Journal>[] = [
     cell: (j) => journalKindLabel(j.kind),
     sortValue: (j) => journalKindLabel(j.kind),
     filterValue: (j) => journalKindLabel(j.kind),
+  },
+  {
+    key: "origin",
+    header: "Origen",
+    cell: (j) => journalOriginLabel(j.origin),
+    sortValue: (j) => journalOriginLabel(j.origin),
+    filterValue: (j) => journalOriginLabel(j.origin),
   },
   {
     key: "memo",
@@ -181,8 +192,9 @@ function JournalEditor({
   const editing = Boolean(initial?.id);
   const [tab, setTab] = useState<"encabezado" | "cuentas">("encabezado");
   const [kind, setKind] = useState<JournalKindValue>(
-    (initial?.kind as JournalKindValue) || "MANUAL",
+    (initial?.kind as JournalKindValue) || DEFAULT_JOURNAL_KIND,
   );
+  const origin = initial?.origin || DEFAULT_JOURNAL_ORIGIN;
   const [partyId, setPartyId] = useState(initial?.partyId || "");
   const [date, setDate] = useState(
     () =>
@@ -254,6 +266,7 @@ function JournalEditor({
       date,
       memo,
       kind,
+      origin: DEFAULT_JOURNAL_ORIGIN,
       partyId: partyId || null,
       post,
       lines: linesPayload,
@@ -332,19 +345,27 @@ function JournalEditor({
       <div className="min-h-0 flex-1 overflow-auto p-4">
         {tab === "encabezado" && (
           <div className="mx-auto max-w-2xl space-y-4">
-            <div>
-              <Label>Tipo de asiento</Label>
-              <select
-                className="mt-1 w-full max-w-md rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-                value={kind}
-                onChange={(e) => setKind(e.target.value as JournalKindValue)}
-              >
-                {JOURNAL_KINDS.map((k) => (
-                  <option key={k.value} value={k.value}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
+            <div className="flex flex-wrap gap-4">
+              <div>
+                <Label>Tipo de asiento</Label>
+                <select
+                  className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as JournalKindValue)}
+                >
+                  {JOURNAL_KINDS.map((k) => (
+                    <option key={k.value} value={k.value}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label>Origen</Label>
+                <div className="mt-1 min-h-9 w-56 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-black/70">
+                  {journalOriginLabel(origin)}
+                </div>
+              </div>
             </div>
             <div>
               <Label>Persona (encabezado)</Label>
@@ -613,8 +634,8 @@ function JournalFormView({
             <>
               <Button
                 type="button"
-                variant="outline"
                 disabled={busy}
+                className="bg-amber-200 text-amber-950 hover:bg-amber-300"
                 onClick={() => void runAction("unpost")}
               >
                 Descontabilizar
@@ -641,11 +662,20 @@ function JournalFormView({
           <FormField label="Fecha" width="sm">
             {new Date(journal.date).toLocaleDateString("es-PY")}
           </FormField>
-          <FormField label="Tipo de asiento" width="md">
+          <FormField label="Tipo de asiento" width="sm">
             {journalKindLabel(journal.kind)}
+          </FormField>
+          <FormField label="Origen" width="sm">
+            {journalOriginLabel(journal.origin)}
           </FormField>
           <FormField label="Estado" width="sm">
             {journalStatusLabel(journal.status)}
+          </FormField>
+          <FormField label="Contabilizado" width="xs">
+            {journal.status === "POSTED" ? "Sí" : "No"}
+          </FormField>
+          <FormField label="Anulado" width="xs">
+            {journal.status === "VOID" ? "Sí" : "No"}
           </FormField>
           <FormField label="Persona" width="xl">
             {journal.party

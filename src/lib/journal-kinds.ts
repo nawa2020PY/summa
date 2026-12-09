@@ -1,14 +1,37 @@
 export const JOURNAL_KINDS = [
-  { value: "MANUAL", label: "Manual" },
+  { value: "NORMAL", label: "Normal" },
+  { value: "APERTURA", label: "Apertura" },
   { value: "CIERRE", label: "Cierre" },
-  { value: "REAPERTURA", label: "Reapertura" },
-  { value: "VALUACION_ME", label: "Valuación Moneda Extranjera" },
 ] as const;
 
 export type JournalKindValue = (typeof JOURNAL_KINDS)[number]["value"];
 
+export const JOURNAL_ORIGINS = [
+  { value: "ASIENTO", label: "Asiento" },
+  { value: "COMPRAS", label: "Compras" },
+  { value: "VENTAS", label: "Ventas" },
+  { value: "NC_COMPRAS", label: "NC Compras" },
+  { value: "NC_VENTAS", label: "NC Ventas" },
+  { value: "RECIBOS_COBROS", label: "Recibos Cobros" },
+  { value: "RECIBOS_PAGOS", label: "Recibos Pagos" },
+  { value: "RETENCIONES_RECIBIDAS", label: "Retenciones Recibidas" },
+  { value: "RETENCIONES_EMITIDAS", label: "Retenciones Emitidas" },
+  { value: "NOTA_DEBITO", label: "Nota de Débito" },
+] as const;
+
+export type JournalOriginValue = (typeof JOURNAL_ORIGINS)[number]["value"];
+
+export const DEFAULT_JOURNAL_KIND: JournalKindValue = "NORMAL";
+export const DEFAULT_JOURNAL_ORIGIN: JournalOriginValue = "ASIENTO";
+
 export function journalKindLabel(kind: string | null | undefined) {
-  return JOURNAL_KINDS.find((k) => k.value === kind)?.label || kind || "Manual";
+  return JOURNAL_KINDS.find((k) => k.value === kind)?.label || kind || "Normal";
+}
+
+export function journalOriginLabel(origin: string | null | undefined) {
+  return (
+    JOURNAL_ORIGINS.find((o) => o.value === origin)?.label || origin || "Asiento"
+  );
 }
 
 export function journalStatusLabel(status: string) {

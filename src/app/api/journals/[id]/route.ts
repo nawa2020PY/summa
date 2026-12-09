@@ -30,7 +30,7 @@ const lineSchema = z.object({
 const updateSchema = z.object({
   date: z.string().optional(),
   memo: z.string().optional().nullable(),
-  kind: z.enum(["MANUAL", "CIERRE", "REAPERTURA", "VALUACION_ME"]).optional(),
+  kind: z.enum(["NORMAL", "APERTURA", "CIERRE"]).optional(),
   partyId: z.string().optional().nullable(),
   lines: z.array(lineSchema).min(2).optional(),
 });
