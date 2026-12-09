@@ -40,8 +40,8 @@ export function AccountTreeView({
   const tree = useMemo(() => buildAccountTree(accounts), [accounts]);
 
   const [expanded, setExpanded] = useState<Set<string>>(() => {
+    // Por defecto: solo primer nivel visible (raíces contraídas).
     const initial = new Set<string>();
-    for (const root of buildAccountTree(accounts)) initial.add(root.code);
     if (selectedCode) {
       for (const code of ancestorCodes(selectedCode)) initial.add(code);
     }
@@ -76,7 +76,7 @@ export function AccountTreeView({
   }
 
   function collapseToRoots() {
-    setExpanded(new Set(tree.map((n) => n.code)));
+    setExpanded(new Set());
   }
 
   if (tree.length === 0) {
