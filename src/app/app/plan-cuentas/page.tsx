@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { AccountTreeView } from "@/components/summa/account-tree";
 import {
   RecordsChrome,
   RecordsSearch,
@@ -15,8 +16,20 @@ import {
 } from "@/components/summa/record-form";
 import { useWindowManager } from "@/components/summa/window-manager";
 import { useActiveCompany } from "@/hooks/use-active-company";
+import {
+  accountLevel,
+  findAccountName,
+  resolveParentCode,
+} from "@/lib/account-tree";
+import { cn } from "@/lib/utils";
 
-type Account = { id: string; code: string; name: string; type: string };
+type Account = {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  parentCode?: string | null;
+};
 
 const columns: ColumnDef<Account>[] = [
   {
@@ -44,13 +57,20 @@ const columns: ColumnDef<Account>[] = [
 
 function AccountFormView({
   account,
+  accounts,
+  onOpenAccount,
   onBack,
 }: {
   account: Account;
+  accounts: Account[];
+  onOpenAccount: (row: Account) => void;
   onBack?: () => void;
 }) {
   const { closeWindow, openWindow } = useWindowManager();
   const [tab, setTab] = useState("datos");
+  const parent = resolveParentCode(account);
+  const parentName = findAccountName(accounts, parent);
+  const level = Math.max(0, accountLevel(account.code) - 1);
 
   return (
     <RecordFormShell
@@ -90,11 +110,17 @@ function AccountFormView({
           <FormField label="Nombre" width="xl">
             {account.name}
           </FormField>
+          <FormField label="Código padre" width="lg">
+            {parent ? `${parent}${parentName ? ` - ${parentName}` : ""}` : "—"}
+          </FormField>
           <FormField label="Tipo" width="md">
             {account.type}
           </FormField>
           <FormField label="Imputable" width="xs">
             {account.type === "IMPUTABLE" ? "Sí" : "No"}
+          </FormField>
+          <FormField label="Nivel" width="xs">
+            {level}
           </FormField>
           <FormField label="Activo" width="xs">
             Sí
@@ -102,9 +128,11 @@ function AccountFormView({
         </FormFieldGrid>
       )}
       {tab === "arbol" && (
-        <p className="text-sm text-black/50">
-          Vista de árbol del plan: próximo avance.
-        </p>
+        <AccountTreeView
+          accounts={accounts}
+          selectedCode={account.code}
+          onSelect={(row) => onOpenAccount(row as Account)}
+        />
       )}
       {tab === "auditoria" && (
         <p className="text-sm text-black/50">
@@ -120,6 +148,7 @@ function PlanWorkspace() {
   const { openWindow } = useWindowManager();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [filter, setFilter] = useState("");
+  const [view, setView] = useState<"general" | "arbol">("general");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -131,10 +160,35 @@ function PlanWorkspace() {
       .finally(() => setBusy(false));
   }, [companyId]);
 
+  function openAccount(row: Account) {
+    openWindow({
+      id: `cuenta-${row.id}`,
+      title: `Plan de cuentas - ${row.code}`,
+      kind: "form",
+      content: (
+        <AccountFormView
+          account={row}
+          accounts={accounts}
+          onOpenAccount={openAccount}
+        />
+      ),
+    });
+  }
+
   const q = filter.toLowerCase();
   const visible = accounts.filter(
     (a) => !q || a.code.toLowerCase().includes(q) || a.name.toLowerCase().includes(q),
   );
+  const treeAccounts = q
+    ? accounts.filter((a) => {
+        if (visible.some((v) => v.id === a.id)) return true;
+        // Incluir ancestros de coincidencias para que el árbol tenga contexto
+        return visible.some(
+          (v) => v.code === a.code || v.code.startsWith(`${a.code}.`),
+        );
+      })
+    : accounts;
+
   const name = companies.find((c) => c.id === companyId)?.legalName;
 
   if (loading || busy) {
@@ -148,10 +202,38 @@ function PlanWorkspace() {
     <RecordsChrome
       title={`Plan de cuentas · ${name || ""}`}
       toolbar={
-        <RecordsSearch
-          placeholder="Código o descripción…"
-          onSearch={setFilter}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex overflow-hidden rounded-md border border-black/10 text-[12px]">
+            <button
+              type="button"
+              className={cn(
+                "px-3 py-1.5",
+                view === "general"
+                  ? "bg-[oklch(0.45_0.08_230)] text-white"
+                  : "bg-white text-black/55 hover:bg-black/[0.03]",
+              )}
+              onClick={() => setView("general")}
+            >
+              General
+            </button>
+            <button
+              type="button"
+              className={cn(
+                "px-3 py-1.5",
+                view === "arbol"
+                  ? "bg-[oklch(0.45_0.08_230)] text-white"
+                  : "bg-white text-black/55 hover:bg-black/[0.03]",
+              )}
+              onClick={() => setView("arbol")}
+            >
+              Árbol
+            </button>
+          </div>
+          <RecordsSearch
+            placeholder="Código o descripción…"
+            onSearch={setFilter}
+          />
+        </div>
       }
       onNew={() =>
         openWindow({
@@ -166,31 +248,26 @@ function PlanWorkspace() {
           ),
         })
       }
+      paginated={view === "general"}
     >
       <p className="mb-3 text-sm text-black/50">
         RG 49/14 TODAS · {accounts.length} cuentas. Solo IMPUTABLE en asientos. Eliminar:
         solo cuentas maestras sin uso (próximo avance).
       </p>
-      <RecordsTable
-        columns={columns}
-        rows={visible}
-        onView={(row) =>
-          openWindow({
-            id: `cuenta-${row.id}`,
-            title: `Plan de cuentas - ${row.code}`,
-            kind: "form",
-            content: (
-              <AccountFormView
-                account={row}
-                onBack={() => {
-                  // la lista sigue abierta debajo
-                }}
-              />
-            ),
-          })
-        }
-        canDelete={() => false}
-      />
+
+      {view === "general" ? (
+        <RecordsTable
+          columns={columns}
+          rows={visible}
+          onView={openAccount}
+          canDelete={() => false}
+        />
+      ) : (
+        <AccountTreeView
+          accounts={treeAccounts}
+          onSelect={(row) => openAccount(row as Account)}
+        />
+      )}
     </RecordsChrome>
   );
 }
