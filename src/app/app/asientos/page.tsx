@@ -461,12 +461,12 @@ function JournalEditor({
         )}
 
         {tab === "encabezado" && (
-          <div className="max-w-2xl space-y-4 overflow-auto">
-            <div className="flex flex-wrap gap-4">
+          <div className="max-w-3xl space-y-4 overflow-auto">
+            <div className="flex flex-wrap items-end gap-3">
               <div>
                 <Label>Tipo de asiento</Label>
                 <select
-                  className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                  className="mt-1 h-9 w-44 rounded-lg border border-black/10 bg-white px-2.5 text-sm"
                   value={kind}
                   onChange={(e) => setKind(e.target.value as JournalKindValue)}
                 >
@@ -479,24 +479,22 @@ function JournalEditor({
               </div>
               <div>
                 <Label>Origen</Label>
-                <div className="mt-1 min-h-9 w-56 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-black/70">
+                <div className="mt-1 flex h-9 w-36 items-center rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 text-sm text-black/70">
                   {journalOriginLabel(origin)}
                 </div>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-4">
               <div>
                 <Label>Fecha</Label>
                 <Input
                   type="date"
-                  className="mt-1 w-44"
+                  className="mt-1 h-9 w-36"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                 />
               </div>
               <div>
                 <Label>Total</Label>
-                <div className="mt-1 min-h-9 w-48 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm">
+                <div className="mt-1 flex h-9 w-36 items-center rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 text-sm tabular-nums">
                   {formatPyg(totals.debit)}
                 </div>
               </div>
@@ -504,7 +502,7 @@ function JournalEditor({
             <div>
               <Label>Detalle</Label>
               <textarea
-                className="mt-1 min-h-24 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                className="mt-1 min-h-24 w-full max-w-3xl rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
               />
