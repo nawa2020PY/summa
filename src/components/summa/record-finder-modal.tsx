@@ -1,0 +1,248 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUpDown, X } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+export type RecordFinderColumn<T> = {
+  key: string;
+  header: string;
+  value: (row: T) => string;
+  sortValue?: (row: T) => string | number;
+  className?: string;
+};
+
+export function RecordFinderModal<T>({
+  open,
+  onOpenChange,
+  title = "BUSCADOR DE REGISTROS",
+  rows,
+  columns,
+  getRowId,
+  initialSelectedId,
+  onSelect,
+  filterPlaceholder = "Filtrar...",
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title?: string;
+  rows: T[];
+  columns: RecordFinderColumn<T>[];
+  getRowId: (row: T) => string;
+  initialSelectedId?: string;
+  onSelect: (row: T) => void;
+  filterPlaceholder?: string;
+}) {
+  const [filter, setFilter] = useState("");
+  const [selectedId, setSelectedId] = useState(initialSelectedId || "");
+  const [sortKey, setSortKey] = useState(columns[0]?.key || "");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
+  useEffect(() => {
+    if (!open) return;
+    setFilter("");
+    setSelectedId(initialSelectedId || "");
+    setSortKey(columns[0]?.key || "");
+    setSortDir("asc");
+  }, [open, initialSelectedId, columns]);
+
+  const filtered = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    let list = rows;
+    if (q) {
+      list = rows.filter((row) =>
+        columns.some((col) => col.value(row).toLowerCase().includes(q)),
+      );
+    }
+    const col = columns.find((c) => c.key === sortKey) || columns[0];
+    if (!col) return list;
+    const getter = col.sortValue || ((r: T) => col.value(r));
+    return [...list].sort((a, b) => {
+      const av = getter(a);
+      const bv = getter(b);
+      const cmp =
+        typeof av === "number" && typeof bv === "number"
+          ? av - bv
+          : String(av).localeCompare(String(bv), "es", { numeric: true });
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [rows, columns, filter, sortKey, sortDir]);
+
+  function toggleSort(key: string) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  function confirm() {
+    const row = rows.find((r) => getRowId(r) === selectedId);
+    if (!row) return;
+    onSelect(row);
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[min(36rem,85vh)] w-[min(36rem,calc(100%-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-xl border-0 bg-white p-0 shadow-2xl ring-0 sm:max-w-none"
+      >
+        <div className="flex items-center gap-2 bg-[oklch(0.32_0.06_250)] px-3 py-2.5 text-white">
+          <img
+            src="/summa/lupa-buscar.png"
+            alt=""
+            className="size-6 shrink-0 object-contain"
+          />
+          <DialogTitle className="flex-1 text-sm font-semibold tracking-wide text-white">
+            {title}
+          </DialogTitle>
+          <button
+            type="button"
+            aria-label="Cerrar"
+            className="flex size-6 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            onClick={() => onOpenChange(false)}
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+
+        <div className="border-b border-black/8 bg-[oklch(0.97_0.005_95)] px-3 py-2">
+          <Input
+            autoFocus
+            className="h-9 rounded-lg border-black/15 bg-white"
+            placeholder={filterPlaceholder}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-auto">
+          <table className="w-full text-left text-[12px] leading-tight">
+            <thead className="sticky top-0 z-10 bg-[oklch(0.94_0.015_230)]">
+              <tr>
+                {columns.map((col) => (
+                  <th key={col.key} className="px-3 py-2 font-semibold text-[oklch(0.3_0.04_250)]">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 hover:text-teal-800"
+                      onClick={() => toggleSort(col.key)}
+                    >
+                      {col.header}
+                      {sortKey === col.key ? (
+                        <ArrowDown
+                          className={cn(
+                            "size-3 opacity-70",
+                            sortDir === "desc" && "rotate-180",
+                          )}
+                        />
+                      ) : (
+                        <ArrowUpDown className="size-3 opacity-40" />
+                      )}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={columns.length}
+                    className="px-3 py-8 text-center text-black/40"
+                  >
+                    Sin resultados
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((row, i) => {
+                  const id = getRowId(row);
+                  const selected = id === selectedId;
+                  return (
+                    <tr
+                      key={id}
+                      className={cn(
+                        "cursor-pointer border-l-4 border-transparent",
+                        selected
+                          ? "border-l-[oklch(0.45_0.12_250)] bg-[oklch(0.72_0.08_245)] text-white"
+                          : i % 2 === 0
+                            ? "bg-white hover:bg-teal-50/60"
+                            : "bg-[oklch(0.96_0.015_230)] hover:bg-teal-50/60",
+                      )}
+                      onClick={() => setSelectedId(id)}
+                      onDoubleClick={() => {
+                        setSelectedId(id);
+                        onSelect(row);
+                        onOpenChange(false);
+                      }}
+                    >
+                      {columns.map((col) => (
+                        <td
+                          key={col.key}
+                          className={cn("px-3 py-1.5", col.className)}
+                        >
+                          {col.value(row)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-black/8 bg-[oklch(0.97_0.005_95)] px-3 py-2.5">
+          <Button
+            type="button"
+            disabled={!selectedId}
+            className="bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-40"
+            onClick={confirm}
+          >
+            Seleccionar
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Botón chiquito solo con icono de lupa (sin texto). */
+export function LookupButton({
+  onClick,
+  disabled,
+  title = "Buscar",
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-black/10 bg-[oklch(0.97_0.005_95)] hover:bg-white disabled:opacity-40"
+    >
+      <img src="/summa/lupa-buscar.png" alt="" className="size-4 object-contain" />
+    </button>
+  );
+}

@@ -15,6 +15,10 @@ import {
   RecordFormShell,
 } from "@/components/summa/record-form";
 import { SearchableSelect } from "@/components/summa/searchable-select";
+import {
+  LookupButton,
+  RecordFinderModal,
+} from "@/components/summa/record-finder-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -179,6 +183,64 @@ function PartyPicker({
   );
 }
 
+function AccountPicker({
+  accounts,
+  value,
+  onChange,
+  disabled,
+}: {
+  accounts: Account[];
+  value: string;
+  onChange: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = accounts.find((a) => a.id === value);
+  const label = selected
+    ? `${selected.code} · ${selected.name}${selected.requiresAuxiliary ? " *" : ""}`
+    : "";
+
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-1">
+        <div
+          className="flex h-7 min-w-0 flex-1 items-center rounded-md border border-black/10 bg-white px-2 text-[11px] text-[oklch(0.28_0.02_250)]"
+          title={label || undefined}
+        >
+          <span className="truncate">{label || "Seleccionar…"}</span>
+        </div>
+        <LookupButton
+          disabled={disabled}
+          title="Buscar cuenta"
+          onClick={() => setOpen(true)}
+        />
+      </div>
+      <RecordFinderModal
+        open={open}
+        onOpenChange={setOpen}
+        rows={accounts}
+        getRowId={(a) => a.id}
+        initialSelectedId={value}
+        onSelect={(a) => onChange(a.id)}
+        columns={[
+          {
+            key: "code",
+            header: "Código",
+            value: (a) => a.code,
+            className: "font-mono whitespace-nowrap",
+          },
+          {
+            key: "name",
+            header: "Descripción",
+            value: (a) =>
+              a.requiresAuxiliary ? `${a.name} *` : a.name,
+          },
+        ]}
+      />
+    </>
+  );
+}
+
 function JournalEditor({
   companyId,
   accounts,
@@ -232,16 +294,6 @@ function JournalEditor({
 
   const accountById = useMemo(
     () => new Map(accounts.map((a) => [a.id, a])),
-    [accounts],
-  );
-
-  const accountOptions = useMemo(
-    () =>
-      accounts.map((a) => ({
-        value: a.id,
-        label: `${a.code} · ${a.name}${a.requiresAuxiliary ? " *" : ""}`,
-        keywords: `${a.code} ${a.name}`,
-      })),
     [accounts],
   );
 
@@ -397,179 +449,188 @@ function JournalEditor({
         </>
       }
     >
-      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      {isExisting && !totals.balanced && (
-        <p className="mb-3 text-sm text-amber-700">Debe = Haber para contabilizar.</p>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {error && (
+          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+        )}
+        {isExisting && !totals.balanced && (
+          <p className="mb-3 shrink-0 text-sm text-amber-700">
+            Debe = Haber para contabilizar.
+          </p>
+        )}
 
-      {tab === "encabezado" && (
-        <div className="max-w-2xl space-y-4">
-          <div className="flex flex-wrap gap-4">
-            <div>
-              <Label>Tipo de asiento</Label>
-              <select
-                className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-                value={kind}
-                onChange={(e) => setKind(e.target.value as JournalKindValue)}
-              >
-                {JOURNAL_KINDS.map((k) => (
-                  <option key={k.value} value={k.value}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label>Origen</Label>
-              <div className="mt-1 min-h-9 w-56 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-black/70">
-                {journalOriginLabel(origin)}
+        {tab === "encabezado" && (
+          <div className="max-w-2xl space-y-4 overflow-auto">
+            <div className="flex flex-wrap gap-4">
+              <div>
+                <Label>Tipo de asiento</Label>
+                <select
+                  className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as JournalKindValue)}
+                >
+                  {JOURNAL_KINDS.map((k) => (
+                    <option key={k.value} value={k.value}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label>Origen</Label>
+                <div className="mt-1 min-h-9 w-56 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-black/70">
+                  {journalOriginLabel(origin)}
+                </div>
               </div>
             </div>
-          </div>
-          <div className="flex flex-wrap gap-4">
+            <div className="flex flex-wrap gap-4">
+              <div>
+                <Label>Fecha</Label>
+                <Input
+                  type="date"
+                  className="mt-1 w-44"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Total</Label>
+                <div className="mt-1 min-h-9 w-48 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm">
+                  {formatPyg(totals.debit)}
+                </div>
+              </div>
+            </div>
             <div>
-              <Label>Fecha</Label>
-              <Input
-                type="date"
-                className="mt-1 w-44"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
+              <Label>Detalle</Label>
+              <textarea
+                className="mt-1 min-h-24 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
               />
             </div>
-            <div>
-              <Label>Total</Label>
-              <div className="mt-1 min-h-9 w-48 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm">
-                {formatPyg(totals.debit)}
-              </div>
-            </div>
           </div>
-          <div>
-            <Label>Detalle</Label>
-            <textarea
-              className="mt-1 min-h-24 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-              value={memo}
-              onChange={(e) => setMemo(e.target.value)}
-            />
-          </div>
-        </div>
-      )}
+        )}
 
-      {tab === "cuentas" && (
-        <div className="space-y-3">
-          <div className="overflow-x-auto overflow-y-visible rounded-xl border border-black/10">
-            <table className="w-full min-w-[52rem] table-fixed text-[12px] leading-tight">
-              <colgroup>
-                <col className="w-[22%]" />
-                <col className="w-[30%]" />
-                <col className="w-[28%]" />
-                <col className="w-[10%]" />
-                <col className="w-[10%]" />
-              </colgroup>
-              <thead className="bg-[oklch(0.94_0.02_210)]">
-                <tr>
-                  <th className="px-2 py-1.5 text-left font-medium">Cuenta</th>
-                  <th className="px-2 py-1.5 text-left font-medium">Persona</th>
-                  <th className="px-2 py-1.5 text-left font-medium">Detalle</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Debe</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Haber</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((line, i) => {
-                  const acc = accountById.get(line.accountId);
-                  const needsParty = Boolean(acc?.requiresAuxiliary);
-                  return (
-                    <tr key={i} className="border-t border-black/5 align-top">
-                      <td className="px-2 py-1">
-                        <SearchableSelect
-                          options={accountOptions}
-                          value={line.accountId}
-                          onChange={(id) => updateLine(i, { accountId: id, partyId: "" })}
-                          placeholder="Seleccionar…"
-                        />
-                        {needsParty && (
-                          <div className="mt-0.5 text-[10px] text-amber-700">
-                            Exige auxiliar
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-2 py-1">
-                        <PartyPicker
-                          parties={parties}
-                          value={line.partyId}
-                          onChange={(id) => updateLine(i, { partyId: id })}
-                          required={needsParty}
-                        />
-                      </td>
-                      <td className="px-2 py-1">
-                        <Input
-                          className="h-7 w-full"
-                          value={line.memo}
-                          onChange={(e) => updateLine(i, { memo: e.target.value })}
-                        />
-                      </td>
-                      <td className="px-1 py-1">
-                        <Input
-                          className="h-7 w-full min-w-[6.5rem] px-1 text-right font-mono text-[11px]"
-                          inputMode="decimal"
-                          title="Hasta 999.999.999.999"
-                          value={line.debit}
-                          onChange={(e) =>
-                            updateLine(i, {
-                              debit: e.target.value,
-                              credit: e.target.value ? "" : line.credit,
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="px-1 py-1">
-                        <Input
-                          className="h-7 w-full min-w-[6.5rem] px-1 text-right font-mono text-[11px]"
-                          inputMode="decimal"
-                          title="Hasta 999.999.999.999"
-                          value={line.credit}
-                          onChange={(e) =>
-                            updateLine(i, {
-                              credit: e.target.value,
-                              debit: e.target.value ? "" : line.debit,
-                            })
-                          }
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-black/10 bg-black/[0.02] font-medium">
-                  <td colSpan={3} className="px-2 py-1.5 text-right">
-                    Totales
-                  </td>
-                  <td className="px-1 py-1.5 text-right font-mono text-[11px]">
-                    {formatPyg(totals.debit)}
-                  </td>
-                  <td className="px-1 py-1.5 text-right font-mono text-[11px]">
-                    {formatPyg(totals.credit)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+        {tab === "cuentas" && (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/10">
+              <table className="w-full min-w-[52rem] table-fixed text-[12px] leading-tight">
+                <colgroup>
+                  <col className="w-[22%]" />
+                  <col className="w-[30%]" />
+                  <col className="w-[28%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[10%]" />
+                </colgroup>
+                <thead className="sticky top-0 z-[1] bg-[oklch(0.94_0.02_210)]">
+                  <tr>
+                    <th className="px-2 py-1.5 text-left font-medium">Cuenta</th>
+                    <th className="px-2 py-1.5 text-left font-medium">Persona</th>
+                    <th className="px-2 py-1.5 text-left font-medium">Detalle</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Debe</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Haber</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((line, i) => {
+                    const acc = accountById.get(line.accountId);
+                    const needsParty = Boolean(acc?.requiresAuxiliary);
+                    return (
+                      <tr key={i} className="border-t border-black/5 align-top">
+                        <td className="px-2 py-1">
+                          <AccountPicker
+                            accounts={accounts}
+                            value={line.accountId}
+                            onChange={(id) =>
+                              updateLine(i, { accountId: id, partyId: "" })
+                            }
+                          />
+                          {needsParty && (
+                            <div className="mt-0.5 text-[10px] text-amber-700">
+                              Exige auxiliar
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-2 py-1">
+                          <PartyPicker
+                            parties={parties}
+                            value={line.partyId}
+                            onChange={(id) => updateLine(i, { partyId: id })}
+                            required={needsParty}
+                          />
+                        </td>
+                        <td className="px-2 py-1">
+                          <Input
+                            className="h-7 w-full"
+                            value={line.memo}
+                            onChange={(e) =>
+                              updateLine(i, { memo: e.target.value })
+                            }
+                          />
+                        </td>
+                        <td className="px-1 py-1">
+                          <Input
+                            className="h-7 w-full min-w-[6.5rem] px-1 text-right font-mono text-[11px]"
+                            inputMode="decimal"
+                            title="Hasta 999.999.999.999"
+                            value={line.debit}
+                            onChange={(e) =>
+                              updateLine(i, {
+                                debit: e.target.value,
+                                credit: e.target.value ? "" : line.credit,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="px-1 py-1">
+                          <Input
+                            className="h-7 w-full min-w-[6.5rem] px-1 text-right font-mono text-[11px]"
+                            inputMode="decimal"
+                            title="Hasta 999.999.999.999"
+                            value={line.credit}
+                            onChange={(e) =>
+                              updateLine(i, {
+                                credit: e.target.value,
+                                debit: e.target.value ? "" : line.debit,
+                              })
+                            }
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-black/10 bg-black/[0.02] font-medium">
+                    <td colSpan={3} className="px-2 py-1.5 text-right">
+                      Totales
+                    </td>
+                    <td className="px-1 py-1.5 text-right font-mono text-[11px]">
+                      {formatPyg(totals.debit)}
+                    </td>
+                    <td className="px-1 py-1.5 text-right font-mono text-[11px]">
+                      {formatPyg(totals.credit)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-8 w-fit shrink-0"
+              onClick={() =>
+                setLines((prev) => [
+                  ...prev,
+                  { accountId: "", partyId: "", memo: "", debit: "", credit: "" },
+                ])
+              }
+            >
+              + Línea
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-8"
-            onClick={() =>
-              setLines((prev) => [
-                ...prev,
-                { accountId: "", partyId: "", memo: "", debit: "", credit: "" },
-              ])
-            }
-          >
-            + Línea
-          </Button>
-        </div>
-      )}
+        )}
+      </div>
     </RecordFormShell>
   );
 }
@@ -687,71 +748,83 @@ function JournalFormView({
         </>
       }
     >
-      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      {tab === "datos" && (
-        <FormFieldGrid>
-          <FormField label="Número" width="xs">
-            {journal.number ?? "—"}
-          </FormField>
-          <FormField label="Fecha" width="sm">
-            {new Date(journal.date).toLocaleDateString("es-PY")}
-          </FormField>
-          <FormField label="Tipo de asiento" width="sm">
-            {journalKindLabel(journal.kind)}
-          </FormField>
-          <FormField label="Origen" width="sm">
-            {journalOriginLabel(journal.origin)}
-          </FormField>
-          <FormField label="Estado" width="sm">
-            {journalStatusLabel(journal.status)}
-          </FormField>
-          <FormField label="Contabilizado" width="xs">
-            {journal.status === "POSTED" ? "Sí" : "No"}
-          </FormField>
-          <FormField label="Anulado" width="xs">
-            {journal.status === "VOID" ? "Sí" : "No"}
-          </FormField>
-          <FormField label="Detalle" width="xl">
-            {journal.memo || "—"}
-          </FormField>
-          <FormField label="Total" width="sm">
-            {formatPyg(journalDebit(journal))}
-          </FormField>
-        </FormFieldGrid>
-      )}
-      {tab === "cuentas" && (
-        <div className="overflow-hidden rounded-xl border border-black/8">
-          <table className="w-full text-left text-[12px] leading-tight">
-            <thead className="bg-[oklch(0.94_0.02_210)]">
-              <tr>
-                <th className="px-2 py-1.5 font-medium">Cuenta</th>
-                <th className="px-2 py-1.5 font-medium">Persona</th>
-                <th className="px-2 py-1.5 font-medium">Detalle</th>
-                <th className="px-2 py-1.5 text-right font-medium">Debe</th>
-                <th className="px-2 py-1.5 text-right font-medium">Haber</th>
-              </tr>
-            </thead>
-            <tbody>
-              {journal.lines.map((l, i) => (
-                <tr key={l.id || i} className="border-t border-black/5">
-                  <td className="px-2 py-1">
-                    {l.account.code} · {l.account.name}
-                  </td>
-                  <td className="px-2 py-1">
-                    {l.party ? `${l.party.name} (${l.party.document})` : "—"}
-                  </td>
-                  <td className="px-2 py-1">{l.memo || "—"}</td>
-                  <td className="px-2 py-1 text-right">{formatPyg(Number(l.debit))}</td>
-                  <td className="px-2 py-1 text-right">{formatPyg(Number(l.credit))}</td>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {error && (
+          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+        )}
+        {tab === "datos" && (
+          <div className="overflow-auto">
+            <FormFieldGrid>
+              <FormField label="Número" width="xs">
+                {journal.number ?? "—"}
+              </FormField>
+              <FormField label="Fecha" width="sm">
+                {new Date(journal.date).toLocaleDateString("es-PY")}
+              </FormField>
+              <FormField label="Tipo de asiento" width="sm">
+                {journalKindLabel(journal.kind)}
+              </FormField>
+              <FormField label="Origen" width="sm">
+                {journalOriginLabel(journal.origin)}
+              </FormField>
+              <FormField label="Estado" width="sm">
+                {journalStatusLabel(journal.status)}
+              </FormField>
+              <FormField label="Contabilizado" width="xs">
+                {journal.status === "POSTED" ? "Sí" : "No"}
+              </FormField>
+              <FormField label="Anulado" width="xs">
+                {journal.status === "VOID" ? "Sí" : "No"}
+              </FormField>
+              <FormField label="Detalle" width="xl">
+                {journal.memo || "—"}
+              </FormField>
+              <FormField label="Total" width="sm">
+                {formatPyg(journalDebit(journal))}
+              </FormField>
+            </FormFieldGrid>
+          </div>
+        )}
+        {tab === "cuentas" && (
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/8">
+            <table className="w-full text-left text-[12px] leading-tight">
+              <thead className="sticky top-0 z-[1] bg-[oklch(0.94_0.02_210)]">
+                <tr>
+                  <th className="px-2 py-1.5 font-medium">Cuenta</th>
+                  <th className="px-2 py-1.5 font-medium">Persona</th>
+                  <th className="px-2 py-1.5 font-medium">Detalle</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Debe</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Haber</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {tab === "auditoria" && (
-        <p className="text-sm text-black/50">Historial de cambios: próximo avance.</p>
-      )}
+              </thead>
+              <tbody>
+                {journal.lines.map((l, i) => (
+                  <tr key={l.id || i} className="border-t border-black/5">
+                    <td className="px-2 py-1">
+                      {l.account.code} · {l.account.name}
+                    </td>
+                    <td className="px-2 py-1">
+                      {l.party ? `${l.party.name} (${l.party.document})` : "—"}
+                    </td>
+                    <td className="px-2 py-1">{l.memo || "—"}</td>
+                    <td className="px-2 py-1 text-right">
+                      {formatPyg(Number(l.debit))}
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      {formatPyg(Number(l.credit))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {tab === "auditoria" && (
+          <p className="text-sm text-black/50">
+            Historial de cambios: próximo avance.
+          </p>
+        )}
+      </div>
     </RecordFormShell>
   );
 }
