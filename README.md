@@ -86,6 +86,7 @@ SUMMA_SESSION_SECRET="poné-acá-una-cadena-larga-y-aleatoria"
 |----------|--------|
 | `DATABASE_URL` | Conexión a Postgres (usuario, clave, host, puerto, nombre de BD) |
 | `SUMMA_SESSION_SECRET` | Secreto para cookies de sesión (en local puede ser cualquier string largo) |
+| `SUMMA_DNIT_COTIZACIONES_URL` | (Opcional) URL del portal DNIT de cotizaciones. También se puede fijar por empresa en **Empresas → Datos**. |
 
 No subas el archivo `.env` a git (ya está en `.gitignore`).
 

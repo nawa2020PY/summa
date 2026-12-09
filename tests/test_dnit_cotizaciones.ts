@@ -6,11 +6,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  DNIT_COTIZACIONES_URL_DEFAULT,
   clearDnitHtmlCache,
   fetchDnitRates,
+  getDnitCotizacionesUrl,
+  normalizeDnitUrl,
   parseDnitHtml,
   parseDnitNumber,
 } from "../src/lib/dnit-cotizaciones";
+import { PrismaClient } from "@prisma/client";
 
 const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
 const fixture = readFileSync(
@@ -32,6 +36,30 @@ function cookieJar() {
       return cookie;
     },
   };
+}
+
+function assertUrlResolution() {
+  assert.equal(normalizeDnitUrl(""), null);
+  assert.equal(normalizeDnitUrl("no-es-url"), null);
+  assert.equal(
+    normalizeDnitUrl("https://www.dnit.gov.py/web/portal-institucional/cotizaciones/"),
+    "https://www.dnit.gov.py/web/portal-institucional/cotizaciones",
+  );
+  assert.equal(getDnitCotizacionesUrl({ env: {} }), DNIT_COTIZACIONES_URL_DEFAULT);
+  assert.equal(
+    getDnitCotizacionesUrl({
+      env: { SUMMA_DNIT_COTIZACIONES_URL: "https://ejemplo.test/cotizaciones" },
+    }),
+    "https://ejemplo.test/cotizaciones",
+  );
+  assert.equal(
+    getDnitCotizacionesUrl({
+      companyUrl: "https://empresa.test/dnit",
+      env: { SUMMA_DNIT_COTIZACIONES_URL: "https://ejemplo.test/cotizaciones" },
+    }),
+    "https://empresa.test/dnit",
+  );
+  console.log("OK URL DNIT: empresa > env > default");
 }
 
 function assertParser() {
@@ -74,46 +102,98 @@ async function assertFetchFromFixture() {
 }
 
 async function assertHttp() {
+  const prisma = new PrismaClient();
   const jar = cookieJar();
-  const login = await fetch(`${BASE}/api/auth/login`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
-    body: JSON.stringify({ email: "demo@summa.py", password: "SummaDemo123!" }),
-  });
-  jar.store(login);
-  assert.equal(login.ok, true, "login");
+  try {
+    const login = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ email: "demo@summa.py", password: "SummaDemo123!" }),
+    });
+    jar.store(login);
+    assert.equal(login.ok, true, "login");
 
-  const bad = await fetch(`${BASE}/api/exchange-rates/dnit?year=2026`, {
-    headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" },
-  });
-  assert.equal(bad.status, 400);
+    const demo = await prisma.user.findUnique({
+      where: { email: "demo@summa.py" },
+      include: { subscription: { include: { companies: true } } },
+    });
+    assert.ok(demo);
+    const company = demo!.subscription.companies.find((c) => c.active) || demo!.subscription.companies[0];
+    assert.ok(company);
 
-  const noAuth = await fetch(`${BASE}/api/exchange-rates/dnit?year=2026&month=11&currency=USD`);
-  assert.equal(noAuth.status, 401);
+    const badUrl = await fetch(`${BASE}/api/companies/${company.id}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        cookie: jar.header(),
+        "sec-fetch-site": "same-origin",
+      },
+      body: JSON.stringify({ dnitCotizacionesUrl: "no-es-url" }),
+    });
+    assert.equal(badUrl.status, 400, "URL inválida en Empresas");
 
-  const ok = await fetch(
-    `${BASE}/api/exchange-rates/dnit?year=2026&month=11&currency=USD&force=1`,
-    { headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" } },
-  );
-  const body = await ok.json();
-  assert.equal(ok.status, 200, JSON.stringify(body));
-  assert.match(String(body.message || ""), /DNIT/i);
-  assert.ok(body.result?.filledDays >= 1, "días DNIT en vivo");
-  const day6 = body.result.days.find((d: { day: number }) => d.day === 6);
-  assert.ok(day6, "día 6");
-  assert.equal(Number(day6.buy), 6441.71);
-  assert.equal(Number(day6.sell), 6507.73);
+    const saveUrl = await fetch(`${BASE}/api/companies/${company.id}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        cookie: jar.header(),
+        "sec-fetch-site": "same-origin",
+      },
+      body: JSON.stringify({
+        dnitCotizacionesUrl: DNIT_COTIZACIONES_URL_DEFAULT + "/",
+      }),
+    });
+    const saved = await saveUrl.json();
+    assert.equal(saveUrl.status, 200, JSON.stringify(saved));
+    assert.equal(saved.company.dnitCotizacionesUrl, DNIT_COTIZACIONES_URL_DEFAULT);
 
-  const empty = await fetch(
-    `${BASE}/api/exchange-rates/dnit?year=2090&month=1&currency=USD&force=1`,
-    { headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" } },
-  );
-  assert.equal(empty.status, 404);
+    const bad = await fetch(`${BASE}/api/exchange-rates/dnit?year=2026`, {
+      headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" },
+    });
+    assert.equal(bad.status, 400);
 
-  console.log("OK API /api/exchange-rates/dnit (vivo + 404 mes vacío)");
+    const noAuth = await fetch(`${BASE}/api/exchange-rates/dnit?year=2026&month=11&currency=USD`);
+    assert.equal(noAuth.status, 401);
+
+    const ok = await fetch(
+      `${BASE}/api/exchange-rates/dnit?year=2026&month=11&currency=USD&companyId=${company.id}&force=1`,
+      { headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" } },
+    );
+    const body = await ok.json();
+    assert.equal(ok.status, 200, JSON.stringify(body));
+    assert.match(String(body.message || ""), /DNIT/i);
+    assert.equal(body.result.url, DNIT_COTIZACIONES_URL_DEFAULT);
+    assert.ok(body.result?.filledDays >= 1, "días DNIT en vivo");
+    const day6 = body.result.days.find((d: { day: number }) => d.day === 6);
+    assert.ok(day6, "día 6");
+    assert.equal(Number(day6.buy), 6441.71);
+    assert.equal(Number(day6.sell), 6507.73);
+
+    const empty = await fetch(
+      `${BASE}/api/exchange-rates/dnit?year=2090&month=1&currency=USD&companyId=${company.id}&force=1`,
+      { headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" } },
+    );
+    assert.equal(empty.status, 404);
+
+    // restaurar vacío = default
+    await fetch(`${BASE}/api/companies/${company.id}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        cookie: jar.header(),
+        "sec-fetch-site": "same-origin",
+      },
+      body: JSON.stringify({ dnitCotizacionesUrl: "" }),
+    });
+
+    console.log("OK API DNIT + URL en Empresas (vivo + 404 + validación)");
+  } finally {
+    await prisma.$disconnect();
+  }
 }
 
 async function main() {
+  assertUrlResolution();
   assertParser();
   await assertFetchFromFixture();
   await assertHttp();

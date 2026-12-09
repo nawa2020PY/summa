@@ -5,6 +5,7 @@ import { getSessionUser, isSubscriber } from "@/lib/auth";
 import { importMasterPlan } from "@/lib/accounting";
 import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
+import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
 import {
   COMPANY_ACTIVITIES,
   DEFAULT_COMPANY_ACTIVITY,
@@ -45,6 +46,7 @@ const schema = z.object({
   accountantName: z.string().optional(),
   auditorDocument: z.string().optional(),
   auditorName: z.string().optional(),
+  dnitCotizacionesUrl: z.union([z.string().url(), z.literal("")]).optional().nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -62,6 +64,20 @@ export async function POST(request: NextRequest) {
   const ruc = normalizeRuc(body.data.ruc);
   if (!ruc.ok || !ruc.formatted) {
     return NextResponse.json({ error: ruc.message || "RUC inválido" }, { status: 400 });
+  }
+
+  let dnitUrl: string | null = null;
+  if (body.data.dnitCotizacionesUrl !== undefined && body.data.dnitCotizacionesUrl !== null) {
+    const raw = body.data.dnitCotizacionesUrl.trim();
+    if (raw) {
+      dnitUrl = normalizeDnitUrl(raw);
+      if (!dnitUrl) {
+        return NextResponse.json(
+          { error: "URL de cotizaciones DNIT inválida" },
+          { status: 400 },
+        );
+      }
+    }
   }
 
   const count = await prisma.company.count({
@@ -97,6 +113,7 @@ export async function POST(request: NextRequest) {
         accountantName: body.data.accountantName?.trim() || null,
         auditorDocument: body.data.auditorDocument?.trim() || null,
         auditorName: body.data.auditorName?.trim() || null,
+        dnitCotizacionesUrl: dnitUrl,
       },
     });
     await importMasterPlan(created.id, tx);

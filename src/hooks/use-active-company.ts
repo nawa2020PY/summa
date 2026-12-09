@@ -23,6 +23,8 @@ export type CompanyRow = {
   accountantName?: string | null;
   auditorDocument?: string | null;
   auditorName?: string | null;
+  /** URL DNIT de cotizaciones (opcional; vacío = default). */
+  dnitCotizacionesUrl?: string | null;
   active?: boolean;
   _count?: { accounts: number; journals: number };
   establishments?: Array<{

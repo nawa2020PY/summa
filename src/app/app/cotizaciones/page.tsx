@@ -131,7 +131,7 @@ function QuoteEditor({
     setError(null);
     setNotice(null);
     const res = await fetch(
-      `/api/exchange-rates/dnit?year=${year}&month=${month}&currency=${encodeURIComponent(currency)}&force=1`,
+      `/api/exchange-rates/dnit?year=${year}&month=${month}&currency=${encodeURIComponent(currency)}&companyId=${encodeURIComponent(companyId)}&force=1`,
     );
     const data = await res.json();
     setLoadingDnit(false);

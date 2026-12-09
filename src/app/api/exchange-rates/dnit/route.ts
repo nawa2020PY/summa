@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { QUOTE_CURRENCIES, type QuoteCurrencyCode } from "@/lib/currencies";
@@ -14,6 +15,7 @@ const querySchema = z.object({
   year: z.coerce.number().int().min(2010).max(2100),
   month: z.coerce.number().int().min(1).max(12),
   currency: z.enum(currencyCodes),
+  companyId: z.string().min(1).optional(),
   force: z
     .enum(["0", "1", "true", "false"])
     .optional()
@@ -32,10 +34,27 @@ export async function GET(request: NextRequest) {
     year: request.nextUrl.searchParams.get("year"),
     month: request.nextUrl.searchParams.get("month"),
     currency: request.nextUrl.searchParams.get("currency"),
+    companyId: request.nextUrl.searchParams.get("companyId") || undefined,
     force: request.nextUrl.searchParams.get("force") || undefined,
   });
   if (!parsed.success) {
     return NextResponse.json({ error: "Parámetros inválidos (año, mes, moneda)" }, { status: 400 });
+  }
+
+  let companyUrl: string | null = null;
+  if (parsed.data.companyId) {
+    const company = await prisma.company.findFirst({
+      where: {
+        id: parsed.data.companyId,
+        subscriptionId: user.subscriptionId,
+        active: true,
+      },
+      select: { dnitCotizacionesUrl: true },
+    });
+    if (!company) {
+      return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+    }
+    companyUrl = company.dnitCotizacionesUrl;
   }
 
   try {
@@ -43,7 +62,7 @@ export async function GET(request: NextRequest) {
       parsed.data.year,
       parsed.data.month,
       parsed.data.currency,
-      { force: parsed.data.force },
+      { force: parsed.data.force, companyUrl },
     );
     if (result.filledDays === 0) {
       return NextResponse.json(

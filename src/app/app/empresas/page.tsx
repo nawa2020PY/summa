@@ -148,6 +148,7 @@ function CompanyEditor({
     accountantName: initial?.accountantName || "",
     auditorDocument: initial?.auditorDocument || "",
     auditorName: initial?.auditorName || "",
+    dnitCotizacionesUrl: initial?.dnitCotizacionesUrl || "",
   });
 
   const [presets, setPresets] = useState<CompanyResolvedPresetLine[]>(() =>
@@ -255,6 +256,7 @@ function CompanyEditor({
       tradeName: form.tradeName || null,
       email: form.email || "",
       logoDataUrl: form.logoDataUrl || null,
+      dnitCotizacionesUrl: form.dnitCotizacionesUrl.trim() || null,
       presets: presets
         .filter((p) => p.accountId)
         .map((p) => ({
@@ -492,6 +494,24 @@ function CompanyEditor({
                       ))}
                     </select>
                   </div>
+                </div>
+                <div>
+                  <Label>URL cotizaciones DNIT</Label>
+                  <Input
+                    className="mt-1 w-full max-w-xl"
+                    type="url"
+                    placeholder="https://www.dnit.gov.py/web/portal-institucional/cotizaciones"
+                    value={form.dnitCotizacionesUrl}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        dnitCotizacionesUrl: e.target.value,
+                      }))
+                    }
+                  />
+                  <p className="mt-1 text-[11px] text-black/45">
+                    Vacío = portal oficial DNIT. Cambiala solo si la DNIT muda el enlace.
+                  </p>
                 </div>
               </div>
 
@@ -976,6 +996,9 @@ function CompanyFormView({
                 </FormField>
                 <FormField label="Actividad / régimen" width="md">
                   {company.activity || "—"}
+                </FormField>
+                <FormField label="URL cotizaciones DNIT" width="xl">
+                  {company.dnitCotizacionesUrl || "Portal oficial (default)"}
                 </FormField>
                 <FormField label="Representante" width="xl">
                   {company.representativeName

@@ -8,6 +8,7 @@ import {
   COMPANY_ACTIVITIES,
 } from "@/lib/company-activities";
 import { ALL_SALE_PRESET_TEMPLATES } from "@/lib/company-presets";
+import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
 
 const companyInclude = {
   _count: { select: { accounts: true, journals: true } },
@@ -81,6 +82,7 @@ const updateSchema = z.object({
   accountantName: z.string().optional().nullable(),
   auditorDocument: z.string().optional().nullable(),
   auditorName: z.string().optional().nullable(),
+  dnitCotizacionesUrl: z.union([z.string().url(), z.literal("")]).optional().nullable(),
   presets: z.array(presetSchema).optional(),
   establishments: z.array(establishmentSchema).optional(),
 });
@@ -123,6 +125,22 @@ export async function PATCH(
       return NextResponse.json({ error: ruc.message || "RUC inválido" }, { status: 400 });
     }
     rucFormatted = ruc.formatted;
+  }
+
+  let dnitUrl: string | null | undefined = undefined;
+  if (body.data.dnitCotizacionesUrl !== undefined) {
+    const raw = (body.data.dnitCotizacionesUrl || "").trim();
+    if (!raw) {
+      dnitUrl = null;
+    } else {
+      dnitUrl = normalizeDnitUrl(raw);
+      if (!dnitUrl) {
+        return NextResponse.json(
+          { error: "URL de cotizaciones DNIT inválida" },
+          { status: 400 },
+        );
+      }
+    }
   }
 
   if (body.data.presets?.length) {
@@ -209,6 +227,7 @@ export async function PATCH(
           body.data.auditorName === undefined
             ? undefined
             : body.data.auditorName?.trim() || null,
+        dnitCotizacionesUrl: dnitUrl,
       },
     });
 

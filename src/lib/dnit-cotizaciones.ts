@@ -1,8 +1,45 @@
 import type { QuoteCurrencyCode } from "@/lib/currencies";
 
-/** Página oficial DNIT (ex SET) con tablas mensuales de compra/venta. */
-export const DNIT_COTIZACIONES_URL =
+/**
+ * URL por defecto del historial de cotizaciones DNIT (ex SET).
+ * Prioridad de resolución: URL de la empresa → `SUMMA_DNIT_COTIZACIONES_URL` → este default.
+ */
+export const DNIT_COTIZACIONES_URL_DEFAULT =
   "https://www.dnit.gov.py/web/portal-institucional/cotizaciones";
+
+/** @deprecated Preferí `getDnitCotizacionesUrl()`; se mantiene por compatibilidad. */
+export const DNIT_COTIZACIONES_URL = DNIT_COTIZACIONES_URL_DEFAULT;
+
+/** Valida y normaliza una URL de cotizaciones (sin barra final). */
+export function normalizeDnitUrl(raw: string | null | undefined): string | null {
+  const s = raw?.trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resuelve la URL a consultar.
+ * 1) `companyUrl` (campo Empresas)
+ * 2) `SUMMA_DNIT_COTIZACIONES_URL` en el entorno
+ * 3) default oficial DNIT
+ */
+export function getDnitCotizacionesUrl(options?: {
+  companyUrl?: string | null;
+  env?: NodeJS.ProcessEnv;
+}): string {
+  const env = options?.env ?? process.env;
+  return (
+    normalizeDnitUrl(options?.companyUrl) ||
+    normalizeDnitUrl(env.SUMMA_DNIT_COTIZACIONES_URL) ||
+    DNIT_COTIZACIONES_URL_DEFAULT
+  );
+}
 
 const MONTH_NAME_TO_NUM: Record<string, number> = {
   enero: 1,
@@ -139,19 +176,25 @@ export function parseDnitHtml(
   return [...byDay.values()].sort((a, b) => a.day - b.day);
 }
 
-let htmlCache: { at: number; html: string } | null = null;
+let htmlCache: { at: number; url: string; html: string } | null = null;
 const CACHE_MS = 5 * 60 * 1000;
 
 export async function fetchDnitHtml(options?: {
   force?: boolean;
   url?: string;
+  companyUrl?: string | null;
   fetcher?: typeof fetch;
 }): Promise<string> {
+  const url = options?.url || getDnitCotizacionesUrl({ companyUrl: options?.companyUrl });
   const now = Date.now();
-  if (!options?.force && htmlCache && now - htmlCache.at < CACHE_MS) {
+  if (
+    !options?.force &&
+    htmlCache &&
+    htmlCache.url === url &&
+    now - htmlCache.at < CACHE_MS
+  ) {
     return htmlCache.html;
   }
-  const url = options?.url || DNIT_COTIZACIONES_URL;
   const fetcher = options?.fetcher || fetch;
   const res = await fetcher(url, {
     headers: {
@@ -168,7 +211,7 @@ export async function fetchDnitHtml(options?: {
   if (!html.includes("Tipos de cambios del mes")) {
     throw new Error("La página DNIT no trae tablas de cotizaciones reconocibles");
   }
-  htmlCache = { at: now, html };
+  htmlCache = { at: now, url, html };
   return html;
 }
 
@@ -181,19 +224,27 @@ export async function fetchDnitRates(
   year: number,
   month: number,
   currency: QuoteCurrencyCode,
-  options?: { force?: boolean; url?: string; fetcher?: typeof fetch; html?: string },
+  options?: {
+    force?: boolean;
+    url?: string;
+    companyUrl?: string | null;
+    fetcher?: typeof fetch;
+    html?: string;
+  },
 ): Promise<DnitFetchResult> {
+  const resolvedUrl =
+    options?.url || getDnitCotizacionesUrl({ companyUrl: options?.companyUrl });
   const html =
     options?.html ??
     (await fetchDnitHtml({
       force: options?.force,
-      url: options?.url,
+      url: resolvedUrl,
       fetcher: options?.fetcher,
     }));
   const days = parseDnitHtml(html, year, month, currency);
   return {
     source: "dnit",
-    url: options?.url || DNIT_COTIZACIONES_URL,
+    url: resolvedUrl,
     year,
     month,
     currency,

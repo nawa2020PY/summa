@@ -165,6 +165,8 @@ model Company {
   accountantName         String?
   auditorDocument        String?
   auditorName            String?
+  /** URL del portal DNIT de cotizaciones; vacío = default oficial / env. */
+  dnitCotizacionesUrl    String?
   fiscalYearStart Int            @default(1)
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now())
