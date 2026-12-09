@@ -24,6 +24,13 @@ enum JournalStatus {
   VOID
 }
 
+enum JournalKind {
+  MANUAL
+  CIERRE
+  REAPERTURA
+  VALUACION_ME
+}
+
 enum VoucherKind {
   MANUAL
   PURCHASE
@@ -117,32 +124,36 @@ model Company {
 }
 
 model Account {
-  id          String      @id @default(cuid())
-  companyId   String
-  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  code        String
-  name        String
-  type        AccountType
-  parentCode  String?
-  active      Boolean     @default(true)
-  lines       JournalLine[]
+  id                 String      @id @default(cuid())
+  companyId          String
+  company            Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code               String
+  name               String
+  type               AccountType
+  parentCode         String?
+  /** Si true, cada línea del asiento con esta cuenta exige Persona (auxiliar). */
+  requiresAuxiliary  Boolean     @default(false)
+  active             Boolean     @default(true)
+  lines              JournalLine[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
 }
 
 model Party {
-  id        String    @id @default(cuid())
-  companyId String
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  kind      PartyKind
-  docType   String    @default("RUC")
-  document  String
-  name      String
-  address   String?
-  phone     String?
-  active    Boolean   @default(true)
-  vouchers  FiscalVoucher[]
+  id             String         @id @default(cuid())
+  companyId      String
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  kind           PartyKind
+  docType        String         @default("RUC")
+  document       String
+  name           String
+  address        String?
+  phone          String?
+  active         Boolean        @default(true)
+  vouchers       FiscalVoucher[]
+  journalHeaders JournalEntry[] @relation("JournalHeaderParty")
+  journalLines   JournalLine[]  @relation("JournalLineParty")
 
   @@index([companyId, document])
 }
@@ -154,7 +165,10 @@ model JournalEntry {
   number      Int?
   date        DateTime      @db.Date
   memo        String?
+  kind        JournalKind   @default(MANUAL)
   status      JournalStatus @default(DRAFT)
+  partyId     String?
+  party       Party?        @relation("JournalHeaderParty", fields: [partyId], references: [id])
   voucherId   String?
   voucher     FiscalVoucher? @relation(fields: [voucherId], references: [id])
   authorId    String?
@@ -172,6 +186,8 @@ model JournalLine {
   journal   JournalEntry @relation(fields: [journalId], references: [id], onDelete: Cascade)
   accountId String
   account   Account      @relation(fields: [accountId], references: [id])
+  partyId   String?
+  party     Party?       @relation("JournalLineParty", fields: [partyId], references: [id])
   memo      String?
   debit     Decimal      @default(0) @db.Decimal(18, 2)
   credit    Decimal      @default(0) @db.Decimal(18, 2)

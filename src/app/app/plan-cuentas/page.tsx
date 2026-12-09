@@ -14,6 +14,7 @@ import {
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
+import { Button } from "@/components/ui/button";
 import { useWindowManager } from "@/components/summa/window-manager";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import {
@@ -29,6 +30,7 @@ type Account = {
   name: string;
   type: string;
   parentCode?: string | null;
+  requiresAuxiliary?: boolean;
 };
 
 const columns: ColumnDef<Account>[] = [
@@ -56,21 +58,49 @@ const columns: ColumnDef<Account>[] = [
 ];
 
 function AccountFormView({
-  account,
+  account: initial,
   accounts,
   onOpenAccount,
+  onChanged,
   onBack,
 }: {
   account: Account;
   accounts: Account[];
   onOpenAccount: (row: Account) => void;
+  onChanged?: () => void;
   onBack?: () => void;
 }) {
   const { closeWindow, openWindow } = useWindowManager();
+  const [account, setAccount] = useState(initial);
   const [tab, setTab] = useState("datos");
+  const [editing, setEditing] = useState(false);
+  const [requiresAuxiliary, setRequiresAuxiliary] = useState(
+    Boolean(initial.requiresAuxiliary),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const parent = resolveParentCode(account);
   const parentName = findAccountName(accounts, parent);
   const level = Math.max(0, accountLevel(account.code) - 1);
+
+  async function saveAuxFlag() {
+    setSaving(true);
+    setError(null);
+    const res = await fetch(`/api/accounts/${account.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ requiresAuxiliary }),
+    });
+    const data = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo guardar");
+      return;
+    }
+    setAccount((a) => ({ ...a, requiresAuxiliary: data.account.requiresAuxiliary }));
+    setEditing(false);
+    onChanged?.();
+  }
 
   return (
     <RecordFormShell
@@ -98,10 +128,36 @@ function AccountFormView({
           ),
         })
       }
-      onEdit={() => undefined}
+      onEdit={() => {
+        setRequiresAuxiliary(Boolean(account.requiresAuxiliary));
+        setEditing(true);
+      }}
       onDelete={() => undefined}
       deleteDisabled
+      actions={
+        editing ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => setEditing(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={saving}
+              className="bg-teal-700 text-white hover:bg-teal-600"
+              onClick={() => void saveAuxFlag()}
+            >
+              Guardar
+            </Button>
+          </>
+        ) : undefined
+      }
     >
+      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
       {tab === "datos" && (
         <FormFieldGrid>
           <FormField label="Código" width="sm">
@@ -118,6 +174,23 @@ function AccountFormView({
           </FormField>
           <FormField label="Imputable" width="xs">
             {account.type === "IMPUTABLE" ? "Sí" : "No"}
+          </FormField>
+          <FormField label="Requiere auxiliar (persona)" width="md">
+            {editing ? (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={requiresAuxiliary}
+                  onChange={(e) => setRequiresAuxiliary(e.target.checked)}
+                  disabled={account.type !== "IMPUTABLE"}
+                />
+                Obligatorio en asientos
+              </label>
+            ) : account.requiresAuxiliary ? (
+              "Sí"
+            ) : (
+              "No"
+            )}
           </FormField>
           <FormField label="Nivel" width="xs">
             {level}
@@ -170,6 +243,12 @@ function PlanWorkspace() {
           account={row}
           accounts={accounts}
           onOpenAccount={openAccount}
+          onChanged={() => {
+            if (!companyId) return;
+            void fetch(`/api/accounts?companyId=${companyId}`)
+              .then((r) => r.json())
+              .then((d) => setAccounts(d.accounts || []));
+          }}
         />
       ),
     });
