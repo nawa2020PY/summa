@@ -150,6 +150,7 @@ function CompanyEditor({
     auditorDocument: initial?.auditorDocument || "",
     auditorName: initial?.auditorName || "",
     dnitCotizacionesUrl: initial?.dnitCotizacionesUrl || "",
+    fixedAssetsBranchCode: initial?.fixedAssetsBranchCode || "01.02.04",
   });
 
   const [presets, setPresets] = useState<CompanyResolvedPresetLine[]>(() =>
@@ -258,6 +259,7 @@ function CompanyEditor({
       email: form.email || "",
       logoDataUrl: form.logoDataUrl || null,
       dnitCotizacionesUrl: form.dnitCotizacionesUrl.trim() || null,
+      fixedAssetsBranchCode: form.fixedAssetsBranchCode.trim() || "01.02.04",
       presets: presets
         .filter((p) => p.accountId)
         .map((p) => ({
@@ -512,6 +514,24 @@ function CompanyEditor({
                   />
                   <p className="mt-1 text-[11px] text-black/45">
                     Vacío = portal oficial DNIT. Cambiala solo si la DNIT muda el enlace.
+                  </p>
+                </div>
+                <div>
+                  <Label>Rama activos fijos (plan)</Label>
+                  <Input
+                    className="mt-1 w-40 font-mono text-[12px]"
+                    placeholder="01.02.04"
+                    value={form.fixedAssetsBranchCode}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        fixedAssetsBranchCode: e.target.value,
+                      }))
+                    }
+                  />
+                  <p className="mt-1 max-w-md text-[11px] text-black/45">
+                    Mayorizador RG 49/14: 01.02.04 PROPIEDAD, PLANTA Y EQUIPO. Filtra las
+                    cuentas del maestro Grupos de bienes.
                   </p>
                 </div>
               </div>
@@ -1000,6 +1020,9 @@ function CompanyFormView({
                 </FormField>
                 <FormField label="URL cotizaciones DNIT" width="xl">
                   {company.dnitCotizacionesUrl || "Portal oficial (default)"}
+                </FormField>
+                <FormField label="Rama activos fijos" width="sm">
+                  {company.fixedAssetsBranchCode || "01.02.04"}
                 </FormField>
                 <FormField label="Representante" width="xl">
                   {company.representativeName

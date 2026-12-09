@@ -7,6 +7,7 @@ import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
 import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
 import { ensureDefaultAssetGroups } from "@/lib/asset-groups";
+import { resolveFixedAssetsBranchCode } from "@/lib/fixed-assets-branch";
 import {
   COMPANY_ACTIVITIES,
   DEFAULT_COMPANY_ACTIVITY,
@@ -48,6 +49,7 @@ const schema = z.object({
   auditorDocument: z.string().optional(),
   auditorName: z.string().optional(),
   dnitCotizacionesUrl: z.union([z.string().url(), z.literal("")]).optional().nullable(),
+  fixedAssetsBranchCode: z.string().max(64).optional().nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -80,6 +82,11 @@ export async function POST(request: NextRequest) {
       }
     }
   }
+
+  const fixedAssetsBranchCode =
+    body.data.fixedAssetsBranchCode === undefined
+      ? resolveFixedAssetsBranchCode(null)
+      : body.data.fixedAssetsBranchCode?.trim() || resolveFixedAssetsBranchCode(null);
 
   const count = await prisma.company.count({
     where: { subscriptionId: user.subscriptionId, active: true },
@@ -115,6 +122,7 @@ export async function POST(request: NextRequest) {
         auditorDocument: body.data.auditorDocument?.trim() || null,
         auditorName: body.data.auditorName?.trim() || null,
         dnitCotizacionesUrl: dnitUrl,
+        fixedAssetsBranchCode,
       },
     });
     await importMasterPlan(created.id, tx);

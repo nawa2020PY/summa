@@ -167,6 +167,11 @@ model Company {
   auditorName            String?
   /** URL del portal DNIT de cotizaciones; vacío = default oficial / env. */
   dnitCotizacionesUrl    String?
+  /**
+   * Código mayorizador del plan para activos fijos / bienes de uso.
+   * Default RG 49/14: 01.02.04 PROPIEDAD, PLANTA Y EQUIPO.
+   */
+  fixedAssetsBranchCode  String?
   fiscalYearStart Int            @default(1)
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now())

@@ -25,6 +25,8 @@ export type CompanyRow = {
   auditorName?: string | null;
   /** URL DNIT de cotizaciones (opcional; vacío = default). */
   dnitCotizacionesUrl?: string | null;
+  /** Rama del plan para activos fijos (ej. 01.02.04). */
+  fixedAssetsBranchCode?: string | null;
   active?: boolean;
   _count?: { accounts: number; journals: number };
   establishments?: Array<{

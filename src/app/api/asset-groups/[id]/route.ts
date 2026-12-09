@@ -10,6 +10,10 @@ import {
   validateFiscalRules,
   type AssetGroupFiscalRuleInput,
 } from "@/lib/asset-groups";
+import {
+  filterFixedAssetAccounts,
+  resolveFixedAssetsBranchCode,
+} from "@/lib/fixed-assets-branch";
 
 async function loadOwned(id: string, subscriptionId: string) {
   return prisma.assetGroup.findFirst({
@@ -98,6 +102,10 @@ export async function PATCH(
   }
 
   if (body.data.accountId) {
+    const company = await prisma.company.findUniqueOrThrow({
+      where: { id: existing.companyId },
+      select: { fixedAssetsBranchCode: true },
+    });
     const account = await prisma.account.findFirst({
       where: {
         id: body.data.accountId,
@@ -106,8 +114,20 @@ export async function PATCH(
         type: "IMPUTABLE",
       },
     });
-    if (!account) {
-      return NextResponse.json({ error: "Cuenta contable inválida" }, { status: 400 });
+    const branch = resolveFixedAssetsBranchCode(company.fixedAssetsBranchCode);
+    const allowed = account
+      ? filterFixedAssetAccounts(
+          [{ ...account, name: account.name, type: account.type }],
+          branch,
+        ).length === 1
+      : false;
+    if (!account || !allowed) {
+      return NextResponse.json(
+        {
+          error: `La cuenta debe ser imputable de la rama de activos fijos (${branch}).`,
+        },
+        { status: 400 },
+      );
     }
   }
 

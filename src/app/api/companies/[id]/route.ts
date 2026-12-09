@@ -9,6 +9,7 @@ import {
 } from "@/lib/company-activities";
 import { ALL_SALE_PRESET_TEMPLATES } from "@/lib/company-presets";
 import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
+import { resolveFixedAssetsBranchCode } from "@/lib/fixed-assets-branch";
 
 const companyInclude = {
   _count: { select: { accounts: true, journals: true } },
@@ -83,6 +84,7 @@ const updateSchema = z.object({
   auditorDocument: z.string().optional().nullable(),
   auditorName: z.string().optional().nullable(),
   dnitCotizacionesUrl: z.union([z.string().url(), z.literal("")]).optional().nullable(),
+  fixedAssetsBranchCode: z.string().max(64).optional().nullable(),
   presets: z.array(presetSchema).optional(),
   establishments: z.array(establishmentSchema).optional(),
 });
@@ -228,6 +230,11 @@ export async function PATCH(
             ? undefined
             : body.data.auditorName?.trim() || null,
         dnitCotizacionesUrl: dnitUrl,
+        fixedAssetsBranchCode:
+          body.data.fixedAssetsBranchCode === undefined
+            ? undefined
+            : body.data.fixedAssetsBranchCode?.trim() ||
+              resolveFixedAssetsBranchCode(null),
       },
     });
 

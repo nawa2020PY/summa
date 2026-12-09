@@ -15,6 +15,7 @@
     "test:dnit": "tsx --env-file=.env tests/test_dnit_cotizaciones.ts",
     "test:asiento-layout": "tsx tests/test_asiento_encabezado_layout.ts",
     "test:grupos-bienes": "tsx --env-file=.env tests/test_asset_groups.ts",
+    "test:rama-af": "tsx tests/test_fixed_assets_branch.ts",
     "test:presets": "tsx tests/test_party_presets.ts",
     "postinstall": "prisma generate"
   },

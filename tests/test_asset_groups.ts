@@ -157,6 +157,53 @@ async function assertHttp() {
   assert.equal(created.group.fiscalRules[0].norma, "RG demo art. 1");
   assert.equal(created.group.fiscalRules[0].validFrom, "2026-01-01");
 
+  const cash = await prisma.account.findFirst({
+    where: { companyId: company.id, code: "01.01.01.02.01", active: true },
+  });
+  if (cash) {
+    const wrongBranch = await fetch(`${BASE}/api/asset-groups`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: jar.header(),
+        "sec-fetch-site": "same-origin",
+      },
+      body: JSON.stringify({
+        companyId: company.id,
+        code: `caja-${Date.now()}`,
+        name: "No debe aceptar caja",
+        accountId: cash.id,
+      }),
+    });
+    assert.equal(wrongBranch.status, 400, "rechaza cuenta fuera de PPE");
+  }
+
+  const inmueble = await prisma.account.findFirst({
+    where: { companyId: company.id, code: "01.02.04.01", active: true },
+  });
+  if (inmueble) {
+    const okAcc = await fetch(`${BASE}/api/asset-groups`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: jar.header(),
+        "sec-fetch-site": "same-origin",
+      },
+      body: JSON.stringify({
+        companyId: company.id,
+        code: `inm-${Date.now()}`,
+        name: "Con cuenta PPE",
+        accountId: inmueble.id,
+      }),
+    });
+    const okBody = await okAcc.json();
+    assert.equal(okAcc.status, 200, JSON.stringify(okBody));
+    await fetch(`${BASE}/api/asset-groups/${okBody.group.id}`, {
+      method: "DELETE",
+      headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" },
+    });
+  }
+
   const bad = await fetch(`${BASE}/api/asset-groups`, {
     method: "POST",
     headers: {

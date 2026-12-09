@@ -21,6 +21,12 @@ import {
   emptyFiscalRules,
   type AssetGroupFiscalRuleInput,
 } from "@/lib/asset-groups";
+import {
+  DEFAULT_FIXED_ASSETS_BRANCH_CODE,
+  DEFAULT_FIXED_ASSETS_BRANCH_LABEL,
+  filterFixedAssetAccounts,
+  resolveFixedAssetsBranchCode,
+} from "@/lib/fixed-assets-branch";
 
 type AccountOpt = { id: string; code: string; name: string; type?: string };
 
@@ -93,12 +99,14 @@ function mergeRules(
 function GroupEditor({
   companyId,
   accounts,
+  branchCode,
   initial,
   onSaved,
   onCancel,
 }: {
   companyId: string;
   accounts: Array<{ id: string; code: string; name: string }>;
+  branchCode: string;
   initial?: GroupRow | null;
   onSaved: () => void;
   onCancel: () => void;
@@ -113,7 +121,11 @@ function GroupEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const selectedAccount = accounts.find((a) => a.id === accountId) || null;
+  const assetAccounts = useMemo(
+    () => filterFixedAssetAccounts(accounts.map((a) => ({ ...a, type: "IMPUTABLE" })), branchCode),
+    [accounts, branchCode],
+  );
+  const selectedAccount = assetAccounts.find((a) => a.id === accountId) || null;
 
   function patchRule(activity: string, patch: Partial<AssetGroupFiscalRuleInput>) {
     setRules((prev) =>
@@ -233,7 +245,7 @@ function GroupEditor({
                   onChange={(e) => setAccountId(e.target.value)}
                 >
                   <option value="">Sin cuenta asignada</option>
-                  {accounts.map((a) => (
+                  {assetAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.code} · {a.name}
                     </option>
@@ -249,11 +261,13 @@ function GroupEditor({
               >
                 <Search className="size-4" />
               </Button>
-              {selectedAccount && (
-                <p className="mb-1 text-[12px] text-black/55">
-                  {selectedAccount.code} · {selectedAccount.name}
-                </p>
-              )}
+              <p className="mb-1 max-w-sm text-[11px] text-black/50">
+                Solo imputables bajo {branchCode}
+                {branchCode === DEFAULT_FIXED_ASSETS_BRANCH_CODE
+                  ? ` (${DEFAULT_FIXED_ASSETS_BRANCH_LABEL})`
+                  : ""}
+                .
+              </p>
             </div>
           </div>
 
@@ -372,7 +386,7 @@ function GroupEditor({
         onOpenChange={setAccountFinder}
         title="Buscar cuenta contable"
         filterPlaceholder="Código o nombre…"
-        rows={accounts}
+        rows={assetAccounts}
         getRowId={(a) => a.id}
         columns={[
           { key: "code", header: "Código", value: (a) => a.code, sortValue: (a) => a.code },
@@ -385,7 +399,7 @@ function GroupEditor({
 }
 
 function GruposBienesWorkspace() {
-  const { companyId, loading } = useActiveCompany();
+  const { companyId, companies, loading } = useActiveCompany();
   const { openWindow, closeWindow } = useWindowManager();
   const [groups, setGroups] = useState<GroupRow[]>([]);
   const [accounts, setAccounts] = useState<Array<{ id: string; code: string; name: string }>>(
@@ -393,6 +407,9 @@ function GruposBienesWorkspace() {
   );
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
+  const branchCode = resolveFixedAssetsBranchCode(
+    companies.find((c) => c.id === companyId)?.fixedAssetsBranchCode,
+  );
 
   async function load() {
     if (!companyId) return;
@@ -429,6 +446,7 @@ function GruposBienesWorkspace() {
         <GroupEditor
           companyId={companyId}
           accounts={accounts}
+          branchCode={branchCode}
           onCancel={() => closeWindow("grupo-bien-nuevo")}
           onSaved={() => {
             closeWindow("grupo-bien-nuevo");
@@ -448,6 +466,7 @@ function GruposBienesWorkspace() {
         <GroupEditor
           companyId={companyId!}
           accounts={accounts}
+          branchCode={branchCode}
           initial={row}
           onCancel={() => closeWindow(`grupo-bien-${row.id}`)}
           onSaved={() => {
