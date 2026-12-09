@@ -5,12 +5,44 @@ import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
+import {
+  ALL_PURCHASE_PRESET_TEMPLATES,
+  resolvePresetTemplates,
+} from "@/lib/party-presets";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
     where: { id: companyId, subscriptionId, active: true },
   });
 }
+
+const presetLineSchema = z.object({
+  mode: z.enum(["PURCHASE_CASH", "PURCHASE_CREDIT"]),
+  role: z.enum([
+    "IVA_10",
+    "IVA_5",
+    "GRAVADAS_10",
+    "GRAVADAS_5",
+    "EXENTAS",
+    "CONTRAPARTIDA",
+  ]),
+  accountId: z.string().min(1),
+  locked: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+  sampleDebit: z.number().nonnegative().optional(),
+  sampleCredit: z.number().nonnegative().optional(),
+});
+
+const schema = z.object({
+  companyId: z.string(),
+  kind: z.enum(["CUSTOMER", "SUPPLIER", "BOTH"]),
+  docType: z.string().default("RUC"),
+  document: z.string().min(3),
+  name: z.string().min(2),
+  address: z.string().optional(),
+  phone: z.string().optional(),
+  presets: z.array(presetLineSchema).optional(),
+});
 
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
@@ -23,22 +55,22 @@ export async function GET(request: NextRequest) {
   const company = await companyOfUser(companyId, user.subscriptionId);
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
+  if (request.nextUrl.searchParams.get("defaults") === "1") {
+    const accounts = await prisma.account.findMany({
+      where: { companyId, active: true },
+      select: { id: true, code: true, name: true },
+      orderBy: { code: "asc" },
+    });
+    const presets = resolvePresetTemplates(accounts);
+    return NextResponse.json({ presets, accounts });
+  }
+
   const parties = await prisma.party.findMany({
     where: { companyId, active: true },
     orderBy: { name: "asc" },
   });
   return NextResponse.json({ parties });
 }
-
-const schema = z.object({
-  companyId: z.string(),
-  kind: z.enum(["CUSTOMER", "SUPPLIER", "BOTH"]),
-  docType: z.string().default("RUC"),
-  document: z.string().min(3),
-  name: z.string().min(2),
-  address: z.string().optional(),
-  phone: z.string().optional(),
-});
 
 export async function POST(request: NextRequest) {
   const blocked = await guardMutation(request);
@@ -64,16 +96,82 @@ export async function POST(request: NextRequest) {
     document = ruc.formatted;
   }
 
-  const party = await prisma.party.create({
-    data: {
-      companyId: company.id,
-      kind: body.data.kind,
-      docType: body.data.docType,
-      document,
-      name: body.data.name.trim(),
-      address: body.data.address?.trim() || null,
-      phone: body.data.phone?.trim() || null,
-    },
+  let presets = body.data.presets;
+  if (!presets) {
+    const accounts = await prisma.account.findMany({
+      where: { companyId: company.id, active: true },
+      select: { id: true, code: true, name: true },
+    });
+    presets = resolvePresetTemplates(accounts)
+      .filter((p) => p.accountId)
+      .map((p) => ({
+        mode: p.mode,
+        role: p.role,
+        accountId: p.accountId,
+        locked: p.locked,
+        sortOrder: p.sortOrder,
+        sampleDebit: p.sampleDebit,
+        sampleCredit: p.sampleCredit,
+      }));
+  } else if (presets.length) {
+    const accountIds = [...new Set(presets.map((p) => p.accountId))];
+    const accounts = await prisma.account.findMany({
+      where: {
+        id: { in: accountIds },
+        companyId: company.id,
+        active: true,
+      },
+    });
+    if (accounts.length !== accountIds.length) {
+      return NextResponse.json(
+        { error: "Hay cuentas inválidas en los asientos propuestos." },
+        { status: 400 },
+      );
+    }
+  }
+
+  const party = await prisma.$transaction(async (tx) => {
+    const created = await tx.party.create({
+      data: {
+        companyId: company.id,
+        kind: body.data.kind,
+        docType: body.data.docType,
+        document,
+        name: body.data.name.trim(),
+        address: body.data.address?.trim() || null,
+        phone: body.data.phone?.trim() || null,
+      },
+    });
+
+    if (presets?.length) {
+      await tx.partyPresetLine.createMany({
+        data: presets.map((p) => {
+          const tpl = ALL_PURCHASE_PRESET_TEMPLATES.find(
+            (t) => t.mode === p.mode && t.role === p.role,
+          );
+          return {
+            partyId: created.id,
+            mode: p.mode,
+            role: p.role,
+            accountId: p.accountId,
+            locked: tpl?.locked ?? Boolean(p.locked),
+            sortOrder: p.sortOrder ?? tpl?.sortOrder ?? 0,
+            sampleDebit: p.sampleDebit ?? tpl?.sampleDebit ?? 0,
+            sampleCredit: p.sampleCredit ?? tpl?.sampleCredit ?? 0,
+          };
+        }),
+      });
+    }
+
+    return tx.party.findUniqueOrThrow({
+      where: { id: created.id },
+      include: {
+        presetLines: {
+          include: { account: { select: { id: true, code: true, name: true } } },
+          orderBy: [{ mode: "asc" }, { sortOrder: "asc" }],
+        },
+      },
+    });
   });
 
   return NextResponse.json({ party });

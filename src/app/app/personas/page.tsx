@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -14,10 +14,20 @@ import {
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
+import { PartyPresetGrid } from "@/components/summa/party-preset-grid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useActiveCompany } from "@/hooks/use-active-company";
+import {
+  presetsForMode,
+  resolvePresetTemplates,
+  type PartyPresetModeValue,
+  type PartyPresetRoleValue,
+  type ResolvedPresetLine,
+} from "@/lib/party-presets";
+
+type AccountOpt = { id: string; code: string; name: string };
 
 type Party = {
   id: string;
@@ -27,6 +37,16 @@ type Party = {
   name: string;
   address: string | null;
   phone: string | null;
+  presetLines?: Array<{
+    mode: PartyPresetModeValue;
+    role: PartyPresetRoleValue;
+    accountId: string;
+    locked: boolean;
+    sortOrder: number;
+    sampleDebit: string | number;
+    sampleCredit: string | number;
+    account: AccountOpt;
+  }>;
 };
 
 const kindLabel: Record<string, string> = {
@@ -66,156 +86,384 @@ const columns: ColumnDef<Party>[] = [
   },
 ];
 
+function partyPresetsToResolved(party: Party): ResolvedPresetLine[] {
+  if (!party.presetLines?.length) return [];
+  return party.presetLines.map((l) => ({
+    mode: l.mode,
+    role: l.role,
+    label: l.role,
+    accountId: l.accountId,
+    account: l.account,
+    locked: l.locked,
+    sortOrder: l.sortOrder,
+    sampleDebit: Number(l.sampleDebit) || 0,
+    sampleCredit: Number(l.sampleCredit) || 0,
+  }));
+}
+
+function presetsPayload(lines: ResolvedPresetLine[]) {
+  return lines
+    .filter((l) => l.accountId)
+    .map((l) => ({
+      mode: l.mode,
+      role: l.role,
+      accountId: l.accountId,
+      locked: l.locked,
+      sortOrder: l.sortOrder,
+      sampleDebit: l.sampleDebit,
+      sampleCredit: l.sampleCredit,
+    }));
+}
+
+function PartyEditor({
+  companyId,
+  accounts,
+  initial,
+  onSaved,
+  onCancel,
+}: {
+  companyId: string;
+  accounts: AccountOpt[];
+  initial?: Party | null;
+  onSaved: (party: Party) => void;
+  onCancel: () => void;
+}) {
+  const isExisting = Boolean(initial?.id);
+  const [tab, setTab] = useState("encabezado");
+  const [kind, setKind] = useState(initial?.kind || "BOTH");
+  const [document, setDocument] = useState(initial?.document || "");
+  const [name, setName] = useState(initial?.name || "");
+  const [address, setAddress] = useState(initial?.address || "");
+  const [phone, setPhone] = useState(initial?.phone || "");
+  const [presets, setPresets] = useState<ResolvedPresetLine[]>(() => {
+    if (initial?.presetLines?.length) return partyPresetsToResolved(initial);
+    return resolvePresetTemplates(accounts);
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // P3: al elegir tipo (o al montar alta), proponer plantillas editables.
+  useEffect(() => {
+    if (isExisting) return;
+    setPresets(resolvePresetTemplates(accounts));
+  }, [kind, accounts, isExisting]);
+
+  const cashLines = useMemo(
+    () => presetsForMode(presets, "PURCHASE_CASH"),
+    [presets],
+  );
+  const creditLines = useMemo(
+    () => presetsForMode(presets, "PURCHASE_CREDIT"),
+    [presets],
+  );
+
+  function changeAccount(
+    mode: PartyPresetModeValue,
+    role: PartyPresetRoleValue,
+    accountId: string,
+  ) {
+    const acc = accounts.find((a) => a.id === accountId) || null;
+    setPresets((prev) =>
+      prev.map((l) =>
+        l.mode === mode && l.role === role
+          ? { ...l, accountId, account: acc }
+          : l,
+      ),
+    );
+  }
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    const payload = {
+      kind,
+      docType: "RUC",
+      document,
+      name,
+      address: address || undefined,
+      phone: phone || undefined,
+      presets: presetsPayload(presets),
+    };
+    const res = await fetch(
+      isExisting ? `/api/parties/${initial!.id}` : "/api/parties",
+      {
+        method: isExisting ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(
+          isExisting ? payload : { companyId, ...payload },
+        ),
+      },
+    );
+    const data = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo guardar");
+      return;
+    }
+    onSaved(data.party as Party);
+  }
+
+  return (
+    <RecordFormShell
+      badge={isExisting ? `Persona - ${initial?.name}` : "Nueva persona"}
+      tabs={[
+        { id: "encabezado", label: "Encabezado" },
+        { id: "contado", label: "Asientos Compra - Contado" },
+        { id: "credito", label: "Asientos Compra - Crédito" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      actions={
+        <>
+          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            disabled={saving}
+            className="bg-teal-700 text-white hover:bg-teal-600"
+            onClick={() => void save()}
+          >
+            Guardar
+          </Button>
+        </>
+      }
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {error && (
+          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+        )}
+
+        {tab === "encabezado" && (
+          <div className="max-w-xl space-y-4 overflow-auto">
+            <div>
+              <Label>Tipo</Label>
+              <select
+                className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+              >
+                <option value="CUSTOMER">Cliente</option>
+                <option value="SUPPLIER">Proveedor</option>
+                <option value="BOTH">Cliente y proveedor</option>
+              </select>
+              <p className="mt-1 text-[11px] text-black/45">
+                Al elegir el tipo se proponen los asientos de compra Contado y
+                Crédito (editables).
+              </p>
+            </div>
+            <div>
+              <Label>RUC / documento</Label>
+              <Input
+                className="mt-1 w-56"
+                value={document}
+                onChange={(e) => setDocument(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <Label>Nombre</Label>
+              <Input
+                className="mt-1 w-full max-w-md"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <Label>Dirección</Label>
+              <Input
+                className="mt-1 w-full max-w-md"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Teléfono</Label>
+              <Input
+                className="mt-1 w-56"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {tab === "contado" && (
+          <PartyPresetGrid
+            title="Asientos Predefinidos para Compras al Contado"
+            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos."
+            mode="PURCHASE_CASH"
+            lines={cashLines}
+            accounts={accounts}
+            editable
+            onChangeAccount={(role, accountId) =>
+              changeAccount("PURCHASE_CASH", role, accountId)
+            }
+          />
+        )}
+
+        {tab === "credito" && (
+          <PartyPresetGrid
+            title="Asientos Predefinidos para Compras a Crédito"
+            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos."
+            mode="PURCHASE_CREDIT"
+            lines={creditLines}
+            accounts={accounts}
+            editable
+            onChangeAccount={(role, accountId) =>
+              changeAccount("PURCHASE_CREDIT", role, accountId)
+            }
+          />
+        )}
+      </div>
+    </RecordFormShell>
+  );
+}
+
 function PartyFormView({
-  party,
+  party: initial,
+  accounts,
+  companyId,
+  onChanged,
   onNew,
 }: {
   party: Party;
+  accounts: AccountOpt[];
+  companyId: string;
+  onChanged: () => void;
   onNew: () => void;
 }) {
   const { closeWindow } = useWindowManager();
+  const [party, setParty] = useState(initial);
   const [tab, setTab] = useState("datos");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const presets = useMemo(() => partyPresetsToResolved(party), [party]);
+  const cashLines = useMemo(
+    () => presetsForMode(presets, "PURCHASE_CASH"),
+    [presets],
+  );
+  const creditLines = useMemo(
+    () => presetsForMode(presets, "PURCHASE_CREDIT"),
+    [presets],
+  );
+
+  async function reload() {
+    const res = await fetch(`/api/parties/${party.id}`);
+    const data = await res.json();
+    if (res.ok && data.party) setParty(data.party);
+  }
+
+  async function remove() {
+    if (!window.confirm(`¿Eliminar a ${party.name}?`)) return;
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/parties/${party.id}`, { method: "DELETE" });
+    const data = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo eliminar");
+      return;
+    }
+    closeWindow(`persona-${party.id}`);
+    onChanged();
+  }
+
+  if (editing) {
+    return (
+      <PartyEditor
+        companyId={companyId}
+        accounts={accounts}
+        initial={party}
+        onCancel={() => {
+          void reload().then(() => setEditing(false));
+        }}
+        onSaved={(saved) => {
+          setParty(saved);
+          setEditing(false);
+          onChanged();
+        }}
+      />
+    );
+  }
 
   return (
     <RecordFormShell
       badge={`Persona - ${party.name}`}
       tabs={[
         { id: "datos", label: "Datos" },
+        { id: "contado", label: "Asientos Compra - Contado" },
+        { id: "credito", label: "Asientos Compra - Crédito" },
         { id: "auditoria", label: "Auditoría" },
       ]}
       activeTab={tab}
       onTabChange={setTab}
       onBack={() => closeWindow(`persona-${party.id}`)}
       onNew={onNew}
-      onEdit={() => undefined}
-      onDelete={() => undefined}
-      deleteDisabled
+      onEdit={() => setEditing(true)}
+      onDelete={() => void remove()}
+      deleteDisabled={busy}
     >
-      {tab === "datos" && (
-        <FormFieldGrid>
-          <FormField label="Nombre" width="xl">
-            {party.name}
-          </FormField>
-          <FormField label="Tipo" width="sm">
-            {kindLabel[party.kind] || party.kind}
-          </FormField>
-          <FormField label="Tipo doc." width="xs">
-            {party.docType}
-          </FormField>
-          <FormField label="Documento" width="sm">
-            {party.document}
-          </FormField>
-          <FormField label="Dirección" width="xl">
-            {party.address || "—"}
-          </FormField>
-          <FormField label="Teléfono" width="sm">
-            {party.phone || "—"}
-          </FormField>
-        </FormFieldGrid>
-      )}
-      {tab === "auditoria" && (
-        <p className="text-sm text-black/50">Historial de cambios: próximo avance.</p>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {error && (
+          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+        )}
+        {tab === "datos" && (
+          <div className="overflow-auto">
+            <FormFieldGrid>
+              <FormField label="Nombre" width="xl">
+                {party.name}
+              </FormField>
+              <FormField label="Tipo" width="sm">
+                {kindLabel[party.kind] || party.kind}
+              </FormField>
+              <FormField label="Tipo doc." width="xs">
+                {party.docType}
+              </FormField>
+              <FormField label="Documento" width="sm">
+                {party.document}
+              </FormField>
+              <FormField label="Dirección" width="xl">
+                {party.address || "—"}
+              </FormField>
+              <FormField label="Teléfono" width="sm">
+                {party.phone || "—"}
+              </FormField>
+            </FormFieldGrid>
+          </div>
+        )}
+        {tab === "contado" && (
+          <PartyPresetGrid
+            title="Asientos Predefinidos para Compras al Contado"
+            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos."
+            mode="PURCHASE_CASH"
+            lines={cashLines}
+            accounts={accounts}
+            editable={false}
+            onChangeAccount={() => undefined}
+          />
+        )}
+        {tab === "credito" && (
+          <PartyPresetGrid
+            title="Asientos Predefinidos para Compras a Crédito"
+            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos."
+            mode="PURCHASE_CREDIT"
+            lines={creditLines}
+            accounts={accounts}
+            editable={false}
+            onChangeAccount={() => undefined}
+          />
+        )}
+        {tab === "auditoria" && (
+          <p className="text-sm text-black/50">
+            Historial de cambios: próximo avance.
+          </p>
+        )}
+      </div>
     </RecordFormShell>
-  );
-}
-
-function PartyForm({
-  companyId,
-  onSaved,
-}: {
-  companyId: string;
-  onSaved: () => void;
-}) {
-  const [form, setForm] = useState({
-    kind: "BOTH",
-    document: "",
-    name: "",
-    address: "",
-    phone: "",
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    const res = await fetch("/api/parties", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        companyId,
-        kind: form.kind,
-        docType: "RUC",
-        document: form.document,
-        name: form.name,
-        address: form.address || undefined,
-        phone: form.phone || undefined,
-      }),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) {
-      setError(data.error || "Error");
-      return;
-    }
-    onSaved();
-  }
-
-  return (
-    <form onSubmit={save} className="mx-auto max-w-lg space-y-4 p-6">
-      <div>
-        <Label>Tipo</Label>
-        <select
-          className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-          value={form.kind}
-          onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value }))}
-        >
-          <option value="CUSTOMER">Cliente</option>
-          <option value="SUPPLIER">Proveedor</option>
-          <option value="BOTH">Cliente y proveedor</option>
-        </select>
-      </div>
-      <div>
-        <Label>RUC / documento</Label>
-        <Input
-          className="mt-1"
-          value={form.document}
-          onChange={(e) => setForm((f) => ({ ...f, document: e.target.value }))}
-          required
-        />
-      </div>
-      <div>
-        <Label>Nombre</Label>
-        <Input
-          className="mt-1"
-          value={form.name}
-          onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-          required
-        />
-      </div>
-      <div>
-        <Label>Dirección</Label>
-        <Input
-          className="mt-1"
-          value={form.address}
-          onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-        />
-      </div>
-      <div>
-        <Label>Teléfono</Label>
-        <Input
-          className="mt-1"
-          value={form.phone}
-          onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-        />
-      </div>
-      {error && <p className="text-sm text-rose-600">{error}</p>}
-      <Button type="submit" disabled={saving} className="bg-teal-700 text-white hover:bg-teal-600">
-        {saving ? "Guardando…" : "Guardar persona"}
-      </Button>
-    </form>
   );
 }
 
@@ -223,15 +471,21 @@ function PersonasWorkspace() {
   const { companyId, loading } = useActiveCompany();
   const { openWindow, closeWindow } = useWindowManager();
   const [parties, setParties] = useState<Party[]>([]);
+  const [accounts, setAccounts] = useState<AccountOpt[]>([]);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function load() {
     if (!companyId) return;
     setBusy(true);
-    const res = await fetch(`/api/parties?companyId=${companyId}`);
-    const data = await res.json();
-    setParties(data.parties || []);
+    const [pRes, aRes] = await Promise.all([
+      fetch(`/api/parties?companyId=${companyId}`),
+      fetch(`/api/accounts?companyId=${companyId}`),
+    ]);
+    const pData = await pRes.json();
+    const aData = await aRes.json();
+    setParties(pData.parties || []);
+    setAccounts(aData.accounts || []);
     setBusy(false);
   }
 
@@ -240,6 +494,24 @@ function PersonasWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
 
+  function openView(party: Party) {
+    if (!companyId) return;
+    openWindow({
+      id: `persona-${party.id}`,
+      title: `Persona - ${party.name}`,
+      kind: "form",
+      content: (
+        <PartyFormView
+          party={party}
+          accounts={accounts}
+          companyId={companyId}
+          onChanged={() => void load()}
+          onNew={openForm}
+        />
+      ),
+    });
+  }
+
   function openForm() {
     if (!companyId) return;
     openWindow({
@@ -247,24 +519,23 @@ function PersonasWorkspace() {
       title: "Nueva persona",
       kind: "form",
       content: (
-        <PartyForm
+        <PartyEditor
           companyId={companyId}
-          onSaved={() => {
+          accounts={accounts}
+          onCancel={() => closeWindow("persona-nueva")}
+          onSaved={(saved) => {
             closeWindow("persona-nueva");
-            void load();
+            void load().then(() => openView(saved));
           }}
         />
       ),
     });
   }
 
-  function openView(party: Party) {
-    openWindow({
-      id: `persona-${party.id}`,
-      title: `Persona - ${party.name}`,
-      kind: "form",
-      content: <PartyFormView party={party} onNew={openForm} />,
-    });
+  async function openViewFresh(party: Party) {
+    const res = await fetch(`/api/parties/${party.id}`);
+    const data = await res.json();
+    openView(data.party || party);
   }
 
   const q = filter.toLowerCase();
@@ -295,10 +566,28 @@ function PersonasWorkspace() {
       }
     >
       <p className="mb-3 text-sm text-black/50">
-        Clientes y proveedores de la empresa activa. Eliminar: solo sin movimientos
-        (próximo avance).
+        Incluye asientos propuestos de compra Contado/Crédito. Eliminar solo si no
+        tiene movimientos.
       </p>
-      <RecordsTable columns={columns} rows={visible} onView={openView} canDelete={() => false} />
+      <RecordsTable
+        columns={columns}
+        rows={visible}
+        onView={(p) => void openViewFresh(p)}
+        canDelete={() => true}
+        onDelete={(p) => {
+          void (async () => {
+            if (!window.confirm(`¿Eliminar a ${p.name}?`)) return;
+            const res = await fetch(`/api/parties/${p.id}`, { method: "DELETE" });
+            const data = await res.json();
+            if (!res.ok) {
+              window.alert(data.error || "No se pudo eliminar");
+              return;
+            }
+            closeWindow(`persona-${p.id}`);
+            void load();
+          })();
+        }}
+      />
     </RecordsChrome>
   );
 }

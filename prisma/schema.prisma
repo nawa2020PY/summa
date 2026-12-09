@@ -57,6 +57,22 @@ enum PartyKind {
   BOTH
 }
 
+/** Modalidad de asiento predefinido de compra en Persona. */
+enum PartyPresetMode {
+  PURCHASE_CASH
+  PURCHASE_CREDIT
+}
+
+/** Rol de línea en la plantilla (IVA fijo / gravadas / contrapartida). */
+enum PartyPresetRole {
+  IVA_10
+  IVA_5
+  GRAVADAS_10
+  GRAVADAS_5
+  EXENTAS
+  CONTRAPARTIDA
+}
+
 model Plan {
   id            String         @id @default(cuid())
   code          String         @unique
@@ -147,6 +163,7 @@ model Account {
   requiresAuxiliary  Boolean     @default(false)
   active             Boolean     @default(true)
   lines              JournalLine[]
+  partyPresets       PartyPresetLine[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -166,8 +183,27 @@ model Party {
   vouchers       FiscalVoucher[]
   journalHeaders JournalEntry[] @relation("JournalHeaderParty")
   journalLines   JournalLine[]  @relation("JournalLineParty")
+  presetLines    PartyPresetLine[]
 
   @@index([companyId, document])
+}
+
+/** Cuentas predefinidas por persona para agilizar compras contado/crédito. */
+model PartyPresetLine {
+  id           String          @id @default(cuid())
+  partyId      String
+  party        Party           @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  mode         PartyPresetMode
+  role         PartyPresetRole
+  accountId    String
+  account      Account         @relation(fields: [accountId], references: [id])
+  locked       Boolean         @default(false)
+  sortOrder    Int             @default(0)
+  sampleDebit  Decimal         @default(0) @db.Decimal(18, 2)
+  sampleCredit Decimal         @default(0) @db.Decimal(18, 2)
+
+  @@unique([partyId, mode, role])
+  @@index([partyId, mode])
 }
 
 model JournalEntry {
