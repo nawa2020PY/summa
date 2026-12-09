@@ -30,6 +30,7 @@ const LABELS: Record<string, string> = {
   empresas: "Empresas",
   personas: "Personas",
   plan_cuentas: "Plan de cuentas",
+  cotizaciones: "Cotizaciones",
   asientos: "Asientos",
   libros_iva: "Libros IVA",
 };
@@ -137,6 +138,7 @@ function OperatorForm({ onSaved }: { onSaved: () => void }) {
     empresas: false,
     personas: true,
     plan_cuentas: true,
+    cotizaciones: true,
     asientos: true,
     libros_iva: true,
   });

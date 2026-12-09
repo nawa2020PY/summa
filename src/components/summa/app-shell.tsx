@@ -18,6 +18,7 @@ import {
   User,
   UserCog,
   Users,
+  CircleDollarSign,
 } from "lucide-react";
 import {
   HIDE_SYSTEM_MENU_EVENT,
@@ -44,6 +45,12 @@ const masters: NavLeaf[] = [
   { href: "/app/empresas", label: "Empresas", icon: Building2, permission: "subscriber" },
   { href: "/app/personas", label: "Personas", icon: Users, permission: "personas" },
   { href: "/app/plan-cuentas", label: "Plan de cuentas", icon: BookOpen, permission: "plan_cuentas" },
+  {
+    href: "/app/cotizaciones",
+    label: "Cotizaciones",
+    icon: CircleDollarSign,
+    permission: "cotizaciones",
+  },
 ];
 
 const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
