@@ -157,61 +157,67 @@ function AccountFormView({
         ) : undefined
       }
     >
-      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      {tab === "datos" && (
-        <FormFieldGrid>
-          <FormField label="Código" width="sm">
-            {account.code}
-          </FormField>
-          <FormField label="Nombre" width="xl">
-            {account.name}
-          </FormField>
-          <FormField label="Código padre" width="lg">
-            {parent ? `${parent}${parentName ? ` - ${parentName}` : ""}` : "—"}
-          </FormField>
-          <FormField label="Tipo" width="md">
-            {account.type}
-          </FormField>
-          <FormField label="Imputable" width="xs">
-            {account.type === "IMPUTABLE" ? "Sí" : "No"}
-          </FormField>
-          <FormField label="Requiere auxiliar (persona)" width="md">
-            {editing ? (
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={requiresAuxiliary}
-                  onChange={(e) => setRequiresAuxiliary(e.target.checked)}
-                  disabled={account.type !== "IMPUTABLE"}
-                />
-                Obligatorio en asientos
-              </label>
-            ) : account.requiresAuxiliary ? (
-              "Sí"
-            ) : (
-              "No"
-            )}
-          </FormField>
-          <FormField label="Nivel" width="xs">
-            {level}
-          </FormField>
-          <FormField label="Activo" width="xs">
-            Sí
-          </FormField>
-        </FormFieldGrid>
-      )}
-      {tab === "arbol" && (
-        <AccountTreeView
-          accounts={accounts}
-          selectedCode={account.code}
-          onSelect={(row) => onOpenAccount(row as Account)}
-        />
-      )}
-      {tab === "auditoria" && (
-        <p className="text-sm text-black/50">
-          Historial de cambios: próximo avance.
-        </p>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {error && (
+          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+        )}
+        {tab === "datos" && (
+          <div className="overflow-auto">
+            <FormFieldGrid>
+              <FormField label="Código" width="sm">
+                {account.code}
+              </FormField>
+              <FormField label="Nombre" width="xl">
+                {account.name}
+              </FormField>
+              <FormField label="Código padre" width="lg">
+                {parent ? `${parent}${parentName ? ` - ${parentName}` : ""}` : "—"}
+              </FormField>
+              <FormField label="Tipo" width="md">
+                {account.type}
+              </FormField>
+              <FormField label="Imputable" width="xs">
+                {account.type === "IMPUTABLE" ? "Sí" : "No"}
+              </FormField>
+              <FormField label="Requiere auxiliar (persona)" width="md">
+                {editing ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={requiresAuxiliary}
+                      onChange={(e) => setRequiresAuxiliary(e.target.checked)}
+                      disabled={account.type !== "IMPUTABLE"}
+                    />
+                    Obligatorio en asientos
+                  </label>
+                ) : account.requiresAuxiliary ? (
+                  "Sí"
+                ) : (
+                  "No"
+                )}
+              </FormField>
+              <FormField label="Nivel" width="xs">
+                {level}
+              </FormField>
+              <FormField label="Activo" width="xs">
+                Sí
+              </FormField>
+            </FormFieldGrid>
+          </div>
+        )}
+        {tab === "arbol" && (
+          <AccountTreeView
+            accounts={accounts}
+            selectedCode={account.code}
+            onSelect={(row) => onOpenAccount(row as Account)}
+          />
+        )}
+        {tab === "auditoria" && (
+          <p className="text-sm text-black/50">
+            Historial de cambios: próximo avance.
+          </p>
+        )}
+      </div>
     </RecordFormShell>
   );
 }

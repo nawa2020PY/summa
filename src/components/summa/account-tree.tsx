@@ -84,8 +84,8 @@ export function AccountTreeView({
   }
 
   return (
-    <div className={cn("space-y-2", className)}>
-      <div className="flex flex-wrap gap-2 text-[12px]">
+    <div className={cn("flex min-h-0 flex-1 flex-col gap-2", className)}>
+      <div className="flex shrink-0 flex-wrap gap-2 text-[12px]">
         <button
           type="button"
           className="rounded-md border border-black/10 bg-white px-2 py-1 hover:bg-black/[0.03]"
@@ -102,9 +102,9 @@ export function AccountTreeView({
         </button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-black/8 bg-white shadow-sm">
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/8 bg-white shadow-sm">
         <table className="w-full text-left text-[12px] leading-tight">
-          <thead className="sticky top-0 bg-[oklch(0.94_0.02_210)] text-[oklch(0.35_0.03_250)]">
+          <thead className="sticky top-0 z-[1] bg-[oklch(0.94_0.02_210)] text-[oklch(0.35_0.03_250)]">
             <tr>
               <th className="px-2 py-1.5 font-medium">Código</th>
               <th className="px-2 py-1.5 font-medium">Nombre</th>
