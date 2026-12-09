@@ -127,11 +127,11 @@ export function RecordFinderModal<T>({
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full text-left text-[12px] leading-tight">
-            <thead className="sticky top-0 z-10 bg-[oklch(0.94_0.015_230)]">
+          <table className="w-full text-left text-[13px] leading-snug">
+            <thead className="sticky top-0 z-10 bg-[oklch(0.90_0.025_210)]">
               <tr>
                 {columns.map((col) => (
-                  <th key={col.key} className="px-3 py-2 font-semibold text-[oklch(0.3_0.04_250)]">
+                  <th key={col.key} className="px-3 py-2 font-semibold text-[oklch(0.18_0.03_230)]">
                     <button
                       type="button"
                       className="inline-flex items-center gap-1 hover:text-teal-800"
@@ -158,7 +158,7 @@ export function RecordFinderModal<T>({
                 <tr>
                   <td
                     colSpan={columns.length}
-                    className="px-3 py-8 text-center text-black/40"
+                    className="px-3 py-8 text-center text-[13px] font-medium text-[oklch(0.35_0.02_250)]"
                   >
                     Sin resultados
                   </td>
@@ -175,8 +175,8 @@ export function RecordFinderModal<T>({
                         selected
                           ? "border-l-[oklch(0.45_0.12_250)] bg-[oklch(0.72_0.08_245)] text-white"
                           : i % 2 === 0
-                            ? "bg-white hover:bg-teal-50/60"
-                            : "bg-[oklch(0.96_0.015_230)] hover:bg-teal-50/60",
+                            ? "bg-white hover:bg-teal-100/70"
+                            : "bg-[oklch(0.93_0.02_210)] hover:bg-teal-100/70",
                       )}
                       onClick={() => setSelectedId(id)}
                       onDoubleClick={() => {
@@ -188,7 +188,11 @@ export function RecordFinderModal<T>({
                       {columns.map((col) => (
                         <td
                           key={col.key}
-                          className={cn("px-3 py-1.5", col.className)}
+                          className={cn(
+                            "px-3 py-1.5 font-medium",
+                            !selected && "text-[oklch(0.16_0.02_250)]",
+                            col.className,
+                          )}
                         >
                           {col.value(row)}
                         </td>

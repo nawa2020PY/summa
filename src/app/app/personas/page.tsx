@@ -6,6 +6,7 @@ import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
   RecordsSearch,
+  RecordsHint,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -565,10 +566,10 @@ function PersonasWorkspace() {
         />
       }
     >
-      <p className="mb-3 text-sm text-black/50">
+      <RecordsHint>
         Incluye asientos propuestos de compra Contado/Crédito. Eliminar solo si no
         tiene movimientos.
-      </p>
+      </RecordsHint>
       <RecordsTable
         columns={columns}
         rows={visible}

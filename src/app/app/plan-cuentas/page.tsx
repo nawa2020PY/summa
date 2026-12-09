@@ -6,6 +6,7 @@ import { AccountTreeView } from "@/components/summa/account-tree";
 import {
   RecordsChrome,
   RecordsSearch,
+  RecordsHint,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -335,10 +336,10 @@ function PlanWorkspace() {
       }
       paginated={view === "general"}
     >
-      <p className="mb-3 text-sm text-black/50">
+      <RecordsHint>
         RG 49/14 TODAS · {accounts.length} cuentas. Solo IMPUTABLE en asientos. Eliminar:
         solo cuentas maestras sin uso (próximo avance).
-      </p>
+      </RecordsHint>
 
       {view === "general" ? (
         <RecordsTable

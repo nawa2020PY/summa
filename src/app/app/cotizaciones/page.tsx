@@ -6,6 +6,7 @@ import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
   RecordsSearch,
+  RecordsHint,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -446,9 +447,9 @@ function CotizacionesWorkspace() {
         <RecordsSearch placeholder="Período o moneda…" onSearch={setFilter} />
       }
     >
-      <p className="mb-3 text-sm text-black/50">
+      <RecordsHint>
         Cotización diaria de compra y venta por mes y moneda (empresa activa).
-      </p>
+      </RecordsHint>
       <RecordsTable
         columns={columns}
         rows={visible}

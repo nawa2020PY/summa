@@ -6,6 +6,7 @@ import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
   RecordsSearch,
+  RecordsHint,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -926,10 +927,10 @@ function AsientosWorkspace() {
         <RecordsSearch placeholder="Nº, tipo o detalle…" onSearch={setFilter} />
       }
     >
-      <p className="mb-3 text-sm text-black/50">
+      <RecordsHint>
         Guardá el asiento primero; Contabilizar aparece en borradores guardados.
         Cuentas con * exigen Persona (auxiliar).
-      </p>
+      </RecordsHint>
       <RecordsTable
         columns={columns}
         rows={visible}

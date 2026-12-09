@@ -102,13 +102,13 @@ export function AccountTreeView({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/8 bg-white shadow-sm">
-        <table className="w-full text-left text-[12px] leading-tight">
-          <thead className="sticky top-0 z-[1] bg-[oklch(0.94_0.02_210)] text-[oklch(0.35_0.03_250)]">
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/10 bg-white shadow-sm">
+        <table className="w-full text-left text-[13px] leading-snug">
+          <thead className="sticky top-0 z-[1] bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
             <tr>
-              <th className="px-2 py-1.5 font-medium">Código</th>
-              <th className="px-2 py-1.5 font-medium">Nombre</th>
-              <th className="w-16 px-2 py-1.5 font-medium">Nivel</th>
+              <th className="px-2.5 py-2 font-semibold tracking-wide">Código</th>
+              <th className="px-2.5 py-2 font-semibold tracking-wide">Nombre</th>
+              <th className="w-16 px-2.5 py-2 font-semibold tracking-wide">Nivel</th>
             </tr>
           </thead>
           <tbody>
@@ -122,20 +122,23 @@ export function AccountTreeView({
                 <tr
                   key={node.id}
                   className={cn(
-                    "border-t border-black/5",
-                    selected ? "bg-teal-50" : i % 2 === 1 && "bg-black/[0.015]",
-                    "hover:bg-teal-50/60",
+                    "border-t border-black/10 hover:bg-teal-100/70",
+                    selected
+                      ? "bg-teal-100"
+                      : i % 2 === 0
+                        ? "bg-white"
+                        : "bg-[oklch(0.93_0.02_210)]",
                   )}
                 >
-                  <td className="px-2 py-1 align-middle">
+                  <td className="px-2.5 py-1.5 align-middle font-medium text-[oklch(0.16_0.02_250)]">
                     <div
-                      className="flex items-center gap-1 font-mono text-[11px]"
+                      className="flex items-center gap-1 font-mono text-[12px]"
                       style={{ paddingLeft: `${depth * 0.85}rem` }}
                     >
                       {hasChildren ? (
                         <button
                           type="button"
-                          className="inline-flex size-4 shrink-0 items-center justify-center rounded border border-black/20 bg-white text-black/70 hover:bg-black/[0.04]"
+                          className="inline-flex size-4 shrink-0 items-center justify-center rounded border border-black/25 bg-white text-[oklch(0.25_0.02_250)] hover:bg-black/[0.04]"
                           onClick={() => toggle(node.code)}
                           aria-label={isOpen ? "Contraer" : "Expandir"}
                           title={isOpen ? "Contraer" : "Expandir"}
@@ -152,11 +155,11 @@ export function AccountTreeView({
                       <span>{node.code}</span>
                     </div>
                   </td>
-                  <td className="px-2 py-1 align-middle">
+                  <td className="px-2.5 py-1.5 align-middle font-medium text-[oklch(0.16_0.02_250)]">
                     {onSelect ? (
                       <button
                         type="button"
-                        className="text-left text-teal-800 underline-offset-2 hover:underline"
+                        className="text-left font-medium text-teal-900 underline-offset-2 hover:underline"
                         onClick={() => onSelect(node)}
                       >
                         {node.name}
@@ -165,7 +168,9 @@ export function AccountTreeView({
                       node.name
                     )}
                   </td>
-                  <td className="px-2 py-1 align-middle text-black/55">{level}</td>
+                  <td className="px-2.5 py-1.5 align-middle font-medium text-[oklch(0.28_0.02_250)]">
+                    {level}
+                  </td>
                 </tr>
               );
             })}

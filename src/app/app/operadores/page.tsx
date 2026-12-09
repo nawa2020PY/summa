@@ -6,6 +6,7 @@ import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
   RecordsSearch,
+  RecordsHint,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -288,10 +289,10 @@ function OperadoresWorkspace() {
       }
     >
       {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      <p className="mb-3 text-sm text-black/50">
+      <RecordsHint>
         Usuarios operadores de la suscripción. Solo el suscriptor gestiona este
         listado.
-      </p>
+      </RecordsHint>
       <RecordsTable columns={columns} rows={visible} onView={openView} canDelete={() => false} />
     </RecordsChrome>
   );

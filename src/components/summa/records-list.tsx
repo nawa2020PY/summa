@@ -208,7 +208,7 @@ export function RecordsChrome({
       <div className="flex h-full flex-col">
         <div className="shrink-0 border-b border-black/5 bg-white/80 backdrop-blur">
           <div className="px-4 pt-2.5">
-            <h2 className="font-[family-name:var(--font-display)] text-lg text-[oklch(0.22_0.03_250)]">
+            <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold text-[oklch(0.16_0.03_230)]">
               {title}
             </h2>
           </div>
@@ -326,44 +326,49 @@ export function RecordsTable<T extends { id: string }>({
     setSortDir((d) => (d === "asc" ? "desc" : "asc"));
   }
 
+  const actionCols = onView || onDelete ? 1 : 0;
+
   return (
-    <div className="overflow-hidden rounded-xl border border-black/8 bg-white shadow-sm">
-      <table className="w-full text-left text-[12px] leading-tight">
-        <thead className="sticky top-0 bg-[oklch(0.94_0.02_210)] text-[oklch(0.35_0.03_250)]">
+    <div className="overflow-hidden rounded-xl border border-black/10 bg-white shadow-sm">
+      <table className="w-full text-left text-[13px] leading-snug">
+        <thead className="sticky top-0 z-[1] bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
           <tr>
             {columns.map((col) => (
-              <th key={col.key} className={cn("px-2 py-1.5 font-medium", col.className)}>
+              <th
+                key={col.key}
+                className={cn("px-2.5 py-2 font-semibold tracking-wide", col.className)}
+              >
                 <div className="flex items-center gap-0.5">
                   <span>{col.header}</span>
                   {col.sortable !== false && (
                     <button
                       type="button"
-                      className="rounded p-0.5 hover:bg-black/5"
+                      className="rounded p-0.5 text-[oklch(0.28_0.03_230)] hover:bg-black/5"
                       onClick={() => toggleSort(col.key)}
                       title="Ordenar"
                     >
                       {sortKey === col.key ? (
                         sortDir === "asc" ? (
-                          <ArrowUp className="size-3" />
+                          <ArrowUp className="size-3.5" />
                         ) : (
-                          <ArrowDown className="size-3" />
+                          <ArrowDown className="size-3.5" />
                         )
                       ) : (
-                        <ArrowUpDown className="size-3 opacity-40" />
+                        <ArrowUpDown className="size-3.5 opacity-55" />
                       )}
                     </button>
                   )}
                   {col.filterable !== false && (
                     <button
                       type="button"
-                      className="rounded p-0.5 hover:bg-black/5"
+                      className="rounded p-0.5 text-[oklch(0.28_0.03_230)] hover:bg-black/5"
                       onClick={() => setOpenFilter((k) => (k === col.key ? null : col.key))}
                       title="Filtrar"
                     >
                       <Filter
                         className={cn(
-                          "size-3",
-                          filters[col.key] ? "text-teal-700" : "opacity-40",
+                          "size-3.5",
+                          filters[col.key] ? "text-teal-800" : "opacity-55",
                         )}
                       />
                     </button>
@@ -372,7 +377,7 @@ export function RecordsTable<T extends { id: string }>({
                 {openFilter === col.key && (
                   <Input
                     autoFocus
-                    className="mt-1 h-6 text-[11px]"
+                    className="mt-1 h-7 text-[12px] text-[oklch(0.16_0.02_250)]"
                     placeholder={`Filtrar ${col.header}…`}
                     value={filters[col.key] || ""}
                     onChange={(e) =>
@@ -382,8 +387,8 @@ export function RecordsTable<T extends { id: string }>({
                 )}
               </th>
             ))}
-            {(onView || onDelete) && (
-              <th className="px-2 py-1.5 font-medium">Acciones</th>
+            {actionCols > 0 && (
+              <th className="px-2.5 py-2 font-semibold tracking-wide">Acciones</th>
             )}
           </tr>
         </thead>
@@ -391,10 +396,10 @@ export function RecordsTable<T extends { id: string }>({
           {paged.length === 0 ? (
             <tr>
               <td
-                colSpan={columns.length + 1}
-                className="px-2 py-6 text-center text-black/40"
+                colSpan={columns.length + actionCols}
+                className="px-2.5 py-8 text-center text-[13px] font-medium text-[oklch(0.35_0.02_250)]"
               >
-                Sin datos
+                No hay registros para mostrar.
               </td>
             </tr>
           ) : (
@@ -402,39 +407,42 @@ export function RecordsTable<T extends { id: string }>({
               <tr
                 key={row.id}
                 className={cn(
-                  "border-t border-black/5 transition hover:bg-teal-50/60",
-                  i % 2 === 1 && "bg-black/[0.015]",
+                  "border-t border-black/10 transition hover:bg-teal-100/70",
+                  i % 2 === 0 ? "bg-white" : "bg-[oklch(0.93_0.02_210)]",
                 )}
               >
                 {columns.map((col) => (
                   <td
                     key={col.key}
-                    className="px-2 py-1 align-middle text-[oklch(0.28_0.02_250)]"
+                    className={cn(
+                      "px-2.5 py-1.5 align-middle font-medium text-[oklch(0.16_0.02_250)]",
+                      col.className,
+                    )}
                   >
                     {col.cell(row)}
                   </td>
                 ))}
-                {(onView || onDelete) && (
-                  <td className="px-2 py-1">
-                    <div className="flex items-center gap-1">
+                {actionCols > 0 && (
+                  <td className="px-2.5 py-1.5">
+                    <div className="flex items-center gap-1.5">
                       {onView && (
                         <button
                           type="button"
-                          className="rounded-full bg-teal-100 p-1 text-teal-800 hover:bg-teal-200"
+                          className="rounded-full bg-teal-700 p-1 text-white hover:bg-teal-600"
                           title="Visualizar"
                           onClick={() => onView(row)}
                         >
-                          <Eye className="size-3" />
+                          <Eye className="size-3.5" />
                         </button>
                       )}
                       {onDelete && (canDelete?.(row) ?? true) && (
                         <button
                           type="button"
-                          className="rounded-full bg-rose-100 p-1 text-rose-800 hover:bg-rose-200"
+                          className="rounded-full bg-amber-500 p-1 text-white hover:bg-amber-400"
                           title="Eliminar"
                           onClick={() => onDelete(row)}
                         >
-                          <Trash2 className="size-3" />
+                          <Trash2 className="size-3.5" />
                         </button>
                       )}
                     </div>
@@ -460,12 +468,12 @@ export function DataTable({
   const paged = usePagedRows(rows);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-black/8 bg-white shadow-sm">
-      <table className="w-full text-left text-[12px] leading-tight">
-        <thead className="sticky top-0 bg-[oklch(0.94_0.02_210)] text-[oklch(0.35_0.03_250)]">
+    <div className="overflow-hidden rounded-xl border border-black/10 bg-white shadow-sm">
+      <table className="w-full text-left text-[13px] leading-snug">
+        <thead className="sticky top-0 z-[1] bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
           <tr>
             {headers.map((h) => (
-              <th key={h} className="px-2 py-1.5 font-medium">
+              <th key={h} className="px-2.5 py-2 font-semibold tracking-wide">
                 {h}
               </th>
             ))}
@@ -474,8 +482,11 @@ export function DataTable({
         <tbody>
           {paged.length === 0 ? (
             <tr>
-              <td colSpan={headers.length} className="px-2 py-6 text-center text-black/40">
-                Sin datos
+              <td
+                colSpan={headers.length}
+                className="px-2.5 py-8 text-center text-[13px] font-medium text-[oklch(0.35_0.02_250)]"
+              >
+                No hay registros para mostrar.
               </td>
             </tr>
           ) : (
@@ -483,12 +494,15 @@ export function DataTable({
               <tr
                 key={i}
                 className={cn(
-                  "border-t border-black/5 transition hover:bg-teal-50/60",
-                  i % 2 === 1 && "bg-black/[0.015]",
+                  "border-t border-black/10 transition hover:bg-teal-100/70",
+                  i % 2 === 0 ? "bg-white" : "bg-[oklch(0.93_0.02_210)]",
                 )}
               >
                 {row.map((cell, j) => (
-                  <td key={j} className="px-2 py-1 align-middle text-[oklch(0.28_0.02_250)]">
+                  <td
+                    key={j}
+                    className="px-2.5 py-1.5 align-middle font-medium text-[oklch(0.16_0.02_250)]"
+                  >
                     {cell}
                   </td>
                 ))}
@@ -506,10 +520,19 @@ export function FilterInput(props: React.ComponentProps<typeof Input>) {
     <Input
       {...props}
       className={cn(
-        "h-8 max-w-xs border-black/10 bg-white text-[12px] text-[oklch(0.25_0.02_250)]",
+        "h-8 max-w-xs border-black/15 bg-white text-[13px] font-medium text-[oklch(0.16_0.02_250)]",
         props.className,
       )}
     />
+  );
+}
+
+/** Texto de ayuda bajo el toolbar de listas (más legible que text-black/50). */
+export function RecordsHint({ children }: { children: ReactNode }) {
+  return (
+    <p className="mb-3 text-[13px] font-medium leading-snug text-[oklch(0.32_0.02_250)]">
+      {children}
+    </p>
   );
 }
 
@@ -541,13 +564,13 @@ export function RecordsSearch({
             apply();
           }
         }}
-        className="h-8 w-56 max-w-full border-black/10 bg-white text-[12px] text-[oklch(0.25_0.02_250)]"
+        className="h-8 w-56 max-w-full border-black/15 bg-white text-[13px] font-medium text-[oklch(0.16_0.02_250)] placeholder:text-black/40"
       />
       <Button
         type="button"
         variant="outline"
         onClick={apply}
-        className="h-8 px-3 text-[12px]"
+        className="h-8 px-3 text-[13px] font-medium"
       >
         Buscar
       </Button>

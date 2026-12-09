@@ -7,6 +7,7 @@ import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
   RecordsTable,
+  RecordsHint,
   type ColumnDef,
 } from "@/components/summa/records-list";
 import {
@@ -524,9 +525,9 @@ function LibrosWorkspace() {
         </div>
       }
     >
-      <p className="mb-3 text-sm text-black/50">
+      <RecordsHint>
         Comprobantes del período seleccionado. Usá Consultar para refrescar.
-      </p>
+      </RecordsHint>
       <RecordsTable columns={columns} rows={rows} onView={openView} canDelete={() => false} />
       <div className="mt-4 rounded-xl border border-black/8 bg-white p-4 text-[12px]">
         <div className="font-medium">Totales del período</div>

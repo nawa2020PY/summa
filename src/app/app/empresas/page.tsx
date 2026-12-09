@@ -8,6 +8,7 @@ import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
   RecordsSearch,
+  RecordsHint,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -1218,10 +1219,10 @@ function EmpresasWorkspace() {
       }
     >
       {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      <p className="mb-3 text-sm text-black/50">
+      <RecordsHint>
         Datos fiscales, establecimientos, puntos de expedición y asientos
         propuestos de venta. Eliminar: solo sin asientos.
-      </p>
+      </RecordsHint>
       <RecordsTable
         columns={columns}
         rows={visible}
