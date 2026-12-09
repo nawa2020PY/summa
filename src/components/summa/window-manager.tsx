@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 /** Ancho máximo (px) de ventanas de alta/edición (`kind: "form"`). Ajustable aquí. */
 export const FORM_WINDOW_MAX_WIDTH_PX = 1120;
 
+/** Evento: abrir lista de registros → esconder menú del sistema. */
+export const HIDE_SYSTEM_MENU_EVENT = "summa:hide-system-menu";
+
 export type SummaWindow = {
   id: string;
   title: string;
@@ -41,6 +44,16 @@ export function useWindowManager() {
   return ctx;
 }
 
+function defaultMaximized(kind: SummaWindow["kind"]) {
+  // Listas siempre maximizadas; alta/edición siempre normal.
+  return kind === "list";
+}
+
+function requestHideSystemMenu(kind: SummaWindow["kind"]) {
+  if (kind !== "list" || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(HIDE_SYSTEM_MENU_EVENT));
+}
+
 export function WindowManagerProvider({ children }: { children: ReactNode }) {
   const [windows, setWindows] = useState<SummaWindow[]>([]);
   const [order, setOrder] = useState<string[]>([]);
@@ -51,16 +64,20 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
 
   const openWindow = useCallback(
     (w: Omit<SummaWindow, "minimized" | "maximized">) => {
+      const maximized = defaultMaximized(w.kind);
       setWindows((prev) => {
         const existing = prev.find((x) => x.id === w.id);
         if (existing) {
           return prev.map((x) =>
-            x.id === w.id ? { ...x, ...w, minimized: false } : x,
+            x.id === w.id
+              ? { ...x, ...w, minimized: false, maximized }
+              : x,
           );
         }
-        return [...prev, { ...w, minimized: false, maximized: false }];
+        return [...prev, { ...w, minimized: false, maximized }];
       });
       focusWindow(w.id);
+      requestHideSystemMenu(w.kind);
     },
     [focusWindow],
   );
@@ -78,9 +95,18 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
 
   const restoreWindow = useCallback(
     (id: string) => {
-      setWindows((prev) =>
-        prev.map((x) => (x.id === id ? { ...x, minimized: false } : x)),
-      );
+      setWindows((prev) => {
+        const win = prev.find((x) => x.id === id);
+        if (win) queueMicrotask(() => requestHideSystemMenu(win.kind));
+        return prev.map((x) => {
+          if (x.id !== id) return x;
+          return {
+            ...x,
+            minimized: false,
+            maximized: defaultMaximized(x.kind),
+          };
+        });
+      });
       focusWindow(id);
     },
     [focusWindow],
@@ -88,7 +114,12 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
 
   const toggleMaximize = useCallback((id: string) => {
     setWindows((prev) =>
-      prev.map((x) => (x.id === id ? { ...x, maximized: !x.maximized } : x)),
+      prev.map((x) => {
+        if (x.id !== id) return x;
+        // Alta/edición: no permiten maximizar.
+        if (x.kind === "form") return { ...x, maximized: false };
+        return { ...x, maximized: !x.maximized };
+      }),
     );
   }, []);
 
@@ -135,6 +166,7 @@ export function WindowLayer() {
         {visible.map((w, idx) => {
           const z = 40 + idx;
           const isForm = w.kind === "form";
+          const canMaximize = w.kind !== "form";
           return (
             <div
               key={w.id}
@@ -170,14 +202,16 @@ export function WindowLayer() {
                 >
                   <Minus className="size-3.5" />
                 </button>
-                <button
-                  type="button"
-                  className="rounded-md px-2 py-1 text-white/70 hover:bg-white/10"
-                  onClick={() => toggleMaximize(w.id)}
-                  aria-label="Maximizar"
-                >
-                  <Square className="size-3.5" />
-                </button>
+                {canMaximize && (
+                  <button
+                    type="button"
+                    className="rounded-md px-2 py-1 text-white/70 hover:bg-white/10"
+                    onClick={() => toggleMaximize(w.id)}
+                    aria-label={w.maximized ? "Restaurar" : "Maximizar"}
+                  >
+                    <Square className="size-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="rounded-md px-2 py-1 text-white/70 hover:bg-rose-500/30"

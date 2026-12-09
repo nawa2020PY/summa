@@ -19,7 +19,11 @@ import {
   UserCog,
   Users,
 } from "lucide-react";
-import { WindowLayer, WindowManagerProvider } from "@/components/summa/window-manager";
+import {
+  HIDE_SYSTEM_MENU_EVENT,
+  WindowLayer,
+  WindowManagerProvider,
+} from "@/components/summa/window-manager";
 import { cn } from "@/lib/utils";
 import type { PermissionKey } from "@/lib/permissions";
 
@@ -120,15 +124,25 @@ export function AppShell({
 
   const [collapsed, setCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    maestros: true,
-    movimientos: true,
-    informes: true,
+    maestros: false,
+    movimientos: false,
+    informes: false,
   });
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const saved = window.localStorage.getItem("summa_sidebar_collapsed");
     if (saved === "1") setCollapsed(true);
+  }, []);
+
+  useEffect(() => {
+    function hideSystemMenu() {
+      setCollapsed(true);
+      window.localStorage.setItem("summa_sidebar_collapsed", "1");
+    }
+    window.addEventListener(HIDE_SYSTEM_MENU_EVENT, hideSystemMenu);
+    return () =>
+      window.removeEventListener(HIDE_SYSTEM_MENU_EVENT, hideSystemMenu);
   }, []);
 
   function toggleSidebar() {
