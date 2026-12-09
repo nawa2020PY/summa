@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [recentEmails, setRecentEmails] = useState<string[]>([]);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -153,16 +155,31 @@ export default function LoginPage() {
             <Label htmlFor="summa-password" className="text-white/80">
               Clave
             </Label>
-            <Input
-              id="summa-password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="mt-1 border-white/15 bg-black/20 text-white"
-            />
+            <div className="relative mt-1">
+              <Input
+                id="summa-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="border-white/15 bg-black/20 pr-10 text-white"
+              />
+              <button
+                type="button"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-white/50 hover:text-white/90"
+                aria-label={showPassword ? "Ocultar clave" : "Mostrar clave"}
+                title={showPassword ? "Ocultar clave" : "Mostrar clave"}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? (
+                  <EyeOff className="size-4" />
+                ) : (
+                  <Eye className="size-4" />
+                )}
+              </button>
+            </div>
           </div>
           {error && <p className="text-sm text-rose-300">{error}</p>}
           <Button
