@@ -318,231 +318,216 @@ function JournalEditor({
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex gap-1 border-b border-black/8 bg-white px-4 pt-3">
-        {(
-          [
-            ["encabezado", "Encabezado"],
-            ["cuentas", "Cuentas"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
+    <RecordFormShell
+      badge={
+        editing
+          ? `Asiento - ${initial?.number ?? "borrador"}`
+          : "Registrar asiento contable"
+      }
+      tabs={[
+        { id: "encabezado", label: "Encabezado" },
+        { id: "cuentas", label: "Cuentas" },
+      ]}
+      activeTab={tab}
+      onTabChange={(id) => setTab(id as "encabezado" | "cuentas")}
+      onBack={onCancel}
+      actions={
+        <>
+          <Button
             type="button"
-            onClick={() => setTab(id)}
-            className={cn(
-              "rounded-t-md px-3 py-1.5 text-sm font-medium",
-              tab === id
-                ? "bg-[oklch(0.55_0.1_230)] text-white"
-                : "bg-[oklch(0.92_0.01_95)] text-black/55 hover:bg-[oklch(0.9_0.01_95)]",
-            )}
+            variant="outline"
+            disabled={saving}
+            onClick={() => void save(false)}
           >
-            {label}
-          </button>
-        ))}
-      </div>
+            Guardar borrador
+          </Button>
+          <Button
+            type="button"
+            disabled={saving || !totals.balanced}
+            className="bg-teal-700 text-white hover:bg-teal-600"
+            onClick={() => void save(true)}
+          >
+            Contabilizar
+          </Button>
+        </>
+      }
+    >
+      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
+      {!totals.balanced && (
+        <p className="mb-3 text-sm text-amber-700">Debe = Haber para contabilizar.</p>
+      )}
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {tab === "encabezado" && (
-          <div className="mx-auto max-w-2xl space-y-4">
-            <div className="flex flex-wrap gap-4">
-              <div>
-                <Label>Tipo de asiento</Label>
-                <select
-                  className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-                  value={kind}
-                  onChange={(e) => setKind(e.target.value as JournalKindValue)}
-                >
-                  {JOURNAL_KINDS.map((k) => (
-                    <option key={k.value} value={k.value}>
-                      {k.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <Label>Origen</Label>
-                <div className="mt-1 min-h-9 w-56 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-black/70">
-                  {journalOriginLabel(origin)}
-                </div>
-              </div>
+      {tab === "encabezado" && (
+        <div className="max-w-2xl space-y-4">
+          <div className="flex flex-wrap gap-4">
+            <div>
+              <Label>Tipo de asiento</Label>
+              <select
+                className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                value={kind}
+                onChange={(e) => setKind(e.target.value as JournalKindValue)}
+              >
+                {JOURNAL_KINDS.map((k) => (
+                  <option key={k.value} value={k.value}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
-              <Label>Persona (encabezado)</Label>
-              <div className="mt-1">
-                <PartyPicker parties={parties} value={partyId} onChange={setPartyId} />
+              <Label>Origen</Label>
+              <div className="mt-1 min-h-9 w-56 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-black/70">
+                {journalOriginLabel(origin)}
               </div>
             </div>
-            <div className="flex flex-wrap gap-4">
-              <div>
-                <Label>Fecha</Label>
-                <Input
-                  type="date"
-                  className="mt-1 w-44"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label>Total</Label>
-                <div className="mt-1 min-h-9 w-48 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm">
-                  {formatPyg(totals.debit)}
-                </div>
-              </div>
+          </div>
+          <div>
+            <Label>Persona (encabezado)</Label>
+            <div className="mt-1">
+              <PartyPicker parties={parties} value={partyId} onChange={setPartyId} />
             </div>
+          </div>
+          <div className="flex flex-wrap gap-4">
             <div>
-              <Label>Detalle</Label>
-              <textarea
-                className="mt-1 min-h-24 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-                value={memo}
-                onChange={(e) => setMemo(e.target.value)}
+              <Label>Fecha</Label>
+              <Input
+                type="date"
+                className="mt-1 w-44"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
               />
             </div>
-          </div>
-        )}
-
-        {tab === "cuentas" && (
-          <div className="space-y-3">
-            <div className="overflow-hidden rounded-xl border border-black/10">
-              <table className="w-full text-[12px] leading-tight">
-                <thead className="bg-[oklch(0.94_0.02_210)]">
-                  <tr>
-                    <th className="px-2 py-1.5 text-left font-medium">Cuenta</th>
-                    <th className="px-2 py-1.5 text-left font-medium">Persona</th>
-                    <th className="px-2 py-1.5 text-left font-medium">Detalle</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Debe</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Haber</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((line, i) => {
-                    const acc = accountById.get(line.accountId);
-                    const needsParty = Boolean(acc?.requiresAuxiliary);
-                    return (
-                      <tr key={i} className="border-t border-black/5 align-top">
-                        <td className="px-2 py-1">
-                          <select
-                            className="w-full max-w-[240px] rounded-md border border-black/10 bg-white px-2 py-1 text-xs"
-                            value={line.accountId}
-                            onChange={(e) =>
-                              updateLine(i, { accountId: e.target.value, partyId: "" })
-                            }
-                          >
-                            <option value="">Seleccionar…</option>
-                            {accounts.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.code} · {a.name}
-                                {a.requiresAuxiliary ? " *" : ""}
-                              </option>
-                            ))}
-                          </select>
-                          {needsParty && (
-                            <div className="mt-0.5 text-[10px] text-amber-700">
-                              Exige auxiliar
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-2 py-1">
-                          <PartyPicker
-                            parties={parties}
-                            value={line.partyId}
-                            onChange={(id) => updateLine(i, { partyId: id })}
-                            required={needsParty}
-                          />
-                        </td>
-                        <td className="px-2 py-1">
-                          <Input
-                            className="h-7"
-                            value={line.memo}
-                            onChange={(e) => updateLine(i, { memo: e.target.value })}
-                          />
-                        </td>
-                        <td className="px-2 py-1">
-                          <Input
-                            className="h-7 text-right"
-                            inputMode="decimal"
-                            value={line.debit}
-                            onChange={(e) =>
-                              updateLine(i, {
-                                debit: e.target.value,
-                                credit: e.target.value ? "" : line.credit,
-                              })
-                            }
-                          />
-                        </td>
-                        <td className="px-2 py-1">
-                          <Input
-                            className="h-7 text-right"
-                            inputMode="decimal"
-                            value={line.credit}
-                            onChange={(e) =>
-                              updateLine(i, {
-                                credit: e.target.value,
-                                debit: e.target.value ? "" : line.debit,
-                              })
-                            }
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-black/10 bg-black/[0.02] font-medium">
-                    <td colSpan={3} className="px-2 py-1.5 text-right">
-                      Totales
-                    </td>
-                    <td className="px-2 py-1.5 text-right">{formatPyg(totals.debit)}</td>
-                    <td className="px-2 py-1.5 text-right">{formatPyg(totals.credit)}</td>
-                  </tr>
-                </tfoot>
-              </table>
+            <div>
+              <Label>Total</Label>
+              <div className="mt-1 min-h-9 w-48 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm">
+                {formatPyg(totals.debit)}
+              </div>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-8"
-              onClick={() =>
-                setLines((prev) => [
-                  ...prev,
-                  { accountId: "", partyId: "", memo: "", debit: "", credit: "" },
-                ])
-              }
-            >
-              + Línea
-            </Button>
           </div>
-        )}
-      </div>
+          <div>
+            <Label>Detalle</Label>
+            <textarea
+              className="mt-1 min-h-24 w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+            />
+          </div>
+        </div>
+      )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-black/8 bg-white px-4 py-3">
-        {onCancel && (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancelar
+      {tab === "cuentas" && (
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded-xl border border-black/10">
+            <table className="w-full text-[12px] leading-tight">
+              <thead className="bg-[oklch(0.94_0.02_210)]">
+                <tr>
+                  <th className="px-2 py-1.5 text-left font-medium">Cuenta</th>
+                  <th className="px-2 py-1.5 text-left font-medium">Persona</th>
+                  <th className="px-2 py-1.5 text-left font-medium">Detalle</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Debe</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Haber</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((line, i) => {
+                  const acc = accountById.get(line.accountId);
+                  const needsParty = Boolean(acc?.requiresAuxiliary);
+                  return (
+                    <tr key={i} className="border-t border-black/5 align-top">
+                      <td className="px-2 py-1">
+                        <select
+                          className="w-full max-w-[240px] rounded-md border border-black/10 bg-white px-2 py-1 text-xs"
+                          value={line.accountId}
+                          onChange={(e) =>
+                            updateLine(i, { accountId: e.target.value, partyId: "" })
+                          }
+                        >
+                          <option value="">Seleccionar…</option>
+                          {accounts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.code} · {a.name}
+                              {a.requiresAuxiliary ? " *" : ""}
+                            </option>
+                          ))}
+                        </select>
+                        {needsParty && (
+                          <div className="mt-0.5 text-[10px] text-amber-700">
+                            Exige auxiliar
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-2 py-1">
+                        <PartyPicker
+                          parties={parties}
+                          value={line.partyId}
+                          onChange={(id) => updateLine(i, { partyId: id })}
+                          required={needsParty}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <Input
+                          className="h-7"
+                          value={line.memo}
+                          onChange={(e) => updateLine(i, { memo: e.target.value })}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <Input
+                          className="h-7 text-right"
+                          inputMode="decimal"
+                          value={line.debit}
+                          onChange={(e) =>
+                            updateLine(i, {
+                              debit: e.target.value,
+                              credit: e.target.value ? "" : line.credit,
+                            })
+                          }
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <Input
+                          className="h-7 text-right"
+                          inputMode="decimal"
+                          value={line.credit}
+                          onChange={(e) =>
+                            updateLine(i, {
+                              credit: e.target.value,
+                              debit: e.target.value ? "" : line.debit,
+                            })
+                          }
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-black/10 bg-black/[0.02] font-medium">
+                  <td colSpan={3} className="px-2 py-1.5 text-right">
+                    Totales
+                  </td>
+                  <td className="px-2 py-1.5 text-right">{formatPyg(totals.debit)}</td>
+                  <td className="px-2 py-1.5 text-right">{formatPyg(totals.credit)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-8"
+            onClick={() =>
+              setLines((prev) => [
+                ...prev,
+                { accountId: "", partyId: "", memo: "", debit: "", credit: "" },
+              ])
+            }
+          >
+            + Línea
           </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={saving}
-          onClick={() => void save(false)}
-        >
-          Guardar borrador
-        </Button>
-        <Button
-          type="button"
-          disabled={saving || !totals.balanced}
-          className="bg-teal-700 text-white hover:bg-teal-600"
-          onClick={() => void save(true)}
-        >
-          Contabilizar
-        </Button>
-        {!totals.balanced && (
-          <span className="text-sm text-amber-700">Debe = Haber para contabilizar.</span>
-        )}
-        {error && <span className="text-sm text-rose-600">{error}</span>}
-      </div>
-    </div>
+        </div>
+      )}
+    </RecordFormShell>
   );
 }
 
