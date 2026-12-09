@@ -3,7 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
-import { DataTable, FilterInput, RecordsChrome } from "@/components/summa/records-list";
+import {
+  FilterInput,
+  RecordsChrome,
+  RecordsTable,
+  type ColumnDef,
+} from "@/components/summa/records-list";
+import {
+  FormField,
+  FormFieldGrid,
+  RecordFormShell,
+} from "@/components/summa/record-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +40,54 @@ type DraftLine = {
   debit: string;
   credit: string;
 };
+
+function statusLabel(status: string) {
+  if (status === "POSTED") return "Contabilizado";
+  if (status === "DRAFT") return "Borrador";
+  return status;
+}
+
+function journalDebit(j: Journal) {
+  return j.lines.reduce((s, l) => s + Number(l.debit), 0);
+}
+
+const columns: ColumnDef<Journal>[] = [
+  {
+    key: "number",
+    header: "Nº",
+    cell: (j) => j.number ?? "—",
+    sortValue: (j) => j.number ?? 0,
+    filterValue: (j) => String(j.number ?? ""),
+  },
+  {
+    key: "date",
+    header: "Fecha",
+    cell: (j) => new Date(j.date).toLocaleDateString("es-PY"),
+    sortValue: (j) => j.date,
+    filterValue: (j) => new Date(j.date).toLocaleDateString("es-PY"),
+  },
+  {
+    key: "memo",
+    header: "Concepto",
+    cell: (j) => j.memo || "—",
+    sortValue: (j) => j.memo || "",
+    filterValue: (j) => j.memo || "",
+  },
+  {
+    key: "status",
+    header: "Estado",
+    cell: (j) => statusLabel(j.status),
+    sortValue: (j) => statusLabel(j.status),
+    filterValue: (j) => statusLabel(j.status),
+  },
+  {
+    key: "importe",
+    header: "Importe",
+    cell: (j) => formatPyg(journalDebit(j)),
+    sortValue: (j) => journalDebit(j),
+    filterValue: (j) => String(journalDebit(j)),
+  },
+];
 
 function JournalForm({
   companyId,
@@ -103,21 +161,21 @@ function JournalForm({
       </div>
 
       <div className="overflow-hidden rounded-xl border border-black/10">
-        <table className="w-full text-sm">
+        <table className="w-full text-[12px] leading-tight">
           <thead className="bg-[oklch(0.94_0.02_210)]">
             <tr>
-              <th className="px-2 py-2 text-left font-medium">Cuenta</th>
-              <th className="px-2 py-2 text-left font-medium">Detalle</th>
-              <th className="px-2 py-2 text-right font-medium">Debe</th>
-              <th className="px-2 py-2 text-right font-medium">Haber</th>
+              <th className="px-2 py-1.5 text-left font-medium">Cuenta</th>
+              <th className="px-2 py-1.5 text-left font-medium">Detalle</th>
+              <th className="px-2 py-1.5 text-right font-medium">Debe</th>
+              <th className="px-2 py-1.5 text-right font-medium">Haber</th>
             </tr>
           </thead>
           <tbody>
             {lines.map((line, i) => (
               <tr key={i} className="border-t border-black/5">
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-1">
                   <select
-                    className="w-full max-w-[280px] rounded-md border border-black/10 bg-white px-2 py-1.5 text-xs"
+                    className="w-full max-w-[280px] rounded-md border border-black/10 bg-white px-2 py-1 text-xs"
                     value={line.accountId}
                     onChange={(e) => updateLine(i, { accountId: e.target.value })}
                   >
@@ -129,16 +187,16 @@ function JournalForm({
                     ))}
                   </select>
                 </td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-1">
                   <Input
-                    className="h-8"
+                    className="h-7"
                     value={line.memo}
                     onChange={(e) => updateLine(i, { memo: e.target.value })}
                   />
                 </td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-1">
                   <Input
-                    className="h-8 text-right"
+                    className="h-7 text-right"
                     inputMode="decimal"
                     value={line.debit}
                     onChange={(e) =>
@@ -146,9 +204,9 @@ function JournalForm({
                     }
                   />
                 </td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-1">
                   <Input
-                    className="h-8 text-right"
+                    className="h-7 text-right"
                     inputMode="decimal"
                     value={line.credit}
                     onChange={(e) =>
@@ -161,11 +219,11 @@ function JournalForm({
           </tbody>
           <tfoot>
             <tr className="border-t border-black/10 bg-black/[0.02] font-medium">
-              <td colSpan={2} className="px-2 py-2 text-right">
+              <td colSpan={2} className="px-2 py-1.5 text-right">
                 Totales
               </td>
-              <td className="px-2 py-2 text-right">{formatPyg(totals.debit)}</td>
-              <td className="px-2 py-2 text-right">{formatPyg(totals.credit)}</td>
+              <td className="px-2 py-1.5 text-right">{formatPyg(totals.debit)}</td>
+              <td className="px-2 py-1.5 text-right">{formatPyg(totals.credit)}</td>
             </tr>
           </tfoot>
         </table>
@@ -209,31 +267,80 @@ function JournalForm({
   );
 }
 
-function JournalDetail({ journal }: { journal: Journal }) {
+function JournalFormView({
+  journal,
+  onNew,
+}: {
+  journal: Journal;
+  onNew: () => void;
+}) {
+  const { closeWindow } = useWindowManager();
+  const [tab, setTab] = useState("datos");
+  const isDraft = journal.status === "DRAFT";
+
   return (
-    <div className="space-y-4 p-4">
-      <div className="grid gap-2 text-sm sm:grid-cols-3">
-        <div>
-          <span className="text-black/45">Nº</span> {journal.number ?? "—"}
+    <RecordFormShell
+      badge={`Asiento - ${journal.number ?? "borrador"}`}
+      tabs={[
+        { id: "datos", label: "Datos" },
+        { id: "lineas", label: "Líneas" },
+        { id: "auditoria", label: "Auditoría" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      onBack={() => closeWindow(`asiento-${journal.id}`)}
+      onNew={onNew}
+      onEdit={() => undefined}
+      onDelete={() => undefined}
+      deleteDisabled={!isDraft}
+    >
+      {tab === "datos" && (
+        <FormFieldGrid>
+          <FormField label="Número" width="xs">
+            {journal.number ?? "—"}
+          </FormField>
+          <FormField label="Fecha" width="sm">
+            {new Date(journal.date).toLocaleDateString("es-PY")}
+          </FormField>
+          <FormField label="Estado" width="sm">
+            {statusLabel(journal.status)}
+          </FormField>
+          <FormField label="Concepto" width="xl">
+            {journal.memo || "—"}
+          </FormField>
+          <FormField label="Importe" width="sm">
+            {formatPyg(journalDebit(journal))}
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "lineas" && (
+        <div className="overflow-hidden rounded-xl border border-black/8">
+          <table className="w-full text-left text-[12px] leading-tight">
+            <thead className="bg-[oklch(0.94_0.02_210)]">
+              <tr>
+                <th className="px-2 py-1.5 font-medium">Cuenta</th>
+                <th className="px-2 py-1.5 text-right font-medium">Debe</th>
+                <th className="px-2 py-1.5 text-right font-medium">Haber</th>
+              </tr>
+            </thead>
+            <tbody>
+              {journal.lines.map((l, i) => (
+                <tr key={i} className="border-t border-black/5">
+                  <td className="px-2 py-1">
+                    {l.account.code} · {l.account.name}
+                  </td>
+                  <td className="px-2 py-1 text-right">{formatPyg(Number(l.debit))}</td>
+                  <td className="px-2 py-1 text-right">{formatPyg(Number(l.credit))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <div>
-          <span className="text-black/45">Fecha</span>{" "}
-          {new Date(journal.date).toLocaleDateString("es-PY")}
-        </div>
-        <div>
-          <span className="text-black/45">Estado</span> {journal.status}
-        </div>
-      </div>
-      <p className="text-sm">{journal.memo || "Sin concepto"}</p>
-      <DataTable
-        headers={["Cuenta", "Debe", "Haber"]}
-        rows={journal.lines.map((l) => [
-          `${l.account.code} · ${l.account.name}`,
-          formatPyg(Number(l.debit)),
-          formatPyg(Number(l.credit)),
-        ])}
-      />
-    </div>
+      )}
+      {tab === "auditoria" && (
+        <p className="text-sm text-black/50">Historial de cambios: próximo avance.</p>
+      )}
+    </RecordFormShell>
   );
 }
 
@@ -283,44 +390,22 @@ function AsientosWorkspace() {
     });
   }
 
-  function openDetail(j: Journal) {
+  function openView(j: Journal) {
     openWindow({
       id: `asiento-${j.id}`,
       title: `Asiento ${j.number ?? "borrador"}`,
       kind: "form",
-      content: <JournalDetail journal={j} />,
+      content: <JournalFormView journal={j} onNew={openNew} />,
     });
   }
 
   const q = filter.toLowerCase();
-  const rows = journals
-    .filter(
-      (j) =>
-        !q ||
-        (j.memo || "").toLowerCase().includes(q) ||
-        String(j.number || "").includes(filter),
-    )
-    .map((j) => {
-      const debit = j.lines.reduce((s, l) => s + Number(l.debit), 0);
-      return [
-        <button
-          key="n"
-          type="button"
-          className="font-medium text-teal-800 hover:underline"
-          onClick={() => openDetail(j)}
-        >
-          {j.number ?? "—"}
-        </button>,
-        new Date(j.date).toLocaleDateString("es-PY"),
-        j.memo || "—",
-        j.status === "POSTED"
-          ? "Contabilizado"
-          : j.status === "DRAFT"
-            ? "Borrador"
-            : j.status,
-        formatPyg(debit),
-      ];
-    });
+  const visible = journals.filter(
+    (j) =>
+      !q ||
+      (j.memo || "").toLowerCase().includes(q) ||
+      String(j.number || "").includes(filter),
+  );
 
   if (loading || busy) {
     return <div className="p-8 text-sm text-black/50">Cargando asientos…</div>;
@@ -333,7 +418,7 @@ function AsientosWorkspace() {
     <RecordsChrome
       title="Asientos"
       onNew={openNew}
-      newLabel="Nuevo asiento"
+      newLabel="+ Nuevo"
       toolbar={
         <FilterInput
           placeholder="Nº o concepto…"
@@ -342,9 +427,14 @@ function AsientosWorkspace() {
         />
       }
     >
-      <DataTable
-        headers={["Nº", "Fecha", "Concepto", "Estado", "Importe"]}
-        rows={rows}
+      <p className="mb-3 text-sm text-black/50">
+        Asientos de la empresa activa. Eliminar: solo borradores (próximo avance).
+      </p>
+      <RecordsTable
+        columns={columns}
+        rows={visible}
+        onView={openView}
+        canDelete={(row) => row.status === "DRAFT"}
       />
     </RecordsChrome>
   );

@@ -3,7 +3,17 @@
 import { useEffect, useState } from "react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
-import { DataTable, FilterInput, RecordsChrome } from "@/components/summa/records-list";
+import {
+  FilterInput,
+  RecordsChrome,
+  RecordsTable,
+  type ColumnDef,
+} from "@/components/summa/records-list";
+import {
+  FormField,
+  FormFieldGrid,
+  RecordFormShell,
+} from "@/components/summa/record-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +34,91 @@ const kindLabel: Record<string, string> = {
   SUPPLIER: "Proveedor",
   BOTH: "Ambos",
 };
+
+const columns: ColumnDef<Party>[] = [
+  {
+    key: "name",
+    header: "Nombre",
+    cell: (p) => p.name,
+    sortValue: (p) => p.name,
+    filterValue: (p) => p.name,
+  },
+  {
+    key: "document",
+    header: "Documento",
+    cell: (p) => <span className="font-mono text-xs">{p.document}</span>,
+    sortValue: (p) => p.document,
+    filterValue: (p) => p.document,
+  },
+  {
+    key: "kind",
+    header: "Tipo",
+    cell: (p) => kindLabel[p.kind] || p.kind,
+    sortValue: (p) => kindLabel[p.kind] || p.kind,
+    filterValue: (p) => kindLabel[p.kind] || p.kind,
+  },
+  {
+    key: "phone",
+    header: "Teléfono",
+    cell: (p) => p.phone || "—",
+    sortValue: (p) => p.phone || "",
+    filterValue: (p) => p.phone || "",
+  },
+];
+
+function PartyFormView({
+  party,
+  onNew,
+}: {
+  party: Party;
+  onNew: () => void;
+}) {
+  const { closeWindow } = useWindowManager();
+  const [tab, setTab] = useState("datos");
+
+  return (
+    <RecordFormShell
+      badge={`Persona - ${party.name}`}
+      tabs={[
+        { id: "datos", label: "Datos" },
+        { id: "auditoria", label: "Auditoría" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      onBack={() => closeWindow(`persona-${party.id}`)}
+      onNew={onNew}
+      onEdit={() => undefined}
+      onDelete={() => undefined}
+      deleteDisabled
+    >
+      {tab === "datos" && (
+        <FormFieldGrid>
+          <FormField label="Nombre" width="xl">
+            {party.name}
+          </FormField>
+          <FormField label="Tipo" width="sm">
+            {kindLabel[party.kind] || party.kind}
+          </FormField>
+          <FormField label="Tipo doc." width="xs">
+            {party.docType}
+          </FormField>
+          <FormField label="Documento" width="sm">
+            {party.document}
+          </FormField>
+          <FormField label="Dirección" width="xl">
+            {party.address || "—"}
+          </FormField>
+          <FormField label="Teléfono" width="sm">
+            {party.phone || "—"}
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "auditoria" && (
+        <p className="text-sm text-black/50">Historial de cambios: próximo avance.</p>
+      )}
+    </RecordFormShell>
+  );
+}
 
 function PartyForm({
   companyId,
@@ -163,20 +258,22 @@ function PersonasWorkspace() {
     });
   }
 
+  function openView(party: Party) {
+    openWindow({
+      id: `persona-${party.id}`,
+      title: `Persona - ${party.name}`,
+      kind: "form",
+      content: <PartyFormView party={party} onNew={openForm} />,
+    });
+  }
+
   const q = filter.toLowerCase();
-  const rows = parties
-    .filter(
-      (p) =>
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.document.includes(filter),
-    )
-    .map((p) => [
-      p.name,
-      p.document,
-      kindLabel[p.kind] || p.kind,
-      p.phone || "—",
-    ]);
+  const visible = parties.filter(
+    (p) =>
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.document.toLowerCase().includes(q),
+  );
 
   if (loading || busy) {
     return <div className="p-8 text-sm text-black/50">Cargando personas…</div>;
@@ -189,7 +286,7 @@ function PersonasWorkspace() {
     <RecordsChrome
       title="Personas (clientes / proveedores)"
       onNew={openForm}
-      newLabel="Nueva persona"
+      newLabel="+ Nuevo"
       toolbar={
         <FilterInput
           placeholder="Nombre o documento…"
@@ -198,7 +295,11 @@ function PersonasWorkspace() {
         />
       }
     >
-      <DataTable headers={["Nombre", "Documento", "Tipo", "Teléfono"]} rows={rows} />
+      <p className="mb-3 text-sm text-black/50">
+        Clientes y proveedores de la empresa activa. Eliminar: solo sin movimientos
+        (próximo avance).
+      </p>
+      <RecordsTable columns={columns} rows={visible} onView={openView} canDelete={() => false} />
     </RecordsChrome>
   );
 }

@@ -1,8 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
-import { DataTable, RecordsChrome } from "@/components/summa/records-list";
+import {
+  FilterInput,
+  RecordsChrome,
+  RecordsTable,
+  type ColumnDef,
+} from "@/components/summa/records-list";
+import {
+  FormField,
+  FormFieldGrid,
+  RecordFormShell,
+} from "@/components/summa/record-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +33,101 @@ const LABELS: Record<string, string> = {
   asientos: "Asientos",
   libros_iva: "Libros IVA",
 };
+
+function permissionsText(permissions: Record<string, boolean> | null) {
+  return (
+    Object.entries(permissions || {})
+      .filter(([, v]) => v)
+      .map(([k]) => LABELS[k] || k)
+      .join(", ") || "—"
+  );
+}
+
+const columns: ColumnDef<Operator>[] = [
+  {
+    key: "name",
+    header: "Nombre",
+    cell: (o) => o.name,
+    sortValue: (o) => o.name,
+    filterValue: (o) => o.name,
+  },
+  {
+    key: "email",
+    header: "Correo",
+    cell: (o) => o.email,
+    sortValue: (o) => o.email,
+    filterValue: (o) => o.email,
+  },
+  {
+    key: "active",
+    header: "Estado",
+    cell: (o) => (o.active ? "Activo" : "Inactivo"),
+    sortValue: (o) => (o.active ? "Activo" : "Inactivo"),
+    filterValue: (o) => (o.active ? "Activo" : "Inactivo"),
+  },
+  {
+    key: "permissions",
+    header: "Permisos",
+    cell: (o) => permissionsText(o.permissions),
+    sortValue: (o) => permissionsText(o.permissions),
+    filterValue: (o) => permissionsText(o.permissions),
+  },
+];
+
+function OperatorFormView({
+  operator,
+  onNew,
+}: {
+  operator: Operator;
+  onNew: () => void;
+}) {
+  const { closeWindow } = useWindowManager();
+  const [tab, setTab] = useState("datos");
+
+  return (
+    <RecordFormShell
+      badge={`Operador - ${operator.name}`}
+      tabs={[
+        { id: "datos", label: "Datos" },
+        { id: "permisos", label: "Permisos" },
+        { id: "auditoria", label: "Auditoría" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      onBack={() => closeWindow(`operador-${operator.id}`)}
+      onNew={onNew}
+      onEdit={() => undefined}
+      onDelete={() => undefined}
+      deleteDisabled
+    >
+      {tab === "datos" && (
+        <FormFieldGrid>
+          <FormField label="Nombre" width="lg">
+            {operator.name}
+          </FormField>
+          <FormField label="Correo" width="lg">
+            {operator.email}
+          </FormField>
+          <FormField label="Estado" width="sm">
+            {operator.active ? "Activo" : "Inactivo"}
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "permisos" && (
+        <FormFieldGrid>
+          {Object.keys(LABELS).map((key) => (
+            <FormField key={key} label={LABELS[key]} width="sm">
+              {operator.permissions?.[key] ? "Sí" : "No"}
+            </FormField>
+          ))}
+        </FormFieldGrid>
+      )}
+      {tab === "auditoria" && (
+        <p className="text-sm text-black/50">Historial de cambios: próximo avance.</p>
+      )}
+    </RecordFormShell>
+  );
+}
 
 function OperatorForm({ onSaved }: { onSaved: () => void }) {
   const [name, setName] = useState("");
@@ -111,6 +217,7 @@ function OperatorForm({ onSaved }: { onSaved: () => void }) {
 function OperadoresWorkspace() {
   const { openWindow, closeWindow } = useWindowManager();
   const [operators, setOperators] = useState<Operator[]>([]);
+  const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
 
@@ -147,22 +254,44 @@ function OperadoresWorkspace() {
     });
   }
 
-  const rows = operators.map((o) => [
-    o.name,
-    o.email,
-    o.active ? "Activo" : "Inactivo",
-    Object.entries(o.permissions || {})
-      .filter(([, v]) => v)
-      .map(([k]) => LABELS[k] || k)
-      .join(", ") || "—",
-  ]);
+  function openView(operator: Operator) {
+    openWindow({
+      id: `operador-${operator.id}`,
+      title: `Operador - ${operator.name}`,
+      kind: "form",
+      content: <OperatorFormView operator={operator} onNew={openForm} />,
+    });
+  }
+
+  const q = filter.toLowerCase();
+  const visible = operators.filter(
+    (o) =>
+      !q ||
+      o.name.toLowerCase().includes(q) ||
+      o.email.toLowerCase().includes(q),
+  );
 
   if (busy) return <div className="p-8 text-sm text-black/50">Cargando…</div>;
 
   return (
-    <RecordsChrome title="Operadores" onNew={openForm} newLabel="Nuevo operador">
+    <RecordsChrome
+      title="Operadores"
+      onNew={openForm}
+      newLabel="+ Nuevo"
+      toolbar={
+        <FilterInput
+          placeholder="Nombre o correo…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      }
+    >
       {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      <DataTable headers={["Nombre", "Correo", "Estado", "Permisos"]} rows={rows} />
+      <p className="mb-3 text-sm text-black/50">
+        Usuarios operadores de la suscripción. Solo el suscriptor gestiona este
+        listado.
+      </p>
+      <RecordsTable columns={columns} rows={visible} onView={openView} canDelete={() => false} />
     </RecordsChrome>
   );
 }
@@ -179,14 +308,5 @@ export default function OperadoresPage() {
     });
   }, [openWindow]);
 
-  return (
-    <div className="flex h-full flex-col justify-end p-8 pb-20">
-      <div className="max-w-md rounded-2xl border border-white/10 bg-black/20 p-5 text-white/70 backdrop-blur-sm">
-        <p className="text-xs uppercase tracking-[0.16em] text-teal-200/60">Módulo</p>
-        <h2 className="mt-1 font-[family-name:var(--font-display)] text-2xl text-white/90">
-          Operadores
-        </h2>
-      </div>
-    </div>
-  );
+  return <ModuleBackdrop title="Operadores" hint="Gestión de operadores · solo Suscriptor." />;
 }

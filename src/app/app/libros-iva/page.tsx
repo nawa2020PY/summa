@@ -4,7 +4,16 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
-import { DataTable, RecordsChrome } from "@/components/summa/records-list";
+import {
+  RecordsChrome,
+  RecordsTable,
+  type ColumnDef,
+} from "@/components/summa/records-list";
+import {
+  FormField,
+  FormFieldGrid,
+  RecordFormShell,
+} from "@/components/summa/record-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +22,116 @@ import { useActiveCompany } from "@/hooks/use-active-company";
 
 type Account = { id: string; code: string; name: string };
 type Party = { id: string; name: string; document: string; kind: string };
+
+type VatRow = {
+  id: string;
+  date: string;
+  kind: string;
+  timbrado: string | null;
+  number: string | null;
+  document: string | null;
+  partyName: string | null;
+  base10: number;
+  vat10: number;
+  base5: number;
+  vat5: number;
+  exempt: number;
+  total: number;
+};
+
+const kindLabels: Record<string, string> = {
+  PURCHASE: "Compra",
+  SALE: "Venta",
+  PURCHASE_CREDIT_NOTE: "NC compra",
+  SALE_CREDIT_NOTE: "NC venta",
+};
+
+const columns: ColumnDef<VatRow>[] = [
+  {
+    key: "date",
+    header: "Fecha",
+    cell: (r) => new Date(r.date).toLocaleDateString("es-PY"),
+    sortValue: (r) => r.date,
+    filterValue: (r) => new Date(r.date).toLocaleDateString("es-PY"),
+  },
+  {
+    key: "kind",
+    header: "Tipo",
+    cell: (r) => kindLabels[r.kind] || r.kind,
+    sortValue: (r) => kindLabels[r.kind] || r.kind,
+    filterValue: (r) => kindLabels[r.kind] || r.kind,
+  },
+  {
+    key: "timbrado",
+    header: "Timbrado",
+    cell: (r) => r.timbrado || "—",
+    sortValue: (r) => r.timbrado || "",
+    filterValue: (r) => r.timbrado || "",
+  },
+  {
+    key: "number",
+    header: "Número",
+    cell: (r) => r.number || "—",
+    sortValue: (r) => r.number || "",
+    filterValue: (r) => r.number || "",
+  },
+  {
+    key: "document",
+    header: "Documento",
+    cell: (r) => r.document || "—",
+    sortValue: (r) => r.document || "",
+    filterValue: (r) => r.document || "",
+  },
+  {
+    key: "partyName",
+    header: "Persona",
+    cell: (r) => r.partyName || "—",
+    sortValue: (r) => r.partyName || "",
+    filterValue: (r) => r.partyName || "",
+  },
+  {
+    key: "base10",
+    header: "Base 10%",
+    cell: (r) => formatPyg(r.base10),
+    sortValue: (r) => r.base10,
+    filterValue: (r) => String(r.base10),
+  },
+  {
+    key: "vat10",
+    header: "IVA 10%",
+    cell: (r) => formatPyg(r.vat10),
+    sortValue: (r) => r.vat10,
+    filterValue: (r) => String(r.vat10),
+  },
+  {
+    key: "base5",
+    header: "Base 5%",
+    cell: (r) => formatPyg(r.base5),
+    sortValue: (r) => r.base5,
+    filterValue: (r) => String(r.base5),
+  },
+  {
+    key: "vat5",
+    header: "IVA 5%",
+    cell: (r) => formatPyg(r.vat5),
+    sortValue: (r) => r.vat5,
+    filterValue: (r) => String(r.vat5),
+  },
+  {
+    key: "exempt",
+    header: "Exento",
+    cell: (r) => formatPyg(r.exempt),
+    sortValue: (r) => r.exempt,
+    filterValue: (r) => String(r.exempt),
+  },
+  {
+    key: "total",
+    header: "Total",
+    cell: (r) => formatPyg(r.total),
+    sortValue: (r) => r.total,
+    filterValue: (r) => String(r.total),
+  },
+];
 
 function monthBounds() {
   const now = new Date();
@@ -23,6 +142,83 @@ function monthBounds() {
     .toISOString()
     .slice(0, 10);
   return { desde, hasta };
+}
+
+function VoucherFormView({
+  row,
+  onNew,
+}: {
+  row: VatRow;
+  onNew: () => void;
+}) {
+  const { closeWindow } = useWindowManager();
+  const [tab, setTab] = useState("datos");
+
+  return (
+    <RecordFormShell
+      badge={`Comprobante - ${row.number || row.id.slice(0, 8)}`}
+      tabs={[
+        { id: "datos", label: "Datos" },
+        { id: "importes", label: "Importes" },
+        { id: "auditoria", label: "Auditoría" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
+      onBack={() => closeWindow(`voucher-${row.id}`)}
+      onNew={onNew}
+      onEdit={() => undefined}
+      onDelete={() => undefined}
+      deleteDisabled
+    >
+      {tab === "datos" && (
+        <FormFieldGrid>
+          <FormField label="Fecha" width="sm">
+            {new Date(row.date).toLocaleDateString("es-PY")}
+          </FormField>
+          <FormField label="Tipo" width="sm">
+            {kindLabels[row.kind] || row.kind}
+          </FormField>
+          <FormField label="Timbrado" width="sm">
+            {row.timbrado || "—"}
+          </FormField>
+          <FormField label="Número" width="sm">
+            {row.number || "—"}
+          </FormField>
+          <FormField label="Documento" width="sm">
+            {row.document || "—"}
+          </FormField>
+          <FormField label="Persona" width="xl">
+            {row.partyName || "—"}
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "importes" && (
+        <FormFieldGrid>
+          <FormField label="Base 10%" width="sm">
+            {formatPyg(row.base10)}
+          </FormField>
+          <FormField label="IVA 10%" width="sm">
+            {formatPyg(row.vat10)}
+          </FormField>
+          <FormField label="Base 5%" width="sm">
+            {formatPyg(row.base5)}
+          </FormField>
+          <FormField label="IVA 5%" width="sm">
+            {formatPyg(row.vat5)}
+          </FormField>
+          <FormField label="Exento" width="sm">
+            {formatPyg(row.exempt)}
+          </FormField>
+          <FormField label="Total" width="sm">
+            {formatPyg(row.total)}
+          </FormField>
+        </FormFieldGrid>
+      )}
+      {tab === "auditoria" && (
+        <p className="text-sm text-black/50">Historial de cambios: próximo avance.</p>
+      )}
+    </RecordFormShell>
+  );
 }
 
 function VoucherForm({
@@ -226,22 +422,7 @@ function LibrosWorkspace() {
   );
   const [desde, setDesde] = useState(bounds.desde);
   const [hasta, setHasta] = useState(bounds.hasta);
-  const [rows, setRows] = useState<
-    {
-      date: string;
-      kind: string;
-      timbrado: string | null;
-      number: string | null;
-      document: string | null;
-      partyName: string | null;
-      base10: number;
-      vat10: number;
-      base5: number;
-      vat5: number;
-      exempt: number;
-      total: number;
-    }[]
-  >([]);
+  const [rows, setRows] = useState<VatRow[]>([]);
   const [totals, setTotals] = useState({
     base10: 0,
     vat10: 0,
@@ -304,6 +485,15 @@ function LibrosWorkspace() {
     });
   }
 
+  function openView(row: VatRow) {
+    openWindow({
+      id: `voucher-${row.id}`,
+      title: `Comprobante ${row.number || ""}`.trim(),
+      kind: "form",
+      content: <VoucherFormView row={row} onNew={openVoucher} />,
+    });
+  }
+
   if (loading) {
     return <div className="p-8 text-sm text-black/50">Cargando…</div>;
   }
@@ -319,59 +509,26 @@ function LibrosWorkspace() {
       toolbar={
         <div className="flex flex-wrap items-center gap-2">
           <select
-            className="h-9 rounded-lg border border-black/10 bg-white px-2 text-sm"
+            className="h-8 rounded-lg border border-black/10 bg-white px-2 text-[12px]"
             value={section}
             onChange={(e) => setSection(e.target.value as "compras" | "ventas")}
           >
             <option value="compras">Compras</option>
             <option value="ventas">Ventas</option>
           </select>
-          <Input type="date" className="h-9 w-auto" value={desde} onChange={(e) => setDesde(e.target.value)} />
-          <Input type="date" className="h-9 w-auto" value={hasta} onChange={(e) => setHasta(e.target.value)} />
-          <Button type="button" variant="outline" onClick={() => void loadBook()} disabled={busy}>
+          <Input type="date" className="h-8 w-auto text-[12px]" value={desde} onChange={(e) => setDesde(e.target.value)} />
+          <Input type="date" className="h-8 w-auto text-[12px]" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+          <Button type="button" variant="outline" className="h-8" onClick={() => void loadBook()} disabled={busy}>
             Consultar
           </Button>
         </div>
       }
     >
-      <DataTable
-        headers={[
-          "Fecha",
-          "Tipo",
-          "Timbrado",
-          "Número",
-          "Documento",
-          "Persona",
-          "Base 10%",
-          "IVA 10%",
-          "Base 5%",
-          "IVA 5%",
-          "Exento",
-          "Total",
-        ]}
-        rows={rows.map((r) => [
-          new Date(r.date).toLocaleDateString("es-PY"),
-          (
-            {
-              PURCHASE: "Compra",
-              SALE: "Venta",
-              PURCHASE_CREDIT_NOTE: "NC compra",
-              SALE_CREDIT_NOTE: "NC venta",
-            } as Record<string, string>
-          )[r.kind] || r.kind,
-          r.timbrado || "—",
-          r.number || "—",
-          r.document || "—",
-          r.partyName || "—",
-          formatPyg(r.base10),
-          formatPyg(r.vat10),
-          formatPyg(r.base5),
-          formatPyg(r.vat5),
-          formatPyg(r.exempt),
-          formatPyg(r.total),
-        ])}
-      />
-      <div className="mt-4 rounded-xl border border-black/8 bg-white p-4 text-sm">
+      <p className="mb-3 text-sm text-black/50">
+        Comprobantes del período seleccionado. Usá Consultar para refrescar.
+      </p>
+      <RecordsTable columns={columns} rows={rows} onView={openView} canDelete={() => false} />
+      <div className="mt-4 rounded-xl border border-black/8 bg-white p-4 text-[12px]">
         <div className="font-medium">Totales del período</div>
         <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <div>Base 10%: {formatPyg(totals.base10)}</div>
