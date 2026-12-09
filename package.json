@@ -12,6 +12,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "test:api": "node tests/test_vouchers_isolation.mjs",
     "test:cotizaciones": "tsx --env-file=.env tests/test_exchange_rates.ts",
+    "test:dnit": "tsx --env-file=.env tests/test_dnit_cotizaciones.ts",
     "test:presets": "tsx tests/test_party_presets.ts",
     "postinstall": "prisma generate"
   },

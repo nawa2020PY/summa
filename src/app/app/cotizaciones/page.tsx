@@ -108,7 +108,9 @@ function QuoteEditor({
     return buildEmptyDays(year, month);
   });
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadingDnit, setLoadingDnit] = useState(false);
 
   useEffect(() => {
     if (isExisting) return;
@@ -117,6 +119,44 @@ function QuoteEditor({
 
   function updateDay(day: number, patch: Partial<DayRow>) {
     setDays((prev) => prev.map((d) => (d.day === day ? { ...d, ...patch } : d)));
+  }
+
+  function formatRate(n: number | null | undefined) {
+    if (n == null || Number.isNaN(n)) return "";
+    return String(n);
+  }
+
+  async function loadFromDnit() {
+    setLoadingDnit(true);
+    setError(null);
+    setNotice(null);
+    const res = await fetch(
+      `/api/exchange-rates/dnit?year=${year}&month=${month}&currency=${encodeURIComponent(currency)}&force=1`,
+    );
+    const data = await res.json();
+    setLoadingDnit(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudieron cargar cotizaciones de la DNIT");
+      return;
+    }
+    const incoming = (data.result?.days || []) as Array<{
+      day: number;
+      buy: number | null;
+      sell: number | null;
+    }>;
+    const map = new Map(incoming.map((d) => [d.day, d]));
+    setDays((prev) =>
+      prev.map((row) => {
+        const found = map.get(row.day);
+        if (!found) return row;
+        return {
+          ...row,
+          buy: formatRate(found.buy),
+          sell: formatRate(found.sell),
+        };
+      }),
+    );
+    setNotice(data.message || "Se cargaron las cotizaciones de DNIT disponibles.");
   }
 
   async function save() {
@@ -185,13 +225,21 @@ function QuoteEditor({
         <>
           <Button
             type="button"
-            disabled={saving}
+            variant="outline"
+            disabled={saving || loadingDnit}
+            onClick={() => void loadFromDnit()}
+          >
+            {loadingDnit ? "Consultando DNIT…" : "Cargar DNIT"}
+          </Button>
+          <Button
+            type="button"
+            disabled={saving || loadingDnit}
             className="bg-teal-700 text-white hover:bg-teal-600"
             onClick={() => void save()}
           >
             Guardar
           </Button>
-          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+          <Button type="button" variant="outline" disabled={saving || loadingDnit} onClick={onCancel}>
             Cancelar
           </Button>
         </>
@@ -199,8 +247,19 @@ function QuoteEditor({
     >
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
         {error && <p className="shrink-0 text-sm text-rose-600">{error}</p>}
+        {notice && (
+          <div className="flex shrink-0 items-start justify-between gap-3 rounded-xl border border-teal-700/20 bg-teal-50 px-3 py-2 text-sm text-teal-900">
+            <div>
+              <p className="font-medium">Aviso</p>
+              <p>{notice}</p>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setNotice(null)}>
+              Ok
+            </Button>
+          </div>
+        )}
 
-        <div className="flex shrink-0 flex-wrap gap-4 rounded-xl border border-black/10 bg-white p-3">
+        <div className="flex shrink-0 flex-wrap items-end gap-4 rounded-xl border border-black/10 bg-white p-3">
           <div>
             <Label>Año</Label>
             <Input
@@ -243,6 +302,9 @@ function QuoteEditor({
               ))}
             </select>
           </div>
+          <p className="max-w-xs text-[11px] leading-snug text-black/45">
+            Fuente oficial: portal DNIT. Completá el mes y moneda, luego usá «Cargar DNIT».
+          </p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/10 bg-white">
