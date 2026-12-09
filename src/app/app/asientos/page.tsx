@@ -28,7 +28,6 @@ import {
   type JournalKindValue,
 } from "@/lib/journal-kinds";
 import { useActiveCompany } from "@/hooks/use-active-company";
-import { cn } from "@/lib/utils";
 
 type Account = {
   id: string;
