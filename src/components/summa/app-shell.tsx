@@ -19,6 +19,7 @@ import {
   UserCog,
   Users,
   CircleDollarSign,
+  Boxes,
 } from "lucide-react";
 import {
   HIDE_SYSTEM_MENU_EVENT,
@@ -50,6 +51,12 @@ const masters: NavLeaf[] = [
     label: "Cotizaciones",
     icon: CircleDollarSign,
     permission: "cotizaciones",
+  },
+  {
+    href: "/app/grupos-bienes",
+    label: "Grupos de bienes",
+    icon: Boxes,
+    permission: "grupos_bienes",
   },
 ];
 

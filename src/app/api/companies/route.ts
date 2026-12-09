@@ -6,6 +6,7 @@ import { importMasterPlan } from "@/lib/accounting";
 import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
 import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
+import { ensureDefaultAssetGroups } from "@/lib/asset-groups";
 import {
   COMPANY_ACTIVITIES,
   DEFAULT_COMPANY_ACTIVITY,
@@ -117,6 +118,7 @@ export async function POST(request: NextRequest) {
       },
     });
     await importMasterPlan(created.id, tx);
+    await ensureDefaultAssetGroups(created.id, tx);
 
     const accounts = await tx.account.findMany({
       where: { companyId: created.id, active: true },

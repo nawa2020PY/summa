@@ -177,6 +177,43 @@ model Company {
   establishments CompanyEstablishment[]
   presetLines    CompanyPresetLine[]
   exchangeRates  ExchangeRatePeriod[]
+  assetGroups    AssetGroup[]
+}
+
+/** Maestro: grupos de bienes de uso (depreciación / regla fiscal). */
+model AssetGroup {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code      String
+  name      String
+  active    Boolean  @default(true)
+  accountId String?
+  account   Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  fiscalRules AssetGroupFiscalRule[]
+
+  @@unique([companyId, code])
+  @@index([companyId, active])
+  @@index([accountId])
+}
+
+/** Regla fiscal por actividad del grupo (vida útil, residual, norma, vigencia). */
+model AssetGroupFiscalRule {
+  id              String     @id @default(cuid())
+  groupId         String
+  group           AssetGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  activity        String
+  enabled         Boolean    @default(false)
+  usefulLifeYears Int?
+  residualPercent Decimal?   @db.Decimal(8, 4)
+  norma           String?
+  validFrom       DateTime?
+  validTo         DateTime?
+
+  @@unique([groupId, activity])
+  @@index([groupId, enabled])
 }
 
 /** Cotizaciones mensuales por moneda (compra/venta diarias). */
@@ -264,6 +301,7 @@ model Account {
   lines              JournalLine[]
   partyPresets       PartyPresetLine[]
   companyPresets     CompanyPresetLine[]
+  assetGroups        AssetGroup[]
 
   @@unique([companyId, code])
   @@index([companyId, type])

@@ -5,6 +5,7 @@ export type PermissionKey =
   | "personas"
   | "plan_cuentas"
   | "cotizaciones"
+  | "grupos_bienes"
   | "asientos"
   | "libros_iva";
 

@@ -6,7 +6,12 @@ import { hasPermission } from "@/lib/permissions";
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  if (!hasPermission(user, "plan_cuentas") && !hasPermission(user, "asientos") && !hasPermission(user, "libros_iva")) {
+  if (
+    !hasPermission(user, "plan_cuentas") &&
+    !hasPermission(user, "asientos") &&
+    !hasPermission(user, "libros_iva") &&
+    !hasPermission(user, "grupos_bienes")
+  ) {
     return NextResponse.json({ error: "Sin permiso de plan de cuentas" }, { status: 403 });
   }
   const companyId = request.nextUrl.searchParams.get("companyId");
