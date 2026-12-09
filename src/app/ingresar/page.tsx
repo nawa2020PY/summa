@@ -2,17 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { readRecentEmails, rememberRecentEmail } from "@/lib/recent-emails";
+import { cn } from "@/lib/utils";
 
 export default function LoginPage() {
   const router = useRouter();
+  const emailWrapRef = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [recentEmails, setRecentEmails] = useState<string[]>([]);
+  const [emailOpen, setEmailOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -21,6 +24,22 @@ export default function LoginPage() {
     setRecentEmails(recent);
     if (recent[0]) setEmail(recent[0]);
   }, []);
+
+  useEffect(() => {
+    function onDoc(e: MouseEvent) {
+      if (!emailWrapRef.current?.contains(e.target as Node)) {
+        setEmailOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  const filteredRecent = recentEmails.filter((item) => {
+    const q = email.trim().toLowerCase();
+    if (!q) return true;
+    return item.includes(q);
+  });
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -42,10 +61,16 @@ export default function LoginPage() {
       setError(data.error || "No se pudo ingresar");
       return;
     }
-    rememberRecentEmail(nextEmail);
-    setRecentEmails(readRecentEmails());
+    const list = rememberRecentEmail(nextEmail) || readRecentEmails();
+    setRecentEmails(list);
     router.push("/app/seleccionar-empresa");
     router.refresh();
+  }
+
+  function pickEmail(value: string) {
+    setEmail(value);
+    setPassword("");
+    setEmailOpen(false);
   }
 
   return (
@@ -59,35 +84,10 @@ export default function LoginPage() {
         <div className="mb-6 font-[family-name:var(--font-display)] text-3xl">SUMMA</div>
         <h1 className="mb-6 text-xl font-semibold">Ingresar</h1>
         <div className="space-y-4">
-          <div>
+          <div ref={emailWrapRef} className="relative">
             <Label htmlFor="summa-email" className="text-white/80">
               Correo
             </Label>
-            {recentEmails.length > 0 && (
-              <div className="mt-1 mb-2">
-                <Label htmlFor="summa-recent-email" className="text-xs text-white/45">
-                  Últimos correos usados
-                </Label>
-                <select
-                  id="summa-recent-email"
-                  className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-2.5 py-2 text-sm text-white outline-none focus-visible:border-teal-300"
-                  value={recentEmails.includes(email.toLowerCase()) ? email.toLowerCase() : ""}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setPassword("");
-                  }}
-                >
-                  <option value="" className="bg-[oklch(0.18_0.02_250)]">
-                    Elegir un correo reciente…
-                  </option>
-                  {recentEmails.map((item) => (
-                    <option key={item} value={item} className="bg-[oklch(0.18_0.02_250)]">
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
             <Input
               id="summa-email"
               name="email"
@@ -97,12 +97,57 @@ export default function LoginPage() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
+              list="summa-recent-emails-datalist"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setEmailOpen(true);
+              }}
+              onFocus={() => setEmailOpen(true)}
               required
-              placeholder="o escribí un correo nuevo"
+              placeholder={
+                recentEmails.length
+                  ? "Elegí un correo reciente o escribí uno nuevo"
+                  : "escribí tu correo"
+              }
               className="mt-1 border-white/15 bg-black/20 text-white placeholder:text-white/30"
             />
+            <datalist id="summa-recent-emails-datalist">
+              {recentEmails.map((item) => (
+                <option key={item} value={item} />
+              ))}
+            </datalist>
+
+            {emailOpen && recentEmails.length > 0 && (
+              <div className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-lg border border-white/15 bg-[oklch(0.18_0.02_250)] shadow-xl">
+                <div className="border-b border-white/10 px-2.5 py-1.5 text-[11px] text-white/45">
+                  Últimos correos usados
+                </div>
+                <ul className="max-h-48 overflow-auto py-1">
+                  {filteredRecent.length === 0 ? (
+                    <li className="px-2.5 py-2 text-[12px] text-white/40">
+                      Sin coincidencias
+                    </li>
+                  ) : (
+                    filteredRecent.map((item) => (
+                      <li key={item}>
+                        <button
+                          type="button"
+                          className={cn(
+                            "block w-full px-2.5 py-2 text-left text-sm hover:bg-teal-500/20",
+                            item === email.toLowerCase() && "bg-teal-500/15",
+                          )}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => pickEmail(item)}
+                        >
+                          {item}
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
+            )}
           </div>
           <div>
             <Label htmlFor="summa-password" className="text-white/80">

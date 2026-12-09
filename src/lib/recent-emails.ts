@@ -15,6 +15,7 @@ export function readRecentEmails(): string[] {
     return parsed
       .filter((v): v is string => typeof v === "string" && v.includes("@"))
       .map(normalize)
+      .filter((v, i, arr) => arr.indexOf(v) === i)
       .slice(0, MAX_EMAILS);
   } catch {
     return [];
@@ -28,5 +29,10 @@ export function rememberRecentEmail(email: string) {
   if (!next.includes("@")) return;
   const prev = readRecentEmails().filter((e) => e !== next);
   const list = [next, ...prev].slice(0, MAX_EMAILS);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // almacenamiento bloqueado (modo privado, etc.)
+  }
+  return list;
 }
