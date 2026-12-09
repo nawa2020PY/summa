@@ -14,6 +14,7 @@ import {
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
+import { SearchableSelect } from "@/components/summa/searchable-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -143,32 +144,37 @@ function PartyPicker({
   disabled?: boolean;
 }) {
   const selected = parties.find((p) => p.id === value);
+  const options = useMemo(
+    () =>
+      parties.map((p) => ({
+        value: p.id,
+        label: `${p.name} (${p.document})`,
+        keywords: `${p.document} ${p.docType} ${p.name}`,
+      })),
+    [parties],
+  );
+
   return (
-    <div className="flex min-w-[16rem] flex-wrap items-center gap-1">
+    <div className="flex min-w-[14rem] items-center gap-1">
       <Input
-        className="h-7 w-28 font-mono text-[11px]"
+        className="h-7 w-24 shrink-0 font-mono text-[11px]"
         value={selected?.document || ""}
         readOnly
         placeholder="Documento"
         disabled={disabled}
       />
-      <span className="rounded border border-black/10 bg-black/[0.03] px-1.5 py-1 text-[10px] text-black/50">
+      <span className="shrink-0 rounded border border-black/10 bg-black/[0.03] px-1.5 py-1 text-[10px] text-black/50">
         {selected?.docType || "RUC"}
       </span>
-      <select
-        className="h-7 min-w-[10rem] flex-1 rounded-md border border-black/10 bg-white px-2 text-[11px]"
+      <SearchableSelect
+        className="min-w-0 flex-1"
+        options={options}
         value={value}
+        onChange={onChange}
+        placeholder="— Persona —"
         disabled={disabled}
         required={required}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">— Persona —</option>
-        {parties.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} ({p.document})
-          </option>
-        ))}
-      </select>
+      />
     </div>
   );
 }
@@ -185,16 +191,15 @@ function JournalEditor({
   accounts: Account[];
   parties: Party[];
   initial?: Journal | null;
-  onSaved: () => void;
-  onCancel?: () => void;
+  onSaved: (journal: Journal) => void;
+  onCancel: () => void;
 }) {
-  const editing = Boolean(initial?.id);
+  const isExisting = Boolean(initial?.id);
   const [tab, setTab] = useState<"encabezado" | "cuentas">("encabezado");
   const [kind, setKind] = useState<JournalKindValue>(
     (initial?.kind as JournalKindValue) || DEFAULT_JOURNAL_KIND,
   );
   const origin = initial?.origin || DEFAULT_JOURNAL_ORIGIN;
-  const [partyId, setPartyId] = useState(initial?.partyId || "");
   const [date, setDate] = useState(
     () =>
       (initial?.date ? new Date(initial.date).toISOString().slice(0, 10) : null) ||
@@ -230,6 +235,16 @@ function JournalEditor({
     [accounts],
   );
 
+  const accountOptions = useMemo(
+    () =>
+      accounts.map((a) => ({
+        value: a.id,
+        label: `${a.code} · ${a.name}${a.requiresAuxiliary ? " *" : ""}`,
+        keywords: `${a.code} ${a.name}`,
+      })),
+    [accounts],
+  );
+
   function updateLine(i: number, patch: Partial<DraftLine>) {
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   }
@@ -246,7 +261,7 @@ function JournalEditor({
       }));
   }
 
-  async function save(post: boolean) {
+  async function save() {
     setSaving(true);
     setError(null);
     const linesPayload = payloadLines();
@@ -266,60 +281,87 @@ function JournalEditor({
       memo,
       kind,
       origin: DEFAULT_JOURNAL_ORIGIN,
-      partyId: partyId || null,
-      post,
+      partyId: null,
       lines: linesPayload,
     };
 
     const res = await fetch(
-      editing ? `/api/journals/${initial!.id}` : "/api/journals",
+      isExisting ? `/api/journals/${initial!.id}` : "/api/journals",
       {
-        method: editing ? "PATCH" : "POST",
+        method: isExisting ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
-          editing
+          isExisting
             ? {
                 date: body.date,
                 memo: body.memo,
                 kind: body.kind,
-                partyId: body.partyId,
+                partyId: null,
                 lines: body.lines,
               }
-            : body,
+            : { ...body, post: false },
         ),
       },
     );
     const data = await res.json();
+    setSaving(false);
     if (!res.ok) {
-      setSaving(false);
       setError(data.error || "No se pudo guardar");
       return;
     }
+    onSaved(data.journal as Journal);
+  }
 
-    if (editing && post) {
-      const postRes = await fetch(`/api/journals/${initial!.id}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "post" }),
-      });
-      const postData = await postRes.json();
-      setSaving(false);
-      if (!postRes.ok) {
-        setError(postData.error || "Guardado, pero no se pudo contabilizar");
+  async function contabilizar() {
+    if (!isExisting || !initial?.id) return;
+    setSaving(true);
+    setError(null);
+    // Guardar cambios pendientes antes de contabilizar
+    const linesPayload = payloadLines();
+    for (const line of linesPayload) {
+      const acc = accountById.get(line.accountId);
+      if (acc?.requiresAuxiliary && !line.partyId) {
+        setSaving(false);
+        setError(`La cuenta ${acc.code} exige Persona (auxiliar).`);
+        setTab("cuentas");
         return;
       }
-      onSaved();
+    }
+    const patchRes = await fetch(`/api/journals/${initial.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        date,
+        memo,
+        kind,
+        partyId: null,
+        lines: linesPayload,
+      }),
+    });
+    const patchData = await patchRes.json();
+    if (!patchRes.ok) {
+      setSaving(false);
+      setError(patchData.error || "No se pudo guardar antes de contabilizar");
       return;
     }
-
+    const postRes = await fetch(`/api/journals/${initial.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "post" }),
+    });
+    const postData = await postRes.json();
     setSaving(false);
-    onSaved();
+    if (!postRes.ok) {
+      setError(postData.error || "No se pudo contabilizar");
+      return;
+    }
+    onSaved(postData.journal as Journal);
   }
 
   return (
     <RecordFormShell
       badge={
-        editing
+        isExisting
           ? `Asiento - ${initial?.number ?? "borrador"}`
           : "Registrar asiento contable"
       }
@@ -329,30 +371,34 @@ function JournalEditor({
       ]}
       activeTab={tab}
       onTabChange={(id) => setTab(id as "encabezado" | "cuentas")}
-      onBack={onCancel}
       actions={
         <>
+          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+            Cancelar
+          </Button>
           <Button
             type="button"
             variant="outline"
             disabled={saving}
-            onClick={() => void save(false)}
+            onClick={() => void save()}
           >
-            Guardar borrador
+            Guardar
           </Button>
-          <Button
-            type="button"
-            disabled={saving || !totals.balanced}
-            className="bg-teal-700 text-white hover:bg-teal-600"
-            onClick={() => void save(true)}
-          >
-            Contabilizar
-          </Button>
+          {isExisting && (
+            <Button
+              type="button"
+              disabled={saving || !totals.balanced}
+              className="bg-teal-700 text-white hover:bg-teal-600"
+              onClick={() => void contabilizar()}
+            >
+              Contabilizar
+            </Button>
+          )}
         </>
       }
     >
       {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      {!totals.balanced && (
+      {isExisting && !totals.balanced && (
         <p className="mb-3 text-sm text-amber-700">Debe = Haber para contabilizar.</p>
       )}
 
@@ -378,12 +424,6 @@ function JournalEditor({
               <div className="mt-1 min-h-9 w-56 rounded-md border border-black/10 bg-[oklch(0.96_0.005_95)] px-2.5 py-2 text-sm text-black/70">
                 {journalOriginLabel(origin)}
               </div>
-            </div>
-          </div>
-          <div>
-            <Label>Persona (encabezado)</Label>
-            <div className="mt-1">
-              <PartyPicker parties={parties} value={partyId} onChange={setPartyId} />
             </div>
           </div>
           <div className="flex flex-wrap gap-4">
@@ -416,8 +456,15 @@ function JournalEditor({
 
       {tab === "cuentas" && (
         <div className="space-y-3">
-          <div className="overflow-hidden rounded-xl border border-black/10">
-            <table className="w-full text-[12px] leading-tight">
+          <div className="overflow-x-auto overflow-y-visible rounded-xl border border-black/10">
+            <table className="w-full min-w-[52rem] table-fixed text-[12px] leading-tight">
+              <colgroup>
+                <col className="w-[22%]" />
+                <col className="w-[30%]" />
+                <col className="w-[28%]" />
+                <col className="w-[10%]" />
+                <col className="w-[10%]" />
+              </colgroup>
               <thead className="bg-[oklch(0.94_0.02_210)]">
                 <tr>
                   <th className="px-2 py-1.5 text-left font-medium">Cuenta</th>
@@ -434,21 +481,12 @@ function JournalEditor({
                   return (
                     <tr key={i} className="border-t border-black/5 align-top">
                       <td className="px-2 py-1">
-                        <select
-                          className="w-full max-w-[240px] rounded-md border border-black/10 bg-white px-2 py-1 text-xs"
+                        <SearchableSelect
+                          options={accountOptions}
                           value={line.accountId}
-                          onChange={(e) =>
-                            updateLine(i, { accountId: e.target.value, partyId: "" })
-                          }
-                        >
-                          <option value="">Seleccionar…</option>
-                          {accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.code} · {a.name}
-                              {a.requiresAuxiliary ? " *" : ""}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(id) => updateLine(i, { accountId: id, partyId: "" })}
+                          placeholder="Seleccionar…"
+                        />
                         {needsParty && (
                           <div className="mt-0.5 text-[10px] text-amber-700">
                             Exige auxiliar
@@ -465,15 +503,16 @@ function JournalEditor({
                       </td>
                       <td className="px-2 py-1">
                         <Input
-                          className="h-7"
+                          className="h-7 w-full"
                           value={line.memo}
                           onChange={(e) => updateLine(i, { memo: e.target.value })}
                         />
                       </td>
-                      <td className="px-2 py-1">
+                      <td className="px-1 py-1">
                         <Input
-                          className="h-7 text-right"
+                          className="h-7 w-full min-w-[6.5rem] px-1 text-right font-mono text-[11px]"
                           inputMode="decimal"
+                          title="Hasta 999.999.999.999"
                           value={line.debit}
                           onChange={(e) =>
                             updateLine(i, {
@@ -483,10 +522,11 @@ function JournalEditor({
                           }
                         />
                       </td>
-                      <td className="px-2 py-1">
+                      <td className="px-1 py-1">
                         <Input
-                          className="h-7 text-right"
+                          className="h-7 w-full min-w-[6.5rem] px-1 text-right font-mono text-[11px]"
                           inputMode="decimal"
+                          title="Hasta 999.999.999.999"
                           value={line.credit}
                           onChange={(e) =>
                             updateLine(i, {
@@ -505,8 +545,12 @@ function JournalEditor({
                   <td colSpan={3} className="px-2 py-1.5 text-right">
                     Totales
                   </td>
-                  <td className="px-2 py-1.5 text-right">{formatPyg(totals.debit)}</td>
-                  <td className="px-2 py-1.5 text-right">{formatPyg(totals.credit)}</td>
+                  <td className="px-1 py-1.5 text-right font-mono text-[11px]">
+                    {formatPyg(totals.debit)}
+                  </td>
+                  <td className="px-1 py-1.5 text-right font-mono text-[11px]">
+                    {formatPyg(totals.credit)}
+                  </td>
                 </tr>
               </tfoot>
             </table>
@@ -552,6 +596,12 @@ function JournalFormView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  async function reloadJournal() {
+    const res = await fetch(`/api/journals/${journal.id}`);
+    const data = await res.json();
+    if (res.ok && data.journal) setJournal(data.journal);
+  }
+
   async function runAction(action: "post" | "unpost" | "void") {
     setBusy(true);
     setError(null);
@@ -577,11 +627,13 @@ function JournalFormView({
         accounts={accounts}
         parties={parties}
         initial={journal}
-        onCancel={() => setEditing(false)}
-        onSaved={() => {
+        onCancel={() => {
+          void reloadJournal().then(() => setEditing(false));
+        }}
+        onSaved={(saved) => {
+          setJournal(saved);
           setEditing(false);
           onChanged();
-          closeWindow(`asiento-${journal.id}`);
         }}
       />
     );
@@ -599,9 +651,7 @@ function JournalFormView({
       onTabChange={setTab}
       onBack={() => closeWindow(`asiento-${journal.id}`)}
       onNew={onNew}
-      onEdit={
-        journal.status === "DRAFT" ? () => setEditing(true) : undefined
-      }
+      onEdit={journal.status === "DRAFT" ? () => setEditing(true) : undefined}
       actions={
         <>
           {journal.status === "DRAFT" && (
@@ -661,11 +711,6 @@ function JournalFormView({
           <FormField label="Anulado" width="xs">
             {journal.status === "VOID" ? "Sí" : "No"}
           </FormField>
-          <FormField label="Persona" width="xl">
-            {journal.party
-              ? `${journal.party.name} (${journal.party.document})`
-              : "—"}
-          </FormField>
           <FormField label="Detalle" width="xl">
             {journal.memo || "—"}
           </FormField>
@@ -681,6 +726,7 @@ function JournalFormView({
               <tr>
                 <th className="px-2 py-1.5 font-medium">Cuenta</th>
                 <th className="px-2 py-1.5 font-medium">Persona</th>
+                <th className="px-2 py-1.5 font-medium">Detalle</th>
                 <th className="px-2 py-1.5 text-right font-medium">Debe</th>
                 <th className="px-2 py-1.5 text-right font-medium">Haber</th>
               </tr>
@@ -694,6 +740,7 @@ function JournalFormView({
                   <td className="px-2 py-1">
                     {l.party ? `${l.party.name} (${l.party.document})` : "—"}
                   </td>
+                  <td className="px-2 py-1">{l.memo || "—"}</td>
                   <td className="px-2 py-1 text-right">{formatPyg(Number(l.debit))}</td>
                   <td className="px-2 py-1 text-right">{formatPyg(Number(l.credit))}</td>
                 </tr>
@@ -740,26 +787,6 @@ function AsientosWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
 
-  function openNew() {
-    if (!companyId) return;
-    openWindow({
-      id: "asiento-nuevo",
-      title: "Registrar asiento contable",
-      kind: "form",
-      content: (
-        <JournalEditor
-          companyId={companyId}
-          accounts={accounts}
-          parties={parties}
-          onSaved={() => {
-            closeWindow("asiento-nuevo");
-            void load();
-          }}
-        />
-      ),
-    });
-  }
-
   function openView(j: Journal) {
     if (!companyId) return;
     openWindow({
@@ -774,6 +801,27 @@ function AsientosWorkspace() {
           companyId={companyId}
           onChanged={() => void load()}
           onNew={openNew}
+        />
+      ),
+    });
+  }
+
+  function openNew() {
+    if (!companyId) return;
+    openWindow({
+      id: "asiento-nuevo",
+      title: "Registrar asiento contable",
+      kind: "form",
+      content: (
+        <JournalEditor
+          companyId={companyId}
+          accounts={accounts}
+          parties={parties}
+          onCancel={() => closeWindow("asiento-nuevo")}
+          onSaved={(saved) => {
+            closeWindow("asiento-nuevo");
+            void load().then(() => openView(saved));
+          }}
         />
       ),
     });
@@ -806,7 +854,7 @@ function AsientosWorkspace() {
       }
     >
       <p className="mb-3 text-sm text-black/50">
-        Borrador editable · Contabilizar / Descontabilizar / Anular desde la ficha.
+        Guardá el asiento primero; Contabilizar aparece en borradores guardados.
         Cuentas con * exigen Persona (auxiliar).
       </p>
       <RecordsTable
