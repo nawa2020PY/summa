@@ -206,30 +206,36 @@ export function RecordsChrome({
   return (
     <RecordsPaginationContext.Provider value={ctx}>
       <div className="flex h-full flex-col">
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-black/5 bg-white/80 px-4 py-2 backdrop-blur">
-          <h2 className="mr-auto font-[family-name:var(--font-display)] text-lg text-[oklch(0.22_0.03_250)]">
-            {title}
-          </h2>
-          {toolbar}
-          {paginated && <PaginationControls />}
-          {onNew && (
-            <Button
-              onClick={onNew}
-              className="h-8 bg-teal-700 px-3 text-sm text-white hover:bg-teal-600"
-            >
-              {newLabel}
-            </Button>
-          )}
-          {onDeleteSelected && (
-            <Button
-              variant="outline"
-              disabled={deleteDisabled}
-              onClick={onDeleteSelected}
-              className="h-8 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-            >
-              Eliminar
-            </Button>
-          )}
+        <div className="shrink-0 border-b border-black/5 bg-white/80 backdrop-blur">
+          <div className="px-4 pt-2.5">
+            <h2 className="font-[family-name:var(--font-display)] text-lg text-[oklch(0.22_0.03_250)]">
+              {title}
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+            {toolbar}
+            {paginated && <PaginationControls />}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {onNew && (
+                <Button
+                  onClick={onNew}
+                  className="h-8 bg-teal-700 px-3 text-sm text-white hover:bg-teal-600"
+                >
+                  {newLabel}
+                </Button>
+              )}
+              {onDeleteSelected && (
+                <Button
+                  variant="outline"
+                  disabled={deleteDisabled}
+                  onClick={onDeleteSelected}
+                  className="h-8 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                >
+                  Eliminar
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
       </div>
@@ -504,5 +510,47 @@ export function FilterInput(props: React.ComponentProps<typeof Input>) {
         props.className,
       )}
     />
+  );
+}
+
+/** Búsqueda explícita: no filtra al tipear; aplica con Buscar o Enter. */
+export function RecordsSearch({
+  placeholder = "Buscar…",
+  onSearch,
+  initialValue = "",
+}: {
+  placeholder?: string;
+  onSearch: (query: string) => void;
+  initialValue?: string;
+}) {
+  const [draft, setDraft] = useState(initialValue);
+
+  function apply() {
+    onSearch(draft.trim());
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Input
+        value={draft}
+        placeholder={placeholder}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            apply();
+          }
+        }}
+        className="h-8 w-56 max-w-full border-black/10 bg-white text-[12px] text-[oklch(0.25_0.02_250)]"
+      />
+      <Button
+        type="button"
+        variant="outline"
+        onClick={apply}
+        className="h-8 px-3 text-[12px]"
+      >
+        Buscar
+      </Button>
+    </div>
   );
 }

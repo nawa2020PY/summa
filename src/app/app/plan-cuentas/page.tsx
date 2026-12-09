@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import {
-  FilterInput,
   RecordsChrome,
+  RecordsSearch,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -148,10 +148,9 @@ function PlanWorkspace() {
     <RecordsChrome
       title={`Plan de cuentas · ${name || ""}`}
       toolbar={
-        <FilterInput
+        <RecordsSearch
           placeholder="Código o descripción…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onSearch={setFilter}
         />
       }
       onNew={() =>

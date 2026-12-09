@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
-  FilterInput,
   RecordsChrome,
+  RecordsSearch,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -420,10 +420,9 @@ function AsientosWorkspace() {
       onNew={openNew}
       newLabel="+ Nuevo"
       toolbar={
-        <FilterInput
+        <RecordsSearch
           placeholder="Nº o concepto…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onSearch={setFilter}
         />
       }
     >

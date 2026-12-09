@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
-  FilterInput,
   RecordsChrome,
+  RecordsSearch,
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
@@ -288,10 +288,9 @@ function PersonasWorkspace() {
       onNew={openForm}
       newLabel="+ Nuevo"
       toolbar={
-        <FilterInput
+        <RecordsSearch
           placeholder="Nombre o documento…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onSearch={setFilter}
         />
       }
     >
