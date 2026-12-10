@@ -31,6 +31,7 @@ const modulePages = [
   "src/app/app/grupos-bienes/page.tsx",
   "src/app/app/coeficientes-revaluo/page.tsx",
   "src/app/app/bienes-uso/page.tsx",
+  "src/app/app/timbrados/page.tsx",
   "src/app/app/personas/page.tsx",
   "src/app/app/plan-cuentas/page.tsx",
   "src/app/app/asientos/page.tsx",

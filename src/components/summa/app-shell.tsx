@@ -21,6 +21,7 @@ import {
   Boxes,
   Percent,
   Warehouse,
+  Stamp,
 } from "lucide-react";
 import {
   HIDE_SYSTEM_MENU_EVENT,
@@ -70,6 +71,12 @@ const masters: NavLeaf[] = [
     label: "Bienes de uso",
     icon: Warehouse,
     permission: "bienes_uso",
+  },
+  {
+    href: "/app/timbrados",
+    label: "Timbrados",
+    icon: Stamp,
+    permission: "timbrados",
   },
 ];
 

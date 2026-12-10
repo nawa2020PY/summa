@@ -191,6 +191,7 @@ model Company {
   assetGroups    AssetGroup[]
   revaluationCoefficients RevaluationCoefficient[]
   fixedAssets    FixedAsset[]
+  stamps         Stamp[]
 }
 
 /** Maestro: coeficiente de revalúo anual (diciembre / junio). */
@@ -301,6 +302,37 @@ model ExchangeRateDay {
   sell     Decimal?           @db.Decimal(18, 6)
 
   @@unique([periodId, day])
+}
+
+/** Maestro: timbrados (autorización DNIT / Marangatu). */
+model Stamp {
+  id                    String    @id @default(cuid())
+  companyId             String
+  company               Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  number                String
+  /** Código DNIT del medio: 1 Autoimpreso, 3 Preimpreso, 6 Virtual, 7 Electrónico. */
+  generationMedium      String
+  /** Código DNIT tipo_documento (consulta de timbrados). */
+  documentTypeCode      String
+  documentTypeLabel     String
+  /** Código SIFEN iTiDE cuando el medio es Electrónico y aplica. */
+  sifenCode             String?
+  establishmentNumber   String
+  expeditionPointCode   String
+  validFrom             DateTime  @db.Date
+  initialNumber         Int       @default(1)
+  authorizationDate     DateTime? @db.Date
+  authorizationNumber   String?
+  controlsCorrelativity Boolean   @default(true)
+  forInvoicing          Boolean   @default(true)
+  decommissioned        Boolean   @default(false)
+  economicActivities    String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([companyId, number, documentTypeCode, establishmentNumber, expeditionPointCode])
+  @@index([companyId, decommissioned])
+  @@index([companyId, number])
 }
 
 model CompanyEstablishment {

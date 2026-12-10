@@ -8,6 +8,7 @@ export type PermissionKey =
   | "grupos_bienes"
   | "coeficientes_revaluo"
   | "bienes_uso"
+  | "timbrados"
   | "asientos"
   | "libros_iva";
 
