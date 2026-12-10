@@ -288,15 +288,15 @@ function AssetEditor({
           </>
         }
       >
-        <div className="min-h-0 flex-1 space-y-4 overflow-auto">
-          {error && <p className="text-sm text-rose-600">{error}</p>}
+        <div className="min-h-0 flex-1 overflow-auto">
+          {error && <p className="mb-2 text-sm text-rose-600">{error}</p>}
 
-          <div className="rounded-xl border border-black/10 bg-white p-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="w-full max-w-xl">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+              <div>
                 <Label>Grupo</Label>
                 <select
-                  className="mt-1 h-9 w-full rounded-lg border border-black/10 bg-white px-2 text-sm"
+                  className="mt-1 h-9 w-64 max-w-full rounded-lg border border-black/10 bg-white px-2 text-sm"
                   value={groupId}
                   onChange={(e) => setGroupId(e.target.value)}
                 >
@@ -307,17 +307,6 @@ function AssetEditor({
                     </option>
                   ))}
                 </select>
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-end gap-3">
-              <div>
-                <Label>Código</Label>
-                <Input
-                  className="mt-1 w-36 font-mono text-[12px]"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
               </div>
               {isExisting && (
                 <>
@@ -335,7 +324,7 @@ function AssetEditor({
                   <div>
                     <Label>Fecha de baja</Label>
                     <Input
-                      className="mt-1 w-40"
+                      className="mt-1 w-36"
                       type="date"
                       disabled={!decommissioned}
                       value={decommissionedAt}
@@ -346,27 +335,37 @@ function AssetEditor({
               )}
             </div>
 
-            <div className="mt-3">
-              <Label>Descripción</Label>
-              <Input
-                className="mt-1 w-full max-w-xl"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+              <div>
+                <Label>Código</Label>
+                <Input
+                  className="mt-1 w-28 font-mono text-[12px]"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </div>
+              <div className="min-w-[14rem] flex-1 basis-[16rem]">
+                <Label>Descripción</Label>
+                <Input
+                  className="mt-1 w-full"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-end gap-2">
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-2">
               <div>
                 <Label>Proveedor</Label>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <Input
-                    className="w-32 font-mono text-[12px]"
+                    className="w-28 font-mono text-[12px]"
                     readOnly
                     value={selectedParty?.document || ""}
                     placeholder="Documento"
                   />
                   <Input
-                    className="w-72"
+                    className="w-56 min-w-[12rem] flex-1"
                     readOnly
                     value={selectedParty?.name || ""}
                     placeholder="Nombre del proveedor"
@@ -394,11 +393,11 @@ function AssetEditor({
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
               <div>
                 <Label>Factura</Label>
                 <Input
-                  className="mt-1 w-48 font-mono text-[12px]"
+                  className="mt-1 w-44 font-mono text-[12px]"
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
                 />
@@ -406,19 +405,16 @@ function AssetEditor({
               <div>
                 <Label>Fecha</Label>
                 <Input
-                  className="mt-1 w-40"
+                  className="mt-1 w-36"
                   type="date"
                   value={invoiceDate}
                   onChange={(e) => setInvoiceDate(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-end gap-3">
               <div>
                 <Label>Timbrado</Label>
                 <Input
-                  className="mt-1 w-40 font-mono text-[12px]"
+                  className="mt-1 w-36 font-mono text-[12px]"
                   value={stampNumber}
                   onChange={(e) => setStampNumber(e.target.value)}
                 />
@@ -426,7 +422,7 @@ function AssetEditor({
               <div>
                 <Label>Vencimiento</Label>
                 <Input
-                  className="mt-1 w-40"
+                  className="mt-1 w-36"
                   type="date"
                   value={stampExpiry}
                   onChange={(e) => setStampExpiry(e.target.value)}
@@ -434,11 +430,11 @@ function AssetEditor({
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
               <div>
                 <Label>Cantidad</Label>
                 <Input
-                  className="mt-1 w-24 font-mono text-[12px]"
+                  className="mt-1 w-20 font-mono text-[12px]"
                   inputMode="numeric"
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
@@ -447,19 +443,16 @@ function AssetEditor({
               <div>
                 <Label>Costo Total Fiscal sin IVA</Label>
                 <Input
-                  className="mt-1 w-48 font-mono text-[12px]"
+                  className="mt-1 w-40 font-mono text-[12px]"
                   inputMode="decimal"
                   value={fiscalCost}
                   onChange={(e) => setFiscalCost(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-end gap-3">
               <div>
                 <Label>Vida Útil Cont.</Label>
                 <Input
-                  className="mt-1 w-28 font-mono text-[12px]"
+                  className="mt-1 w-24 font-mono text-[12px]"
                   inputMode="numeric"
                   value={usefulLife}
                   onChange={(e) => setUsefulLife(e.target.value)}
@@ -468,29 +461,28 @@ function AssetEditor({
               <div>
                 <Label>Costo Total Contable sin IVA</Label>
                 <Input
-                  className="mt-1 w-48 font-mono text-[12px]"
+                  className="mt-1 w-40 font-mono text-[12px]"
                   inputMode="decimal"
                   value={accountingCost}
                   onChange={(e) => setAccountingCost(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div className="mt-3 max-w-md">
-              <Label>Computar Desde</Label>
-              <select
-                className="mt-1 h-9 w-full rounded-lg border border-black/10 bg-white px-2 text-sm"
-                value={computeFrom}
-                onChange={(e) =>
-                  setComputeFrom(e.target.value as FixedAssetComputeFromValue)
-                }
-              >
-                {FIXED_ASSET_COMPUTE_FROM.map((key) => (
-                  <option key={key} value={key}>
-                    {COMPUTE_FROM_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+              <div>
+                <Label>Computar Desde</Label>
+                <select
+                  className="mt-1 h-9 w-56 max-w-full rounded-lg border border-black/10 bg-white px-2 text-sm"
+                  value={computeFrom}
+                  onChange={(e) =>
+                    setComputeFrom(e.target.value as FixedAssetComputeFromValue)
+                  }
+                >
+                  {FIXED_ASSET_COMPUTE_FROM.map((key) => (
+                    <option key={key} value={key}>
+                      {COMPUTE_FROM_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         </div>
