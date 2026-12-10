@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fraunces, Manrope } from "next/font/google";
+import { HideNextDevtools } from "@/components/summa/hide-next-devtools";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -23,7 +24,11 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="es" className={`${display.variable} ${sans.variable} h-full overflow-hidden`}>
-      <body className="h-full overflow-hidden font-sans antialiased">{children}<Toaster /></body>
+      <body className="h-full overflow-hidden font-sans antialiased">
+        <HideNextDevtools />
+        {children}
+        <Toaster />
+      </body>
     </html>
   );
 }

@@ -78,7 +78,18 @@
   }
 }
 
-/* Badge Next.js DevTools («N / Insights») — no forma parte de SUMMA. */
-[data-next-badge-root] {
+/*
+ * Badge Next.js DevTools («N / 1 Insight»).
+ * Vive en Shadow DOM; hay que ocultar el host `nextjs-portal` (sí responde a CSS del documento).
+ */
+nextjs-portal,
+[data-next-badge-root],
+[data-next-badge] {
   display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
 }
