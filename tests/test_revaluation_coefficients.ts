@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
   REVALUATION_YEAR_MAX,
   REVALUATION_YEAR_MIN,
@@ -106,13 +107,13 @@ async function assertHttp() {
   const login = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
-    body: JSON.stringify({ email: "demo@summa.py", password: "SummaDemo123!" }),
+    body: JSON.stringify(demoLoginBody()),
   });
   jar.store(login);
   assert.equal(login.ok, true, "login demo");
 
   const demo = await prisma.user.findUnique({
-    where: { email: "demo@summa.py" },
+    where: { email: DEMO_EMAIL },
     include: { subscription: { include: { companies: true } } },
   });
   assert.ok(demo, "seed demo");

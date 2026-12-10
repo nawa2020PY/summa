@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
   ANNUL_ONLY_APPROVED_MSG,
   INVOICE_NUMBER_MASK,
@@ -267,6 +268,13 @@ function assertUiWiring() {
   assert.ok(notes.includes("Formulario 120"));
   assert.ok(notes.includes("asiento parametrizado") || notes.includes("proponer el asiento"));
 
+  const seed = readFileSync(join(root, "prisma/seed.ts"), "utf8");
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.ok(!seed.includes("SummaDemo123!"));
+  assert.ok(!readme.includes("SummaDemo123!"));
+  assert.ok(seed.includes("SEED_DEMO_PASSWORD"));
+  assert.ok(readme.includes("SEED_DEMO_PASSWORD"));
+
   console.log("OK UI/wiring: Encabezado / Asiento / Anexo F120");
 }
 
@@ -278,13 +286,13 @@ async function assertHttp() {
       "content-type": "application/json",
       "sec-fetch-site": "same-origin",
     },
-    body: JSON.stringify({ email: "demo@summa.py", password: "SummaDemo123!" }),
+    body: JSON.stringify(demoLoginBody()),
   });
   jar.store(login);
   assert.equal(login.ok, true, "login");
 
   const demo = await prisma.user.findUnique({
-    where: { email: "demo@summa.py" },
+    where: { email: DEMO_EMAIL },
     include: { subscription: { include: { companies: true } } },
   });
   assert.ok(demo);

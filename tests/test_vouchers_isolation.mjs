@@ -5,6 +5,12 @@
  */
 import { PrismaClient } from "@prisma/client";
 
+
+function demoLoginBody() {
+  const password = process.env.SEED_DEMO_PASSWORD?.trim();
+  if (!password) throw new Error("Falta SEED_DEMO_PASSWORD en el entorno (.env)");
+  return { email: "demo@summa.py", password };
+}
 const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
 const prisma = new PrismaClient();
 
@@ -29,13 +35,13 @@ async function main() {
   const login = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
-    body: JSON.stringify({ email: "demo@summa.py", password: "SummaDemo123!" }),
+    body: JSON.stringify(demoLoginBody()),
   });
   jar.store(login);
   if (!login.ok) throw new Error("login falló");
 
   const demo = await prisma.user.findUnique({
-    where: { email: "demo@summa.py" },
+    where: { email: demoLoginBody().email },
     include: { subscription: { include: { companies: { include: { accounts: true, parties: true } } } } },
   });
   if (!demo) throw new Error("faltan datos seed");

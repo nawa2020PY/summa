@@ -145,12 +145,7 @@ Ese script: copia `.env` si falta → `npm install` si falta → `db push` → `
 
 ## 8. Ingresar
 
-Tras el seed:
-
-| Campo | Valor |
-|-------|--------|
-| Correo | `demo@summa.py` |
-| Clave | `SummaDemo123!` |
+Tras el seed local, si definiste `SEED_DEMO_PASSWORD` en `.env`, ingresá con el correo `demo@summa.py` y esa clave. La clave no se publica en este README.
 
 También podés crear otra cuenta desde **Probar Trial** / **Registro** (solo plan Trial; el enlace de confirmación aparece en pantalla porque en local no hay SMTP).
 

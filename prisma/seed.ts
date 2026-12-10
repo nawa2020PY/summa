@@ -1,9 +1,20 @@
 import { PrismaClient, AccountType } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { config as loadEnv } from "dotenv";
 import { readFileSync } from "fs";
 import { join } from "path";
 
+loadEnv();
+
 const prisma = new PrismaClient();
+
+function demoSeedPassword(): string | null {
+  const password = process.env.SEED_DEMO_PASSWORD?.trim() || "";
+  if (!password) return null;
+  if (process.env.NODE_ENV === "production") return null;
+  if (process.env.ALLOW_DEMO_SEED === "0") return null;
+  return password;
+}
 
 type PlanRow = {
   code: string;
@@ -77,9 +88,23 @@ async function main() {
     cuentas: PlanRow[];
   };
 
-  // Demo subscription + subscriber for local preview
+  // Demo subscription + subscriber solo en local, con clave desde SEED_DEMO_PASSWORD.
+  const demoPassword = demoSeedPassword();
   let demo = await prisma.user.findUnique({ where: { email: "demo@summa.py" } });
-  if (!demo) {
+  if (!demoPassword) {
+    if (process.env.NODE_ENV === "production") {
+      console.log("Seed: cuenta demo omitida en producción.");
+    } else {
+      console.log(
+        "Seed: cuenta demo omitida (definí SEED_DEMO_PASSWORD fuera de producción).",
+      );
+    }
+  } else if (demo) {
+    await prisma.user.update({
+      where: { id: demo.id },
+      data: { passwordHash: await bcrypt.hash(demoPassword, 10) },
+    });
+  } else {
     const sub = await prisma.subscription.create({
       data: {
         planId: trial.id,
@@ -93,7 +118,7 @@ async function main() {
         subscriptionId: sub.id,
         email: "demo@summa.py",
         name: "Suscriptor Demo",
-        passwordHash: await bcrypt.hash("SummaDemo123!", 10),
+        passwordHash: await bcrypt.hash(demoPassword, 10),
         kind: "SUBSCRIBER",
         emailConfirmedAt: new Date(),
       },
@@ -151,7 +176,11 @@ async function main() {
     });
   }
 
-  console.log("Seed OK. Demo: demo@summa.py / SummaDemo123!");
+  console.log(
+    demoPassword
+      ? "Seed OK. Cuenta demo lista (correo demo@summa.py; clave = SEED_DEMO_PASSWORD)."
+      : "Seed OK (planes; sin cuenta demo).",
+  );
 }
 
 main()
