@@ -77,3 +77,8 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Badge Next.js DevTools («N / Insights») — no forma parte de SUMMA. */
+[data-next-badge-root] {
+  display: none !important;
+}
