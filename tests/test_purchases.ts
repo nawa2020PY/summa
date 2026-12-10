@@ -143,6 +143,47 @@ function assertUnit() {
     assert.match(missingCounter.error, /contrapartida/i);
   }
 
+  const withRounding = buildPurchaseJournalLines({
+    partyId: "prov-1",
+    amounts: {
+      base10: 100000,
+      vat10: 10000,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+      rounding: 50,
+    },
+    presets: [
+      {
+        role: "IVA_10",
+        accountId: "a-iva10",
+        account: { requiresAuxiliary: false },
+      },
+      {
+        role: "GRAVADAS_10",
+        accountId: "a-g10",
+        account: { requiresAuxiliary: false },
+      },
+      {
+        role: "CONTRAPARTIDA",
+        accountId: "a-c",
+        account: { requiresAuxiliary: true },
+      },
+    ],
+  });
+  assert.ok(!("error" in withRounding));
+  if (!("error" in withRounding)) {
+    const debit = withRounding.lines.reduce((s, l) => s + l.debit, 0);
+    const credit = withRounding.lines.reduce((s, l) => s + l.credit, 0);
+    assert.equal(debit, credit);
+    assert.equal(credit, 110050);
+    const counter = withRounding.lines.find((l) => l.memo === "CONTRAPARTIDA");
+    assert.equal(counter?.partyId, "prov-1");
+    assert.equal(counter?.credit, 110050);
+    const roundLine = withRounding.lines.find((l) => l.memo === "REDONDEO");
+    assert.equal(roundLine?.debit, 50);
+  }
+
   assert.equal(validatePurchaseInput(baseInput()), null);
   assert.match(
     String(validatePurchaseInput(baseInput({ number: "mal" }))),
@@ -194,6 +235,12 @@ function assertUiWiring() {
   assert.ok(page.includes('title="Buscar proveedor"'));
   assert.ok(!page.includes("<Search"), "lupa sin componente Search con texto");
   assert.ok(page.includes("partySuggestions") || page.includes("applyParty"));
+  assert.ok(page.includes("proposeAsientoFromParty"));
+  assert.ok(page.includes("buildPurchaseJournalLines"));
+  assert.ok(page.includes("asientoTouched"));
+  assert.ok(page.includes("Regenerar desde proveedor"));
+  assert.ok(page.includes("/api/parties/"));
+  assert.ok(page.includes("partyPresetRows"));
 
   const maskInput = readFileSync(
     join(root, "src/components/summa/invoice-number-input.tsx"),
@@ -201,6 +248,13 @@ function assertUiWiring() {
   );
   assert.ok(maskInput.includes("INVOICE_NUMBER_MASK"));
   assert.ok(maskInput.includes("normalizeInvoiceNumber"));
+
+  const partiesApi = readFileSync(
+    join(root, "src/app/api/parties/[id]/route.ts"),
+    "utf8",
+  );
+  assert.ok(partiesApi.includes("requiresAuxiliary: true"));
+  assert.ok(partiesApi.includes("presetLines"));
 
   const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
   assert.ok(shell.includes("/app/movimientos/facturas/compras"));
@@ -211,6 +265,7 @@ function assertUiWiring() {
   );
   assert.ok(notes.includes("Asiento en una sola pestaña"));
   assert.ok(notes.includes("Formulario 120"));
+  assert.ok(notes.includes("asiento parametrizado") || notes.includes("proponer el asiento"));
 
   console.log("OK UI/wiring: Encabezado / Asiento / Anexo F120");
 }

@@ -9,7 +9,16 @@ import { ALL_PURCHASE_PRESET_TEMPLATES } from "@/lib/party-presets";
 
 const partyInclude = {
   presetLines: {
-    include: { account: { select: { id: true, code: true, name: true } } },
+    include: {
+      account: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          requiresAuxiliary: true,
+        },
+      },
+    },
     orderBy: [{ mode: "asc" as const }, { sortOrder: "asc" as const }],
   },
 };

@@ -32,17 +32,24 @@ import {
   FORM_145_OPTIONS,
   PURCHASE_DOCUMENT_TYPES,
   PURCHASE_STAMP_TYPES,
+  buildPurchaseJournalLines,
   calcVatFromBase,
   isElectronicStamp,
   normalizeCdc,
   normalizeInvoiceNumber,
   purchaseGross,
+  purchaseMode,
   purchaseTotal,
   purchaseTotalGs,
   requiresCdc,
   validateCdc,
   type AnnexF120Line,
 } from "@/lib/purchases";
+import {
+  presetsForMode,
+  resolvePresetTemplates,
+  type PartyPresetRoleValue,
+} from "@/lib/party-presets";
 import { useActiveCompany } from "@/hooks/use-active-company";
 
 type PartyOpt = {
@@ -276,6 +283,23 @@ function PurchaseEditor({
   const [journalDraft, setJournalDraft] = useState<DraftLine[]>(
     linesToDraft(initial?.lines || []),
   );
+  const [asientoTouched, setAsientoTouched] = useState(
+    Boolean(initial?.lines?.length),
+  );
+  const [partyPresetRows, setPartyPresetRows] = useState<
+    Array<{
+      mode: string;
+      role: string;
+      accountId: string;
+      account: {
+        id: string;
+        code: string;
+        name: string;
+        requiresAuxiliary?: boolean;
+      } | null;
+    }>
+  >([]);
+  const [proposeInfo, setProposeInfo] = useState<string | null>(null);
   const [draftAccountId, setDraftAccountId] = useState("");
   const [draftDebit, setDraftDebit] = useState("");
   const [draftCredit, setDraftCredit] = useState("");
@@ -314,6 +338,85 @@ function PurchaseEditor({
     setPartyId(p.id);
     setPartyDoc(p.document);
     setPartySuggestOpen(false);
+    setAsientoTouched(false);
+  }
+
+  function proposeAsientoFromParty(force = false) {
+    if (!partyId) {
+      if (!asientoTouched || force) {
+        setJournalDraft([]);
+        setProposeInfo(null);
+      }
+      return;
+    }
+    if (asientoTouched && !force) return;
+    if (purchaseTotal(amounts) <= 0) {
+      if (!asientoTouched || force) {
+        setJournalDraft([]);
+        setProposeInfo(
+          "Ingresá importes en el encabezado para proponer el asiento.",
+        );
+      }
+      return;
+    }
+
+    const mode = purchaseMode(cash);
+    let presets = partyPresetRows
+      .filter((l) => l.mode === mode && l.accountId)
+      .map((l) => {
+        const acc =
+          imputable.find((a) => a.id === l.accountId) ||
+          (l.account
+            ? {
+                id: l.account.id,
+                code: l.account.code,
+                name: l.account.name,
+                requiresAuxiliary: l.account.requiresAuxiliary,
+              }
+            : null);
+        return {
+          role: l.role as PartyPresetRoleValue,
+          accountId: l.accountId,
+          account: acc,
+        };
+      });
+
+    if (!presets.length) {
+      presets = presetsForMode(
+        resolvePresetTemplates(imputable),
+        mode,
+      )
+        .filter((l) => l.accountId)
+        .map((l) => ({
+          role: l.role,
+          accountId: l.accountId,
+          account: imputable.find((a) => a.id === l.accountId) || null,
+        }));
+    }
+
+    const built = buildPurchaseJournalLines({
+      presets,
+      amounts,
+      partyId,
+    });
+    if ("error" in built) {
+      setProposeInfo(built.error);
+      if (force) setJournalDraft([]);
+      return;
+    }
+    setJournalDraft(
+      built.lines.map((l) => ({
+        key: newKey(),
+        accountId: l.accountId,
+        debit: l.debit,
+        credit: l.credit,
+        transactionNumber: "",
+      })),
+    );
+    setProposeInfo(
+      `Asiento propuesto desde Persona (${cash ? "contado" : "crédito"}).`,
+    );
+    if (force) setAsientoTouched(false);
   }
 
   function onPartyDocChange(value: string) {
@@ -330,6 +433,7 @@ function PurchaseEditor({
       setPartyId(exact.id);
       setPartyDoc(exact.document);
       setPartySuggestOpen(false);
+      setAsientoTouched(false);
       return;
     }
     if (partyId) {
@@ -357,6 +461,32 @@ function PurchaseEditor({
     };
   }, [base10, base5, exempt, rounding]);
 
+  useEffect(() => {
+    if (!partyId) {
+      setPartyPresetRows([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const res = await fetch(`/api/parties/${partyId}`);
+      const data = await res.json().catch(() => ({}));
+      if (cancelled) return;
+      if (!res.ok) {
+        setPartyPresetRows([]);
+        return;
+      }
+      setPartyPresetRows(data.party?.presetLines || []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [partyId]);
+
+  useEffect(() => {
+    proposeAsientoFromParty(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyId, cash, amounts, partyPresetRows, asientoTouched, imputable]);
+
   const gross = purchaseGross(amounts);
   const total = purchaseTotal(amounts);
   const totalGs = purchaseTotalGs(amounts, Number(exchangeRate || 1));
@@ -379,6 +509,7 @@ function PurchaseEditor({
     const credit = Number(draftCredit || 0);
     if (!draftAccountId) return;
     if ((debit > 0 && credit > 0) || (debit <= 0 && credit <= 0)) return;
+    setAsientoTouched(true);
     setJournalDraft((xs) => [
       ...xs,
       {
@@ -397,6 +528,7 @@ function PurchaseEditor({
 
   function removeSelectedLine() {
     if (!selectedLineKey) return;
+    setAsientoTouched(true);
     setJournalDraft((xs) => xs.filter((l) => l.key !== selectedLineKey));
     setSelectedLineKey(null);
   }
@@ -669,10 +801,21 @@ function PurchaseEditor({
             </span>
           </div>
         </div>
-        <p className="text-[11px] text-black/45">
-          Si no cargás líneas, al guardar se generan desde las cuentas
-          predefinidas del proveedor (contado/crédito).
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-8 text-[12px]"
+              onClick={() => proposeAsientoFromParty(true)}
+            >
+              Regenerar desde proveedor
+            </Button>
+          )}
+          {proposeInfo && (
+            <p className="text-[11px] text-black/55">{proposeInfo}</p>
+          )}
+        </div>
       </div>
     );
   }
@@ -956,7 +1099,10 @@ function PurchaseEditor({
                         type="radio"
                         disabled={readOnly}
                         checked={cash}
-                        onChange={() => setCash(true)}
+                        onChange={() => {
+                          setCash(true);
+                          setAsientoTouched(false);
+                        }}
                       />
                       Contado
                     </label>
@@ -965,7 +1111,10 @@ function PurchaseEditor({
                         type="radio"
                         disabled={readOnly}
                         checked={!cash}
-                        onChange={() => setCash(false)}
+                        onChange={() => {
+                          setCash(false);
+                          setAsientoTouched(false);
+                        }}
                       />
                       Crédito
                     </label>
@@ -1522,8 +1671,9 @@ function PurchasesWorkspace() {
       }
     >
       <RecordsHint>
-        Carga según modelo Encabezado / Asiento / Anexo F120. IVA se calcula
-        desde Gravadas; Contabilizar aprueba; solo se anula lo contabilizado.
+        Carga según modelo Encabezado / Asiento / Anexo F120. Al cargar
+        proveedor e importes se propone el asiento parametrizado en Persona.
+        Contabilizar aprueba; solo se anula lo contabilizado.
       </RecordsHint>
       <RecordsTable
         columns={columns}
