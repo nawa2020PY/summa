@@ -13,12 +13,24 @@ import {
 } from "@/lib/party-presets";
 import {
   ANNUL_ONLY_APPROVED_MSG,
+  FORM_120_OPTIONS,
+  FORM_145_OPTIONS,
+  PURCHASE_DOCUMENT_TYPES,
+  PURCHASE_STAMP_TYPES,
   buildPurchaseJournalLines,
+  derivePurchaseAmounts,
+  normalizeCdc,
   normalizeInvoiceNumber,
   purchaseMode,
   purchaseTotal,
   validatePurchaseInput,
+  type AnnexF120Line,
 } from "@/lib/purchases";
+
+const stampCodes = PURCHASE_STAMP_TYPES.map((t) => t.code) as [string, ...string[]];
+const docCodes = PURCHASE_DOCUMENT_TYPES.map((t) => t.code) as [string, ...string[]];
+const form120Codes = FORM_120_OPTIONS.map((t) => t.code) as [string, ...string[]];
+const form145Codes = FORM_145_OPTIONS.map((t) => t.code) as [string, ...string[]];
 
 const purchaseInclude = {
   party: true,
@@ -55,18 +67,26 @@ function serializePurchase(
     date: row.date.toISOString().slice(0, 10),
     partyId: row.partyId,
     party: row.party,
+    cdc: row.cdc,
+    stampType: row.stampType,
+    documentType: row.documentType,
     timbrado: row.timbrado,
     number: row.number,
+    series: row.series,
     currency: row.currency,
     exchangeRate: money(row.exchangeRate),
+    form120: row.form120,
+    form145: row.form145,
     base10: money(row.base10),
     vat10: money(row.vat10),
     base5: money(row.base5),
     vat5: money(row.vat5),
     exempt: money(row.exempt),
+    rounding: money(row.rounding),
     total: money(row.total),
     cash: row.cash,
     observation: row.observation,
+    annexF120: (row.annexF120 as AnnexF120Line[] | null) || null,
     createdAt: row.createdAt.toISOString(),
     status: journal?.status || "DRAFT",
     journalId: journal?.id || null,
@@ -131,20 +151,44 @@ async function resolvePresetsForParty(
     }));
 }
 
+const lineSchema = z.object({
+  accountId: z.string().min(1),
+  partyId: z.string().nullable().optional(),
+  debit: z.number().nonnegative(),
+  credit: z.number().nonnegative(),
+  memo: z.string().optional(),
+});
+
+const annexSchema = z.object({
+  concept: z.string().min(1),
+  base10: z.number().nonnegative(),
+  base5: z.number().nonnegative(),
+  exempt: z.number().nonnegative(),
+});
+
 const updateSchema = z.object({
   date: z.string().min(1).optional(),
   partyId: z.string().min(1).optional(),
+  stampType: z.enum(stampCodes).optional(),
+  documentType: z.enum(docCodes).optional(),
   timbrado: z.string().min(1).optional(),
   number: z.string().min(1).optional(),
+  series: z.string().nullable().optional(),
+  cdc: z.string().nullable().optional(),
   currency: z.string().optional(),
   exchangeRate: z.number().positive().optional(),
+  form120: z.enum(form120Codes).optional(),
+  form145: z.enum(form145Codes).optional(),
   base10: z.number().nonnegative().optional(),
   vat10: z.number().nonnegative().optional(),
   base5: z.number().nonnegative().optional(),
   vat5: z.number().nonnegative().optional(),
   exempt: z.number().nonnegative().optional(),
+  rounding: z.number().optional(),
   cash: z.boolean().optional(),
   observation: z.string().nullable().optional(),
+  annexF120: z.array(annexSchema).nullable().optional(),
+  lines: z.array(lineSchema).min(2).optional(),
 });
 
 const actionSchema = z.object({
@@ -196,25 +240,51 @@ export async function PATCH(
   const body = updateSchema.safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
 
+  const amounts = derivePurchaseAmounts({
+    base10: body.data.base10 ?? money(existing.base10),
+    base5: body.data.base5 ?? money(existing.base5),
+    exempt: body.data.exempt ?? money(existing.exempt),
+    rounding: body.data.rounding ?? money(existing.rounding),
+    vat10: body.data.vat10 ?? money(existing.vat10),
+    vat5: body.data.vat5 ?? money(existing.vat5),
+  });
+
   const numberRaw = body.data.number ?? existing.number ?? "";
   const number = normalizeInvoiceNumber(numberRaw) || numberRaw.trim();
+  const stampType = body.data.stampType ?? existing.stampType ?? "ELECTRONICO";
+  const form120 = body.data.form120 ?? existing.form120 ?? "DIRECTO";
+  const cdcSource =
+    body.data.cdc !== undefined ? body.data.cdc : existing.cdc;
+  const cdc = cdcSource ? normalizeCdc(cdcSource) || null : null;
+
   const input = {
     date: body.data.date ?? existing.date.toISOString().slice(0, 10),
     partyId: body.data.partyId ?? existing.partyId ?? "",
+    stampType,
+    documentType: body.data.documentType ?? existing.documentType ?? "FACTURA",
     timbrado: (body.data.timbrado ?? existing.timbrado ?? "").trim(),
     number,
+    series:
+      body.data.series !== undefined
+        ? body.data.series?.trim() || null
+        : existing.series,
+    cdc,
     currency: (body.data.currency ?? existing.currency).trim().toUpperCase(),
     exchangeRate: body.data.exchangeRate ?? money(existing.exchangeRate),
-    base10: body.data.base10 ?? money(existing.base10),
-    vat10: body.data.vat10 ?? money(existing.vat10),
-    base5: body.data.base5 ?? money(existing.base5),
-    vat5: body.data.vat5 ?? money(existing.vat5),
-    exempt: body.data.exempt ?? money(existing.exempt),
+    form120,
+    form145: body.data.form145 ?? existing.form145 ?? "ORIGINAL",
     cash: body.data.cash ?? existing.cash,
     observation:
       body.data.observation !== undefined
         ? body.data.observation?.trim() || null
         : existing.observation,
+    annexF120:
+      form120 === "DISCRIMINADO"
+        ? body.data.annexF120 !== undefined
+          ? body.data.annexF120
+          : ((existing.annexF120 as AnnexF120Line[] | null) || [])
+        : null,
+    ...amounts,
   };
 
   const validationError = validatePurchaseInput(input);
@@ -237,20 +307,32 @@ export async function PATCH(
     );
   }
 
-  const presets = await resolvePresetsForParty(
-    party.id,
-    existing.companyId,
-    input.cash,
-  );
-  const built = buildPurchaseJournalLines({
-    presets,
-    amounts: input,
-    partyId: party.id,
-  });
-  if ("error" in built) {
-    return NextResponse.json({ error: built.error }, { status: 400 });
+  let journalLines = body.data.lines?.map((l) => ({
+    accountId: l.accountId,
+    partyId: l.partyId ?? null,
+    debit: l.debit,
+    credit: l.credit,
+    memo: l.memo || "",
+  }));
+
+  if (!journalLines) {
+    const presets = await resolvePresetsForParty(
+      party.id,
+      existing.companyId,
+      input.cash,
+    );
+    const built = buildPurchaseJournalLines({
+      presets,
+      amounts: input,
+      partyId: party.id,
+    });
+    if ("error" in built) {
+      return NextResponse.json({ error: built.error }, { status: 400 });
+    }
+    journalLines = built.lines;
   }
-  const validated = await validateJournalLines(existing.companyId, built.lines);
+
+  const validated = await validateJournalLines(existing.companyId, journalLines);
   if ("error" in validated && validated.error) {
     return NextResponse.json({ error: validated.error }, { status: 400 });
   }
@@ -259,13 +341,13 @@ export async function PATCH(
   const result = await prisma.$transaction(async (tx) => {
     await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
     await tx.journalLine.createMany({
-      data: built.lines.map((l) => ({
+      data: journalLines!.map((l) => ({
         journalId: journal.id,
         accountId: l.accountId,
         partyId: l.partyId,
         debit: l.debit,
         credit: l.credit,
-        memo: l.memo,
+        memo: l.memo || null,
       })),
     });
     await tx.journalEntry.update({
@@ -282,18 +364,26 @@ export async function PATCH(
       data: {
         date: new Date(input.date),
         partyId: party.id,
+        cdc: input.cdc,
+        stampType: input.stampType,
+        documentType: input.documentType,
         timbrado: input.timbrado,
         number: input.number,
+        series: input.series,
         currency: input.currency,
         exchangeRate: input.exchangeRate,
+        form120: input.form120,
+        form145: input.form145,
         base10: input.base10,
         vat10: input.vat10,
         base5: input.base5,
         vat5: input.vat5,
         exempt: input.exempt,
+        rounding: input.rounding ?? 0,
         total,
         cash: input.cash,
         observation: input.observation,
+        annexF120: input.annexF120 ?? undefined,
       },
       include: purchaseInclude,
     });
@@ -359,7 +449,6 @@ export async function POST(
     return NextResponse.json({ purchase: serializePurchase(purchase!) });
   }
 
-  // void / anular — solo aprobado (POSTED)
   if (journal.status !== "POSTED") {
     return NextResponse.json({ error: ANNUL_ONLY_APPROVED_MSG }, { status: 400 });
   }

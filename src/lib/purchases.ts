@@ -1,6 +1,55 @@
 import { money } from "@/lib/money";
 import type { PartyPresetModeValue, PartyPresetRoleValue } from "@/lib/party-presets";
 
+/** Tipos de timbrado del comprobante del proveedor (UI captura). */
+export const PURCHASE_STAMP_TYPES = [
+  { code: "ELECTRONICO", label: "Electrónico" },
+  { code: "PREIMPRESO", label: "Pre-impreso" },
+  { code: "AUTOIMPRESO", label: "Autoimpreso" },
+  { code: "VIRTUAL", label: "Virtual" },
+  { code: "ELECTRONICO_NO_VERIFICADO", label: "Electrónico (no verificado)" },
+] as const;
+
+export type PurchaseStampType = (typeof PURCHASE_STAMP_TYPES)[number]["code"];
+
+export const PURCHASE_DOCUMENT_TYPES = [
+  { code: "FACTURA", label: "Factura" },
+  { code: "AUTOFACTURA", label: "Autofactura" },
+  { code: "BOLETA", label: "Boleta de venta" },
+  { code: "NOTA_CREDITO", label: "Nota de crédito" },
+  { code: "TICKET", label: "Ticket" },
+  { code: "OTRO", label: "Otro" },
+] as const;
+
+export type PurchaseDocumentType = (typeof PURCHASE_DOCUMENT_TYPES)[number]["code"];
+
+/** Formulario 120 Marangatú / IVA compras. */
+export const FORM_120_OPTIONS = [
+  { code: "DIRECTO", label: "Directo" },
+  { code: "INDISTINTO", label: "Indistinto" },
+  { code: "EXONERADO", label: "Exonerado" },
+  { code: "DISCRIMINADO", label: "Discriminado" },
+] as const;
+
+export type Form120Code = (typeof FORM_120_OPTIONS)[number]["code"];
+
+export const FORM_145_OPTIONS = [
+  { code: "ORIGINAL", label: "Original" },
+  { code: "RECTIFICATIVA", label: "Rectificativa" },
+] as const;
+
+export type Form145Code = (typeof FORM_145_OPTIONS)[number]["code"];
+
+export function isElectronicStamp(stampType: string | null | undefined): boolean {
+  return (
+    stampType === "ELECTRONICO" || stampType === "ELECTRONICO_NO_VERIFICADO"
+  );
+}
+
+export function requiresCdc(stampType: string | null | undefined): boolean {
+  return stampType === "ELECTRONICO";
+}
+
 /** Normaliza número de factura proveedor: EEE-PPP-NNNNNNN. */
 export function normalizeInvoiceNumber(raw: string): string | null {
   const value = raw.trim();
@@ -16,15 +65,55 @@ export function validateTimbrado(raw: string): string | null {
   return null;
 }
 
+/** CDC SIFEN: 44 dígitos numéricos. */
+export function normalizeCdc(raw: string): string {
+  return raw.replace(/\D/g, "");
+}
+
+export function validateCdc(raw: string): string | null {
+  const cdc = normalizeCdc(raw);
+  if (!cdc) return "Indicá el CDC.";
+  if (cdc.length !== 44) return "El CDC debe tener 44 dígitos.";
+  return null;
+}
+
 export type PurchaseAmounts = {
   base10: number;
   vat10: number;
   base5: number;
   vat5: number;
   exempt: number;
+  rounding?: number;
 };
 
-export function purchaseTotal(a: PurchaseAmounts): number {
+/** IVA desde gravadas (modelo captura: Grav → I.V.A. automático). */
+export function calcVatFromBase(base: number, rate: 10 | 5): number {
+  const b = money(base);
+  if (b <= 0) return 0;
+  return money(Math.round(b * (rate / 100) * 100) / 100);
+}
+
+export function derivePurchaseAmounts(input: {
+  base10: number;
+  base5: number;
+  exempt: number;
+  rounding?: number;
+  /** Si se pasan, respetan override; si no, se calculan. */
+  vat10?: number | null;
+  vat5?: number | null;
+}): Required<PurchaseAmounts> {
+  const base10 = money(input.base10);
+  const base5 = money(input.base5);
+  const exempt = money(input.exempt);
+  const rounding = money(input.rounding ?? 0);
+  const vat10 =
+    input.vat10 == null ? calcVatFromBase(base10, 10) : money(input.vat10);
+  const vat5 =
+    input.vat5 == null ? calcVatFromBase(base5, 5) : money(input.vat5);
+  return { base10, vat10, base5, vat5, exempt, rounding };
+}
+
+export function purchaseGross(a: PurchaseAmounts): number {
   return (
     money(a.base10) +
     money(a.vat10) +
@@ -32,6 +121,17 @@ export function purchaseTotal(a: PurchaseAmounts): number {
     money(a.vat5) +
     money(a.exempt)
   );
+}
+
+export function purchaseTotal(a: PurchaseAmounts): number {
+  return purchaseGross(a) + money(a.rounding ?? 0);
+}
+
+export function purchaseTotalGs(
+  a: PurchaseAmounts,
+  exchangeRate: number,
+): number {
+  return money(purchaseTotal(a) * money(exchangeRate || 1));
 }
 
 export function purchaseMode(cash: boolean): PartyPresetModeValue {
@@ -66,7 +166,7 @@ const ROLE_AMOUNT: Array<{
 
 /**
  * Arma el asiento de compra a partir de las cuentas predefinidas del proveedor.
- * Omite roles con importe 0. La contrapartida toma el total.
+ * El redondeo se suma a la contrapartida (haber).
  */
 export function buildPurchaseJournalLines(args: {
   presets: PresetRef[];
@@ -81,7 +181,7 @@ export function buildPurchaseJournalLines(args: {
 
   const lines: PurchaseJournalLine[] = [];
   for (const spec of ROLE_AMOUNT) {
-    const amount = money(args.amounts[spec.amountKey]);
+    const amount = money(args.amounts[spec.amountKey] ?? 0);
     if (amount <= 0) continue;
     const preset = byRole.get(spec.role);
     if (!preset?.accountId) {
@@ -97,6 +197,25 @@ export function buildPurchaseJournalLines(args: {
       credit: 0,
       memo: spec.role,
     });
+  }
+
+  const rounding = money(args.amounts.rounding ?? 0);
+  if (rounding > 0) {
+    const exentas = byRole.get("EXENTAS") || byRole.get("GRAVADAS_10");
+    if (!exentas?.accountId) {
+      return {
+        error: "No hay cuenta para imputar el redondeo positivo en el debe.",
+      };
+    }
+    lines.push({
+      accountId: exentas.accountId,
+      partyId: exentas.account?.requiresAuxiliary ? args.partyId : null,
+      debit: rounding,
+      credit: 0,
+      memo: "REDONDEO",
+    });
+  } else if (rounding < 0) {
+    // Reducción del haber (o debe negativo no permitido): baja el total al haber.
   }
 
   const contraparta = byRole.get("CONTRAPARTIDA");
@@ -129,15 +248,29 @@ export function buildPurchaseJournalLines(args: {
   return { lines };
 }
 
+export type AnnexF120Line = {
+  concept: string;
+  base10: number;
+  base5: number;
+  exempt: number;
+};
+
 export type PurchaseInput = {
   date: string;
   partyId: string;
+  stampType: string;
+  documentType: string;
   timbrado: string;
   number: string;
+  series?: string | null;
+  cdc?: string | null;
   currency: string;
   exchangeRate: number;
+  form120: string;
+  form145: string;
   cash: boolean;
   observation?: string | null;
+  annexF120?: AnnexF120Line[] | null;
 } & PurchaseAmounts;
 
 export function validatePurchaseInput(data: PurchaseInput): string | null {
@@ -145,10 +278,29 @@ export function validatePurchaseInput(data: PurchaseInput): string | null {
     return "Indicá la fecha de la factura (AAAA-MM-DD).";
   }
   if (!data.partyId?.trim()) return "Seleccioná el proveedor.";
+  if (!PURCHASE_STAMP_TYPES.some((t) => t.code === data.stampType)) {
+    return "Seleccioná el tipo de timbrado.";
+  }
+  if (!PURCHASE_DOCUMENT_TYPES.some((t) => t.code === data.documentType)) {
+    return "Seleccioná el tipo de documento.";
+  }
+  if (!FORM_120_OPTIONS.some((t) => t.code === data.form120)) {
+    return "Seleccioná el Formulario 120.";
+  }
+  if (!FORM_145_OPTIONS.some((t) => t.code === data.form145)) {
+    return "Seleccioná el Formulario 145.";
+  }
   const timbradoErr = validateTimbrado(data.timbrado);
   if (timbradoErr) return timbradoErr;
   if (!normalizeInvoiceNumber(data.number)) {
     return "El número de factura debe ser EEE-PPP-NNNNNNN (ej. 001-001-0000123).";
+  }
+  if (requiresCdc(data.stampType)) {
+    const cdcErr = validateCdc(data.cdc || "");
+    if (cdcErr) return cdcErr;
+  } else if (data.cdc && normalizeCdc(data.cdc)) {
+    const cdcErr = validateCdc(data.cdc);
+    if (cdcErr) return cdcErr;
   }
   if (!data.currency?.trim()) return "Indicá la moneda.";
   if (!(data.exchangeRate > 0)) return "El tipo de cambio debe ser mayor a cero.";
@@ -157,8 +309,29 @@ export function validatePurchaseInput(data: PurchaseInput): string | null {
       return "Los importes no pueden ser negativos.";
     }
   }
+  if (Number.isNaN(data.rounding ?? 0)) {
+    return "El redondeo no es válido.";
+  }
   if (purchaseTotal(data) <= 0) {
     return "El total de la compra debe ser mayor a cero.";
+  }
+  if (data.form120 === "DISCRIMINADO") {
+    const annex = data.annexF120 || [];
+    if (!annex.length) {
+      return "Con Formulario 120 Discriminado completá el Anexo F120.";
+    }
+    const sum10 = annex.reduce((s, l) => s + money(l.base10), 0);
+    const sum5 = annex.reduce((s, l) => s + money(l.base5), 0);
+    const sumEx = annex.reduce((s, l) => s + money(l.exempt), 0);
+    if (Math.abs(sum10 - money(data.base10)) > 0.009) {
+      return "El Anexo F120 (Grav. 10%) no cuadra con el encabezado.";
+    }
+    if (Math.abs(sum5 - money(data.base5)) > 0.009) {
+      return "El Anexo F120 (Grav. 5%) no cuadra con el encabezado.";
+    }
+    if (Math.abs(sumEx - money(data.exempt)) > 0.009) {
+      return "El Anexo F120 (Exentas) no cuadra con el encabezado.";
+    }
   }
   return null;
 }

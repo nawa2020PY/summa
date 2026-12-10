@@ -12,11 +12,18 @@ import {
   type PartyPresetRoleValue,
 } from "@/lib/party-presets";
 import {
+  FORM_120_OPTIONS,
+  FORM_145_OPTIONS,
+  PURCHASE_DOCUMENT_TYPES,
+  PURCHASE_STAMP_TYPES,
   buildPurchaseJournalLines,
+  derivePurchaseAmounts,
+  normalizeCdc,
   normalizeInvoiceNumber,
   purchaseMode,
   purchaseTotal,
   validatePurchaseInput,
+  type AnnexF120Line,
 } from "@/lib/purchases";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
@@ -25,24 +32,37 @@ async function companyOfUser(companyId: string, subscriptionId: string) {
   });
 }
 
+const stampCodes = PURCHASE_STAMP_TYPES.map((t) => t.code) as [string, ...string[]];
+const docCodes = PURCHASE_DOCUMENT_TYPES.map((t) => t.code) as [string, ...string[]];
+const form120Codes = FORM_120_OPTIONS.map((t) => t.code) as [string, ...string[]];
+const form145Codes = FORM_145_OPTIONS.map((t) => t.code) as [string, ...string[]];
+
 function serializePurchase(row: {
   id: string;
   companyId: string;
   kind: string;
   date: Date;
   partyId: string | null;
+  cdc: string | null;
+  stampType: string | null;
+  documentType: string | null;
   timbrado: string | null;
   number: string | null;
+  series: string | null;
   currency: string;
   exchangeRate: { toString(): string } | number;
+  form120: string | null;
+  form145: string | null;
   base10: { toString(): string } | number;
   vat10: { toString(): string } | number;
   base5: { toString(): string } | number;
   vat5: { toString(): string } | number;
   exempt: { toString(): string } | number;
+  rounding: { toString(): string } | number;
   total: { toString(): string } | number;
   cash: boolean;
   observation: string | null;
+  annexF120: unknown;
   createdAt: Date;
   party: {
     id: string;
@@ -76,18 +96,26 @@ function serializePurchase(row: {
     date: row.date.toISOString().slice(0, 10),
     partyId: row.partyId,
     party: row.party,
+    cdc: row.cdc,
+    stampType: row.stampType,
+    documentType: row.documentType,
     timbrado: row.timbrado,
     number: row.number,
+    series: row.series,
     currency: row.currency,
     exchangeRate: money(row.exchangeRate),
+    form120: row.form120,
+    form145: row.form145,
     base10: money(row.base10),
     vat10: money(row.vat10),
     base5: money(row.base5),
     vat5: money(row.vat5),
     exempt: money(row.exempt),
+    rounding: money(row.rounding),
     total: money(row.total),
     cash: row.cash,
     observation: row.observation,
+    annexF120: (row.annexF120 as AnnexF120Line[] | null) || null,
     createdAt: row.createdAt.toISOString(),
     status: journal?.status || "DRAFT",
     journalId: journal?.id || null,
@@ -129,21 +157,45 @@ const purchaseInclude = {
   },
 } as const;
 
+const lineSchema = z.object({
+  accountId: z.string().min(1),
+  partyId: z.string().nullable().optional(),
+  debit: z.number().nonnegative(),
+  credit: z.number().nonnegative(),
+  memo: z.string().optional(),
+});
+
+const annexSchema = z.object({
+  concept: z.string().min(1),
+  base10: z.number().nonnegative(),
+  base5: z.number().nonnegative(),
+  exempt: z.number().nonnegative(),
+});
+
 const createSchema = z.object({
   companyId: z.string().min(1),
   date: z.string().min(1),
   partyId: z.string().min(1),
+  stampType: z.enum(stampCodes).default("ELECTRONICO"),
+  documentType: z.enum(docCodes).default("FACTURA"),
   timbrado: z.string().min(1),
   number: z.string().min(1),
+  series: z.string().nullable().optional(),
+  cdc: z.string().nullable().optional(),
   currency: z.string().default("PYG"),
   exchangeRate: z.number().positive().default(1),
+  form120: z.enum(form120Codes).default("DIRECTO"),
+  form145: z.enum(form145Codes).default("ORIGINAL"),
   base10: z.number().nonnegative().default(0),
-  vat10: z.number().nonnegative().default(0),
+  vat10: z.number().nonnegative().optional(),
   base5: z.number().nonnegative().default(0),
-  vat5: z.number().nonnegative().default(0),
+  vat5: z.number().nonnegative().optional(),
   exempt: z.number().nonnegative().default(0),
+  rounding: z.number().default(0),
   cash: z.boolean().default(true),
   observation: z.string().nullable().optional(),
+  annexF120: z.array(annexSchema).nullable().optional(),
+  lines: z.array(lineSchema).min(2).optional(),
   post: z.boolean().optional(),
 });
 
@@ -217,21 +269,35 @@ export async function POST(request: NextRequest) {
   const body = createSchema.safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
 
+  const amounts = derivePurchaseAmounts({
+    base10: body.data.base10,
+    base5: body.data.base5,
+    exempt: body.data.exempt,
+    rounding: body.data.rounding,
+    vat10: body.data.vat10,
+    vat5: body.data.vat5,
+  });
+
   const number = normalizeInvoiceNumber(body.data.number);
+  const cdcRaw = body.data.cdc ? normalizeCdc(body.data.cdc) : "";
   const input = {
     date: body.data.date,
     partyId: body.data.partyId,
+    stampType: body.data.stampType,
+    documentType: body.data.documentType,
     timbrado: body.data.timbrado.trim(),
     number: number || body.data.number.trim(),
+    series: body.data.series?.trim() || null,
+    cdc: cdcRaw || null,
     currency: body.data.currency.trim().toUpperCase() || "PYG",
     exchangeRate: body.data.exchangeRate,
-    base10: body.data.base10,
-    vat10: body.data.vat10,
-    base5: body.data.base5,
-    vat5: body.data.vat5,
-    exempt: body.data.exempt,
+    form120: body.data.form120,
+    form145: body.data.form145,
     cash: body.data.cash,
     observation: body.data.observation?.trim() || null,
+    annexF120:
+      body.data.form120 === "DISCRIMINADO" ? body.data.annexF120 || [] : null,
+    ...amounts,
   };
 
   const validationError = validatePurchaseInput(input);
@@ -257,17 +323,28 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const presets = await resolvePresetsForParty(party.id, company.id, input.cash);
-  const built = buildPurchaseJournalLines({
-    presets,
-    amounts: input,
-    partyId: party.id,
-  });
-  if ("error" in built) {
-    return NextResponse.json({ error: built.error }, { status: 400 });
+  let journalLines = body.data.lines?.map((l) => ({
+    accountId: l.accountId,
+    partyId: l.partyId ?? null,
+    debit: l.debit,
+    credit: l.credit,
+    memo: l.memo || "",
+  }));
+
+  if (!journalLines) {
+    const presets = await resolvePresetsForParty(party.id, company.id, input.cash);
+    const built = buildPurchaseJournalLines({
+      presets,
+      amounts: input,
+      partyId: party.id,
+    });
+    if ("error" in built) {
+      return NextResponse.json({ error: built.error }, { status: 400 });
+    }
+    journalLines = built.lines;
   }
 
-  const validated = await validateJournalLines(company.id, built.lines);
+  const validated = await validateJournalLines(company.id, journalLines);
   if ("error" in validated && validated.error) {
     return NextResponse.json({ error: validated.error }, { status: 400 });
   }
@@ -282,22 +359,38 @@ export async function POST(request: NextRequest) {
         kind: "PURCHASE",
         date: new Date(input.date),
         partyId: party.id,
+        cdc: input.cdc,
+        stampType: input.stampType,
+        documentType: input.documentType,
         timbrado: input.timbrado,
         number: input.number,
+        series: input.series,
         currency: input.currency,
         exchangeRate: input.exchangeRate,
+        form120: input.form120,
+        form145: input.form145,
         base10: input.base10,
         vat10: input.vat10,
         base5: input.base5,
         vat5: input.vat5,
         exempt: input.exempt,
+        rounding: input.rounding ?? 0,
         total,
         cash: input.cash,
         observation: input.observation,
+        annexF120: input.annexF120 ?? undefined,
       },
     });
 
-    const journalNumber = post ? await nextJournalNumber(company.id) : null;
+    let journalNumber: number | null = null;
+    if (post) {
+      const last = await tx.journalEntry.findFirst({
+        where: { companyId: company.id, number: { not: null } },
+        orderBy: { number: "desc" },
+      });
+      journalNumber = (last?.number || 0) + 1;
+    }
+
     await tx.journalEntry.create({
       data: {
         companyId: company.id,
@@ -310,12 +403,12 @@ export async function POST(request: NextRequest) {
         partyId: party.id,
         authorId: user.id,
         lines: {
-          create: built.lines.map((l) => ({
+          create: journalLines!.map((l) => ({
             accountId: l.accountId,
             partyId: l.partyId,
             debit: l.debit,
             credit: l.credit,
-            memo: l.memo,
+            memo: l.memo || null,
           })),
         },
       },

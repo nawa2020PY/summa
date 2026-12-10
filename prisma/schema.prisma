@@ -485,18 +485,32 @@ model FiscalVoucher {
   date            DateTime     @db.Date
   partyId         String?
   party           Party?       @relation(fields: [partyId], references: [id])
+  /** CDC SIFEN (factura electrónica del proveedor). */
+  cdc             String?
+  /** Electrónico | Pre-impreso | Autoimpreso | Virtual | Electrónico (no verificado). */
+  stampType       String?
+  /** Tipo de documento de compra (Factura, Autofactura, …). */
+  documentType    String?
   timbrado        String?
   number          String?
+  series          String?
   currency        String       @default("PYG")
   exchangeRate    Decimal      @default(1) @db.Decimal(18, 6)
+  /** Formulario 120: DIRECTO | INDISTINTO | EXONERADO | DISCRIMINADO. */
+  form120         String?
+  /** Formulario 145: ORIGINAL | RECTIFICATIVA. */
+  form145         String?
   base10          Decimal      @default(0) @db.Decimal(18, 2)
   vat10           Decimal      @default(0) @db.Decimal(18, 2)
   base5           Decimal      @default(0) @db.Decimal(18, 2)
   vat5            Decimal      @default(0) @db.Decimal(18, 2)
   exempt          Decimal      @default(0) @db.Decimal(18, 2)
+  rounding        Decimal      @default(0) @db.Decimal(18, 2)
   total           Decimal      @default(0) @db.Decimal(18, 2)
   cash            Boolean      @default(true)
   observation     String?
+  /** Líneas del Anexo F120 (JSON) cuando form120 = DISCRIMINADO. */
+  annexF120       Json?
   createdAt       DateTime     @default(now())
   journals        JournalEntry[]
 

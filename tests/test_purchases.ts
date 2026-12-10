@@ -9,8 +9,10 @@ import { PrismaClient } from "@prisma/client";
 import {
   ANNUL_ONLY_APPROVED_MSG,
   buildPurchaseJournalLines,
+  calcVatFromBase,
   normalizeInvoiceNumber,
   purchaseTotal,
+  validateCdc,
   validatePurchaseInput,
   validateTimbrado,
 } from "../src/lib/purchases";
@@ -18,6 +20,31 @@ import {
 const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
 const prisma = new PrismaClient();
 const root = process.cwd();
+
+const CDC44 = "01800123456013001001000012320260310123456789";
+
+function baseInput(over: Record<string, unknown> = {}) {
+  return {
+    date: "2026-03-01",
+    partyId: "p1",
+    stampType: "PREIMPRESO",
+    documentType: "FACTURA",
+    timbrado: "12345678",
+    number: "001-001-0000001",
+    currency: "PYG",
+    exchangeRate: 1,
+    form120: "DIRECTO",
+    form145: "ORIGINAL",
+    cash: true,
+    base10: 1000,
+    vat10: 100,
+    base5: 0,
+    vat5: 0,
+    exempt: 0,
+    rounding: 0,
+    ...over,
+  };
+}
 
 function cookieJar() {
   let cookie = "";
@@ -61,10 +88,21 @@ function assertUnit() {
   assert.equal(normalizeInvoiceNumber("abc"), null);
   assert.equal(validateTimbrado("12345678"), null);
   assert.match(String(validateTimbrado("123")), /8 dígitos/);
+  assert.equal(validateCdc(CDC44), null);
+  assert.match(String(validateCdc("123")), /44 dígitos/);
+  assert.equal(calcVatFromBase(100000, 10), 10000);
+  assert.equal(calcVatFromBase(100000, 5), 5000);
 
   assert.equal(
-    purchaseTotal({ base10: 100000, vat10: 10000, base5: 0, vat5: 0, exempt: 0 }),
-    110000,
+    purchaseTotal({
+      base10: 100000,
+      vat10: 10000,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+      rounding: 50,
+    }),
+    110050,
   );
 
   const built = buildPurchaseJournalLines({
@@ -98,44 +136,24 @@ function assertUnit() {
     assert.match(missingCounter.error, /contrapartida/i);
   }
 
-  assert.equal(
-    validatePurchaseInput({
-      date: "2026-03-01",
-      partyId: "p1",
-      timbrado: "12345678",
-      number: "001-001-0000001",
-      currency: "PYG",
-      exchangeRate: 1,
-      cash: true,
-      base10: 1000,
-      vat10: 100,
-      base5: 0,
-      vat5: 0,
-      exempt: 0,
-    }),
-    null,
+  assert.equal(validatePurchaseInput(baseInput()), null);
+  assert.match(
+    String(validatePurchaseInput(baseInput({ number: "mal" }))),
+    /EEE-PPP/,
   );
   assert.match(
     String(
-      validatePurchaseInput({
-        date: "2026-03-01",
-        partyId: "p1",
-        timbrado: "12345678",
-        number: "mal",
-        currency: "PYG",
-        exchangeRate: 1,
-        cash: true,
-        base10: 1000,
-        vat10: 100,
-        base5: 0,
-        vat5: 0,
-        exempt: 0,
-      }),
+      validatePurchaseInput(
+        baseInput({
+          stampType: "ELECTRONICO",
+          cdc: null,
+        }),
+      ),
     ),
-    /EEE-PPP/,
+    /CDC/,
   );
   assert.ok(ANNUL_ONLY_APPROVED_MSG.includes("aprobado"));
-  console.log("OK unit: número, timbrado, asiento desde presets");
+  console.log("OK unit: número, timbrado, CDC, IVA, asiento desde presets");
 }
 
 function assertUiWiring() {
@@ -146,6 +164,12 @@ function assertUiWiring() {
   assert.ok(!page.includes("ComingSoonPage"));
   assert.ok(page.includes("useLaunchModule"));
   assert.ok(page.includes("RecordsChrome"));
+  assert.ok(page.includes("Encabezado"));
+  assert.ok(page.includes('label: "Asiento"'));
+  assert.ok(!page.includes("Asiento Debe"));
+  assert.ok(!page.includes("Asiento Haber"));
+  assert.ok(page.includes("Anexo F120"));
+  assert.ok(page.includes("Formulario 120"));
   assert.ok(page.includes("Contabilizar"));
   assert.ok(page.includes("Anular"));
   assert.ok(page.includes("/api/purchases"));
@@ -154,7 +178,14 @@ function assertUiWiring() {
   const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
   assert.ok(shell.includes("/app/movimientos/facturas/compras"));
 
-  console.log("OK UI/wiring: ventana Facturas · Compras");
+  const notes = readFileSync(
+    "/cursor/stores/self/summa/compras-factura-modelo.md",
+    "utf8",
+  );
+  assert.ok(notes.includes("Asiento en una sola pestaña"));
+  assert.ok(notes.includes("Formulario 120"));
+
+  console.log("OK UI/wiring: Encabezado / Asiento / Anexo F120");
 }
 
 async function assertHttp() {
@@ -190,7 +221,6 @@ async function assertHttp() {
   });
   assert.ok(supplier, "hace falta un proveedor demo");
 
-  // Limpieza de compras de prueba previas
   const old = await prisma.fiscalVoucher.findMany({
     where: {
       companyId: company.id,
@@ -214,22 +244,59 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-15",
       partyId: supplier!.id,
+      stampType: "PREIMPRESO",
+      documentType: "FACTURA",
       timbrado: "19253888",
       number: "1-9-15",
+      form120: "DIRECTO",
+      form145: "ORIGINAL",
       cash: true,
       base10: 100000,
-      vat10: 10000,
       base5: 0,
-      vat5: 0,
       exempt: 0,
+      rounding: 0,
     },
   });
   assert.equal(created.res.status, 200, JSON.stringify(created.data));
   assert.equal(created.data.purchase.number, "001-009-0000015");
   assert.equal(created.data.purchase.status, "DRAFT");
+  assert.equal(created.data.purchase.vat10, 10000);
   assert.equal(created.data.purchase.total, 110000);
+  assert.equal(created.data.purchase.stampType, "PREIMPRESO");
+  assert.equal(created.data.purchase.form120, "DIRECTO");
   assert.ok(created.data.purchase.lines.length >= 2);
   const id = created.data.purchase.id as string;
+
+  const electronicOk = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-15",
+      partyId: supplier!.id,
+      stampType: "ELECTRONICO",
+      documentType: "FACTURA",
+      timbrado: "19253888",
+      number: "001-009-0000099",
+      cdc: CDC44,
+      form120: "DIRECTO",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 10000,
+      exempt: 0,
+    },
+  });
+  assert.equal(electronicOk.res.status, 200, JSON.stringify(electronicOk.data));
+  assert.equal(electronicOk.data.purchase.cdc, CDC44);
+  await prisma.journalLine.deleteMany({
+    where: { journalId: electronicOk.data.purchase.journalId },
+  });
+  await prisma.journalEntry.delete({
+    where: { id: electronicOk.data.purchase.journalId },
+  });
+  await prisma.fiscalVoucher.delete({
+    where: { id: electronicOk.data.purchase.id },
+  });
 
   const voidDraft = await jsonFetch(`/api/purchases/${id}`, {
     method: "POST",
@@ -276,17 +343,21 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: supplier!.id,
+      stampType: "AUTOIMPRESO",
+      documentType: "FACTURA",
       timbrado: "19253888",
       number: "001-009-0000016",
+      form120: "DIRECTO",
+      form145: "ORIGINAL",
       cash: false,
       base10: 50000,
-      vat10: 5000,
       base5: 20000,
-      vat5: 1000,
       exempt: 0,
     },
   });
   assert.equal(draft2.res.status, 200, JSON.stringify(draft2.data));
+  assert.equal(draft2.data.purchase.vat10, 5000);
+  assert.equal(draft2.data.purchase.vat5, 1000);
   assert.equal(draft2.data.purchase.total, 76000);
   assert.equal(draft2.data.purchase.cash, false);
 
@@ -303,19 +374,19 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: supplier!.id,
+      stampType: "PREIMPRESO",
+      documentType: "FACTURA",
       timbrado: "19253888",
       number: "sin-formato",
+      form120: "DIRECTO",
+      form145: "ORIGINAL",
       cash: true,
       base10: 1000,
-      vat10: 100,
-      base5: 0,
-      vat5: 0,
-      exempt: 0,
     },
   });
   assert.equal(badNumber.res.status, 400);
 
-  console.log("OK HTTP: borrador, rechazo anular, contabilizar, anular, eliminar");
+  console.log("OK HTTP: encabezado ampliado, borrador, contabilizar, anular");
 }
 
 async function main() {
