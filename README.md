@@ -2,6 +2,8 @@
 
 Contabilidad para Paraguay (plan RG 49/14, asientos, personas, comprobantes, libros IVA).
 
+**Método de trabajo:** desarrollo y prueba **en tu máquina**, sincronizado por **git** (ramas + pull/push). No dependemos de una app publicada en la nube para iterar: el agente (o vos) commitéa y pushea; vos actualizás el repo local y corrés `npm run dev`.
+
 Durante el desarrollo corre **solo en tu equipo**. La nube se verá cuando la primera versión esté terminada.
 
 ---
@@ -49,15 +51,31 @@ sudo -u postgres psql -c "CREATE DATABASE summa OWNER summa;"
 
 ---
 
-## 3. Obtener el código
+## 3. Obtener el código (git local)
+
+Repo Origin: `geraldo-mendoza/summa`.
 
 ```bash
-git clone <URL-DEL-REPO>
-cd <carpeta-del-repo>
+git clone https://origin.cursor.com/geraldo-mendoza/summa.git
+cd summa
 git checkout cursor/summa-primera-version-cbbb
 ```
 
-Si ya tenés el repo abierto en Cursor / VS Code, solo asegurate de estar en esa rama.
+Si ya tenés el repo:
+
+```bash
+git fetch origin
+git checkout cursor/summa-primera-version-cbbb
+git pull origin cursor/summa-primera-version-cbbb
+```
+
+Rama de trabajo actual del agente: **`cursor/summa-primera-version-cbbb`**. Tras cada entrega: `git pull` en esa rama y volvé a levantar el servidor si hace falta.
+
+Si el remoto viejo apuntaba a `tmp-…`, actualizalo:
+
+```bash
+git remote set-url origin https://origin.cursor.com/geraldo-mendoza/summa.git
+```
 
 ---
 
@@ -80,12 +98,14 @@ Editá `.env` y dejá algo así (ajustá usuario/clave si no usaste `summa` / `s
 ```env
 DATABASE_URL="postgresql://summa:summa_dev@127.0.0.1:5433/summa?schema=public"
 SUMMA_SESSION_SECRET="poné-acá-una-cadena-larga-y-aleatoria"
+SEED_DEMO_PASSWORD="elegí-una-clave-solo-para-tu-PC"
 ```
 
 | Variable | Qué es |
 |----------|--------|
 | `DATABASE_URL` | Conexión a Postgres (usuario, clave, host, puerto, nombre de BD) |
 | `SUMMA_SESSION_SECRET` | Secreto para cookies de sesión (en local puede ser cualquier string largo) |
+| `SEED_DEMO_PASSWORD` | Clave del usuario demo del seed (**solo local**; sin esto no se crea la cuenta demo) |
 | `SUMMA_DNIT_COTIZACIONES_URL` | (Opcional) URL del portal DNIT de cotizaciones. También se puede fijar por empresa en **Empresas → Datos**. |
 
 No subas el archivo `.env` a git (ya está en `.gitignore`).
@@ -114,9 +134,9 @@ npm run db:seed
 ```
 
 - `db push` crea/actualiza el esquema.
-- `db:seed` carga planes (Trial, etc.), el plan de cuentas demo y la cuenta de prueba.
+- `db:seed` carga planes (Trial, etc.). Con `SEED_DEMO_PASSWORD` también crea/actualiza la cuenta demo y el plan de cuentas de prueba.
 
-Si el seed ya corrió antes, no duplica la cuenta demo.
+Si el seed ya corrió antes, no duplica la empresa demo; sí puede actualizar el hash de la clave demo según tu `.env`.
 
 ---
 
