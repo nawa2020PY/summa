@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -940,16 +940,11 @@ function AsientosWorkspace() {
 }
 
 export default function AsientosPage() {
-  const { openWindow } = useWindowManager();
-
-  useEffect(() => {
-    openWindow({
-      id: "asientos-list",
-      title: "Asientos",
-      kind: "list",
-      content: <AsientosWorkspace />,
-    });
-  }, [openWindow]);
-
-  return <ModuleBackdrop title="Asientos" />;
+  useLaunchModule(() => ({
+    id: "asientos-list",
+    title: "Asientos",
+    kind: "list",
+    content: <AsientosWorkspace />,
+  }));
+  return null;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -594,16 +594,11 @@ function PersonasWorkspace() {
 }
 
 export default function PersonasPage() {
-  const { openWindow } = useWindowManager();
-
-  useEffect(() => {
-    openWindow({
-      id: "personas-list",
-      title: "Personas",
-      kind: "list",
-      content: <PersonasWorkspace />,
-    });
-  }, [openWindow]);
-
-  return <ModuleBackdrop title="Personas" />;
+  useLaunchModule(() => ({
+    id: "personas-list",
+    title: "Personas",
+    kind: "list",
+    content: <PersonasWorkspace />,
+  }));
+  return null;
 }

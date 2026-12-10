@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { AccountTreeView } from "@/components/summa/account-tree";
 import {
   RecordsChrome,
@@ -359,16 +359,11 @@ function PlanWorkspace() {
 }
 
 export default function PlanCuentasPage() {
-  const { openWindow } = useWindowManager();
-
-  useEffect(() => {
-    openWindow({
-      id: "plan-cuentas",
-      title: "Plan de cuentas",
-      kind: "list",
-      content: <PlanWorkspace />,
-    });
-  }, [openWindow]);
-
-  return <ModuleBackdrop title="Plan de cuentas" />;
+  useLaunchModule(() => ({
+    id: "plan-cuentas",
+    title: "Plan de cuentas",
+    kind: "list",
+    content: <PlanWorkspace />,
+  }));
+  return null;
 }

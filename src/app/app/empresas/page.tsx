@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Settings2 } from "lucide-react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -1289,13 +1288,9 @@ export default function EmpresasPage() {
           kind: "list",
           content: <EmpresasWorkspace />,
         });
+        router.replace("/app");
       });
   }, [openWindow, router]);
 
-  return (
-    <ModuleBackdrop
-      title="Empresas"
-      hint="Gestión de empresas · solo Suscriptor."
-    />
-  );
+  return null;
 }

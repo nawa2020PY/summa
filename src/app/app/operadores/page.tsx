@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -301,16 +301,11 @@ function OperadoresWorkspace() {
 }
 
 export default function OperadoresPage() {
-  const { openWindow } = useWindowManager();
-
-  useEffect(() => {
-    openWindow({
-      id: "operadores-list",
-      title: "Operadores",
-      kind: "list",
-      content: <OperadoresWorkspace />,
-    });
-  }, [openWindow]);
-
-  return <ModuleBackdrop title="Operadores" hint="Gestión de operadores · solo Suscriptor." />;
+  useLaunchModule(() => ({
+    id: "operadores-list",
+    title: "Operadores",
+    kind: "list",
+    content: <OperadoresWorkspace />,
+  }));
+  return null;
 }

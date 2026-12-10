@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -482,16 +482,11 @@ function CotizacionesWorkspace() {
 }
 
 export default function CotizacionesPage() {
-  const { openWindow } = useWindowManager();
-
-  useEffect(() => {
-    openWindow({
-      id: "cotizaciones-list",
-      title: "Cotizaciones",
-      kind: "list",
-      content: <CotizacionesWorkspace />,
-    });
-  }, [openWindow]);
-
-  return <ModuleBackdrop title="Cotizaciones" />;
+  useLaunchModule(() => ({
+    id: "cotizaciones-list",
+    title: "Cotizaciones",
+    kind: "list",
+    content: <CotizacionesWorkspace />,
+  }));
+  return null;
 }

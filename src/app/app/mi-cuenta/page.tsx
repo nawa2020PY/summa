@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useRouter } from "next/navigation";
 import {
   FormField,
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 
 type AccountInfo = {
@@ -100,7 +101,7 @@ function MiCuentaForm({ info }: { info: AccountInfo }) {
 }
 
 export default function MiCuentaPage() {
-  const { openWindow } = useWindowManager();
+  const router = useRouter();
   const [info, setInfo] = useState<AccountInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -113,20 +114,19 @@ export default function MiCuentaPage() {
       });
   }, []);
 
-  useEffect(() => {
-    if (!info) return;
-    openWindow({
+  useLaunchModule(
+    () => ({
       id: "mi-cuenta",
       title: "Mi cuenta",
       kind: "form",
-      content: <MiCuentaForm info={info} />,
-    });
-  }, [info, openWindow]);
-
-  return (
-    <ModuleBackdrop
-      title="Mi cuenta"
-      hint={error || "Datos del suscriptor, plan y vencimientos."}
-    />
+      content: <MiCuentaForm info={info!} />,
+    }),
+    !!info,
   );
+
+  useEffect(() => {
+    if (error) router.replace("/app");
+  }, [error, router]);
+
+  return null;
 }

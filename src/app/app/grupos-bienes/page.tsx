@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -531,16 +531,11 @@ function GruposBienesWorkspace() {
 }
 
 export default function GruposBienesPage() {
-  const { openWindow } = useWindowManager();
-
-  useEffect(() => {
-    openWindow({
-      id: "grupos-bienes-list",
-      title: "Grupos de bienes de uso",
-      kind: "list",
-      content: <GruposBienesWorkspace />,
-    });
-  }, [openWindow]);
-
-  return <ModuleBackdrop title="Grupos de bienes de uso" />;
+  useLaunchModule(() => ({
+    id: "grupos-bienes-list",
+    title: "Grupos de bienes de uso",
+    kind: "list",
+    content: <GruposBienesWorkspace />,
+  }));
+  return null;
 }

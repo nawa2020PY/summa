@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ModuleBackdrop } from "@/components/summa/module-backdrop";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -545,23 +545,18 @@ function LibrosWorkspace() {
 }
 
 function LibrosIvaInner() {
-  const { openWindow } = useWindowManager();
-
-  useEffect(() => {
-    openWindow({
-      id: "libros-iva",
-      title: "Libros IVA",
-      kind: "report",
-      content: <LibrosWorkspace />,
-    });
-  }, [openWindow]);
-
-  return <ModuleBackdrop title="Libros IVA" />;
+  useLaunchModule(() => ({
+    id: "libros-iva",
+    title: "Libros IVA",
+    kind: "report",
+    content: <LibrosWorkspace />,
+  }));
+  return null;
 }
 
 export default function LibrosIvaPage() {
   return (
-    <Suspense fallback={<ModuleBackdrop title="Libros IVA" hint="Cargando…" />}>
+    <Suspense fallback={null}>
       <LibrosIvaInner />
     </Suspense>
   );
