@@ -9,7 +9,7 @@ export type FormTab = {
 };
 
 export function RecordFormShell({
-  badge,
+  badge: _badge,
   tabs,
   activeTab,
   onTabChange,
@@ -21,7 +21,8 @@ export function RecordFormShell({
   actions,
   children,
 }: {
-  badge: string;
+  /** @deprecated La cabecera de la ventana ya identifica el registro; no se muestra. */
+  badge?: string;
   tabs?: FormTab[];
   activeTab?: string;
   onTabChange?: (id: string) => void;
@@ -33,17 +34,15 @@ export function RecordFormShell({
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  void _badge;
   const tabList = tabs?.length ? tabs : [{ id: "datos", label: "Datos" }];
   const current = activeTab || tabList[0].id;
+  const showTabs = (tabs?.length ?? 0) > 0;
 
   return (
     <div className="flex h-full flex-col bg-[oklch(0.96_0.01_95)]">
       <div className="border-b border-black/8 bg-white px-4 py-3">
-        <div className="inline-flex rounded-lg bg-[oklch(0.55_0.1_230)] px-3 py-1 text-sm font-medium text-white">
-          {badge}
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onBack && (
             <Button
               type="button"
@@ -84,23 +83,25 @@ export function RecordFormShell({
           {actions}
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1">
-          {tabList.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onTabChange?.(tab.id)}
-              className={cn(
-                "rounded-t-md px-3 py-1.5 text-sm font-medium",
-                current === tab.id
-                  ? "bg-[oklch(0.55_0.1_230)] text-white"
-                  : "bg-[oklch(0.92_0.01_95)] text-black/55 hover:bg-[oklch(0.9_0.01_95)]",
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {showTabs && (
+          <div className="mt-3 flex flex-wrap gap-1">
+            {tabList.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onTabChange?.(tab.id)}
+                className={cn(
+                  "rounded-t-md px-3 py-1.5 text-sm font-medium",
+                  current === tab.id
+                    ? "bg-[oklch(0.55_0.1_230)] text-white"
+                    : "bg-[oklch(0.92_0.01_95)] text-black/55 hover:bg-[oklch(0.9_0.01_95)]",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
