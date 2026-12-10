@@ -200,11 +200,11 @@ export function AppShell({
 
         <aside
           className={cn(
-            "relative z-50 flex h-full shrink-0 flex-col border-r border-white/10 bg-black/25 backdrop-blur-xl transition-[width] duration-200",
+            "relative z-50 flex h-full shrink-0 flex-col border-r border-white/10 bg-[oklch(0.12_0.02_250)]/90 backdrop-blur-xl transition-[width] duration-200",
             collapsed ? "w-0 overflow-hidden border-0" : "w-64",
           )}
         >
-          <div className="border-b border-white/10 px-4 py-4">
+          <div className="border-b border-white/10 px-3.5 py-3.5">
             <Link href="/app" className="block" title="Inicio SUMMA">
               <Image
                 src="/brand/summa-logo.png"
@@ -216,18 +216,17 @@ export function AppShell({
               />
             </Link>
             {user.companyName && (
-              <p className="mt-3 truncate rounded-lg bg-teal-400/10 px-2.5 py-1.5 text-xs text-teal-100/90">
+              <p className="mt-3 truncate rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[11px] text-white/70">
                 {user.companyName}
               </p>
             )}
           </div>
 
-          <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3 text-sm">
+          <nav className="flex flex-1 flex-col gap-2 overflow-y-auto p-3 text-sm">
             <NavLink href="/app" label="Inicio" icon={LayoutDashboard} pathname={pathname} />
 
             {masterItems.length > 0 && (
-              <NavSection
-                id="maestros"
+              <NavCapsule
                 label="Maestros"
                 open={openGroups.maestros}
                 onToggle={() => setOpenGroups((g) => ({ ...g, maestros: !g.maestros }))}
@@ -235,12 +234,11 @@ export function AppShell({
                 {masterItems.map((item) => (
                   <NavLink key={item.href} {...item} pathname={pathname} nested />
                 ))}
-              </NavSection>
+              </NavCapsule>
             )}
 
             {movementItems.length > 0 && (
-              <NavSection
-                id="movimientos"
+              <NavCapsule
                 label="Movimientos"
                 open={openGroups.movimientos}
                 onToggle={() =>
@@ -251,15 +249,19 @@ export function AppShell({
                   "href" in item ? (
                     <NavLink key={item.href} {...item} pathname={pathname} nested />
                   ) : (
-                    <SubGroup key={item.label} label={item.label} pathname={pathname} items={item.children} />
+                    <SubGroup
+                      key={item.label}
+                      label={item.label}
+                      pathname={pathname}
+                      items={item.children}
+                    />
                   ),
                 )}
-              </NavSection>
+              </NavCapsule>
             )}
 
             {reportItems.length > 0 && (
-              <NavSection
-                id="informes"
+              <NavCapsule
                 label="Informes"
                 open={openGroups.informes}
                 onToggle={() => setOpenGroups((g) => ({ ...g, informes: !g.informes }))}
@@ -267,7 +269,7 @@ export function AppShell({
                 {reportItems.map((item) => (
                   <NavLink key={item.href} {...item} pathname={pathname} nested />
                 ))}
-              </NavSection>
+              </NavCapsule>
             )}
 
             {isSubscriber && (
@@ -353,29 +355,40 @@ export function AppShell({
   );
 }
 
-function NavSection({
+/** Grupo colapsable estilo cápsula (opción B). */
+function NavCapsule({
   label,
   open,
   onToggle,
   children,
 }: {
-  id: string;
   label: string;
   open: boolean;
   onToggle: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <div className="mt-2">
+    <div
+      className={cn(
+        "overflow-hidden rounded-xl border border-white/8 bg-white/[0.035]",
+        open && "bg-white/[0.05]",
+      )}
+    >
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-white/45 hover:text-white/70"
+        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-[12px] font-semibold text-white/55 transition hover:text-white/80"
       >
-        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        {label}
+        <span>{label}</span>
+        {open ? (
+          <ChevronDown className="size-3.5 shrink-0 opacity-70" />
+        ) : (
+          <ChevronRight className="size-3.5 shrink-0 opacity-70" />
+        )}
       </button>
-      {open && <div className="mt-0.5 space-y-0.5">{children}</div>}
+      {open && (
+        <div className="space-y-0.5 border-t border-white/8 px-1.5 pb-1.5 pt-1">{children}</div>
+      )}
     </div>
   );
 }
@@ -391,19 +404,22 @@ function SubGroup({
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className="ml-2">
+    <div className="mt-1 rounded-lg bg-black/20 px-1.5 py-1">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-xs text-white/50 hover:text-white/75"
+        className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/40 hover:text-white/65"
       >
+        <span>{label}</span>
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        {label}
       </button>
-      {open &&
-        items.map((item) => (
-          <NavLink key={item.href} {...item} pathname={pathname} nested deep />
-        ))}
+      {open && (
+        <div className="relative ml-2 space-y-0.5 border-l border-sky-400/35 pb-1 pl-2">
+          {items.map((item) => (
+            <NavLink key={item.href} {...item} pathname={pathname} nested deep />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -423,12 +439,21 @@ function NavLink({
     <Link
       href={href}
       className={cn(
-        "flex items-center gap-2 rounded-lg py-2 text-sm transition",
-        deep ? "px-3 pl-7" : nested ? "px-3" : "px-3",
-        active ? "bg-white/15 text-white" : "text-white/65 hover:bg-white/8 hover:text-white",
+        "relative flex items-center gap-2 rounded-lg text-sm transition",
+        deep ? "px-2 py-1.5 text-[12px]" : nested ? "px-2.5 py-2 text-[13px]" : "px-3 py-2.5",
+        !nested && !deep && active && "bg-sky-400/15 text-sky-50",
+        (nested || deep) &&
+          active &&
+          "bg-white/10 text-white before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-teal-300",
+        !active && "text-white/65 hover:bg-white/8 hover:text-white",
       )}
     >
-      {Icon ? <Icon className="size-4 opacity-80" /> : <Menu className="size-3.5 opacity-50" />}
+      {!deep &&
+        (Icon ? (
+          <Icon className={cn("size-4 shrink-0", nested ? "opacity-55" : "opacity-80")} />
+        ) : nested ? null : (
+          <Menu className="size-3.5 opacity-50" />
+        ))}
       {label}
     </Link>
   );
