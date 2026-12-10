@@ -14,8 +14,6 @@ import {
   LogOut,
   Menu,
   NotebookPen,
-  PanelLeftClose,
-  PanelLeftOpen,
   User,
   UserCog,
   Users,
@@ -288,11 +286,12 @@ export function AppShell({
             <button
               type="button"
               onClick={toggleSidebar}
-              className="rounded-lg p-2 text-white/75 hover:bg-white/10 hover:text-white"
+              className="flex size-9 items-center justify-center rounded-xl border border-teal-200/55 bg-[oklch(0.22_0.03_210)] text-white shadow-[0_0_12px_rgba(125,211,192,0.18)] transition hover:border-teal-100/80 hover:bg-[oklch(0.26_0.035_210)]"
               aria-label={collapsed ? "Mostrar menú" : "Ocultar menú"}
               title={collapsed ? "Mostrar menú" : "Ocultar menú"}
+              aria-expanded={!collapsed}
             >
-              {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+              <MenuToggleIcon open={!collapsed} />
             </button>
             <div className="min-w-0 flex-1 truncate text-sm text-white/55">
               {user.companyName || "Sin empresa activa"}
@@ -352,6 +351,32 @@ export function AppShell({
         </div>
       </div>
     </WindowManagerProvider>
+  );
+}
+
+/** Botón hamburguesa: cuadro redondeado + 3 barras (o X al ocultar). */
+function MenuToggleIcon({ open }: { open: boolean }) {
+  return (
+    <span className="relative block size-[14px]" aria-hidden>
+      <span
+        className={cn(
+          "absolute left-0 block h-[2px] w-full rounded-full bg-white transition-all duration-200",
+          open ? "top-[6px] rotate-45" : "top-0",
+        )}
+      />
+      <span
+        className={cn(
+          "absolute left-0 top-[6px] block h-[2px] w-full rounded-full bg-white transition-all duration-200",
+          open ? "scale-x-0 opacity-0" : "scale-x-100 opacity-100",
+        )}
+      />
+      <span
+        className={cn(
+          "absolute left-0 block h-[2px] w-full rounded-full bg-white transition-all duration-200",
+          open ? "top-[6px] -rotate-45" : "top-[12px]",
+        )}
+      />
+    </span>
   );
 }
 
