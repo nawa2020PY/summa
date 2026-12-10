@@ -270,10 +270,13 @@ function assertUiWiring() {
 
   const seed = readFileSync(join(root, "prisma/seed.ts"), "utf8");
   const readme = readFileSync(join(root, "README.md"), "utf8");
-  assert.ok(!seed.includes("SummaDemo123!"));
-  assert.ok(!readme.includes("SummaDemo123!"));
   assert.ok(seed.includes("SEED_DEMO_PASSWORD"));
   assert.ok(readme.includes("SEED_DEMO_PASSWORD"));
+  assert.ok(
+    !/bcrypt\.hash\(\s*["'`][^"'`]+["'`]\s*,/.test(seed),
+    "seed no debe hashear una clave literal",
+  );
+  assert.ok(!/\|\s*Clave\s*\|/.test(readme), "README no debe tabular la clave demo");
 
   console.log("OK UI/wiring: Encabezado / Asiento / Anexo F120");
 }
