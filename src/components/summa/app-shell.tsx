@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -203,11 +204,17 @@ export function AppShell({
             collapsed ? "w-0 overflow-hidden border-0" : "w-64",
           )}
         >
-          <div className="border-b border-white/10 px-5 py-5">
-            <div className="font-[family-name:var(--font-display)] text-2xl tracking-tight">
-              SUMMA
-            </div>
-            <p className="mt-1 text-xs text-white/50">Contabilidad Paraguay</p>
+          <div className="border-b border-white/10 px-4 py-4">
+            <Link href="/app" className="block" title="Inicio SUMMA">
+              <Image
+                src="/brand/summa-logo.png"
+                alt="SUMMA — Cloud Accounting & Tax"
+                width={640}
+                height={240}
+                priority
+                className="h-auto w-full"
+              />
+            </Link>
             {user.companyName && (
               <p className="mt-3 truncate rounded-lg bg-teal-400/10 px-2.5 py-1.5 text-xs text-teal-100/90">
                 {user.companyName}
