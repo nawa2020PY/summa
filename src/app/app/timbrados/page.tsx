@@ -19,6 +19,7 @@ import {
   STAMP_GENERATION_MEDIA,
   documentTypeDisplay,
   documentTypesForMedia,
+  isElectronicMedium,
   mediaLabel,
   type StampGenerationMedium,
 } from "@/lib/stamps";
@@ -33,7 +34,9 @@ type StampRow = {
   establishmentNumber: string;
   expeditionPointCode: string;
   validFrom: string;
+  validTo: string | null;
   initialNumber: number;
+  finalNumber: number | null;
   authorizationDate: string | null;
   authorizationNumber: string | null;
   controlsCorrelativity: boolean;
@@ -146,8 +149,12 @@ function StampEditor({
       "001",
   );
   const [validFrom, setValidFrom] = useState(initial?.validFrom || "");
+  const [validTo, setValidTo] = useState(initial?.validTo || "");
   const [initialNumber, setInitialNumber] = useState(
     String(initial?.initialNumber ?? 1),
+  );
+  const [finalNumber, setFinalNumber] = useState(
+    initial?.finalNumber != null ? String(initial.finalNumber) : "",
   );
   const [authorizationDate, setAuthorizationDate] = useState(
     initial?.authorizationDate || "",
@@ -168,6 +175,7 @@ function StampEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const electronic = isElectronicMedium(medium);
   const docTypes = documentTypesForMedia(medium);
   const selectedEst =
     activeEsts.find((e) => e.number === establishmentNumber) || null;
@@ -178,6 +186,10 @@ function StampEditor({
   useEffect(() => {
     if (!docTypes.some((d) => d.code === documentTypeCode)) {
       setDocumentTypeCode(docTypes[0]?.code || "");
+    }
+    if (isElectronicMedium(medium)) {
+      setValidTo("");
+      setFinalNumber("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [medium]);
@@ -198,6 +210,11 @@ function StampEditor({
       setError("El N.º inicial debe ser un entero mayor o igual a 1.");
       return;
     }
+    const finalNum = electronic
+      ? null
+      : finalNumber.trim() === ""
+        ? null
+        : Number(finalNumber);
 
     const payload = {
       companyId,
@@ -207,7 +224,9 @@ function StampEditor({
       establishmentNumber,
       expeditionPointCode,
       validFrom: validFrom || null,
+      validTo: electronic ? null : validTo || null,
       initialNumber: initNum,
+      finalNumber: finalNum,
       authorizationDate: authorizationDate || null,
       authorizationNumber: authorizationNumber.trim() || null,
       controlsCorrelativity,
@@ -230,7 +249,9 @@ function StampEditor({
                 establishmentNumber: payload.establishmentNumber,
                 expeditionPointCode: payload.expeditionPointCode,
                 validFrom: payload.validFrom,
+                validTo: payload.validTo,
                 initialNumber: payload.initialNumber,
+                finalNumber: payload.finalNumber,
                 authorizationDate: payload.authorizationDate,
                 authorizationNumber: payload.authorizationNumber,
                 controlsCorrelativity: payload.controlsCorrelativity,
@@ -372,6 +393,17 @@ function StampEditor({
                 onChange={(e) => setValidFrom(e.target.value)}
               />
             </div>
+            {!electronic && (
+              <div>
+                <Label>Vencimiento</Label>
+                <Input
+                  className="mt-1 w-36"
+                  type="date"
+                  value={validTo}
+                  onChange={(e) => setValidTo(e.target.value)}
+                />
+              </div>
+            )}
           </div>
         </Fieldset>
 
@@ -386,6 +418,17 @@ function StampEditor({
                 onChange={(e) => setInitialNumber(e.target.value)}
               />
             </div>
+            {!electronic && (
+              <div>
+                <Label>N.º final</Label>
+                <Input
+                  className="mt-1 w-28 font-mono text-[12px]"
+                  inputMode="numeric"
+                  value={finalNumber}
+                  onChange={(e) => setFinalNumber(e.target.value)}
+                />
+              </div>
+            )}
             <div>
               <Label>Fecha de autorización</Label>
               <Input
@@ -562,9 +605,9 @@ function TimbradosWorkspace() {
       toolbar={<RecordsSearch placeholder="Buscar timbrados…" onSearch={setFilter} />}
     >
       <RecordsHint>
-        Maestro de timbrados DNIT. El tipo de documento se filtra por medio de generación
-        (Autoimpreso, Preimpreso, Virtual, Electrónico). En Electrónico se guarda también el
-        iTiDE SIFEN cuando aplica.
+        Maestro de timbrados DNIT. El tipo de documento se filtra por medio. Electrónico no
+        tiene vencimiento ni N.º final; los demás medios sí. En Electrónico se guarda también
+        el iTiDE SIFEN cuando aplica.
       </RecordsHint>
       <RecordsTable
         columns={columns}

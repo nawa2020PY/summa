@@ -7,6 +7,7 @@ import { guardMutation } from "@/lib/security";
 import {
   STAMP_GENERATION_MEDIA,
   findDocumentType,
+  isElectronicMedium,
   parseDateOnly,
   validateStampInput,
 } from "@/lib/stamps";
@@ -28,7 +29,9 @@ function serializeStamp(row: {
   establishmentNumber: string;
   expeditionPointCode: string;
   validFrom: Date;
+  validTo: Date | null;
   initialNumber: number;
+  finalNumber: number | null;
   authorizationDate: Date | null;
   authorizationNumber: string | null;
   controlsCorrelativity: boolean;
@@ -41,6 +44,7 @@ function serializeStamp(row: {
   return {
     ...row,
     validFrom: row.validFrom.toISOString().slice(0, 10),
+    validTo: row.validTo ? row.validTo.toISOString().slice(0, 10) : null,
     authorizationDate: row.authorizationDate
       ? row.authorizationDate.toISOString().slice(0, 10)
       : null,
@@ -60,7 +64,9 @@ const createSchema = z.object({
   establishmentNumber: z.string().min(1),
   expeditionPointCode: z.string().min(1),
   validFrom: z.string().min(1),
+  validTo: z.string().nullable().optional(),
   initialNumber: z.number().int().positive(),
+  finalNumber: z.number().int().positive().nullable().optional(),
   authorizationDate: z.string().nullable().optional(),
   authorizationNumber: z.string().nullable().optional(),
   controlsCorrelativity: z.boolean().optional(),
@@ -100,6 +106,7 @@ export async function POST(request: NextRequest) {
   const body = createSchema.safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
 
+  const electronic = isElectronicMedium(body.data.generationMedium);
   const input = {
     number: body.data.number.trim(),
     generationMedium: body.data.generationMedium,
@@ -107,7 +114,9 @@ export async function POST(request: NextRequest) {
     establishmentNumber: body.data.establishmentNumber.trim().padStart(3, "0").slice(-3),
     expeditionPointCode: body.data.expeditionPointCode.trim().padStart(3, "0").slice(-3),
     validFrom: body.data.validFrom,
+    validTo: body.data.validTo || null,
     initialNumber: body.data.initialNumber,
+    finalNumber: body.data.finalNumber ?? null,
     authorizationDate: body.data.authorizationDate || null,
     authorizationNumber: body.data.authorizationNumber?.trim() || null,
     controlsCorrelativity: body.data.controlsCorrelativity ?? true,
@@ -119,6 +128,12 @@ export async function POST(request: NextRequest) {
   const validationError = validateStampInput(input);
   if (validationError) {
     return NextResponse.json({ error: validationError }, { status: 400 });
+  }
+
+  // Electrónico: forzar null aunque el cliente omita los campos.
+  if (electronic) {
+    input.validTo = null;
+    input.finalNumber = null;
   }
 
   const doc = findDocumentType(input.generationMedium, input.documentTypeCode)!;
@@ -158,7 +173,9 @@ export async function POST(request: NextRequest) {
       establishmentNumber: input.establishmentNumber,
       expeditionPointCode: input.expeditionPointCode,
       validFrom: parseDateOnly(input.validFrom)!,
+      validTo: parseDateOnly(input.validTo),
       initialNumber: input.initialNumber,
+      finalNumber: input.finalNumber,
       authorizationDate: parseDateOnly(input.authorizationDate),
       authorizationNumber: input.authorizationNumber,
       controlsCorrelativity: input.controlsCorrelativity,

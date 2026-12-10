@@ -3,6 +3,7 @@ import { parseDateOnly } from "@/lib/asset-groups";
 /**
  * Catálogo DNIT: Medio de generación → tipo_documento (consulta de timbrados).
  * Para Electrónico (7) también se guarda iTiDE SIFEN cuando existe.
+ * Electrónico no usa fecha de vencimiento ni número final.
  */
 export const STAMP_GENERATION_MEDIA = [
   { code: "1", label: "Autoimpreso" },
@@ -12,6 +13,13 @@ export const STAMP_GENERATION_MEDIA = [
 ] as const;
 
 export type StampGenerationMedium = (typeof STAMP_GENERATION_MEDIA)[number]["code"];
+
+/** Medio electrónico DNIT: sin vencimiento ni número final. */
+export const ELECTRONIC_MEDIUM = "7";
+
+export function isElectronicMedium(media: string | null | undefined): boolean {
+  return media === ELECTRONIC_MEDIUM;
+}
 
 export type StampDocumentType = {
   media: StampGenerationMedium;
@@ -126,7 +134,9 @@ export type StampInput = {
   establishmentNumber: string;
   expeditionPointCode: string;
   validFrom: string;
+  validTo?: string | null;
   initialNumber: number;
+  finalNumber?: number | null;
   authorizationDate?: string | null;
   authorizationNumber?: string | null;
   controlsCorrelativity: boolean;
@@ -166,6 +176,35 @@ export function validateStampInput(data: StampInput): string | null {
   if (data.authorizationDate && !parseDateOnly(data.authorizationDate)) {
     return "La fecha de autorización no es válida.";
   }
+
+  if (isElectronicMedium(data.generationMedium)) {
+    if (data.validTo) {
+      return "El medio Electrónico no admite fecha de vencimiento.";
+    }
+    if (data.finalNumber != null) {
+      return "El medio Electrónico no admite número final.";
+    }
+  } else {
+    if (!data.validTo || !parseDateOnly(data.validTo)) {
+      return "Indicá la fecha de vencimiento (AAAA-MM-DD).";
+    }
+    const from = parseDateOnly(data.validFrom)!;
+    const to = parseDateOnly(data.validTo)!;
+    if (to.getTime() < from.getTime()) {
+      return "La fecha de vencimiento no puede ser anterior al inicio de vigencia.";
+    }
+    if (
+      data.finalNumber == null ||
+      !Number.isInteger(data.finalNumber) ||
+      data.finalNumber < 1
+    ) {
+      return "Indicá el N.º final (entero mayor o igual a 1).";
+    }
+    if (data.finalNumber < data.initialNumber) {
+      return "El N.º final no puede ser menor que el N.º inicial.";
+    }
+  }
+
   return null;
 }
 

@@ -320,7 +320,11 @@ model Stamp {
   establishmentNumber   String
   expeditionPointCode   String
   validFrom             DateTime  @db.Date
+  /** Solo medios no electrónicos; Electrónico (7) no tiene vencimiento. */
+  validTo               DateTime? @db.Date
   initialNumber         Int       @default(1)
+  /** Solo medios no electrónicos; Electrónico (7) no tiene número final. */
+  finalNumber           Int?
   authorizationDate     DateTime? @db.Date
   authorizationNumber   String?
   controlsCorrelativity Boolean   @default(true)

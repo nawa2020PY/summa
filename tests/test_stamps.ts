@@ -11,6 +11,7 @@ import {
   STAMP_GENERATION_MEDIA,
   documentTypesForMedia,
   findDocumentType,
+  isElectronicMedium,
   mediaLabel,
   validateStampInput,
   validateStampNumber,
@@ -93,7 +94,10 @@ function assertCatalog() {
   assert.equal(validateStampNumber("19253888"), null);
   assert.match(String(validateStampNumber("123")), /8 dígitos/);
 
-  const ok = validateStampInput({
+  assert.equal(isElectronicMedium("7"), true);
+  assert.equal(isElectronicMedium("3"), false);
+
+  const okElectronic = validateStampInput({
     number: "19253888",
     generationMedium: "7",
     documentTypeCode: "60",
@@ -105,7 +109,78 @@ function assertCatalog() {
     forInvoicing: true,
     decommissioned: false,
   });
-  assert.equal(ok, null);
+  assert.equal(okElectronic, null);
+
+  assert.match(
+    String(
+      validateStampInput({
+        number: "19253888",
+        generationMedium: "7",
+        documentTypeCode: "60",
+        establishmentNumber: "001",
+        expeditionPointCode: "001",
+        validFrom: "2026-11-11",
+        validTo: "2027-11-11",
+        initialNumber: 1,
+        controlsCorrelativity: true,
+        forInvoicing: true,
+        decommissioned: false,
+      }),
+    ),
+    /no admite fecha de vencimiento/i,
+  );
+  assert.match(
+    String(
+      validateStampInput({
+        number: "19253888",
+        generationMedium: "7",
+        documentTypeCode: "60",
+        establishmentNumber: "001",
+        expeditionPointCode: "001",
+        validFrom: "2026-11-11",
+        initialNumber: 1,
+        finalNumber: 999,
+        controlsCorrelativity: true,
+        forInvoicing: true,
+        decommissioned: false,
+      }),
+    ),
+    /no admite número final/i,
+  );
+
+  const okPre = validateStampInput({
+    number: "19253888",
+    generationMedium: "3",
+    documentTypeCode: "1",
+    establishmentNumber: "001",
+    expeditionPointCode: "001",
+    validFrom: "2026-11-11",
+    validTo: "2027-11-11",
+    initialNumber: 1,
+    finalNumber: 1000,
+    controlsCorrelativity: true,
+    forInvoicing: true,
+    decommissioned: false,
+  });
+  assert.equal(okPre, null);
+
+  assert.match(
+    String(
+      validateStampInput({
+        number: "19253888",
+        generationMedium: "3",
+        documentTypeCode: "1",
+        establishmentNumber: "001",
+        expeditionPointCode: "001",
+        validFrom: "2026-11-11",
+        initialNumber: 1,
+        controlsCorrelativity: true,
+        forInvoicing: true,
+        decommissioned: false,
+      }),
+    ),
+    /vencimiento/i,
+  );
 
   const badMediaDoc = validateStampInput({
     number: "19253888",
@@ -114,7 +189,9 @@ function assertCatalog() {
     establishmentNumber: "001",
     expeditionPointCode: "001",
     validFrom: "2026-11-11",
+    validTo: "2027-11-11",
     initialNumber: 1,
+    finalNumber: 100,
     controlsCorrelativity: true,
     forInvoicing: true,
     decommissioned: false,
@@ -122,7 +199,7 @@ function assertCatalog() {
   assert.match(String(badMediaDoc), /no corresponde/);
 
   assert.ok(STAMP_DOCUMENT_TYPES.length >= 20);
-  console.log("OK catálogo: medios DNIT y tipos por medio (incl. iTiDE)");
+  console.log("OK catálogo: medios DNIT, iTiDE y reglas Electrónico sin vencimiento/N.º final");
 }
 
 function assertUiWiring() {
@@ -133,6 +210,9 @@ function assertUiWiring() {
   assert.ok(page.includes("Numeración y autorización"));
   assert.ok(page.includes("Dar de baja"));
   assert.ok(page.includes("Medio de generación"));
+  assert.ok(page.includes("isElectronicMedium") || page.includes("!electronic"));
+  assert.ok(page.includes("Vencimiento"));
+  assert.ok(page.includes("N.º final"));
 
   const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
   assert.ok(shell.includes("/app/timbrados"));
@@ -198,7 +278,49 @@ async function assertHttp() {
   assert.equal(created.data.stamp.expeditionPointCode, "001");
   assert.equal(created.data.stamp.sifenCode, "1");
   assert.equal(created.data.stamp.documentTypeLabel, "Factura electrónica");
+  assert.equal(created.data.stamp.validTo, null);
+  assert.equal(created.data.stamp.finalNumber, null);
   const id = created.data.stamp.id as string;
+
+  const electronicWithExpiry = await jsonFetch("/api/stamps", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      number: "87654329",
+      generationMedium: "7",
+      documentTypeCode: "60",
+      establishmentNumber: "001",
+      expeditionPointCode: "002",
+      validFrom: "2026-11-11",
+      validTo: "2027-11-11",
+      initialNumber: 1,
+      finalNumber: 999,
+    },
+  });
+  assert.equal(electronicWithExpiry.res.status, 400);
+  assert.match(String(electronicWithExpiry.data.error), /vencimiento|número final/i);
+
+  const preimpreso = await jsonFetch("/api/stamps", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      number: "87654330",
+      generationMedium: "3",
+      documentTypeCode: "1",
+      establishmentNumber: "001",
+      expeditionPointCode: "001",
+      validFrom: "2026-01-01",
+      validTo: "2026-12-31",
+      initialNumber: 1,
+      finalNumber: 500,
+    },
+  });
+  assert.equal(preimpreso.res.status, 200, JSON.stringify(preimpreso.data));
+  assert.equal(preimpreso.data.stamp.validTo, "2026-12-31");
+  assert.equal(preimpreso.data.stamp.finalNumber, 500);
+  await prisma.stamp.delete({ where: { id: preimpreso.data.stamp.id } });
 
   const wrongDoc = await jsonFetch("/api/stamps", {
     method: "POST",

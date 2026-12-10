@@ -7,6 +7,7 @@ import { guardMutation } from "@/lib/security";
 import {
   STAMP_GENERATION_MEDIA,
   findDocumentType,
+  isElectronicMedium,
   parseDateOnly,
   validateStampInput,
 } from "@/lib/stamps";
@@ -21,6 +22,7 @@ function serializeStamp(row: NonNullable<Awaited<ReturnType<typeof loadOwned>>>)
   return {
     ...row,
     validFrom: row.validFrom.toISOString().slice(0, 10),
+    validTo: row.validTo ? row.validTo.toISOString().slice(0, 10) : null,
     authorizationDate: row.authorizationDate
       ? row.authorizationDate.toISOString().slice(0, 10)
       : null,
@@ -39,7 +41,9 @@ const updateSchema = z.object({
   establishmentNumber: z.string().min(1).optional(),
   expeditionPointCode: z.string().min(1).optional(),
   validFrom: z.string().min(1).optional(),
+  validTo: z.string().nullable().optional(),
   initialNumber: z.number().int().positive().optional(),
+  finalNumber: z.number().int().positive().nullable().optional(),
   authorizationDate: z.string().nullable().optional(),
   authorizationNumber: z.string().nullable().optional(),
   controlsCorrelativity: z.boolean().optional(),
@@ -86,6 +90,7 @@ export async function PATCH(
   const documentTypeCode = (
     body.data.documentTypeCode ?? existing.documentTypeCode
   ).trim();
+  const electronic = isElectronicMedium(generationMedium);
 
   const input = {
     number: (body.data.number ?? existing.number).trim(),
@@ -105,7 +110,19 @@ export async function PATCH(
       .slice(-3),
     validFrom:
       body.data.validFrom ?? existing.validFrom.toISOString().slice(0, 10),
+    validTo: electronic
+      ? null
+      : body.data.validTo !== undefined
+        ? body.data.validTo
+        : existing.validTo
+          ? existing.validTo.toISOString().slice(0, 10)
+          : null,
     initialNumber: body.data.initialNumber ?? existing.initialNumber,
+    finalNumber: electronic
+      ? null
+      : body.data.finalNumber !== undefined
+        ? body.data.finalNumber
+        : existing.finalNumber,
     authorizationDate:
       body.data.authorizationDate !== undefined
         ? body.data.authorizationDate
@@ -174,7 +191,9 @@ export async function PATCH(
       establishmentNumber: input.establishmentNumber,
       expeditionPointCode: input.expeditionPointCode,
       validFrom: parseDateOnly(input.validFrom)!,
+      validTo: parseDateOnly(input.validTo),
       initialNumber: input.initialNumber,
+      finalNumber: input.finalNumber,
       authorizationDate: parseDateOnly(input.authorizationDate),
       authorizationNumber: input.authorizationNumber,
       controlsCorrelativity: input.controlsCorrelativity,
