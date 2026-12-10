@@ -8,8 +8,12 @@ assert.ok(config.includes("devIndicators: false"), "devIndicators desactivado");
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 assert.ok(
-  String(pkg.scripts.dev).includes("NEXT_PRIVATE_DISABLE_DEV_OVERLAY_UX=1"),
-  "dev desactiva overlay UX de Next (Insights)",
+  String(pkg.scripts.dev).startsWith("next dev"),
+  "dev sin prefijo Unix de env (compatible Windows)",
+);
+assert.ok(
+  !String(pkg.scripts.dev).includes("NEXT_PRIVATE_DISABLE_DEV_OVERLAY_UX="),
+  "overlay se configura por .env, no en el script",
 );
 
 const css = readFileSync(join(root, "src/app/globals.css"), "utf8");
