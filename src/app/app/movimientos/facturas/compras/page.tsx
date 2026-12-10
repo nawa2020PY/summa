@@ -17,6 +17,7 @@ import {
   RecordFormShell,
 } from "@/components/summa/record-form";
 import { RecordFinderModal } from "@/components/summa/record-finder-modal";
+import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -802,16 +803,10 @@ function PurchaseEditor({
                 </div>
                 <div>
                   <Label>Factura</Label>
-                  <Input
-                    className="mt-1 w-44 font-mono text-[12px]"
+                  <InvoiceNumberInput
                     disabled={readOnly}
                     value={number}
-                    onChange={(e) => setNumber(e.target.value)}
-                    onBlur={() => {
-                      const n = normalizeInvoiceNumber(number);
-                      if (n) setNumber(n);
-                    }}
-                    placeholder="___-___-_______"
+                    onChange={setNumber}
                   />
                 </div>
                 <div>

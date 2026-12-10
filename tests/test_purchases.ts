@@ -8,8 +8,10 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import {
   ANNUL_ONLY_APPROVED_MSG,
+  INVOICE_NUMBER_MASK,
   buildPurchaseJournalLines,
   calcVatFromBase,
+  formatInvoiceNumberTyping,
   normalizeInvoiceNumber,
   purchaseTotal,
   validateCdc,
@@ -83,9 +85,14 @@ async function jsonFetch(
 }
 
 function assertUnit() {
+  assert.equal(INVOICE_NUMBER_MASK, "___-___-_______");
   assert.equal(normalizeInvoiceNumber("1-1-123"), "001-001-0000123");
+  assert.equal(normalizeInvoiceNumber("1-1-56"), "001-001-0000056");
   assert.equal(normalizeInvoiceNumber("001-001-0000123"), "001-001-0000123");
   assert.equal(normalizeInvoiceNumber("abc"), null);
+  assert.equal(normalizeInvoiceNumber(""), null);
+  assert.equal(formatInvoiceNumberTyping("1-1-56"), "1-1-56");
+  assert.equal(formatInvoiceNumberTyping("0010010000056"), "001-001-0000056");
   assert.equal(validateTimbrado("12345678"), null);
   assert.match(String(validateTimbrado("123")), /8 dígitos/);
   assert.equal(validateCdc(CDC44), null);
@@ -174,6 +181,14 @@ function assertUiWiring() {
   assert.ok(page.includes("Anular"));
   assert.ok(page.includes("/api/purchases"));
   assert.ok(page.includes("Proveedor"));
+  assert.ok(page.includes("InvoiceNumberInput"));
+
+  const maskInput = readFileSync(
+    join(root, "src/components/summa/invoice-number-input.tsx"),
+    "utf8",
+  );
+  assert.ok(maskInput.includes("INVOICE_NUMBER_MASK"));
+  assert.ok(maskInput.includes("normalizeInvoiceNumber"));
 
   const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
   assert.ok(shell.includes("/app/movimientos/facturas/compras"));

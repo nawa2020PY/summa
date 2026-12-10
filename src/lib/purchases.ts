@@ -50,12 +50,54 @@ export function requiresCdc(stampType: string | null | undefined): boolean {
   return stampType === "ELECTRONICO";
 }
 
-/** Normaliza número de factura proveedor: EEE-PPP-NNNNNNN. */
+/** Máscara visible del número de factura proveedor. */
+export const INVOICE_NUMBER_MASK = "___-___-_______";
+
+/**
+ * Normaliza número de factura proveedor a EEE-PPP-NNNNNNN con ceros a la izquierda.
+ * Ej.: «1-1-56» → «001-001-0000056».
+ */
 export function normalizeInvoiceNumber(raw: string): string | null {
-  const value = raw.trim();
-  if (!/^\d{1,3}-\d{1,3}-\d{1,7}$/.test(value)) return null;
-  const [est, point, seq] = value.split("-");
+  const value = raw.trim().replace(/[_\s]/g, "");
+  if (!value) return null;
+  const parts = value.split("-").map((p) => p.replace(/\D/g, ""));
+  if (parts.length !== 3) return null;
+  const [est, point, seq] = parts;
+  if (!est || !point || !seq) return null;
+  if (est.length > 3 || point.length > 3 || seq.length > 7) return null;
+  if (!/^\d+$/.test(est) || !/^\d+$/.test(point) || !/^\d+$/.test(seq)) {
+    return null;
+  }
   return `${est.padStart(3, "0")}-${point.padStart(3, "0")}-${seq.padStart(7, "0")}`;
+}
+
+/**
+ * Filtra tipeo del número de factura: solo dígitos y hasta 2 guiones,
+ * respetando segmentos 3-3-7 (sin rellenar ceros mientras se escribe).
+ */
+export function formatInvoiceNumberTyping(raw: string): string {
+  let out = "";
+  let seg = 0;
+  let lenInSeg = 0;
+  const max = [3, 3, 7];
+  for (const ch of raw) {
+    if (ch === "-" && seg < 2 && lenInSeg > 0) {
+      out += "-";
+      seg += 1;
+      lenInSeg = 0;
+      continue;
+    }
+    if (!/\d/.test(ch)) continue;
+    if (lenInSeg >= max[seg]) {
+      if (seg >= 2) continue;
+      out += "-";
+      seg += 1;
+      lenInSeg = 0;
+    }
+    out += ch;
+    lenInSeg += 1;
+  }
+  return out;
 }
 
 export function validateTimbrado(raw: string): string | null {
