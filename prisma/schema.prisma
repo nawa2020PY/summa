@@ -75,6 +75,12 @@ enum CompanyPresetMode {
   SALE_CREDIT
 }
 
+/** Desde qué período fiscal se computa depreciación/revalúo del bien. */
+enum FixedAssetComputeFrom {
+  CURRENT_FISCAL_PERIOD
+  NEXT_FISCAL_PERIOD
+}
+
 /** Rol de línea en la plantilla (IVA fijo / gravadas / contrapartida). */
 enum PartyPresetRole {
   IVA_10
@@ -184,6 +190,7 @@ model Company {
   exchangeRates  ExchangeRatePeriod[]
   assetGroups    AssetGroup[]
   revaluationCoefficients RevaluationCoefficient[]
+  fixedAssets    FixedAsset[]
 }
 
 /** Maestro: coeficiente de revalúo anual (diciembre / junio). */
@@ -214,10 +221,42 @@ model AssetGroup {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   fiscalRules AssetGroupFiscalRule[]
+  fixedAssets FixedAsset[]
 
   @@unique([companyId, code])
   @@index([companyId, active])
   @@index([accountId])
+}
+
+/** Maestro: bienes de uso (activo fijo). */
+model FixedAsset {
+  id                      String                 @id @default(cuid())
+  companyId               String
+  company                 Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  groupId                 String
+  group                   AssetGroup             @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  code                    String
+  description             String
+  partyId                 String?
+  party                   Party?                 @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  invoiceNumber           String?
+  invoiceDate             DateTime?              @db.Date
+  stampNumber             String?
+  stampExpiry             DateTime?              @db.Date
+  quantity                Int                    @default(1)
+  fiscalCostWithoutVat    Decimal                @db.Decimal(18, 2)
+  accountingUsefulLifeYears Int
+  accountingCostWithoutVat Decimal               @db.Decimal(18, 2)
+  computeFrom             FixedAssetComputeFrom  @default(CURRENT_FISCAL_PERIOD)
+  decommissioned          Boolean                @default(false)
+  decommissionedAt        DateTime?              @db.Date
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+
+  @@unique([companyId, code])
+  @@index([companyId, decommissioned])
+  @@index([groupId])
+  @@index([partyId])
 }
 
 /** Regla fiscal por actividad del grupo (vida útil, residual, norma, vigencia). */
@@ -343,6 +382,7 @@ model Party {
   journalHeaders JournalEntry[] @relation("JournalHeaderParty")
   journalLines   JournalLine[]  @relation("JournalLineParty")
   presetLines    PartyPresetLine[]
+  fixedAssets    FixedAsset[]
 
   @@index([companyId, document])
 }

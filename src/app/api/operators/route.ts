@@ -11,6 +11,7 @@ const PERMISSION_KEYS = [
   "cotizaciones",
   "grupos_bienes",
   "coeficientes_revaluo",
+  "bienes_uso",
   "asientos",
   "libros_iva",
 ] as const;
@@ -49,6 +50,7 @@ const schema = z.object({
       cotizaciones: z.boolean().optional(),
       grupos_bienes: z.boolean().optional(),
       coeficientes_revaluo: z.boolean().optional(),
+      bienes_uso: z.boolean().optional(),
       asientos: z.boolean().optional(),
       libros_iva: z.boolean().optional(),
     })

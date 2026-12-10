@@ -197,6 +197,17 @@ export async function DELETE(
   const existing = await loadOwned(id, user.subscriptionId);
   if (!existing) return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 });
 
+  const inUse = await prisma.fixedAsset.count({ where: { groupId: id } });
+  if (inUse > 0) {
+    return NextResponse.json(
+      {
+        error:
+          "No se puede eliminar el grupo: tiene bienes de uso asociados. Dales de baja o cambialos de grupo primero.",
+      },
+      { status: 409 },
+    );
+  }
+
   await prisma.assetGroup.delete({ where: { id } });
   return NextResponse.json({ ok: true });
 }

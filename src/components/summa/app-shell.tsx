@@ -20,6 +20,7 @@ import {
   CircleDollarSign,
   Boxes,
   Percent,
+  Warehouse,
 } from "lucide-react";
 import {
   HIDE_SYSTEM_MENU_EVENT,
@@ -63,6 +64,12 @@ const masters: NavLeaf[] = [
     label: "Coeficiente de revalúo",
     icon: Percent,
     permission: "coeficientes_revaluo",
+  },
+  {
+    href: "/app/bienes-uso",
+    label: "Bienes de uso",
+    icon: Warehouse,
+    permission: "bienes_uso",
   },
 ];
 
