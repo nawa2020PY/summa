@@ -281,13 +281,13 @@ function GroupEditor({
               habilitar; «Vigente hasta» vacío deja la regla sin fin.
             </p>
 
-            <div className="mt-3 space-y-3">
+            <div className="mt-3 space-y-2">
               {rules.map((rule) => (
                 <div
                   key={rule.activity}
-                  className="rounded-lg border border-black/8 bg-[oklch(0.98_0.005_210)] p-2.5"
+                  className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-lg border border-black/8 bg-[oklch(0.98_0.005_210)] px-2.5 py-2"
                 >
-                  <label className="flex items-center gap-2 text-sm font-semibold text-[oklch(0.2_0.02_250)]">
+                  <label className="mb-1 flex min-w-[11rem] items-center gap-2 text-[12px] font-semibold text-[oklch(0.2_0.02_250)]">
                     <input
                       type="checkbox"
                       checked={rule.enabled}
@@ -297,82 +297,79 @@ function GroupEditor({
                     />
                     {rule.activity}
                   </label>
-
-                  <div className="mt-2 flex flex-wrap items-end gap-3">
-                    <div>
-                      <Label>Vida útil (años)</Label>
-                      <Input
-                        className="mt-1 w-28"
-                        type="number"
-                        min={0}
-                        disabled={!rule.enabled}
-                        value={rule.usefulLifeYears ?? ""}
-                        onChange={(e) =>
-                          patchRule(rule.activity, {
-                            usefulLifeYears:
-                              e.target.value === "" ? null : Number(e.target.value),
-                          })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label>Valor residual fiscal (%)</Label>
-                      <Input
-                        className="mt-1 w-36"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.01"
-                        disabled={!rule.enabled}
-                        value={rule.residualPercent ?? ""}
-                        onChange={(e) =>
-                          patchRule(rule.activity, {
-                            residualPercent:
-                              e.target.value === "" ? null : Number(e.target.value),
-                          })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label>Norma</Label>
-                      <Input
-                        className="mt-1 w-56"
-                        disabled={!rule.enabled}
-                        placeholder="Decreto / resolución / art."
-                        value={rule.norma || ""}
-                        onChange={(e) =>
-                          patchRule(rule.activity, { norma: e.target.value || null })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label>Vigente desde</Label>
-                      <Input
-                        className="mt-1 w-40"
-                        type="date"
-                        disabled={!rule.enabled}
-                        value={rule.validFrom || ""}
-                        onChange={(e) =>
-                          patchRule(rule.activity, {
-                            validFrom: e.target.value || null,
-                          })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label>Vigente hasta</Label>
-                      <Input
-                        className="mt-1 w-40"
-                        type="date"
-                        disabled={!rule.enabled}
-                        value={rule.validTo || ""}
-                        onChange={(e) =>
-                          patchRule(rule.activity, {
-                            validTo: e.target.value || null,
-                          })
-                        }
-                      />
-                    </div>
+                  <div>
+                    <Label className="text-[11px]">Vida útil (años)</Label>
+                    <Input
+                      className="mt-0.5 h-8 w-20"
+                      type="number"
+                      min={0}
+                      disabled={!rule.enabled}
+                      value={rule.usefulLifeYears ?? ""}
+                      onChange={(e) =>
+                        patchRule(rule.activity, {
+                          usefulLifeYears:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">Valor residual fiscal (%)</Label>
+                    <Input
+                      className="mt-0.5 h-8 w-24"
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      disabled={!rule.enabled}
+                      value={rule.residualPercent ?? ""}
+                      onChange={(e) =>
+                        patchRule(rule.activity, {
+                          residualPercent:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">Norma</Label>
+                    <Input
+                      className="mt-0.5 h-8 w-44"
+                      disabled={!rule.enabled}
+                      placeholder="Decreto / resolución / art."
+                      value={rule.norma || ""}
+                      onChange={(e) =>
+                        patchRule(rule.activity, { norma: e.target.value || null })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">Vigente desde</Label>
+                    <Input
+                      className="mt-0.5 h-8 w-36"
+                      type="date"
+                      disabled={!rule.enabled}
+                      value={rule.validFrom || ""}
+                      onChange={(e) =>
+                        patchRule(rule.activity, {
+                          validFrom: e.target.value || null,
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px]">Vigente hasta</Label>
+                    <Input
+                      className="mt-0.5 h-8 w-36"
+                      type="date"
+                      disabled={!rule.enabled}
+                      value={rule.validTo || ""}
+                      onChange={(e) =>
+                        patchRule(rule.activity, {
+                          validTo: e.target.value || null,
+                        })
+                      }
+                    />
                   </div>
                 </div>
               ))}
