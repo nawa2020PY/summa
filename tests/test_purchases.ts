@@ -182,7 +182,14 @@ function assertUiWiring() {
   assert.ok(page.includes("/api/purchases"));
   assert.ok(page.includes("Proveedor"));
   assert.ok(page.includes("InvoiceNumberInput"));
+  assert.ok(page.includes("MoneyInput"));
   assert.ok(page.includes("LookupButton"));
+  // Redondeo junto a Valor Total (misma fila en columna derecha)
+  const valorIdx = page.indexOf("Valor Total");
+  const redondeoIdx = page.indexOf(">Redondeo<") >= 0
+    ? page.indexOf(">Redondeo<")
+    : page.indexOf("Redondeo");
+  assert.ok(valorIdx > 0 && redondeoIdx > valorIdx, "Redondeo debajo/al lado de Valor Total");
   assert.ok(page.includes("onPartyDocChange") || page.includes("partyDoc"));
   assert.ok(page.includes('title="Buscar proveedor"'));
   assert.ok(!page.includes("<Search"), "lupa sin componente Search con texto");

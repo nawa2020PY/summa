@@ -21,10 +21,11 @@ import {
   RecordFinderModal,
 } from "@/components/summa/record-finder-modal";
 import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
+import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatPyg } from "@/lib/money";
+import { formatMoneyDisplay, formatPyg, parseMoneyInput } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
 import {
   FORM_120_OPTIONS,
@@ -256,10 +257,16 @@ function PurchaseEditor({
   );
   const [form120, setForm120] = useState(initial?.form120 || "DIRECTO");
   const [form145, setForm145] = useState(initial?.form145 || "ORIGINAL");
-  const [base10, setBase10] = useState(String(initial?.base10 ?? 0));
-  const [base5, setBase5] = useState(String(initial?.base5 ?? 0));
-  const [exempt, setExempt] = useState(String(initial?.exempt ?? 0));
-  const [rounding, setRounding] = useState(String(initial?.rounding ?? 0));
+  const [base10, setBase10] = useState(
+    formatMoneyDisplay(initial?.base10 ?? 0),
+  );
+  const [base5, setBase5] = useState(formatMoneyDisplay(initial?.base5 ?? 0));
+  const [exempt, setExempt] = useState(
+    formatMoneyDisplay(initial?.exempt ?? 0),
+  );
+  const [rounding, setRounding] = useState(
+    formatMoneyDisplay(initial?.rounding ?? 0),
+  );
   const [observation, setObservation] = useState(initial?.observation || "");
   const [annex, setAnnex] = useState<AnnexF120Line[]>(
     initial?.annexF120?.length
@@ -334,10 +341,10 @@ function PurchaseEditor({
   }
 
   const amounts = useMemo(() => {
-    const b10 = Number(base10 || 0);
-    const b5 = Number(base5 || 0);
-    const ex = Number(exempt || 0);
-    const rnd = Number(rounding || 0);
+    const b10 = parseMoneyInput(base10) ?? 0;
+    const b5 = parseMoneyInput(base5) ?? 0;
+    const ex = parseMoneyInput(exempt) ?? 0;
+    const rnd = parseMoneyInput(rounding) ?? 0;
     const v10 = calcVatFromBase(b10, 10);
     const v5 = calcVatFromBase(b5, 5);
     return {
@@ -1044,12 +1051,11 @@ function PurchaseEditor({
                   ).map(([label, value, setter]) => (
                     <div key={label} className="flex items-center gap-2">
                       <Label className="w-24 shrink-0">{label}</Label>
-                      <Input
-                        className="w-36 text-right font-mono text-[12px]"
+                      <MoneyInput
+                        className="w-36"
                         disabled={readOnly}
-                        inputMode="decimal"
                         value={value}
-                        onChange={(e) => setter(e.target.value)}
+                        onChange={setter}
                       />
                     </div>
                   ))}
@@ -1058,16 +1064,6 @@ function PurchaseEditor({
                     <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
                       {formatPyg(gross)}
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-24 shrink-0">Redondeo</Label>
-                    <Input
-                      className="w-36 text-right font-mono text-[12px]"
-                      disabled={readOnly}
-                      inputMode="decimal"
-                      value={rounding}
-                      onChange={(e) => setRounding(e.target.value)}
-                    />
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -1089,10 +1085,22 @@ function PurchaseEditor({
                       {formatPyg(totalIva)}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">Valor Total</Label>
-                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
-                      {formatPyg(total)}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <div className="flex items-center gap-2">
+                      <Label className="w-28 shrink-0">Valor Total</Label>
+                      <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
+                        {formatPyg(total)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Label className="w-20 shrink-0">Redondeo</Label>
+                      <MoneyInput
+                        className="w-28"
+                        disabled={readOnly}
+                        allowNegative
+                        value={rounding}
+                        onChange={setRounding}
+                      />
                     </div>
                   </div>
                 </div>
