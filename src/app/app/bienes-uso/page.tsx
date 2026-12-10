@@ -296,7 +296,7 @@ function AssetEditor({
               <div>
                 <Label>Grupo</Label>
                 <select
-                  className="mt-1 h-9 w-64 max-w-full rounded-lg border border-black/10 bg-white px-2 text-sm"
+                  className="mt-1 h-9 w-72 max-w-full rounded-lg border border-black/10 bg-white px-2 text-sm"
                   value={groupId}
                   onChange={(e) => setGroupId(e.target.value)}
                 >
@@ -308,34 +308,6 @@ function AssetEditor({
                   ))}
                 </select>
               </div>
-              {isExisting && (
-                <>
-                  <label className="mb-1 flex items-center gap-2 text-sm font-medium text-[oklch(0.22_0.02_250)]">
-                    <input
-                      type="checkbox"
-                      checked={decommissioned}
-                      onChange={(e) => {
-                        setDecommissioned(e.target.checked);
-                        if (!e.target.checked) setDecommissionedAt("");
-                      }}
-                    />
-                    Dar de Baja
-                  </label>
-                  <div>
-                    <Label>Fecha de baja</Label>
-                    <Input
-                      className="mt-1 w-36"
-                      type="date"
-                      disabled={!decommissioned}
-                      value={decommissionedAt}
-                      onChange={(e) => setDecommissionedAt(e.target.value)}
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
               <div>
                 <Label>Código</Label>
                 <Input
@@ -344,28 +316,54 @@ function AssetEditor({
                   onChange={(e) => setCode(e.target.value)}
                 />
               </div>
-              <div className="min-w-[14rem] flex-1 basis-[16rem]">
+              <div>
                 <Label>Descripción</Label>
                 <Input
-                  className="mt-1 w-full"
+                  className="mt-1 w-56"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-end gap-x-2 gap-y-2">
-              <div>
-                <Label>Proveedor</Label>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
+            {isExisting && (
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+                <label className="mb-1 flex items-center gap-2 text-sm font-medium text-[oklch(0.22_0.02_250)]">
+                  <input
+                    type="checkbox"
+                    checked={decommissioned}
+                    onChange={(e) => {
+                      setDecommissioned(e.target.checked);
+                      if (!e.target.checked) setDecommissionedAt("");
+                    }}
+                  />
+                  Dar de Baja
+                </label>
+                <div>
+                  <Label>Fecha de baja</Label>
                   <Input
-                    className="w-28 font-mono text-[12px]"
+                    className="mt-1 w-36"
+                    type="date"
+                    disabled={!decommissioned}
+                    value={decommissionedAt}
+                    onChange={(e) => setDecommissionedAt(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-2">
+              <div className="min-w-0 flex-1 basis-[28rem]">
+                <Label>Proveedor</Label>
+                <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+                  <Input
+                    className="w-32 shrink-0 font-mono text-[12px]"
                     readOnly
                     value={selectedParty?.document || ""}
                     placeholder="Documento"
                   />
                   <Input
-                    className="w-56 min-w-[12rem] flex-1"
+                    className="min-w-[16rem] flex-1"
                     readOnly
                     value={selectedParty?.name || ""}
                     placeholder="Nombre del proveedor"
@@ -373,7 +371,7 @@ function AssetEditor({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-9"
+                    className="h-9 shrink-0"
                     onClick={() => setPartyFinder(true)}
                   >
                     <Search className="mr-1 h-4 w-4" />
@@ -383,7 +381,7 @@ function AssetEditor({
                     <Button
                       type="button"
                       variant="ghost"
-                      className="h-9 text-sm"
+                      className="h-9 shrink-0 text-sm"
                       onClick={() => setPartyId("")}
                     >
                       Quitar
