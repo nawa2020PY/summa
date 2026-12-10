@@ -19,6 +19,7 @@ import {
   Users,
   CircleDollarSign,
   Boxes,
+  Percent,
 } from "lucide-react";
 import {
   HIDE_SYSTEM_MENU_EVENT,
@@ -56,6 +57,12 @@ const masters: NavLeaf[] = [
     label: "Grupos de bienes",
     icon: Boxes,
     permission: "grupos_bienes",
+  },
+  {
+    href: "/app/coeficientes-revaluo",
+    label: "Coeficiente de revalúo",
+    icon: Percent,
+    permission: "coeficientes_revaluo",
   },
 ];
 

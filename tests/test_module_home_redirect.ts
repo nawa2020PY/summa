@@ -29,6 +29,7 @@ assert.ok(!comingSoon.includes("ModuleBackdrop"), "ComingSoon sin ModuleBackdrop
 const modulePages = [
   "src/app/app/cotizaciones/page.tsx",
   "src/app/app/grupos-bienes/page.tsx",
+  "src/app/app/coeficientes-revaluo/page.tsx",
   "src/app/app/personas/page.tsx",
   "src/app/app/plan-cuentas/page.tsx",
   "src/app/app/asientos/page.tsx",

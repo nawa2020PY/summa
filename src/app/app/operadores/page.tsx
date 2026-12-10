@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
   plan_cuentas: "Plan de cuentas",
   cotizaciones: "Cotizaciones",
   grupos_bienes: "Grupos de bienes",
+  coeficientes_revaluo: "Coeficiente de revalúo",
   asientos: "Asientos",
   libros_iva: "Libros IVA",
 };
@@ -142,6 +143,7 @@ function OperatorForm({ onSaved }: { onSaved: () => void }) {
     plan_cuentas: true,
     cotizaciones: true,
     grupos_bienes: true,
+    coeficientes_revaluo: true,
     asientos: true,
     libros_iva: true,
   });

@@ -183,6 +183,22 @@ model Company {
   presetLines    CompanyPresetLine[]
   exchangeRates  ExchangeRatePeriod[]
   assetGroups    AssetGroup[]
+  revaluationCoefficients RevaluationCoefficient[]
+}
+
+/** Maestro: coeficiente de revalúo anual (diciembre / junio). */
+model RevaluationCoefficient {
+  id                 String   @id @default(cuid())
+  companyId          String
+  company            Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  year               Int
+  decemberCoefficient Decimal  @db.Decimal(18, 8)
+  juneCoefficient    Decimal  @db.Decimal(18, 8)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([companyId, year])
+  @@index([companyId, year])
 }
 
 /** Maestro: grupos de bienes de uso (depreciación / regla fiscal). */
