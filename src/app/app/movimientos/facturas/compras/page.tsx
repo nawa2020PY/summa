@@ -1234,23 +1234,19 @@ function PurchaseEditor({
                       {formatPyg(totalIva)}
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <div className="flex items-center gap-2">
-                      <Label className="w-28 shrink-0">Valor Total</Label>
-                      <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
-                        {formatPyg(total)}
-                      </div>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <Label className="w-28 shrink-0">Valor Total</Label>
+                    <div className="flex h-9 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
+                      {formatPyg(total)}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Label className="w-20 shrink-0">Redondeo</Label>
-                      <MoneyInput
-                        className="w-28"
-                        disabled={readOnly}
-                        allowNegative
-                        value={rounding}
-                        onChange={setRounding}
-                      />
-                    </div>
+                    <Label className="ml-2 shrink-0">Redondeo</Label>
+                    <MoneyInput
+                      className="w-24 shrink-0"
+                      disabled={readOnly}
+                      allowNegative
+                      value={rounding}
+                      onChange={setRounding}
+                    />
                   </div>
                 </div>
               </div>
