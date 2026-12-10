@@ -147,14 +147,23 @@ export async function POST(request: NextRequest) {
       number = (last?.number || 0) + 1;
     }
 
+    const origin =
+      body.data.kind === "PURCHASE" || body.data.kind === "PURCHASE_CREDIT_NOTE"
+        ? "COMPRAS"
+        : body.data.kind === "SALE" || body.data.kind === "SALE_CREDIT_NOTE"
+          ? "VENTAS"
+          : "ASIENTO";
+
     const journal = await tx.journalEntry.create({
       data: {
         companyId: company.id,
         voucherId: voucher.id,
         date: new Date(body.data.date),
         memo: `${KIND_LABEL[body.data.kind] || body.data.kind} ${body.data.number || ""}`.trim(),
+        origin,
         status: post ? "POSTED" : "DRAFT",
         number,
+        partyId: body.data.partyId || null,
         authorId: user.id,
         lines: {
           create: body.data.lines.map((l) => ({

@@ -47,7 +47,11 @@ const schema = z.object({
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  if (!hasPermission(user, "personas") && !hasPermission(user, "bienes_uso")) {
+  if (
+    !hasPermission(user, "personas") &&
+    !hasPermission(user, "bienes_uso") &&
+    !hasPermission(user, "libros_iva")
+  ) {
     return NextResponse.json({ error: "Sin permiso de personas" }, { status: 403 });
   }
   const companyId = request.nextUrl.searchParams.get("companyId");

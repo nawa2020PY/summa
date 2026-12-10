@@ -34,6 +34,8 @@ export async function GET(request: NextRequest) {
       companyId,
       kind: { in: [...kinds] },
       date: { gte: new Date(desde), lte: new Date(hasta) },
+      // Solo comprobantes contabilizados (excluye borrador y anulado).
+      journals: { some: { status: "POSTED" } },
     },
     include: { party: true },
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],

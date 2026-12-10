@@ -1,0 +1,334 @@
+/**
+ * Facturas · Compras: validación, wiring UI y API HTTP (borrador / contabilizar / anular).
+ * Uso: npx tsx --env-file=.env tests/test_purchases.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PrismaClient } from "@prisma/client";
+import {
+  ANNUL_ONLY_APPROVED_MSG,
+  buildPurchaseJournalLines,
+  normalizeInvoiceNumber,
+  purchaseTotal,
+  validatePurchaseInput,
+  validateTimbrado,
+} from "../src/lib/purchases";
+
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const prisma = new PrismaClient();
+const root = process.cwd();
+
+function cookieJar() {
+  let cookie = "";
+  return {
+    store(res: Response) {
+      for (const c of res.headers.getSetCookie?.() || []) {
+        const part = c.split(";")[0];
+        if (part.startsWith("summa_session=")) cookie = part;
+      }
+    },
+    header() {
+      return cookie;
+    },
+  };
+}
+
+async function jsonFetch(
+  path: string,
+  {
+    method = "GET",
+    body,
+    cookie,
+  }: { method?: string; body?: unknown; cookie?: string } = {},
+) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      "sec-fetch-site": "same-origin",
+      ...(cookie ? { cookie } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
+function assertUnit() {
+  assert.equal(normalizeInvoiceNumber("1-1-123"), "001-001-0000123");
+  assert.equal(normalizeInvoiceNumber("001-001-0000123"), "001-001-0000123");
+  assert.equal(normalizeInvoiceNumber("abc"), null);
+  assert.equal(validateTimbrado("12345678"), null);
+  assert.match(String(validateTimbrado("123")), /8 dígitos/);
+
+  assert.equal(
+    purchaseTotal({ base10: 100000, vat10: 10000, base5: 0, vat5: 0, exempt: 0 }),
+    110000,
+  );
+
+  const built = buildPurchaseJournalLines({
+    partyId: "p1",
+    amounts: { base10: 100000, vat10: 10000, base5: 0, vat5: 0, exempt: 5000 },
+    presets: [
+      { role: "IVA_10", accountId: "a-iva10" },
+      { role: "IVA_5", accountId: "a-iva5" },
+      { role: "GRAVADAS_10", accountId: "a-g10" },
+      { role: "GRAVADAS_5", accountId: "a-g5" },
+      { role: "EXENTAS", accountId: "a-ex" },
+      { role: "CONTRAPARTIDA", accountId: "a-c" },
+    ],
+  });
+  assert.ok(!("error" in built));
+  if (!("error" in built)) {
+    assert.equal(built.lines.length, 4);
+    const debit = built.lines.reduce((s, l) => s + l.debit, 0);
+    const credit = built.lines.reduce((s, l) => s + l.credit, 0);
+    assert.equal(debit, credit);
+    assert.equal(credit, 115000);
+  }
+
+  const missingCounter = buildPurchaseJournalLines({
+    partyId: "p1",
+    amounts: { base10: 100, vat10: 0, base5: 0, vat5: 0, exempt: 0 },
+    presets: [{ role: "GRAVADAS_10", accountId: "a" }],
+  });
+  assert.ok("error" in missingCounter);
+  if ("error" in missingCounter) {
+    assert.match(missingCounter.error, /contrapartida/i);
+  }
+
+  assert.equal(
+    validatePurchaseInput({
+      date: "2026-03-01",
+      partyId: "p1",
+      timbrado: "12345678",
+      number: "001-001-0000001",
+      currency: "PYG",
+      exchangeRate: 1,
+      cash: true,
+      base10: 1000,
+      vat10: 100,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+    }),
+    null,
+  );
+  assert.match(
+    String(
+      validatePurchaseInput({
+        date: "2026-03-01",
+        partyId: "p1",
+        timbrado: "12345678",
+        number: "mal",
+        currency: "PYG",
+        exchangeRate: 1,
+        cash: true,
+        base10: 1000,
+        vat10: 100,
+        base5: 0,
+        vat5: 0,
+        exempt: 0,
+      }),
+    ),
+    /EEE-PPP/,
+  );
+  assert.ok(ANNUL_ONLY_APPROVED_MSG.includes("aprobado"));
+  console.log("OK unit: número, timbrado, asiento desde presets");
+}
+
+function assertUiWiring() {
+  const page = readFileSync(
+    join(root, "src/app/app/movimientos/facturas/compras/page.tsx"),
+    "utf8",
+  );
+  assert.ok(!page.includes("ComingSoonPage"));
+  assert.ok(page.includes("useLaunchModule"));
+  assert.ok(page.includes("RecordsChrome"));
+  assert.ok(page.includes("Contabilizar"));
+  assert.ok(page.includes("Anular"));
+  assert.ok(page.includes("/api/purchases"));
+  assert.ok(page.includes("Proveedor"));
+
+  const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
+  assert.ok(shell.includes("/app/movimientos/facturas/compras"));
+
+  console.log("OK UI/wiring: ventana Facturas · Compras");
+}
+
+async function assertHttp() {
+  const jar = cookieJar();
+  const login = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "sec-fetch-site": "same-origin",
+    },
+    body: JSON.stringify({ email: "demo@summa.py", password: "SummaDemo123!" }),
+  });
+  jar.store(login);
+  assert.equal(login.ok, true, "login");
+
+  const demo = await prisma.user.findUnique({
+    where: { email: "demo@summa.py" },
+    include: { subscription: { include: { companies: true } } },
+  });
+  assert.ok(demo);
+  const company =
+    demo!.subscription.companies.find((c) => c.ruc === "80012345-1") ||
+    demo!.subscription.companies.find((c) => c.active) ||
+    demo!.subscription.companies[0];
+  assert.ok(company);
+
+  const supplier = await prisma.party.findFirst({
+    where: {
+      companyId: company.id,
+      active: true,
+      kind: { in: ["SUPPLIER", "BOTH"] },
+    },
+  });
+  assert.ok(supplier, "hace falta un proveedor demo");
+
+  // Limpieza de compras de prueba previas
+  const old = await prisma.fiscalVoucher.findMany({
+    where: {
+      companyId: company.id,
+      kind: "PURCHASE",
+      number: { startsWith: "001-009-" },
+    },
+    include: { journals: true },
+  });
+  for (const v of old) {
+    for (const j of v.journals) {
+      await prisma.journalLine.deleteMany({ where: { journalId: j.id } });
+      await prisma.journalEntry.delete({ where: { id: j.id } });
+    }
+    await prisma.fiscalVoucher.delete({ where: { id: v.id } });
+  }
+
+  const created = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-15",
+      partyId: supplier!.id,
+      timbrado: "19253888",
+      number: "1-9-15",
+      cash: true,
+      base10: 100000,
+      vat10: 10000,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+    },
+  });
+  assert.equal(created.res.status, 200, JSON.stringify(created.data));
+  assert.equal(created.data.purchase.number, "001-009-0000015");
+  assert.equal(created.data.purchase.status, "DRAFT");
+  assert.equal(created.data.purchase.total, 110000);
+  assert.ok(created.data.purchase.lines.length >= 2);
+  const id = created.data.purchase.id as string;
+
+  const voidDraft = await jsonFetch(`/api/purchases/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "void" },
+  });
+  assert.equal(voidDraft.res.status, 400);
+  assert.match(String(voidDraft.data.error), /aprobado|Contabilizalo/i);
+
+  const posted = await jsonFetch(`/api/purchases/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "post" },
+  });
+  assert.equal(posted.res.status, 200, JSON.stringify(posted.data));
+  assert.equal(posted.data.purchase.status, "POSTED");
+  assert.ok(posted.data.purchase.journalNumber);
+
+  const patchPosted = await jsonFetch(`/api/purchases/${id}`, {
+    method: "PATCH",
+    cookie: jar.header(),
+    body: { base10: 200000 },
+  });
+  assert.equal(patchPosted.res.status, 400);
+
+  const voided = await jsonFetch(`/api/purchases/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "void" },
+  });
+  assert.equal(voided.res.status, 200, JSON.stringify(voided.data));
+  assert.equal(voided.data.purchase.status, "VOID");
+
+  const deleteVoid = await jsonFetch(`/api/purchases/${id}`, {
+    method: "DELETE",
+    cookie: jar.header(),
+  });
+  assert.equal(deleteVoid.res.status, 400);
+
+  const draft2 = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: supplier!.id,
+      timbrado: "19253888",
+      number: "001-009-0000016",
+      cash: false,
+      base10: 50000,
+      vat10: 5000,
+      base5: 20000,
+      vat5: 1000,
+      exempt: 0,
+    },
+  });
+  assert.equal(draft2.res.status, 200, JSON.stringify(draft2.data));
+  assert.equal(draft2.data.purchase.total, 76000);
+  assert.equal(draft2.data.purchase.cash, false);
+
+  const del = await jsonFetch(`/api/purchases/${draft2.data.purchase.id}`, {
+    method: "DELETE",
+    cookie: jar.header(),
+  });
+  assert.equal(del.res.status, 200);
+
+  const badNumber = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: supplier!.id,
+      timbrado: "19253888",
+      number: "sin-formato",
+      cash: true,
+      base10: 1000,
+      vat10: 100,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+    },
+  });
+  assert.equal(badNumber.res.status, 400);
+
+  console.log("OK HTTP: borrador, rechazo anular, contabilizar, anular, eliminar");
+}
+
+async function main() {
+  assertUnit();
+  assertUiWiring();
+  await assertHttp();
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

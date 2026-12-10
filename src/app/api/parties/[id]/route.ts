@@ -54,7 +54,7 @@ export async function GET(
 ) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  if (!hasPermission(user, "personas")) {
+  if (!hasPermission(user, "personas") && !hasPermission(user, "libros_iva")) {
     return NextResponse.json({ error: "Sin permiso de personas" }, { status: 403 });
   }
   const { id } = await ctx.params;
