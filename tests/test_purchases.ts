@@ -182,6 +182,11 @@ function assertUiWiring() {
   assert.ok(page.includes("/api/purchases"));
   assert.ok(page.includes("Proveedor"));
   assert.ok(page.includes("InvoiceNumberInput"));
+  assert.ok(page.includes("LookupButton"));
+  assert.ok(page.includes("onPartyDocChange") || page.includes("partyDoc"));
+  assert.ok(page.includes('title="Buscar proveedor"'));
+  assert.ok(!page.includes("<Search"), "lupa sin componente Search con texto");
+  assert.ok(page.includes("partySuggestions") || page.includes("applyParty"));
 
   const maskInput = readFileSync(
     join(root, "src/components/summa/invoice-number-input.tsx"),

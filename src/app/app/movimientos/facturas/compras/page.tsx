@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, QrCode, Search } from "lucide-react";
+import { Minus, Plus, QrCode } from "lucide-react";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -16,7 +16,10 @@ import {
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
-import { RecordFinderModal } from "@/components/summa/record-finder-modal";
+import {
+  LookupButton,
+  RecordFinderModal,
+} from "@/components/summa/record-finder-modal";
 import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -233,6 +236,8 @@ function PurchaseEditor({
     initial?.date || new Date().toISOString().slice(0, 10),
   );
   const [partyId, setPartyId] = useState(initial?.partyId || "");
+  const [partyDoc, setPartyDoc] = useState(initial?.party?.document || "");
+  const [partySuggestOpen, setPartySuggestOpen] = useState(false);
   const [stampType, setStampType] = useState(
     initial?.stampType || "ELECTRONICO",
   );
@@ -280,6 +285,53 @@ function PurchaseEditor({
   const selectedParty =
     suppliers.find((p) => p.id === partyId) ||
     (initial?.party && initial.party.id === partyId ? initial.party : null);
+
+  const partySuggestions = useMemo(() => {
+    const q = partyDoc.trim().toLowerCase();
+    if (!q || q.length < 1) return [];
+    const digits = q.replace(/\D/g, "");
+    return suppliers
+      .filter((p) => {
+        const doc = p.document.toLowerCase();
+        const docDigits = p.document.replace(/\D/g, "");
+        return (
+          doc.includes(q) ||
+          p.name.toLowerCase().includes(q) ||
+          (digits.length >= 2 && docDigits.includes(digits))
+        );
+      })
+      .slice(0, 8);
+  }, [partyDoc, suppliers]);
+
+  function applyParty(p: PartyOpt) {
+    setPartyId(p.id);
+    setPartyDoc(p.document);
+    setPartySuggestOpen(false);
+  }
+
+  function onPartyDocChange(value: string) {
+    setPartyDoc(value);
+    setPartySuggestOpen(true);
+    const trimmed = value.trim().toLowerCase();
+    const digits = trimmed.replace(/\D/g, "");
+    const exact = suppliers.find((p) => {
+      const doc = p.document.toLowerCase();
+      const docDigits = p.document.replace(/\D/g, "");
+      return doc === trimmed || (digits.length >= 5 && docDigits === digits);
+    });
+    if (exact) {
+      setPartyId(exact.id);
+      setPartyDoc(exact.document);
+      setPartySuggestOpen(false);
+      return;
+    }
+    if (partyId) {
+      const current = suppliers.find((p) => p.id === partyId);
+      if (current && current.document.toLowerCase() !== trimmed) {
+        setPartyId("");
+      }
+    }
+  }
 
   const amounts = useMemo(() => {
     const b10 = Number(base10 || 0);
@@ -482,15 +534,10 @@ function PurchaseEditor({
                   }
                   placeholder="Cuenta"
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-9 shrink-0"
+                <LookupButton
+                  title="Buscar cuenta"
                   onClick={() => setAccountFinder(true)}
-                >
-                  <Search className="mr-1 h-4 w-4" />
-                  Buscar
-                </Button>
+                />
               </div>
             </div>
             <div>
@@ -823,12 +870,27 @@ function PurchaseEditor({
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
                 <div className="min-w-0 flex-1 basis-[28rem]">
                   <Label>Proveedor</Label>
-                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="relative mt-1 flex min-w-0 flex-wrap items-center gap-2">
                     <Input
                       className="w-32 shrink-0 font-mono text-[12px]"
-                      readOnly
-                      value={selectedParty?.document || ""}
+                      disabled={readOnly}
+                      value={partyDoc}
                       placeholder="Documento"
+                      onChange={(e) => onPartyDocChange(e.target.value)}
+                      onFocus={() => {
+                        if (partyDoc.trim()) setPartySuggestOpen(true);
+                      }}
+                      onBlur={() => {
+                        // defer close so click on suggestion registers
+                        window.setTimeout(() => setPartySuggestOpen(false), 150);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && partySuggestions[0]) {
+                          e.preventDefault();
+                          applyParty(partySuggestions[0]);
+                        }
+                        if (e.key === "Escape") setPartySuggestOpen(false);
+                      }}
                     />
                     <Input
                       className="w-16 shrink-0"
@@ -842,15 +904,30 @@ function PurchaseEditor({
                       placeholder="Nombre"
                     />
                     {!readOnly && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-9 shrink-0"
+                      <LookupButton
+                        title="Buscar proveedor"
                         onClick={() => setPartyFinder(true)}
-                      >
-                        <Search className="mr-1 h-4 w-4" />
-                        Buscar
-                      </Button>
+                      />
+                    )}
+                    {partySuggestOpen && partySuggestions.length > 0 && !readOnly && (
+                      <div className="absolute left-0 top-full z-40 mt-1 max-h-56 w-[min(28rem,100%)] overflow-auto rounded-md border border-black/10 bg-white shadow-lg">
+                        {partySuggestions.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className="flex w-full flex-col gap-0.5 border-b border-black/5 px-3 py-2 text-left hover:bg-sky-50"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => applyParty(p)}
+                          >
+                            <span className="font-mono text-[12px]">
+                              {p.document}
+                            </span>
+                            <span className="text-[12px] text-black/70">
+                              {p.name}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1166,7 +1243,7 @@ function PurchaseEditor({
           },
         ]}
         onSelect={(r) => {
-          setPartyId(r.id);
+          applyParty(r);
           setPartyFinder(false);
         }}
       />
