@@ -198,11 +198,11 @@ export function AppShell({
 
         <aside
           className={cn(
-            "relative z-50 flex h-full shrink-0 flex-col border-r border-white/10 bg-[oklch(0.12_0.02_250)]/90 backdrop-blur-xl transition-[width] duration-200",
-            collapsed ? "w-0 overflow-hidden border-0" : "w-64",
+            "relative z-50 flex h-full min-h-0 shrink-0 flex-col border-r border-white/10 bg-[oklch(0.12_0.02_250)] backdrop-blur-xl transition-[width] duration-200",
+            collapsed ? "w-0 overflow-hidden border-0" : "w-64 overflow-hidden",
           )}
         >
-          <div className="border-b border-white/10 px-3.5 py-3.5">
+          <div className="shrink-0 border-b border-white/10 px-3.5 py-3.5">
             <Link href="/app" className="block" title="Inicio SUMMA">
               <Image
                 src="/brand/summa-logo.png"
@@ -220,14 +220,20 @@ export function AppShell({
             )}
           </div>
 
-          <nav className="flex flex-1 flex-col gap-2 overflow-y-auto p-3 text-sm">
+          <nav className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-3 text-sm">
             <NavLink href="/app" label="Inicio" icon={LayoutDashboard} pathname={pathname} />
 
             {masterItems.length > 0 && (
               <NavCapsule
                 label="Maestros"
                 open={openGroups.maestros}
-                onToggle={() => setOpenGroups((g) => ({ ...g, maestros: !g.maestros }))}
+                onToggle={() =>
+                  setOpenGroups((g) => ({
+                    maestros: !g.maestros,
+                    movimientos: false,
+                    informes: false,
+                  }))
+                }
               >
                 {masterItems.map((item) => (
                   <NavLink key={item.href} {...item} pathname={pathname} nested />
@@ -240,7 +246,11 @@ export function AppShell({
                 label="Movimientos"
                 open={openGroups.movimientos}
                 onToggle={() =>
-                  setOpenGroups((g) => ({ ...g, movimientos: !g.movimientos }))
+                  setOpenGroups((g) => ({
+                    maestros: false,
+                    movimientos: !g.movimientos,
+                    informes: false,
+                  }))
                 }
               >
                 {movementItems.map((item) =>
@@ -262,7 +272,13 @@ export function AppShell({
               <NavCapsule
                 label="Informes"
                 open={openGroups.informes}
-                onToggle={() => setOpenGroups((g) => ({ ...g, informes: !g.informes }))}
+                onToggle={() =>
+                  setOpenGroups((g) => ({
+                    maestros: false,
+                    movimientos: false,
+                    informes: !g.informes,
+                  }))
+                }
               >
                 {reportItems.map((item) => (
                   <NavLink key={item.href} {...item} pathname={pathname} nested />
@@ -380,7 +396,7 @@ function MenuToggleIcon({ open }: { open: boolean }) {
   );
 }
 
-/** Grupo colapsable estilo cápsula (opción B). */
+/** Grupo colapsable estilo cápsula (opción B). En flujo normal: empuja el resto, no se superpone. */
 function NavCapsule({
   label,
   open,
@@ -395,8 +411,8 @@ function NavCapsule({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-white/8 bg-white/[0.035]",
-        open && "bg-white/[0.05]",
+        "shrink-0 rounded-xl border border-white/10 bg-[oklch(0.16_0.02_250)]",
+        open && "border-white/15 bg-[oklch(0.18_0.025_250)]",
       )}
     >
       <button
@@ -411,9 +427,9 @@ function NavCapsule({
           <ChevronRight className="size-3.5 shrink-0 opacity-70" />
         )}
       </button>
-      {open && (
-        <div className="space-y-0.5 border-t border-white/8 px-1.5 pb-1.5 pt-1">{children}</div>
-      )}
+      {open ? (
+        <div className="space-y-0.5 border-t border-white/10 px-1.5 pb-1.5 pt-1">{children}</div>
+      ) : null}
     </div>
   );
 }
@@ -427,9 +443,13 @@ function SubGroup({
   items: NavLeaf[];
   pathname: string;
 }) {
-  const [open, setOpen] = useState(true);
+  const childActive = items.some((item) => {
+    const pathOnly = item.href.split("?")[0];
+    return pathname === pathOnly || pathname.startsWith(pathOnly);
+  });
+  const [open, setOpen] = useState(childActive);
   return (
-    <div className="mt-1 rounded-lg bg-black/20 px-1.5 py-1">
+    <div className="mt-1 shrink-0 rounded-lg bg-black/25 px-1.5 py-1">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -438,13 +458,13 @@ function SubGroup({
         <span>{label}</span>
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
       </button>
-      {open && (
-        <div className="relative ml-2 space-y-0.5 border-l border-sky-400/35 pb-1 pl-2">
+      {open ? (
+        <div className="ml-2 space-y-0.5 border-l border-sky-400/35 pb-1 pl-2">
           {items.map((item) => (
             <NavLink key={item.href} {...item} pathname={pathname} nested deep />
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
