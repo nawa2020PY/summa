@@ -253,7 +253,6 @@ function assertUiWiring() {
   assert.ok(page.includes("Contabilizado"));
   assert.ok(page.includes("Anulado"));
   assert.ok(page.includes("bg-emerald-600"));
-  assert.ok(page.includes("text-emerald-700"));
   assert.ok(page.includes("isContabilizado"));
   assert.ok(page.includes("statusCheck"));
   const tabExtrasIdx = page.indexOf("tabExtras=");
@@ -263,6 +262,10 @@ function assertUiWiring() {
   assert.ok(tabExtrasBlock.includes("statusCheck(isContabilizado"));
   assert.ok(tabExtrasBlock.includes("statusCheck(isAnulado"));
   assert.ok(tabExtrasBlock.includes("✓"));
+  assert.ok(
+    !tabExtrasBlock.includes("text-emerald-700"),
+    "verde solo en la casilla, no en el texto",
+  );
   assert.ok(page.includes("/api/purchases"));
 
   const api = readFileSync(

@@ -904,13 +904,7 @@ function PurchaseEditor({
           const isContabilizado = status === "POSTED" || status === "VOID";
           const isAnulado = status === "VOID";
           const statusCheck = (on: boolean, label: string) => (
-            <span
-              className={
-                on
-                  ? "flex cursor-default items-center gap-1.5 text-sm font-semibold text-emerald-700"
-                  : "flex cursor-default items-center gap-1.5 text-sm text-black/70"
-              }
-            >
+            <span className="flex cursor-default items-center gap-1.5 text-sm text-black/70">
               <span
                 aria-hidden
                 className={
