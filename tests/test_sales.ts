@@ -19,6 +19,7 @@ import {
   validateCdc,
   validateSaleInput,
   validateTimbrado,
+  SALE_STAMP_TYPES,
 } from "../src/lib/sales";
 import {
   resolveSalePresetTemplates,
@@ -233,6 +234,17 @@ function assertUnit() {
     "2",
   );
 
+  assert.deepEqual(
+    SALE_STAMP_TYPES.map((t) => t.code),
+    ["ELECTRONICO", "MANUAL", "VIRTUAL"],
+  );
+  assert.ok(
+    !SALE_STAMP_TYPES.some((t) => t.code === "ELECTRONICO_NO_VERIFICADO"),
+  );
+  assert.match(
+    String(validateSaleInput(baseInput({ stampType: "ELECTRONICO_NO_VERIFICADO" }))),
+    /tipo de timbrado/i,
+  );
   assert.equal(validateSaleInput(baseInput()), null);
   assert.equal(
     validateSaleInput(
@@ -332,6 +344,10 @@ function assertUiWiring() {
   assert.ok(!page.includes("function SaleView"));
   assert.ok(page.includes("SaleEditor"));
   assert.ok(page.includes("forSale=1"));
+  assert.ok(!page.includes("Electrónico (no verificado)"));
+  assert.ok(page.includes('className="!w-40"'));
+  assert.ok(!page.includes('className="!w-36"'));
+  assert.ok(page.includes("SALE_STAMP_TYPES"));
   assert.ok(page.includes("formatStampChoice"));
   assert.ok(page.includes("Sin timbrados activos"));
   assert.ok(page.includes("Fecha Vencimiento"));
@@ -778,6 +794,25 @@ async function assertHttp() {
     }),
     "19253888 001-001",
   );
+
+  const unverifiedType = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "ELECTRONICO_NO_VERIFICADO",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000031",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 11000,
+    },
+  });
+  assert.equal(unverifiedType.res.status, 400);
+  assert.match(String(unverifiedType.data.error), /inválid|tipo de timbrado/i);
 
   const creditMissingDue = await jsonFetch("/api/sales", {
     method: "POST",

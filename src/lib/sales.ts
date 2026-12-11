@@ -19,9 +19,13 @@ import {
   type PurchaseStampType,
 } from "@/lib/purchases";
 
+/** Tipos de timbrado de la factura de venta. Sin «Electrónico (no verificado)». */
+export const SALE_STAMP_TYPES = PURCHASE_STAMP_TYPES.filter(
+  (t) => t.code !== "ELECTRONICO_NO_VERIFICADO",
+);
+
 export {
   FORM_145_OPTIONS,
-  PURCHASE_STAMP_TYPES as SALE_STAMP_TYPES,
   derivePurchaseAmounts as deriveSaleAmounts,
   isElectronicStamp,
   normalizeCdc,
@@ -186,7 +190,7 @@ export function validateSaleInput(data: SaleInput): string | null {
     return "Indicá la fecha de la factura (AAAA-MM-DD).";
   }
   if (!data.partyId?.trim()) return "Seleccioná el cliente.";
-  if (!PURCHASE_STAMP_TYPES.some((t) => t.code === data.stampType)) {
+  if (!SALE_STAMP_TYPES.some((t) => t.code === data.stampType)) {
     return "Seleccioná el tipo de timbrado.";
   }
   if (!SALE_TYPES.some((t) => t.code === data.saleType)) {

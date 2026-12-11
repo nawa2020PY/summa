@@ -1191,7 +1191,7 @@ function SaleEditor({
                 <div>
                   <Label>Tipo timb.</Label>
                   <select
-                    className="mt-1 w-48 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    className="mt-1 w-36 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
                     disabled={readOnly}
                     value={stampType}
                     onChange={(e) => setStampType(e.target.value)}
@@ -1250,6 +1250,7 @@ function SaleEditor({
                 <div>
                   <Label>Factura</Label>
                   <InvoiceNumberInput
+                    className="!w-40"
                     disabled={readOnly}
                     value={number}
                     onChange={setNumber}
@@ -1264,7 +1265,7 @@ function SaleEditor({
                     onChange={(e) => setSeries(e.target.value)}
                   />
                 </div>
-                <div className="pb-1">
+                <div className="shrink-0 pb-1">
                   <Label>Condición</Label>
                   <div className="mt-2 flex gap-3 text-sm">
                     <label className="flex items-center gap-1.5">
