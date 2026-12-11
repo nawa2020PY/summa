@@ -12,7 +12,22 @@ assert.ok(!shell.includes('/brand/summa-mark.png'), "no usa marca compacta del B
 assert.ok(shell.includes("function NavCapsule"), "cápsulas NavCapsule");
 assert.ok(shell.includes('label="Maestros"'), "cápsula Maestros");
 assert.ok(shell.includes('label="Movimientos"'), "cápsula Movimientos");
+assert.ok(shell.includes('label="Rutinas"'), "cápsula Rutinas");
 assert.ok(shell.includes('label="Informes"'), "cápsula Informes");
+assert.ok(
+  shell.includes("Importar Compras desde Marangatu"),
+  "submenú Importar Compras desde Marangatu",
+);
+assert.ok(
+  shell.includes("Importar Retenciones Marangatu"),
+  "submenú Importar Retenciones Marangatu",
+);
+const rutinasIdx = shell.indexOf('label="Rutinas"');
+const informesIdx = shell.indexOf('label="Informes"');
+assert.ok(
+  rutinasIdx > 0 && informesIdx > rutinasIdx,
+  "Rutinas debe ir por encima de Informes",
+);
 
 assert.ok(shell.includes("border-l border-sky-400/35"), "submenú profundo con riel");
 assert.ok(shell.includes("rounded-full border border-white/10"), "empresa en chip cápsula");

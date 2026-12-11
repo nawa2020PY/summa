@@ -22,6 +22,7 @@ import {
   Percent,
   Warehouse,
   Stamp,
+  Workflow,
 } from "lucide-react";
 import {
   HIDE_SYSTEM_MENU_EVENT,
@@ -113,6 +114,21 @@ const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
   },
 ];
 
+const routines: NavLeaf[] = [
+  {
+    href: "/app/rutinas/importar-compras-marangatu",
+    label: "Importar Compras desde Marangatu",
+    icon: Workflow,
+    permission: "libros_iva",
+  },
+  {
+    href: "/app/rutinas/importar-retenciones-marangatu",
+    label: "Importar Retenciones Marangatu",
+    icon: Workflow,
+    permission: "libros_iva",
+  },
+];
+
 const reports: NavLeaf[] = [
   { href: "/app/libros-iva?section=ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "libros_iva" },
   { href: "/app/libros-iva?section=compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "libros_iva" },
@@ -160,6 +176,7 @@ export function AppShell({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     maestros: false,
     movimientos: false,
+    rutinas: false,
     informes: false,
   });
   const [menuOpen, setMenuOpen] = useState(false);
@@ -206,6 +223,7 @@ export function AppShell({
       return kids.length ? { ...item, children: kids } : null;
     })
     .filter(Boolean) as typeof movements;
+  const routineItems = routines.filter(filterLeaf);
   const reportItems = reports.filter(filterLeaf);
 
   if (selectMode) {
@@ -252,6 +270,7 @@ export function AppShell({
                   setOpenGroups((g) => ({
                     maestros: !g.maestros,
                     movimientos: false,
+                    rutinas: false,
                     informes: false,
                   }))
                 }
@@ -270,6 +289,7 @@ export function AppShell({
                   setOpenGroups((g) => ({
                     maestros: false,
                     movimientos: !g.movimientos,
+                    rutinas: false,
                     informes: false,
                   }))
                 }
@@ -289,6 +309,25 @@ export function AppShell({
               </NavCapsule>
             )}
 
+            {routineItems.length > 0 && (
+              <NavCapsule
+                label="Rutinas"
+                open={openGroups.rutinas}
+                onToggle={() =>
+                  setOpenGroups((g) => ({
+                    maestros: false,
+                    movimientos: false,
+                    rutinas: !g.rutinas,
+                    informes: false,
+                  }))
+                }
+              >
+                {routineItems.map((item) => (
+                  <NavLink key={item.href} {...item} pathname={pathname} nested />
+                ))}
+              </NavCapsule>
+            )}
+
             {reportItems.length > 0 && (
               <NavCapsule
                 label="Informes"
@@ -297,6 +336,7 @@ export function AppShell({
                   setOpenGroups((g) => ({
                     maestros: false,
                     movimientos: false,
+                    rutinas: false,
                     informes: !g.informes,
                   }))
                 }
