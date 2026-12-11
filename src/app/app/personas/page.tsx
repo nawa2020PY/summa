@@ -232,7 +232,7 @@ function PersonasWorkspace() {
     setBusy(true);
     const [pRes, aRes] = await Promise.all([
       fetch(`/api/parties?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}`),
+      fetch(`/api/accounts?companyId=${companyId}&imputable=1`),
     ]);
     const pData = await pRes.json();
     const aData = await aRes.json();

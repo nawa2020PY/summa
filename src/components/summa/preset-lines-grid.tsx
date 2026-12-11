@@ -124,6 +124,8 @@ export function PresetLinesGrid({
         onOpenChange={(open) => {
           if (!open) setEditKey(null);
         }}
+        title="Buscar cuenta contable"
+        filterPlaceholder="Código o nombre…"
         rows={accounts}
         getRowId={(a) => a.id}
         initialSelectedId={editing?.accountId}
@@ -137,8 +139,14 @@ export function PresetLinesGrid({
             header: "Código",
             value: (a) => a.code,
             className: "font-mono whitespace-nowrap",
+            sortValue: (a) => a.code,
           },
-          { key: "name", header: "Descripción", value: (a) => a.name },
+          {
+            key: "name",
+            header: "Cuenta",
+            value: (a) => a.name,
+            sortValue: (a) => a.name,
+          },
         ]}
       />
     </div>

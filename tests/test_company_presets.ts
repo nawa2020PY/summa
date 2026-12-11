@@ -82,5 +82,9 @@ assert.ok(page.includes('label: "Asiento Compra"'));
 assert.ok(page.includes("NestedModeTabs"));
 assert.ok(page.includes("PURCHASE_CASH"));
 assert.ok(!page.includes('label: "Asientos Venta - Contado"'));
+assert.ok(
+  page.includes("imputable=1"),
+  "Empresa · asientos: buscador solo cuentas imputables",
+);
 
 console.log("OK test_company_presets: venta + compra + pestañas anidadas");

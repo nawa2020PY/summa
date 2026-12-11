@@ -471,7 +471,9 @@ function PurchaseEditor({
     const winId = `persona-nueva-desde-compra-${Date.now()}`;
     let chartAccounts = accounts;
     try {
-      const res = await fetch(`/api/accounts?companyId=${companyId}`);
+      const res = await fetch(
+        `/api/accounts?companyId=${companyId}&imputable=1`,
+      );
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
         chartAccounts = data.accounts;

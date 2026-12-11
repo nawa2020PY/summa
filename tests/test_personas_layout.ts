@@ -13,24 +13,28 @@ const page = readFileSync(
 
 assert.ok(page.includes("Nueva persona") || page.includes("PartyEditor"));
 assert.ok(page.includes('from "@/components/summa/party-editor"'));
+assert.ok(
+  page.includes("imputable=1"),
+  "Personas: buscador de cuentas solo imputables",
+);
 
 const editor = readFileSync(
   join(process.cwd(), "src/components/summa/party-editor.tsx"),
   "utf8",
 );
-assert.ok(editor.includes("RUC / documento"));
+assert.ok(editor.includes("<Label>Documento</Label>") || editor.includes("RUC"));
 const rowStart = editor.indexOf("flex w-full flex-nowrap items-end gap-x-3");
-assert.ok(rowStart > 0, "fila Tipo/RUC/Nombre");
+assert.ok(rowStart > 0, "fila Tipo/Documento/Nombre");
 const direccionIdx = editor.indexOf("<Label>Dirección</Label>", rowStart);
 assert.ok(direccionIdx > rowStart);
 const row = editor.slice(rowStart, direccionIdx);
 assert.ok(row.includes("<Label>Tipo</Label>"));
-assert.ok(row.includes("<Label>RUC / documento</Label>"));
+assert.ok(row.includes("<Label>Documento</Label>"));
 assert.ok(row.includes("<Label>Nombre</Label>"));
 assert.ok(
   row.indexOf("<Label>Tipo</Label>") <
-    row.indexOf("<Label>RUC / documento</Label>") &&
-    row.indexOf("<Label>RUC / documento</Label>") <
+    row.indexOf("<Label>Documento</Label>") &&
+    row.indexOf("<Label>Documento</Label>") <
       row.indexOf("<Label>Nombre</Label>"),
 );
 assert.ok(row.includes("flex-1"), "Nombre debe ocupar el espacio sobrante");

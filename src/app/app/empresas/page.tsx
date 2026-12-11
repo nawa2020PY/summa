@@ -1328,7 +1328,7 @@ function EmpresasWorkspace() {
     const id = companyId || companies[0]?.id;
     if (!id) return;
     const [aRes, pRes] = await Promise.all([
-      fetch(`/api/accounts?companyId=${id}`),
+      fetch(`/api/accounts?companyId=${id}&imputable=1`),
       fetch(`/api/parties?companyId=${id}`),
     ]);
     const aData = await aRes.json();
@@ -1364,7 +1364,7 @@ function EmpresasWorkspace() {
   async function openView(company: CompanyRow) {
     const [cRes, aRes, pRes] = await Promise.all([
       fetch(`/api/companies/${company.id}`),
-      fetch(`/api/accounts?companyId=${company.id}`),
+      fetch(`/api/accounts?companyId=${company.id}&imputable=1`),
       fetch(`/api/parties?companyId=${company.id}`),
     ]);
     const cData = await cRes.json();

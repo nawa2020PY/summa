@@ -6,11 +6,14 @@ import { hasPermission } from "@/lib/permissions";
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  // Plan completo o catálogo imputable para ventanas de carga (empresa, persona, asientos…).
   if (
     !hasPermission(user, "plan_cuentas") &&
     !hasPermission(user, "asientos") &&
     !hasPermission(user, "libros_iva") &&
-    !hasPermission(user, "grupos_bienes")
+    !hasPermission(user, "grupos_bienes") &&
+    !hasPermission(user, "empresas") &&
+    !hasPermission(user, "personas")
   ) {
     return NextResponse.json({ error: "Sin permiso de plan de cuentas" }, { status: 403 });
   }
