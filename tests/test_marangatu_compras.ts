@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
-import * as XLSX from "xlsx";
+import XLSX from "../src/lib/xlsx-vendor";
 import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
   MARANGATU_DOC_TYPES,
@@ -461,11 +461,15 @@ function assertUiWiring() {
   assert.ok(parseApi.includes("rowsFromWorkbookBuffer"));
   const sheetLib = readFileSync(join(root, "src/lib/marangatu-sheet.ts"), "utf8");
   assert.ok(sheetLib.includes("createRequire"));
-  assert.ok(sheetLib.includes('require("xlsx")'));
+  assert.ok(sheetLib.includes("vendor/xlsx/xlsx.full.min.js"));
+  assert.ok(sheetLib.includes("process.cwd()"));
+  assert.ok(!sheetLib.includes('require("xlsx")'), "no depende de node_modules/xlsx");
   assert.ok(!sheetLib.includes('from "xlsx"'), "xlsx no se importa estático");
   assert.ok(sheetLib.includes("MARANGATU_COL_AC_INDEX"));
   assert.ok(sheetLib.includes("__COL_AC"));
-  assert.ok(sheetLib.includes("npm install"));
+  const vendorJs = join(root, "vendor/xlsx/xlsx.full.min.js");
+  assert.ok(existsSync(vendorJs), "SheetJS debe estar vendored en vendor/xlsx");
+  assert.ok(existsSync(join(root, "vendor/xlsx/LICENSE")));
   const cfg = readFileSync(join(root, "next.config.ts"), "utf8");
   assert.ok(!cfg.includes('serverExternalPackages: ["xlsx"]'));
   const layout = readFileSync(join(root, "src/app/app/layout.tsx"), "utf8");

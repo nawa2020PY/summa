@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 
 /** Índice 0-based de la columna AC (Excel). */
 export const MARANGATU_COL_AC_INDEX = 28;
@@ -7,17 +9,28 @@ type XlsxModule = typeof import("xlsx");
 
 let cachedXlsx: XlsxModule | null = null;
 
-/** Carga xlsx en runtime (solo servidor). Mensaje claro si falta npm install. */
+/**
+ * Carga SheetJS desde vendor/ (embebido en el repo).
+ * Usa process.cwd() porque Turbopack/Next a veces rompe import.meta.url
+ * (queda "unknown") y createRequire falla.
+ */
 function loadXlsx(): XlsxModule {
   if (cachedXlsx) return cachedXlsx;
+  const vendorFile = join(process.cwd(), "vendor/xlsx/xlsx.full.min.js");
+  if (!existsSync(vendorFile)) {
+    throw new Error(
+      `No está el lector Excel embebido en ${vendorFile}. Verificá que exista vendor/xlsx tras git pull.`,
+    );
+  }
   try {
-    const require = createRequire(import.meta.url);
-    cachedXlsx = require("xlsx") as XlsxModule;
+    // Anclar require al package.json del proyecto (estable bajo Next/Turbopack).
+    const require = createRequire(join(process.cwd(), "package.json"));
+    cachedXlsx = require(vendorFile) as XlsxModule;
     return cachedXlsx;
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
     throw new Error(
-      `Falta el paquete "xlsx" (o no se puede resolver). En la carpeta del proyecto corré: npm install. Detalle: ${detail}`,
+      `No se pudo cargar el lector Excel embebido (${vendorFile}). Detalle: ${detail}`,
     );
   }
 }
