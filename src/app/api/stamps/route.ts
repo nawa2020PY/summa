@@ -78,7 +78,15 @@ const createSchema = z.object({
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  if (!hasPermission(user, "timbrados")) {
+  const forSale = request.nextUrl.searchParams.get("forSale") === "1";
+  if (forSale) {
+    if (
+      !hasPermission(user, "libros_iva") &&
+      !hasPermission(user, "timbrados")
+    ) {
+      return NextResponse.json({ error: "Sin permiso de ventas" }, { status: 403 });
+    }
+  } else if (!hasPermission(user, "timbrados")) {
     return NextResponse.json({ error: "Sin permiso de timbrados" }, { status: 403 });
   }
   const companyId = request.nextUrl.searchParams.get("companyId");
@@ -87,7 +95,14 @@ export async function GET(request: NextRequest) {
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
   const stamps = await prisma.stamp.findMany({
-    where: { companyId },
+    where: forSale
+      ? {
+          companyId,
+          decommissioned: false,
+          forInvoicing: true,
+          documentTypeCode: { in: ["1", "15", "60"] },
+        }
+      : { companyId },
     orderBy: [{ decommissioned: "asc" }, { number: "desc" }, { documentTypeCode: "asc" }],
   });
 

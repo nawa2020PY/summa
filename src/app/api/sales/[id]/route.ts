@@ -33,6 +33,7 @@ import {
   serializeVoucherLines,
   voucherAccountingStatus,
 } from "@/lib/voucher-journal";
+import { saleStampError } from "@/lib/sale-stamps";
 
 const stampCodes = SALE_STAMP_TYPES.map((t) => t.code) as [string, ...string[]];
 const saleTypeCodes = SALE_TYPES.map((t) => t.code) as [string, ...string[]];
@@ -96,6 +97,8 @@ function serializeSale(
     merchandiseCost: money(row.merchandiseCost),
     total: money(row.total),
     cash: row.cash,
+    dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
+    installments: row.installments,
     observation: row.observation,
     createdAt: row.createdAt.toISOString(),
     status: accounting.status,
@@ -175,6 +178,9 @@ const updateSchema = z.object({
   rounding: z.number().optional(),
   merchandiseCost: z.number().nonnegative().optional(),
   cash: z.boolean().optional(),
+  dueDate: z.string().nullable().optional(),
+  installments: z.number().int().positive().nullable().optional(),
+  stampId: z.string().nullable().optional(),
   observation: z.string().nullable().optional(),
   lines: z.array(lineSchema).min(2).optional(),
 });
@@ -262,6 +268,22 @@ export async function PATCH(
     exchangeRate: body.data.exchangeRate ?? money(existing.exchangeRate),
     form145: body.data.form145 ?? existing.form145 ?? "ORIGINAL",
     cash: body.data.cash ?? existing.cash,
+    dueDate: (() => {
+      const cash = body.data.cash ?? existing.cash;
+      if (cash) return null;
+      if (body.data.dueDate !== undefined) return body.data.dueDate || null;
+      return existing.dueDate
+        ? existing.dueDate.toISOString().slice(0, 10)
+        : null;
+    })(),
+    installments: (() => {
+      const cash = body.data.cash ?? existing.cash;
+      if (cash) return null;
+      if (body.data.installments !== undefined) {
+        return body.data.installments ?? 1;
+      }
+      return existing.installments ?? 1;
+    })(),
     observation:
       body.data.observation !== undefined
         ? body.data.observation?.trim() || null
@@ -274,6 +296,18 @@ export async function PATCH(
   const validationError = validateSaleInput(input);
   if (validationError) {
     return NextResponse.json({ error: validationError }, { status: 400 });
+  }
+
+  const stampErr = await saleStampError({
+    companyId: existing.companyId,
+    stampType: input.stampType,
+    timbrado: input.timbrado,
+    number: input.number,
+    date: input.date,
+    stampId: body.data.stampId,
+  });
+  if (stampErr) {
+    return NextResponse.json({ error: stampErr }, { status: 400 });
   }
 
   const party = await prisma.party.findFirst({
@@ -361,6 +395,8 @@ export async function PATCH(
         merchandiseCost: input.merchandiseCost ?? 0,
         total,
         cash: input.cash,
+        dueDate: input.dueDate ? new Date(input.dueDate) : null,
+        installments: input.cash ? null : input.installments ?? 1,
         observation: input.observation,
         proposedJournal: proposed,
       },

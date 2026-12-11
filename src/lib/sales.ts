@@ -175,6 +175,8 @@ export type SaleInput = {
   exchangeRate: number;
   form145: string;
   cash: boolean;
+  dueDate?: string | null;
+  installments?: number | null;
   observation?: string | null;
   merchandiseCost?: number;
 } & PurchaseAmounts;
@@ -220,6 +222,15 @@ export function validateSaleInput(data: SaleInput): string | null {
   }
   if (purchaseTotal(data) <= 0) {
     return "El total de la venta debe ser mayor a cero.";
+  }
+  if (!data.cash) {
+    if (!data.dueDate || Number.isNaN(Date.parse(data.dueDate))) {
+      return "Indicá la fecha de vencimiento de la cuota.";
+    }
+    const n = data.installments ?? 1;
+    if (!Number.isInteger(n) || n < 1) {
+      return "La cantidad de cuotas debe ser un entero mayor o igual a 1.";
+    }
   }
   return null;
 }

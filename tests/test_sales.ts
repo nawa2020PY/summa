@@ -234,6 +234,36 @@ function assertUnit() {
   );
 
   assert.equal(validateSaleInput(baseInput()), null);
+  assert.equal(
+    validateSaleInput(
+      baseInput({
+        cash: false,
+        dueDate: "2026-03-30",
+        installments: 1,
+      }),
+    ),
+    null,
+  );
+  assert.match(
+    String(validateSaleInput(baseInput({ cash: false, installments: 1 }))),
+    /vencimiento/i,
+  );
+  assert.equal(
+    validateSaleInput(baseInput({ cash: false, dueDate: "2026-03-30" })),
+    null,
+  );
+  assert.match(
+    String(
+      validateSaleInput(
+        baseInput({ cash: false, dueDate: "2026-03-30", installments: 0 }),
+      ),
+    ),
+    /cuotas/i,
+  );
+  assert.equal(
+    validateSaleInput(baseInput({ cash: true, dueDate: null })),
+    null,
+  );
   assert.match(
     String(validateSaleInput(baseInput({ number: "mal" }))),
     /EEE-PPP/,
@@ -301,6 +331,21 @@ function assertUiWiring() {
   assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
   assert.ok(!page.includes("function SaleView"));
   assert.ok(page.includes("SaleEditor"));
+  assert.ok(page.includes("forSale=1"));
+  assert.ok(page.includes("formatStampChoice"));
+  assert.ok(page.includes("Sin timbrados activos"));
+  assert.ok(page.includes("Fecha Vencimiento"));
+  assert.ok(page.includes(">Cuota<") || page.includes("Cuota"));
+  assert.ok(page.includes("dueDate"));
+  assert.ok(page.includes("installments"));
+  const serieAt = page.indexOf(">Serie<");
+  const condicionAt = page.indexOf(">Condición<");
+  const fechaAt = page.indexOf(">Fecha<");
+  assert.ok(serieAt > 0 && condicionAt > serieAt);
+  assert.ok(fechaAt > condicionAt);
+  const stampsLib = readFileSync(join(root, "src/lib/stamps.ts"), "utf8");
+  assert.ok(stampsLib.includes("formatStampChoice"));
+  assert.ok(stampsLib.includes("isStampActiveOn"));
 
   const apiList = readFileSync(join(root, "src/app/api/sales/route.ts"), "utf8");
   assert.ok(apiList.includes('kind: "SALE"'));
@@ -372,6 +417,90 @@ async function assertHttp() {
     },
   });
   assert.ok(customer, "hace falta un cliente demo");
+
+  async function ensureStamp(row: {
+    number: string;
+    documentTypeCode: string;
+    documentTypeLabel: string;
+    generationMedium: string;
+    establishmentNumber: string;
+    expeditionPointCode: string;
+    decommissioned?: boolean;
+    forInvoicing?: boolean;
+    validFrom?: string;
+    validTo?: string | null;
+  }) {
+    const key = {
+      companyId: company!.id,
+      number: row.number,
+      documentTypeCode: row.documentTypeCode,
+      establishmentNumber: row.establishmentNumber,
+      expeditionPointCode: row.expeditionPointCode,
+    };
+    const data = {
+      generationMedium: row.generationMedium,
+      documentTypeLabel: row.documentTypeLabel,
+      validFrom: new Date(row.validFrom || "2026-01-01"),
+      validTo: row.validTo === undefined ? new Date("2027-12-31") : row.validTo ? new Date(row.validTo) : null,
+      initialNumber: 1,
+      finalNumber: row.generationMedium === "7" ? null : 9999999,
+      decommissioned: row.decommissioned ?? false,
+      forInvoicing: row.forInvoicing ?? true,
+    };
+    await prisma.stamp.upsert({
+      where: {
+        companyId_number_documentTypeCode_establishmentNumber_expeditionPointCode:
+          key,
+      },
+      update: data,
+      create: { ...key, ...data },
+    });
+  }
+
+  await ensureStamp({
+    number: "19253888",
+    documentTypeCode: "1",
+    documentTypeLabel: "Factura",
+    generationMedium: "3",
+    establishmentNumber: "001",
+    expeditionPointCode: "008",
+  });
+  await ensureStamp({
+    number: "19253888",
+    documentTypeCode: "60",
+    documentTypeLabel: "Factura electrónica",
+    generationMedium: "7",
+    establishmentNumber: "001",
+    expeditionPointCode: "008",
+    validTo: null,
+  });
+  await ensureStamp({
+    number: "19253888",
+    documentTypeCode: "15",
+    documentTypeLabel: "Factura virtual",
+    generationMedium: "6",
+    establishmentNumber: "001",
+    expeditionPointCode: "008",
+  });
+  await ensureStamp({
+    number: "19253887",
+    documentTypeCode: "1",
+    documentTypeLabel: "Factura",
+    generationMedium: "3",
+    establishmentNumber: "001",
+    expeditionPointCode: "001",
+    decommissioned: true,
+  });
+  await ensureStamp({
+    number: "19253886",
+    documentTypeCode: "1",
+    documentTypeLabel: "Factura",
+    generationMedium: "3",
+    establishmentNumber: "001",
+    expeditionPointCode: "001",
+    validFrom: "2025-01-01",
+    validTo: "2025-12-31",
+  });
 
   let companyRow = await prisma.company.findUnique({
     where: { id: company.id },
@@ -596,6 +725,7 @@ async function assertHttp() {
       number: "001-008-0000016",
       form145: "ORIGINAL",
       cash: false,
+      dueDate: "2026-04-16",
       base10: 55000,
       base5: 21000,
       exempt: 0,
@@ -609,6 +739,174 @@ async function assertHttp() {
   assert.equal(draft2.data.sale.total, 76000);
   assert.equal(draft2.data.sale.cash, false);
   assert.equal(draft2.data.sale.saleType, "PRODUCTOS_AGRICOLAS");
+  assert.equal(draft2.data.sale.dueDate, "2026-04-16");
+  assert.equal(draft2.data.sale.installments, 1);
+  assert.equal(created.data.sale.dueDate, null);
+  assert.equal(created.data.sale.installments, null);
+
+  const listedStamps = await jsonFetch(
+    `/api/stamps?companyId=${company.id}&forSale=1`,
+    { cookie: jar.header() },
+  );
+  assert.equal(listedStamps.res.status, 200, JSON.stringify(listedStamps.data));
+  const saleStamps = listedStamps.data.stamps as Array<{
+    number: string;
+    establishmentNumber: string;
+    expeditionPointCode: string;
+    decommissioned: boolean;
+    documentTypeCode: string;
+  }>;
+  assert.ok(
+    saleStamps.some(
+      (s) =>
+        s.number === "19253888" &&
+        s.establishmentNumber === "001" &&
+        s.expeditionPointCode === "008",
+    ),
+  );
+  assert.ok(!saleStamps.some((s) => s.number === "19253887"));
+  assert.ok(saleStamps.every((s) => s.decommissioned === false));
+  assert.ok(
+    saleStamps.every((s) => ["1", "15", "60"].includes(s.documentTypeCode)),
+  );
+  const { formatStampChoice } = await import("../src/lib/stamps");
+  assert.equal(
+    formatStampChoice({
+      number: "19253888",
+      establishmentNumber: "1",
+      expeditionPointCode: "1",
+    }),
+    "19253888 001-001",
+  );
+
+  const creditMissingDue = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000018",
+      form145: "ORIGINAL",
+      cash: false,
+      base10: 11000,
+    },
+  });
+  assert.equal(creditMissingDue.res.status, 400);
+  assert.match(String(creditMissingDue.data.error), /vencimiento/i);
+
+  const inactiveStamp = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253887",
+      number: "001-001-0000019",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 11000,
+    },
+  });
+  assert.equal(inactiveStamp.res.status, 400);
+  assert.match(String(inactiveStamp.data.error), /timbrado activo/i);
+
+  const expiredStamp = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253886",
+      number: "001-001-0000020",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 11000,
+    },
+  });
+  assert.equal(expiredStamp.res.status, 400);
+  assert.match(String(expiredStamp.data.error), /timbrado activo/i);
+
+  const wrongPoint = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-001-0000021",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 11000,
+    },
+  });
+  assert.equal(wrongPoint.res.status, 400);
+
+  const creditOk = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000022",
+      form145: "ORIGINAL",
+      cash: false,
+      dueDate: "2026-05-01",
+      installments: 3,
+      base10: 22000,
+    },
+  });
+  assert.equal(creditOk.res.status, 200, JSON.stringify(creditOk.data));
+  assert.equal(creditOk.data.sale.dueDate, "2026-05-01");
+  assert.equal(creditOk.data.sale.installments, 3);
+
+  const creditPatchMissing = await jsonFetch(
+    `/api/sales/${creditOk.data.sale.id}`,
+    {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: { cash: false, dueDate: null, installments: 2 },
+    },
+  );
+  assert.equal(creditPatchMissing.res.status, 400);
+
+  const creditPatch = await jsonFetch(`/api/sales/${creditOk.data.sale.id}`, {
+    method: "PATCH",
+    cookie: jar.header(),
+    body: { dueDate: "2026-06-01", installments: 4 },
+  });
+  assert.equal(creditPatch.res.status, 200, JSON.stringify(creditPatch.data));
+  assert.equal(creditPatch.data.sale.dueDate, "2026-06-01");
+  assert.equal(creditPatch.data.sale.installments, 4);
+
+  const toCash = await jsonFetch(`/api/sales/${creditOk.data.sale.id}`, {
+    method: "PATCH",
+    cookie: jar.header(),
+    body: { cash: true },
+  });
+  assert.equal(toCash.res.status, 200, JSON.stringify(toCash.data));
+  assert.equal(toCash.data.sale.cash, true);
+  assert.equal(toCash.data.sale.dueDate, null);
+  assert.equal(toCash.data.sale.installments, null);
+  await prisma.fiscalVoucher.delete({
+    where: { id: creditOk.data.sale.id },
+  });
 
   const del = await jsonFetch(`/api/sales/${draft2.data.sale.id}`, {
     method: "DELETE",

@@ -49,6 +49,12 @@ import {
   validateCdc,
 } from "@/lib/sales";
 import {
+  documentCodesForSaleStampType,
+  formatStampChoice,
+  isStampActiveOn,
+  padStampPart,
+} from "@/lib/stamps";
+import {
   salePresetsForMode,
   resolveSalePresetTemplates,
   type CompanyPresetRoleValue,
@@ -114,6 +120,8 @@ type SaleRow = {
   merchandiseCost: number;
   total: number;
   cash: boolean;
+  dueDate: string | null;
+  installments: number | null;
   observation: string | null;
   status: string;
   journalId: string | null;
@@ -221,10 +229,23 @@ function draftToJournalLines(
   return out;
 }
 
+type StampOpt = {
+  id: string;
+  number: string;
+  documentTypeCode: string;
+  establishmentNumber: string;
+  expeditionPointCode: string;
+  validFrom: string;
+  validTo: string | null;
+  forInvoicing: boolean;
+  decommissioned: boolean;
+};
+
 function SaleEditor({
   companyId,
   parties,
   accounts,
+  stamps,
   initial,
   onSaved,
   onCancel,
@@ -232,6 +253,7 @@ function SaleEditor({
   companyId: string;
   parties: PartyOpt[];
   accounts: AccountOpt[];
+  stamps: StampOpt[];
   initial?: SaleRow | null;
   onSaved: () => void;
   onCancel: () => void;
@@ -261,11 +283,18 @@ function SaleEditor({
     initial?.saleType || "BIENES_SERVICIOS",
   );
   const [timbrado, setTimbrado] = useState(initial?.timbrado || "");
+  const [stampId, setStampId] = useState("");
   const [number, setNumber] = useState(initial?.number || "");
   const [series, setSeries] = useState(initial?.series || "");
   const [cdc, setCdc] = useState(initial?.cdc || "");
   const [cdcMsg, setCdcMsg] = useState<string | null>(null);
   const [cash, setCash] = useState(initial?.cash ?? true);
+  const [dueDate, setDueDate] = useState(
+    initial?.dueDate || initial?.date || new Date().toISOString().slice(0, 10),
+  );
+  const [installments, setInstallments] = useState(
+    String(initial?.installments ?? 1),
+  );
   const [currency, setCurrency] = useState(initial?.currency || "PYG");
   const [exchangeRate, setExchangeRate] = useState(
     String(initial?.exchangeRate ?? 1),
@@ -360,6 +389,44 @@ function SaleEditor({
   const selectedParty =
     customers.find((p) => p.id === partyId) ||
     (initial?.party && initial.party.id === partyId ? initial.party : null);
+
+  const activeStamps = useMemo(() => {
+    const codes = documentCodesForSaleStampType(stampType);
+    return stamps.filter(
+      (s) =>
+        codes.includes(s.documentTypeCode) && isStampActiveOn(s, date),
+    );
+  }, [stamps, stampType, date]);
+
+  const matchedStampId = useMemo(() => {
+    if (stampId && activeStamps.some((s) => s.id === stampId)) return stampId;
+    const normalized = normalizeInvoiceNumber(number);
+    const parts = normalized?.split("-");
+    const found = stamps.find((s) => {
+      if (s.number !== timbrado) return false;
+      if (!parts) return true;
+      return (
+        padStampPart(s.establishmentNumber) === parts[0] &&
+        padStampPart(s.expeditionPointCode) === parts[1]
+      );
+    });
+    return found?.id || "";
+  }, [stampId, activeStamps, stamps, timbrado, number]);
+
+  function applyStamp(id: string) {
+    setStampId(id);
+    const stamp = stamps.find((s) => s.id === id);
+    if (!stamp) {
+      setTimbrado("");
+      return;
+    }
+    setTimbrado(stamp.number);
+    const est = padStampPart(stamp.establishmentNumber);
+    const point = padStampPart(stamp.expeditionPointCode);
+    const normalized = normalizeInvoiceNumber(number);
+    const seq = normalized ? normalized.split("-")[2] : "";
+    setNumber(seq ? `${est}-${point}-${seq}` : `${est}-${point}-`);
+  }
 
   const partySuggestions = useMemo(() => {
     const q = partyDoc.trim().toLowerCase();
@@ -600,6 +667,7 @@ function SaleEditor({
       documentType,
       saleType,
       timbrado: timbrado.trim(),
+      stampId: stampId || null,
       number: normalized,
       series: series.trim() || null,
       cdc: normalizeCdc(cdc) || null,
@@ -614,12 +682,30 @@ function SaleEditor({
       rounding: amounts.rounding,
       merchandiseCost: parseMoneyInput(merchandiseCost) ?? 0,
       cash,
+      dueDate: cash ? null : dueDate || null,
+      installments: cash
+        ? null
+        : Math.max(1, Number.parseInt(installments || "1", 10) || 1),
       observation: observation.trim() || null,
       lines: journalLines.length >= 2 ? journalLines : undefined,
     };
   }
 
   async function save(andPost = false) {
+    if (!timbrado.trim() || !matchedStampId) {
+      await showAlert("Seleccioná un timbrado activo.", {
+        title: "Timbrado requerido",
+        tone: "error",
+      });
+      return;
+    }
+    if (!cash && !dueDate) {
+      await showAlert("Indicá la fecha de vencimiento de la cuota.", {
+        title: "Vencimiento requerido",
+        tone: "error",
+      });
+      return;
+    }
     setSaving(true);
     const body = {
       ...payload(),
@@ -648,6 +734,7 @@ function SaleEditor({
                 documentType: body.documentType,
                 saleType: body.saleType,
                 timbrado: body.timbrado,
+                stampId: body.stampId,
                 number: body.number,
                 series: body.series,
                 cdc: body.cdc,
@@ -661,6 +748,8 @@ function SaleEditor({
                 exempt: body.exempt,
                 rounding: body.rounding,
                 cash: body.cash,
+                dueDate: body.dueDate,
+                installments: body.installments,
                 observation: body.observation,
                 merchandiseCost: body.merchandiseCost,
                 lines: body.lines,
@@ -1116,14 +1205,32 @@ function SaleEditor({
                 </div>
                 <div>
                   <Label>Timbrado</Label>
-                  <Input
-                    className="mt-1 w-28 font-mono text-[12px]"
+                  <select
+                    className="mt-1 w-44 rounded-md border border-black/10 bg-white px-2 py-2 font-mono text-[12px]"
                     disabled={readOnly}
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={timbrado}
-                    onChange={(e) => setTimbrado(e.target.value)}
-                  />
+                    value={matchedStampId}
+                    onChange={(e) => applyStamp(e.target.value)}
+                  >
+                    <option value="">
+                      {activeStamps.length
+                        ? "Seleccionar…"
+                        : "Sin timbrados activos"}
+                    </option>
+                    {activeStamps.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {formatStampChoice(s)}
+                      </option>
+                    ))}
+                    {matchedStampId &&
+                      !activeStamps.some((s) => s.id === matchedStampId) &&
+                      stamps
+                        .filter((s) => s.id === matchedStampId)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {formatStampChoice(s)}
+                          </option>
+                        ))}
+                  </select>
                 </div>
                 <div>
                   <Label>Tipo de venta</Label>
@@ -1156,6 +1263,37 @@ function SaleEditor({
                     value={series}
                     onChange={(e) => setSeries(e.target.value)}
                   />
+                </div>
+                <div className="pb-1">
+                  <Label>Condición</Label>
+                  <div className="mt-2 flex gap-3 text-sm">
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        disabled={readOnly}
+                        checked={cash}
+                        onChange={() => {
+                          setCash(true);
+                          setAsientoTouched(false);
+                        }}
+                      />
+                      Contado
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        disabled={readOnly}
+                        checked={!cash}
+                        onChange={() => {
+                          setCash(false);
+                          setAsientoTouched(false);
+                          if (!dueDate) setDueDate(date);
+                          if (!installments) setInstallments("1");
+                        }}
+                      />
+                      Crédito
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -1230,38 +1368,43 @@ function SaleEditor({
                     type="date"
                     disabled={readOnly}
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                      if (!cash && !dueDate) setDueDate(e.target.value);
+                    }}
                   />
                 </div>
-                <div className="pb-1">
-                  <Label>Condición</Label>
-                  <div className="mt-2 flex gap-3 text-sm">
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
+                {!cash && (
+                  <>
+                    <div className="shrink-0">
+                      <Label>Fecha Vencimiento</Label>
+                      <Input
+                        className="mt-1 w-36"
+                        type="date"
                         disabled={readOnly}
-                        checked={cash}
-                        onChange={() => {
-                          setCash(true);
-                          setAsientoTouched(false);
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                      />
+                    </div>
+                    <div className="shrink-0">
+                      <Label>Cuota</Label>
+                      <Input
+                        className="mt-1 w-16 text-right font-mono text-[12px]"
+                        disabled={readOnly}
+                        inputMode="numeric"
+                        value={installments}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "");
+                          setInstallments(digits);
+                        }}
+                        onBlur={() => {
+                          const n = Number.parseInt(installments || "0", 10);
+                          setInstallments(String(n >= 1 ? n : 1));
                         }}
                       />
-                      Contado
-                    </label>
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        disabled={readOnly}
-                        checked={!cash}
-                        onChange={() => {
-                          setCash(false);
-                          setAsientoTouched(false);
-                        }}
-                      />
-                      Crédito
-                    </label>
-                  </div>
-                </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
@@ -1479,21 +1622,25 @@ function SalesWorkspace() {
   const [rows, setRows] = useState<SaleRow[]>([]);
   const [parties, setParties] = useState<PartyOpt[]>([]);
   const [accounts, setAccounts] = useState<AccountOpt[]>([]);
+  const [stamps, setStamps] = useState<StampOpt[]>([]);
   const [query, setQuery] = useState("");
 
   async function reload() {
     if (!companyId) return;
-    const [pRes, partyRes, accRes] = await Promise.all([
+    const [pRes, partyRes, accRes, stampRes] = await Promise.all([
       fetch(`/api/sales?companyId=${companyId}`),
       fetch(`/api/parties?companyId=${companyId}`),
       fetch(`/api/accounts?companyId=${companyId}`),
+      fetch(`/api/stamps?companyId=${companyId}&forSale=1`),
     ]);
     const pData = await pRes.json();
     const partyData = await partyRes.json();
     const accData = await accRes.json();
+    const stampData = await stampRes.json();
     setRows(pData.sales || []);
     setParties(partyData.parties || []);
     setAccounts(accData.accounts || []);
+    setStamps(stampData.stamps || []);
   }
 
   useEffect(() => {
@@ -1511,6 +1658,7 @@ function SalesWorkspace() {
           companyId={companyId!}
           parties={parties}
           accounts={accounts}
+          stamps={stamps}
           onCancel={() => closeWindow("venta-nueva")}
           onSaved={() => {
             closeWindow("venta-nueva");
@@ -1533,6 +1681,7 @@ function SalesWorkspace() {
           companyId={companyId!}
           parties={parties}
           accounts={accounts}
+          stamps={stamps}
           initial={row}
           onCancel={() => closeWindow(id)}
           onSaved={() => {

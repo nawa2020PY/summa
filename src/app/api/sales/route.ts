@@ -28,6 +28,7 @@ import {
   normalizeProposedJournal,
   serializeVoucherLines,
 } from "@/lib/voucher-journal";
+import { saleStampError } from "@/lib/sale-stamps";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
@@ -64,6 +65,8 @@ function serializeSale(row: {
   merchandiseCost: { toString(): string } | number;
   total: { toString(): string } | number;
   cash: boolean;
+  dueDate: Date | null;
+  installments: number | null;
   observation: string | null;
   proposedJournal?: unknown;
   createdAt: Date;
@@ -126,6 +129,8 @@ function serializeSale(row: {
     merchandiseCost: money(row.merchandiseCost),
     total: money(row.total),
     cash: row.cash,
+    dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
+    installments: row.installments,
     observation: row.observation,
     createdAt: row.createdAt.toISOString(),
     status: accounting.status,
@@ -187,6 +192,9 @@ const createSchema = z.object({
   rounding: z.number().default(0),
   merchandiseCost: z.number().nonnegative().default(0),
   cash: z.boolean().default(true),
+  dueDate: z.string().nullable().optional(),
+  installments: z.number().int().positive().nullable().optional(),
+  stampId: z.string().nullable().optional(),
   observation: z.string().nullable().optional(),
   lines: z.array(lineSchema).min(2).optional(),
   post: z.boolean().optional(),
@@ -286,6 +294,8 @@ export async function POST(request: NextRequest) {
     exchangeRate: body.data.exchangeRate,
     form145: body.data.form145,
     cash: body.data.cash,
+    dueDate: body.data.cash ? null : body.data.dueDate || null,
+    installments: body.data.cash ? null : body.data.installments ?? 1,
     observation: body.data.observation?.trim() || null,
     merchandiseCost: body.data.merchandiseCost,
     ...amounts,
@@ -299,6 +309,18 @@ export async function POST(request: NextRequest) {
   const company = await companyOfUser(body.data.companyId, user.subscriptionId);
   if (!company) {
     return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+  }
+
+  const stampErr = await saleStampError({
+    companyId: company.id,
+    stampType: input.stampType,
+    timbrado: input.timbrado,
+    number: input.number,
+    date: input.date,
+    stampId: body.data.stampId,
+  });
+  if (stampErr) {
+    return NextResponse.json({ error: stampErr }, { status: 400 });
   }
 
   const party = await prisma.party.findFirst({
@@ -371,6 +393,8 @@ export async function POST(request: NextRequest) {
         merchandiseCost: input.merchandiseCost ?? 0,
         total,
         cash: input.cash,
+        dueDate: input.dueDate ? new Date(input.dueDate) : null,
+        installments: input.cash ? null : input.installments ?? 1,
         observation: input.observation,
       },
     });

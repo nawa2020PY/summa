@@ -208,4 +208,55 @@ export function validateStampInput(data: StampInput): string | null {
   return null;
 }
 
+export function padStampPart(value: string | null | undefined): string {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (!digits) return "000";
+  return digits.padStart(3, "0").slice(-3);
+}
+
+/** Vista del timbrado en factura: «19253888 001-001». */
+export function formatStampChoice(stamp: {
+  number: string;
+  establishmentNumber: string;
+  expeditionPointCode: string;
+}): string {
+  return `${stamp.number} ${padStampPart(stamp.establishmentNumber)}-${padStampPart(stamp.expeditionPointCode)}`;
+}
+
+function dateOnly(value: string | Date): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+/** Timbrado usable en factura: no dado de baja, para facturar y vigente en la fecha. */
+export function isStampActiveOn(
+  stamp: {
+    decommissioned: boolean;
+    forInvoicing: boolean;
+    validFrom: string | Date;
+    validTo: string | Date | null;
+  },
+  dateIso: string,
+): boolean {
+  if (stamp.decommissioned || stamp.forInvoicing === false) return false;
+  const day = dateIso.slice(0, 10);
+  if (day < dateOnly(stamp.validFrom)) return false;
+  if (stamp.validTo && day > dateOnly(stamp.validTo)) return false;
+  return true;
+}
+
+/** Tipos de documento de factura de venta (manual, virtual, electrónica). */
+export const SALE_INVOICE_STAMP_DOC_CODES = new Set(["1", "15", "60"]);
+
+export function isSaleInvoiceStamp(documentTypeCode: string): boolean {
+  return SALE_INVOICE_STAMP_DOC_CODES.has(String(documentTypeCode));
+}
+
+/** Tipos de documento de timbrado compatibles con el tipo de timbrado de la venta. */
+export function documentCodesForSaleStampType(stampType: string): string[] {
+  if (stampType === "VIRTUAL") return ["15"];
+  if (stampType === "MANUAL") return ["1"];
+  return ["60"];
+}
+
 export { parseDateOnly };
