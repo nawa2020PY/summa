@@ -120,6 +120,15 @@ export function PartyEditor({
     setPresets(resolvePresetTemplates(accounts));
   }, [kind, accounts, isExisting]);
 
+  // Al abrir edición/alta, normalizar DV DNIT del documento cargado.
+  useEffect(() => {
+    const raw = (initial?.document || "").trim();
+    if (!raw) return;
+    applyDocumentDv(raw);
+    // Solo al montar / cambiar persona inicial
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial?.id, initial?.document]);
+
   const cashLines = useMemo(
     () => presetsForMode(presets, "PURCHASE_CASH"),
     [presets],
@@ -154,23 +163,38 @@ export function PartyEditor({
       setTab("encabezado");
       return;
     }
+
     const payloadLines = presetsPayload(presets);
     const dup = validatePresetRolesUnique(payloadLines);
-    if (dup) {
+    if (!isExisting && dup) {
       setError(dup);
       setSaving(false);
       setTab("contado");
       return;
     }
-    const payload = {
+
+    // Documento (con DV DNIT) siempre se guarda. Los asientos solo se envían
+    // si son válidos; en edición no se borran presets si hay conflicto.
+    const payload: Record<string, unknown> = {
       kind,
       docType: "RUC",
       document: dv.formatted,
       name,
       address: address || undefined,
       phone: phone || undefined,
-      presets: payloadLines,
     };
+    if (payloadLines.length && !dup) {
+      payload.presets = payloadLines;
+    } else if (!isExisting) {
+      setError(
+        dup ||
+          "Completá las cuentas de asientos (borrá mercaderías o gastos) antes de guardar.",
+      );
+      setSaving(false);
+      setTab("contado");
+      return;
+    }
+
     const res = await fetch(
       isExisting ? `/api/parties/${initial!.id}` : "/api/parties",
       {
@@ -189,6 +213,11 @@ export function PartyEditor({
           `No se pudo guardar (HTTP ${res.status}).`,
       );
       return;
+    }
+    if (isExisting && dup) {
+      setRucHint(
+        `${dv.message ? `${dv.message}. ` : ""}Documento guardado con DV DNIT. Revisá asientos: ${dup}`,
+      );
     }
     onSaved((data as { party: PartyEditorParty }).party);
   }

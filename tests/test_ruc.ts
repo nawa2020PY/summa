@@ -42,8 +42,9 @@ assert.ok(editor.includes('tab === "contado"'));
 assert.ok(editor.includes('tab === "credito"'));
 // Texto de asientos en pestañas Contado/Crédito, no solo en encabezado
 const contadoIdx = editor.indexOf('tab === "contado"');
-const creditoIdx = editor.indexOf('tab === "credito"');
 const mercIdx = editor.indexOf("Se proponen mercaderías y gastos");
 assert.ok(contadoIdx > 0 && mercIdx > contadoIdx);
+assert.ok(editor.includes("document: dv.formatted"));
+assert.ok(editor.includes("Al abrir edición/alta, normalizar DV DNIT"));
 
 console.log("OK test_ruc: DV DNIT + editor Persona corrige documento");
