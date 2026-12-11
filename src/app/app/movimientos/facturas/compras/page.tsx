@@ -900,30 +900,38 @@ function PurchaseEditor({
             )}
           </>
         }
-        tabExtras={
-          <>
-            <label className="flex cursor-default items-center gap-1.5 text-sm text-black/70">
-              <input
-                type="checkbox"
-                className="size-4 accent-teal-700"
-                checked={status === "POSTED"}
-                disabled
-                readOnly
-              />
-              Aprobado
-            </label>
-            <label className="flex cursor-default items-center gap-1.5 text-sm text-black/70">
-              <input
-                type="checkbox"
-                className="size-4 accent-teal-700"
-                checked={status === "VOID"}
-                disabled
-                readOnly
-              />
-              Anulado
-            </label>
-          </>
-        }
+        tabExtras={(() => {
+          const isContabilizado = status === "POSTED" || status === "VOID";
+          const isAnulado = status === "VOID";
+          const bothChecked = isContabilizado && isAnulado;
+          const checkClass = bothChecked
+            ? "flex cursor-default items-center gap-1.5 text-sm font-medium text-emerald-700"
+            : "flex cursor-default items-center gap-1.5 text-sm text-black/70";
+          return (
+            <>
+              <label className={checkClass}>
+                <input
+                  type="checkbox"
+                  className="size-4 accent-emerald-600"
+                  checked={isContabilizado}
+                  disabled
+                  readOnly
+                />
+                Contabilizado
+              </label>
+              <label className={checkClass}>
+                <input
+                  type="checkbox"
+                  className="size-4 accent-emerald-600"
+                  checked={isAnulado}
+                  disabled
+                  readOnly
+                />
+                Anulado
+              </label>
+            </>
+          );
+        })()}
       >
         <div className="min-h-0 flex-1 space-y-3 overflow-auto">
           {tab === "encabezado" && (

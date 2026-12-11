@@ -250,8 +250,15 @@ function assertUiWiring() {
   assert.ok(page.includes("Anular"));
   assert.ok(page.includes('action: "unpost"') || page.includes('"unpost"'));
   assert.ok(page.includes("tabExtras"));
-  assert.ok(page.includes("Aprobado"));
+  assert.ok(page.includes("Contabilizado"));
   assert.ok(page.includes("Anulado"));
+  assert.ok(page.includes("text-emerald-700"));
+  assert.ok(page.includes("isContabilizado"));
+  assert.ok(page.includes("bothChecked"));
+  const tabExtrasIdx = page.indexOf("tabExtras=");
+  const tabExtrasBlock = page.slice(tabExtrasIdx, tabExtrasIdx + 900);
+  assert.ok(tabExtrasBlock.includes("Contabilizado"));
+  assert.ok(!tabExtrasBlock.includes("Aprobado"));
   assert.ok(page.includes("/api/purchases"));
 
   const api = readFileSync(
@@ -325,7 +332,7 @@ function assertUiWiring() {
   assert.ok(notes.includes("Formulario 120"));
   assert.ok(notes.includes("asiento parametrizado") || notes.includes("proponer el asiento"));
   assert.ok(notes.includes("Descontabilizar"));
-  assert.ok(notes.includes("Aprobado"));
+  assert.ok(notes.includes("Contabilizado"));
 
   const seed = readFileSync(join(root, "prisma/seed.ts"), "utf8");
   const readme = readFileSync(join(root, "README.md"), "utf8");
