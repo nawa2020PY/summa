@@ -35,7 +35,7 @@ function baseInput(over: Record<string, unknown> = {}) {
   return {
     date: "2026-03-01",
     partyId: "p1",
-    stampType: "PREIMPRESO",
+    stampType: "MANUAL",
     saleType: "BIENES_SERVICIOS",
     timbrado: "12345678",
     number: "001-001-0000001",
@@ -291,6 +291,10 @@ function assertUiWiring() {
   assert.ok(page.includes("companyPresetRows"));
   assert.ok(page.includes("Regenerar desde Empresa"));
   assert.ok(page.includes("Asiento propuesto desde Empresa"));
+  assert.ok(page.includes("beginEditJournalLine"));
+  assert.ok(page.includes("editingLineKey"));
+  assert.ok(page.includes("Editar fila"));
+  assert.ok(page.includes("Pencil"));
   assert.ok(page.includes("salePresetsForMode"));
   assert.ok(page.includes("SALE_TYPES"));
   assert.ok(page.includes("merchandiseCost"));
@@ -430,7 +434,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-15",
       partyId: customer!.id,
-      stampType: "PREIMPRESO",
+      stampType: "MANUAL",
       saleType: "BIENES_SERVICIOS",
       timbrado: "19253888",
       number: "1-8-15",
@@ -565,7 +569,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: customer!.id,
-      stampType: "AUTOIMPRESO",
+      stampType: "VIRTUAL",
       saleType: "PRODUCTOS_AGRICOLAS",
       timbrado: "19253888",
       number: "001-008-0000016",
@@ -598,7 +602,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: customer!.id,
-      stampType: "PREIMPRESO",
+      stampType: "MANUAL",
       saleType: "BIENES_SERVICIOS",
       timbrado: "19253888",
       number: "sin-formato",
@@ -616,7 +620,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: "no-existe",
-      stampType: "PREIMPRESO",
+      stampType: "MANUAL",
       saleType: "BIENES_SERVICIOS",
       timbrado: "19253888",
       number: "001-008-0000017",

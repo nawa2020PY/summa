@@ -313,6 +313,10 @@ function assertUiWiring() {
   assert.ok(page.includes("derivePurchaseAmounts"));
   assert.ok(page.includes("asientoTouched"));
   assert.ok(page.includes("Regenerar desde proveedor"));
+  assert.ok(page.includes("beginEditJournalLine"));
+  assert.ok(page.includes("editingLineKey"));
+  assert.ok(page.includes("Editar fila"));
+  assert.ok(page.includes("Pencil"));
   assert.ok(page.includes("/api/parties/"));
   assert.ok(page.includes("partyPresetRows"));
   assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));

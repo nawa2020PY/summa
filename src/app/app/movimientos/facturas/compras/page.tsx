@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
-import { Minus, Plus, QrCode } from "lucide-react";
+import { Minus, Pencil, Plus, QrCode } from "lucide-react";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -387,6 +387,8 @@ function PurchaseEditor({
   const [draftCredit, setDraftCredit] = useState("");
   const [draftTxn, setDraftTxn] = useState("");
   const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
+  /** Si está seteado, el + aplica cambios sobre esa fila en lugar de agregar. */
+  const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [partyFinder, setPartyFinder] = useState(false);
   const [accountFinder, setAccountFinder] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -629,32 +631,52 @@ function PurchaseEditor({
     if (!err) setCdc(normalizeCdc(cdc));
   }
 
+  function clearJournalDraftForm() {
+    setDraftAccountId("");
+    setDraftDebit("");
+    setDraftCredit("");
+    setDraftTxn("");
+    setEditingLineKey(null);
+  }
+
+  function beginEditJournalLine(line: DraftLine) {
+    setSelectedLineKey(line.key);
+    setEditingLineKey(line.key);
+    setDraftAccountId(line.accountId);
+    setDraftDebit(line.debit > 0 ? String(line.debit) : "");
+    setDraftCredit(line.credit > 0 ? String(line.credit) : "");
+    setDraftTxn(line.transactionNumber || "");
+  }
+
   function addJournalLine() {
     const debit = Number(draftDebit || 0);
     const credit = Number(draftCredit || 0);
     if (!draftAccountId) return;
     if ((debit > 0 && credit > 0) || (debit <= 0 && credit <= 0)) return;
     setAsientoTouched(true);
-    setJournalDraft((xs) => [
-      ...xs,
-      {
-        key: newKey(),
-        accountId: draftAccountId,
-        debit: debit > 0 ? debit : 0,
-        credit: credit > 0 ? credit : 0,
-        transactionNumber: draftTxn.trim(),
-      },
-    ]);
-    setDraftAccountId("");
-    setDraftDebit("");
-    setDraftCredit("");
-    setDraftTxn("");
+    const nextLine: DraftLine = {
+      key: editingLineKey || newKey(),
+      accountId: draftAccountId,
+      debit: debit > 0 ? debit : 0,
+      credit: credit > 0 ? credit : 0,
+      transactionNumber: draftTxn.trim(),
+    };
+    if (editingLineKey) {
+      setJournalDraft((xs) =>
+        xs.map((l) => (l.key === editingLineKey ? nextLine : l)),
+      );
+    } else {
+      setJournalDraft((xs) => [...xs, nextLine]);
+    }
+    clearJournalDraftForm();
+    setSelectedLineKey(nextLine.key);
   }
 
   function removeSelectedLine() {
     if (!selectedLineKey) return;
     setAsientoTouched(true);
     setJournalDraft((xs) => xs.filter((l) => l.key !== selectedLineKey));
+    if (editingLineKey === selectedLineKey) clearJournalDraftForm();
     setSelectedLineKey(null);
   }
 
@@ -854,7 +876,7 @@ function PurchaseEditor({
                 type="button"
                 className="h-9 w-9 bg-sky-600 p-0 text-white hover:bg-sky-500"
                 onClick={addJournalLine}
-                title="Agregar"
+                title={editingLineKey ? "Aplicar cambios" : "Agregar"}
               >
                 <Plus className="h-4 w-4" />
               </Button>
@@ -867,6 +889,11 @@ function PurchaseEditor({
                 <Minus className="h-4 w-4" />
               </Button>
             </div>
+            {editingLineKey && (
+              <p className="w-full text-[11px] text-sky-800">
+                Editando fila: cambiá cuenta/importes y pulsá + para aplicar.
+              </p>
+            )}
           </div>
         )}
         <div className="overflow-auto rounded-md border border-black/10">
@@ -878,13 +905,16 @@ function PurchaseEditor({
                 <th className="px-2 py-1.5 font-medium">Debe</th>
                 <th className="px-2 py-1.5 font-medium">Haber</th>
                 <th className="px-2 py-1.5 font-medium">Nº Transacción</th>
+                {!readOnly && (
+                  <th className="w-12 px-2 py-1.5 font-medium"> </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {journalDraft.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={readOnly ? 5 : 6}
                     className="px-2 py-6 text-center text-black/40"
                   >
                     Sin datos que mostrar
@@ -896,10 +926,19 @@ function PurchaseEditor({
                   return (
                     <tr
                       key={l.key}
-                      className={`cursor-pointer border-t border-black/5 ${
-                        selectedLineKey === l.key ? "bg-sky-50" : ""
-                      }`}
-                      onClick={() => setSelectedLineKey(l.key)}
+                      className={`border-t border-black/5 ${
+                        selectedLineKey === l.key || editingLineKey === l.key
+                          ? "bg-sky-50"
+                          : ""
+                      } ${!readOnly ? "cursor-pointer" : ""}`}
+                      onClick={() => {
+                        if (readOnly) return;
+                        setSelectedLineKey(l.key);
+                      }}
+                      onDoubleClick={() => {
+                        if (readOnly) return;
+                        beginEditJournalLine(l);
+                      }}
                     >
                       <td className="px-2 py-1.5 font-mono">
                         {acc?.code || "—"}
@@ -914,6 +953,22 @@ function PurchaseEditor({
                       <td className="px-2 py-1.5 font-mono">
                         {l.transactionNumber || "—"}
                       </td>
+                      {!readOnly && (
+                        <td className="px-1 py-1 text-right">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-7 w-7 p-0"
+                            title="Editar fila"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              beginEditJournalLine(l);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
