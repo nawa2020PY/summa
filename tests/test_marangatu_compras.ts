@@ -460,11 +460,16 @@ function assertUiWiring() {
   );
   assert.ok(parseApi.includes("rowsFromWorkbookBuffer"));
   const sheetLib = readFileSync(join(root, "src/lib/marangatu-sheet.ts"), "utf8");
-  assert.ok(sheetLib.includes('from "xlsx"'));
+  assert.ok(sheetLib.includes("createRequire"));
+  assert.ok(sheetLib.includes('require("xlsx")'));
+  assert.ok(!sheetLib.includes('from "xlsx"'), "xlsx no se importa estático");
   assert.ok(sheetLib.includes("MARANGATU_COL_AC_INDEX"));
   assert.ok(sheetLib.includes("__COL_AC"));
+  assert.ok(sheetLib.includes("npm install"));
   const cfg = readFileSync(join(root, "next.config.ts"), "utf8");
-  assert.ok(cfg.includes('serverExternalPackages: ["xlsx"]'));
+  assert.ok(!cfg.includes('serverExternalPackages: ["xlsx"]'));
+  const layout = readFileSync(join(root, "src/app/app/layout.tsx"), "utf8");
+  assert.ok(layout.includes("export const instant = false"));
 
   console.log("OK wiring: UI + menú + API process");
 }

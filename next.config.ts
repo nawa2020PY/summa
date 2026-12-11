@@ -6,8 +6,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Oculta el badge «N / Insights» de Next DevTools (solo desarrollo).
   devIndicators: false,
-  // xlsx solo se usa en API Node (parseo Marangatu); no empaquetar en cliente.
-  serverExternalPackages: ["xlsx"],
+  // xlsx se carga en runtime vía createRequire en marangatu-sheet (API Node).
+  // No listarlo en serverExternalPackages: en Windows/red Turbopack a veces
+  // falla con "Can't resolve 'xlsx'" aunque esté en node_modules.
   turbopack: {
     rules: {
       "*.css": {

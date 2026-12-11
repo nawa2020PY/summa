@@ -6,6 +6,9 @@ import { prisma } from "@/lib/db";
 import { AppShell } from "@/components/summa/app-shell";
 import { CompanyGate } from "@/components/summa/company-gate";
 
+/** Auth + empresa activa: la ruta /app no puede ser navegación instantánea. */
+export const instant = false;
+
 async function ProtectedShell({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
   if (!user) redirect("/ingresar");

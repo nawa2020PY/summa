@@ -1,7 +1,26 @@
-import * as XLSX from "xlsx";
+import { createRequire } from "node:module";
 
 /** Índice 0-based de la columna AC (Excel). */
 export const MARANGATU_COL_AC_INDEX = 28;
+
+type XlsxModule = typeof import("xlsx");
+
+let cachedXlsx: XlsxModule | null = null;
+
+/** Carga xlsx en runtime (solo servidor). Mensaje claro si falta npm install. */
+function loadXlsx(): XlsxModule {
+  if (cachedXlsx) return cachedXlsx;
+  try {
+    const require = createRequire(import.meta.url);
+    cachedXlsx = require("xlsx") as XlsxModule;
+    return cachedXlsx;
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `Falta el paquete "xlsx" (o no se puede resolver). En la carpeta del proyecto corré: npm install. Detalle: ${detail}`,
+    );
+  }
+}
 
 function cellToJsonValue(v: unknown): string | number | boolean | null {
   if (v == null) return null;
@@ -48,7 +67,8 @@ function acFromRow(
 export function rowsFromWorkbookBuffer(
   data: ArrayBuffer | Uint8Array | Buffer,
 ): Record<string, unknown>[] {
-  let wb: XLSX.WorkBook;
+  const XLSX = loadXlsx();
+  let wb: ReturnType<XlsxModule["read"]>;
   try {
     wb = XLSX.read(data, { type: "buffer", cellDates: true });
   } catch (e) {
