@@ -231,12 +231,12 @@ export function PartyEditor({
 
         {tab === "encabezado" && (
           <div className="space-y-4 overflow-auto">
-            <div className="space-y-1">
+            <div>
               <div className="flex w-full flex-nowrap items-end gap-x-3">
                 <div className="shrink-0">
                   <Label>Tipo</Label>
                   <select
-                    className="mt-1 w-48 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                    className="mt-1 flex h-9 w-48 items-center rounded-lg border border-black/10 bg-white px-3 text-sm"
                     value={kind}
                     onChange={(e) => setKind(e.target.value)}
                   >
@@ -248,7 +248,7 @@ export function PartyEditor({
                 <div className="shrink-0">
                   <Label>Documento</Label>
                   <Input
-                    className="mt-1 w-40 font-mono"
+                    className="mt-1 h-9 w-40 font-mono"
                     value={document}
                     onChange={(e) => {
                       setDocument(e.target.value);
@@ -260,37 +260,30 @@ export function PartyEditor({
                     placeholder="80000000-0"
                     required
                   />
-                  {rucHint ? (
-                    <p className="mt-1 max-w-[14rem] text-[11px] text-amber-800">
-                      {rucHint}
-                    </p>
-                  ) : (
-                    <p className="mt-1 max-w-[14rem] text-[11px] text-black/45">
-                      RUC editable; el DV se corrige con el algoritmo DNIT.
-                    </p>
-                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <Label>Nombre</Label>
                   <Input
-                    className="mt-1 w-full"
+                    className="mt-1 h-9 w-full"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
                   />
                 </div>
               </div>
-              <p className="text-[11px] text-black/45">
-                Se proponen mercaderías y gastos (cada neto con su IVA). Borrá
-                las filas que no correspondan; el asiento de compra usa siempre
-                el modelo de esta Persona.
-              </p>
+              {rucHint ? (
+                <p className="mt-1 text-[11px] text-amber-800">{rucHint}</p>
+              ) : (
+                <p className="mt-1 text-[11px] text-black/45">
+                  RUC editable; el DV se corrige con el algoritmo DNIT.
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
               <div className="min-w-0 flex-1 basis-[16rem]">
                 <Label>Dirección</Label>
                 <Input
-                  className="mt-1 w-full"
+                  className="mt-1 h-9 w-full"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                 />
@@ -298,7 +291,7 @@ export function PartyEditor({
               <div className="shrink-0">
                 <Label>Teléfono</Label>
                 <Input
-                  className="mt-1 w-40"
+                  className="mt-1 h-9 w-40"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
@@ -310,7 +303,7 @@ export function PartyEditor({
         {tab === "contado" && (
           <PartyPresetGrid
             title="Asientos Predefinidos para Compras al Contado"
-            description="Mercaderías y gastos con su IVA debajo. Borrá las filas que no correspondan al proveedor."
+            description="Se proponen mercaderías y gastos (cada neto con su IVA). Borrá las filas que no correspondan; el asiento de compra usa siempre el modelo de esta Persona."
             mode="PURCHASE_CASH"
             lines={cashLines}
             accounts={accounts}
@@ -323,7 +316,7 @@ export function PartyEditor({
         {tab === "credito" && (
           <PartyPresetGrid
             title="Asientos Predefinidos para Compras a Crédito"
-            description="Mercaderías y gastos con su IVA debajo. Borrá las filas que no correspondan al proveedor."
+            description="Se proponen mercaderías y gastos (cada neto con su IVA). Borrá las filas que no correspondan; el asiento de compra usa siempre el modelo de esta Persona."
             mode="PURCHASE_CREDIT"
             lines={creditLines}
             accounts={accounts}

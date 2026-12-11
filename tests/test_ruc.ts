@@ -37,5 +37,13 @@ assert.ok(editor.includes("normalizeRuc"));
 assert.ok(editor.includes("applyDocumentDv"));
 assert.ok(editor.includes("onBlur"));
 assert.ok(editor.includes("<Label>Documento</Label>"));
+assert.ok(editor.includes("Se proponen mercaderías y gastos"));
+assert.ok(editor.includes('tab === "contado"'));
+assert.ok(editor.includes('tab === "credito"'));
+// Texto de asientos en pestañas Contado/Crédito, no solo en encabezado
+const contadoIdx = editor.indexOf('tab === "contado"');
+const creditoIdx = editor.indexOf('tab === "credito"');
+const mercIdx = editor.indexOf("Se proponen mercaderías y gastos");
+assert.ok(contadoIdx > 0 && mercIdx > contadoIdx);
 
 console.log("OK test_ruc: DV DNIT + editor Persona corrige documento");
