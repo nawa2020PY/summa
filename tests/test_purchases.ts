@@ -276,6 +276,8 @@ function assertUiWiring() {
   assert.ok(page.includes("/api/parties/"));
   assert.ok(page.includes("partyPresetRows"));
   assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
+  assert.ok(!page.includes("function PurchaseView"), "vista usa el mismo editor con pestañas");
+  assert.ok(page.includes("Misma ficha") || page.includes("PurchaseEditor"));
 
   const purchasesLib = readFileSync(join(root, "src/lib/purchases.ts"), "utf8");
   assert.ok(purchasesLib.includes("splitInclusiveVat"));

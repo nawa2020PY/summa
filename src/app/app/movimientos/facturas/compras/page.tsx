@@ -11,11 +11,7 @@ import {
   RecordsTable,
   type ColumnDef,
 } from "@/components/summa/records-list";
-import {
-  FormField,
-  FormFieldGrid,
-  RecordFormShell,
-} from "@/components/summa/record-form";
+import { RecordFormShell } from "@/components/summa/record-form";
 import {
   LookupButton,
   RecordFinderModal,
@@ -820,7 +816,7 @@ function PurchaseEditor({
       <RecordFormShell
         badge={
           isExisting
-            ? `Registrar Compra · ${journalStatusLabel(status)}${
+            ? `Compra · ${journalStatusLabel(status)}${
                 journalNumber != null ? ` · Asiento ${journalNumber}` : ""
               }`
             : "Registrar Nueva Compra"
@@ -1429,109 +1425,6 @@ function PurchaseEditor({
   );
 }
 
-function PurchaseView({
-  row,
-  onBack,
-  onEdit,
-  onRefresh,
-}: {
-  row: PurchaseRow;
-  onBack: () => void;
-  onEdit: () => void;
-  onRefresh: () => void;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function runAction(action: "post" | "void") {
-    setBusy(true);
-    setError(null);
-    const res = await fetch(`/api/purchases/${row.id}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setError(data.error || "No se pudo completar la acción.");
-      return;
-    }
-    onRefresh();
-  }
-
-  return (
-    <RecordFormShell
-      badge={`Compra · ${journalStatusLabel(row.status)}${
-        row.journalNumber != null ? ` · Asiento ${row.journalNumber}` : ""
-      }`}
-      onBack={onBack}
-      onEdit={row.status === "DRAFT" ? onEdit : undefined}
-      actions={
-        <>
-          {row.status === "DRAFT" && (
-            <Button
-              type="button"
-              disabled={busy}
-              className="bg-teal-800 text-white hover:bg-teal-700"
-              onClick={() => runAction("post")}
-            >
-              Contabilizar
-            </Button>
-          )}
-          {row.status === "POSTED" && (
-            <Button
-              type="button"
-              disabled={busy}
-              className="bg-amber-600 text-white hover:bg-amber-500"
-              onClick={() => runAction("void")}
-            >
-              Anular
-            </Button>
-          )}
-        </>
-      }
-    >
-      <FormFieldGrid>
-        <FormField label="Fecha" width="sm">
-          {row.date.split("-").reverse().join("/")}
-        </FormField>
-        <FormField label="Tipo timb." width="md">
-          {PURCHASE_STAMP_TYPES.find((t) => t.code === row.stampType)?.label ||
-            row.stampType ||
-            "—"}
-        </FormField>
-        <FormField label="Timbrado" width="sm">
-          {row.timbrado || "—"}
-        </FormField>
-        <FormField label="Factura" width="md">
-          {row.number || "—"}
-        </FormField>
-        <FormField label="Proveedor" width="lg">
-          {row.party ? `${row.party.document} · ${row.party.name}` : "—"}
-        </FormField>
-        <FormField label="F.120" width="sm">
-          {FORM_120_OPTIONS.find((t) => t.code === row.form120)?.label ||
-            row.form120 ||
-            "—"}
-        </FormField>
-        <FormField label="F.145" width="sm">
-          {FORM_145_OPTIONS.find((t) => t.code === row.form145)?.label ||
-            row.form145 ||
-            "—"}
-        </FormField>
-        <FormField label="Total" width="sm">
-          {formatPyg(row.total)}
-        </FormField>
-        <FormField label="Estado" width="sm">
-          {journalStatusLabel(row.status)}
-        </FormField>
-      </FormFieldGrid>
-      {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
-    </RecordFormShell>
-  );
-}
-
 function PurchasesWorkspace() {
   const { companyId, loading } = useActiveCompany();
   const { openWindow, closeWindow } = useWindowManager();
@@ -1580,42 +1473,21 @@ function PurchasesWorkspace() {
     });
   }
 
-  function openRow(row: PurchaseRow, edit = false) {
+  function openRow(row: PurchaseRow, _edit = false) {
     const id = `compra-${row.id}`;
-    if (edit && row.status === "DRAFT") {
-      openWindow({
-        id,
-        title: `Compra · ${row.number || "borrador"}`,
-        kind: "form",
-        content: (
-          <PurchaseEditor
-            companyId={companyId!}
-            parties={parties}
-            accounts={accounts}
-            initial={row}
-            onCancel={() => closeWindow(id)}
-            onSaved={() => {
-              closeWindow(id);
-              void reload();
-            }}
-          />
-        ),
-      });
-      return;
-    }
+    // Misma ficha (Encabezado / Asiento / Anexo F120) en vista y edición.
     openWindow({
       id,
       title: `Compra · ${row.number || "borrador"}`,
       kind: "form",
       content: (
-        <PurchaseView
-          row={row}
-          onBack={() => closeWindow(id)}
-          onEdit={() => {
-            closeWindow(id);
-            openRow(row, true);
-          }}
-          onRefresh={() => {
+        <PurchaseEditor
+          companyId={companyId!}
+          parties={parties}
+          accounts={accounts}
+          initial={row}
+          onCancel={() => closeWindow(id)}
+          onSaved={() => {
             closeWindow(id);
             void reload();
           }}
