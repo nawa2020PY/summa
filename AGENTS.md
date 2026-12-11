@@ -15,3 +15,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Entrega local (SUMMA)
+
+Al **terminar cada cambio** (feature, bugfix, UI), después de tests en verde, commit y push a `main`, indicar al usuario **qué aplicar en su máquina**, con este bloque:
+
+```bash
+git checkout main
+git pull
+npx prisma db push
+npm run dev
+```
+
+Si el cambio requiere otro paso (seed, variable de entorno, etc.), agregarlo debajo. No dar por cerrado el turno sin esa indicación.
