@@ -11,6 +11,7 @@ import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
   MARANGATU_DOC_TYPES,
   formatSupplierRuc,
+  isDateInPeriod,
   normalizeHeader,
   parseMarangatuDate,
   parseMarangatuPurchaseSheet,
@@ -124,12 +125,16 @@ function assertUnit() {
   assert.equal(preview[0].status, "ok");
   assert.equal(preview[1].status, "error");
 
+  assert.equal(isDateInPeriod("2026-01-15", { from: "2026-01-01", to: "2026-01-31" }), true);
+  assert.equal(isDateInPeriod("2026-02-01", { from: "2026-01-01", to: "2026-01-31" }), false);
+
   const outside = previewMarangatuPurchases([rows[0]], {
     from: "2026-04-01",
     to: "2026-04-30",
   });
   assert.equal(outside[0].status, "skip");
   assert.equal(outside[0].outsidePeriod, true);
+  assert.match(String(outside[0].message), /fuera del periodo/i);
 
   const withKnown = previewMarangatuPurchases(
     [rows[0]],
@@ -158,7 +163,19 @@ function assertUnit() {
     const second = parsed[1];
     assert.equal(second.supplierDocument, "6112196-7");
     assert.match(second.supplierDocument, /^\d+-\d$/);
-    console.log("OK unit: planilla Compras012026 RUC+DV Informado");
+
+    const inJan = previewMarangatuPurchases(parsed, {
+      from: "2026-01-01",
+      to: "2026-01-31",
+    });
+    assert.equal(inJan.filter((r) => r.status === "ok").length, parsed.length);
+    const inFeb = previewMarangatuPurchases(parsed, {
+      from: "2026-02-01",
+      to: "2026-02-28",
+    });
+    assert.equal(inFeb.filter((r) => r.status === "skip").length, parsed.length);
+    assert.ok(inFeb.every((r) => r.outsidePeriod));
+    console.log("OK unit: planilla Compras012026 RUC+DV + periodo");
   }
 
   console.log("OK unit: parser / preview Marangatu compras");
@@ -177,6 +194,8 @@ function assertUiWiring() {
   assert.ok(!page.includes("NC_COMPRA_ELECTRONICA"));
   assert.ok(page.includes("MARANGATU_DOC_TYPES"));
   assert.ok(page.includes("/api/rutinas/marangatu/compras/process"));
+  assert.ok(page.includes("periodFrom"));
+  assert.ok(page.includes("periodTo"));
   assert.ok(page.includes("/api/rutinas/marangatu/parse"));
   assert.ok(page.includes("parseMarangatuPurchaseSheet"));
   assert.ok(!page.includes('import("xlsx")'), "sin xlsx en el cliente");
@@ -196,6 +215,8 @@ function assertUiWiring() {
   assert.ok(api.includes("ensureSupplier"));
   assert.ok(api.includes('status: "DRAFT"'));
   assert.ok(api.includes("ELECTRONICO_NO_VERIFICADO"));
+  assert.ok(api.includes("isDateInPeriod"));
+  assert.ok(api.includes("periodFrom"));
 
   const parseApi = readFileSync(
     join(root, "src/app/api/rutinas/marangatu/parse/route.ts"),
@@ -352,6 +373,8 @@ async function assertHttp() {
     cookie: jar.header(),
     body: {
       companyId: company.id,
+      periodFrom: "2026-03-01",
+      periodTo: "2026-03-31",
       rows: [
         {
           rowNumber: preview[0].rowNumber,
@@ -402,6 +425,8 @@ async function assertHttp() {
     cookie: jar.header(),
     body: {
       companyId: company.id,
+      periodFrom: "2026-03-01",
+      periodTo: "2026-03-31",
       rows: [
         {
           rowNumber: 99,
@@ -429,6 +454,8 @@ async function assertHttp() {
     cookie: jar.header(),
     body: {
       companyId: company.id,
+      periodFrom: "2026-03-01",
+      periodTo: "2026-03-31",
       rows: [
         {
           rowNumber: 3,
@@ -455,6 +482,36 @@ async function assertHttp() {
   assert.equal(v2!.stampType, "ELECTRONICO_NO_VERIFICADO");
   assert.equal(v2!.cash, false);
   assert.equal(v2!.installments, 1);
+
+  // Fecha fuera del periodo del filtro → error (no crea)
+  const outPeriod = await jsonFetch("/api/rutinas/marangatu/compras/process", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      periodFrom: "2026-01-01",
+      periodTo: "2026-01-31",
+      rows: [
+        {
+          rowNumber: 50,
+          supplierDocument: NEW_SUPPLIER_RUC,
+          supplierName: "PROVEEDOR AUTO MARANGATU",
+          date: "2026-03-22",
+          timbrado: "19253888",
+          number: "001-088-0000050",
+          cdc: null,
+          base10Inclusive: 11000,
+          base5Inclusive: 0,
+          exempt: 0,
+          cash: true,
+        },
+      ],
+    },
+  });
+  assert.equal(outPeriod.res.status, 200, JSON.stringify(outPeriod.data));
+  assert.equal(outPeriod.data.summary.errors, 1);
+  assert.equal(outPeriod.data.results[0].status, "error");
+  assert.match(String(outPeriod.data.results[0].message), /fuera del periodo/i);
 
   // Rechazo sin permiso / datos inválidos
   const bad = await jsonFetch("/api/rutinas/marangatu/compras/process", {

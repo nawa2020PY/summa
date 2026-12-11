@@ -22,6 +22,7 @@ import {
   validateCdc,
   validatePurchaseInput,
 } from "@/lib/purchases";
+import { isDateInPeriod } from "@/lib/marangatu-compras";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
@@ -45,6 +46,8 @@ const rowSchema = z.object({
 
 const bodySchema = z.object({
   companyId: z.string().min(1),
+  periodFrom: z.string().min(1),
+  periodTo: z.string().min(1),
   rows: z.array(rowSchema).min(1),
 });
 
@@ -186,6 +189,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
   }
 
+  const period = {
+    from: body.data.periodFrom.slice(0, 10),
+    to: body.data.periodTo.slice(0, 10),
+  };
+  if (!period.from || !period.to || period.from > period.to) {
+    return NextResponse.json(
+      { error: "Periodo inválido (Desde / Hasta)." },
+      { status: 400 },
+    );
+  }
+
   const results: Array<{
     rowNumber: number;
     status: "created" | "duplicate" | "error";
@@ -196,6 +210,16 @@ export async function POST(request: NextRequest) {
 
   for (const row of body.data.rows) {
     try {
+      const dateIso = row.date.slice(0, 10);
+      if (!isDateInPeriod(dateIso, period)) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: `Fecha ${dateIso} fuera del periodo ${period.from} a ${period.to}.`,
+        });
+        continue;
+      }
+
       const number = normalizeInvoiceNumber(row.number);
       if (!number) {
         results.push({
@@ -214,8 +238,6 @@ export async function POST(request: NextRequest) {
         });
         continue;
       }
-
-      const dateIso = row.date.slice(0, 10);
       const dup = await prisma.fiscalVoucher.findFirst({
         where: {
           companyId: company.id,

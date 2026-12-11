@@ -208,9 +208,15 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   }
 
   async function processOk() {
+    if (!from || !to || from > to) {
+      toast.error("Revisá los filtros de periodo (desde / hasta).");
+      return;
+    }
     const rows = preview.filter((r) => r.status === "ok");
     if (!rows.length) {
-      toast.error("No hay filas válidas para procesar.");
+      toast.error(
+        "No hay filas válidas para procesar. Revisá fechas vs periodo y errores.",
+      );
       return;
     }
     setProcessing(true);
@@ -222,6 +228,8 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           companyId,
+          periodFrom: from,
+          periodTo: to,
           rows: rows.map((r) => ({
             rowNumber: r.rowNumber,
             supplierDocument: r.supplierDocument,

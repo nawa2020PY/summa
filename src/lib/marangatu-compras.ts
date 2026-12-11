@@ -325,6 +325,15 @@ export function parseMarangatuPurchaseSheet(
   return out;
 }
 
+/** Fecha de emisión (AAAA-MM-DD) dentro del periodo Desde/Hasta inclusive. */
+export function isDateInPeriod(
+  date: string,
+  period: { from: string; to: string },
+): boolean {
+  if (!date || !period.from || !period.to) return false;
+  return date >= period.from && date <= period.to;
+}
+
 export function previewMarangatuPurchases(
   rows: MarangatuPurchaseRow[],
   period: { from: string; to: string },
@@ -334,11 +343,11 @@ export function previewMarangatuPurchases(
     if (!r.date) {
       return { ...r, status: "error", message: "Sin fecha de emisión." };
     }
-    if (r.date < period.from || r.date > period.to) {
+    if (!isDateInPeriod(r.date, period)) {
       return {
         ...r,
         status: "skip",
-        message: "Fuera del periodo indicado.",
+        message: `Fecha ${r.date} fuera del periodo ${period.from} a ${period.to}.`,
         outsidePeriod: true,
       };
     }
