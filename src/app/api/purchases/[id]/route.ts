@@ -42,27 +42,28 @@ const docCodes = PURCHASE_DOCUMENT_TYPES.map((t) => t.code) as [string, ...strin
 const form120Codes = FORM_120_OPTIONS.map((t) => t.code) as [string, ...string[]];
 const form145Codes = FORM_145_OPTIONS.map((t) => t.code) as [string, ...string[]];
 
+const journalLinesInclude = {
+  lines: {
+    include: {
+      account: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          requiresAuxiliary: true,
+        },
+      },
+      party: { select: { id: true, name: true, document: true } },
+    },
+    orderBy: { id: "asc" as const },
+  },
+} as const;
+
 const purchaseInclude = {
   party: true,
   journals: {
     orderBy: { createdAt: "desc" as const },
-    take: 1,
-    include: {
-      lines: {
-        include: {
-          account: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              requiresAuxiliary: true,
-            },
-          },
-          party: { select: { id: true, name: true, document: true } },
-        },
-        orderBy: { id: "asc" as const },
-      },
-    },
+    include: journalLinesInclude,
   },
 } as const;
 
@@ -437,10 +438,16 @@ export async function POST(
   if (!existing) {
     return NextResponse.json({ error: "Compra no encontrada" }, { status: 404 });
   }
-  const status = voucherAccountingStatus(existing.journals);
+  // Cargar asientos del comprobante sin depender de un take:1 en el include.
+  const voucherJournals = await prisma.journalEntry.findMany({
+    where: { voucherId: existing.id },
+    orderBy: { createdAt: "desc" },
+    include: journalLinesInclude,
+  });
+  const status = voucherAccountingStatus(voucherJournals);
   const journal =
-    existing.journals.find((j) => j.status === "POSTED" || j.status === "VOID") ||
-    existing.journals.find((j) => j.status === "DRAFT") ||
+    voucherJournals.find((j) => j.status === "POSTED" || j.status === "VOID") ||
+    voucherJournals.find((j) => j.status === "DRAFT") ||
     null;
 
   const body = actionSchema.safeParse(await request.json());

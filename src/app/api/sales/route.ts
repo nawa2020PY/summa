@@ -139,7 +139,6 @@ const saleInclude = {
   party: true,
   journals: {
     orderBy: { createdAt: "desc" as const },
-    take: 1,
     include: {
       lines: {
         include: {

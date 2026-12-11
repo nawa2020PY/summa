@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Manrope } from "next/font/google";
 import { HideNextDevtools } from "@/components/summa/hide-next-devtools";
-import { Toaster } from "@/components/ui/sonner";
+import { AppProviders } from "@/components/summa/providers";
 import "./globals.css";
 
 const display = Fraunces({
@@ -26,8 +26,7 @@ export default function RootLayout({
     <html lang="es" className={`${display.variable} ${sans.variable} h-full overflow-hidden`}>
       <body className="h-full overflow-hidden font-sans antialiased">
         <HideNextDevtools />
-        {children}
-        <Toaster />
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

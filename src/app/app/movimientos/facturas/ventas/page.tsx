@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Minus, Pencil, Plus, QrCode } from "lucide-react";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
+import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -228,6 +229,7 @@ function SaleEditor({
   onSaved: () => void;
   onCancel: () => void;
 }) {
+  const { showAlert } = useAppAlert();
   const isExisting = Boolean(initial?.id);
   const customers = parties.filter(
     (p) => p.kind === "CUSTOMER" || p.kind === "BOTH",
@@ -314,7 +316,6 @@ function SaleEditor({
   const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [partyFinder, setPartyFinder] = useState(false);
   const [accountFinder, setAccountFinder] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(initial?.status || "DRAFT");
@@ -585,15 +586,17 @@ function SaleEditor({
 
   async function save(andPost = false) {
     setSaving(true);
-    setError(null);
     const body = {
       ...payload(),
       ...(andPost && !isExisting ? { post: true } : {}),
     };
     if (body.lines && body.lines.length < 2) {
       setSaving(false);
-      setError("Completá el Asiento (al menos 2 líneas, Debe = Haber).");
       setTab("asiento");
+      await showAlert("Completá el Asiento (al menos 2 líneas, Debe = Haber).", {
+        title: "Asiento incompleto",
+        tone: "error",
+      });
       return;
     }
     const res = await fetch(
@@ -634,7 +637,10 @@ function SaleEditor({
     const data = await res.json();
     setSaving(false);
     if (!res.ok) {
-      setError(data.error || "No se pudo guardar la venta.");
+      await showAlert(data.error || "No se pudo guardar la venta.", {
+        title: "No se pudo guardar",
+        tone: "error",
+      });
       return;
     }
     setStatus(data.sale.status);
@@ -642,6 +648,17 @@ function SaleEditor({
     if (andPost && isExisting) {
       await runAction("post", data.sale.id);
       return;
+    }
+    if (andPost && !isExisting) {
+      await showAlert("Registro aprobado correctamente.", {
+        title: "Aprobación confirmada",
+        tone: "success",
+      });
+    } else {
+      await showAlert("La venta se guardó correctamente.", {
+        title: "Guardado confirmado",
+        tone: "success",
+      });
     }
     onSaved();
   }
@@ -652,7 +669,6 @@ function SaleEditor({
   ) {
     if (!id) return;
     setBusy(true);
-    setError(null);
     const res = await fetch(`/api/sales/${id}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -661,14 +677,38 @@ function SaleEditor({
     const data = await res.json();
     setBusy(false);
     if (!res.ok) {
-      setError(data.error || "No se pudo completar la acción.");
+      const titles = {
+        post: "No se pudo contabilizar",
+        unpost: "No se pudo descontabilizar",
+        void: "No se pudo anular",
+      } as const;
+      await showAlert(data.error || "No se pudo completar la acción.", {
+        title: titles[action],
+        tone: "error",
+      });
       return;
     }
     setStatus(data.sale.status);
     setJournalNumber(data.sale.journalNumber);
     if (action === "unpost") {
+      setJournalDraft(linesToDraft(data.sale.lines || []));
       setAsientoTouched(Boolean(data.sale.lines?.length));
+      await showAlert("La venta volvió a estado borrador.", {
+        title: "Descontabilización confirmada",
+        tone: "success",
+      });
       return;
+    }
+    if (action === "post") {
+      await showAlert("Registro aprobado correctamente.", {
+        title: "Aprobación confirmada",
+        tone: "success",
+      });
+    } else {
+      await showAlert("La venta fue anulada.", {
+        title: "Anulación confirmada",
+        tone: "success",
+      });
     }
     onSaved();
   }
@@ -1336,7 +1376,6 @@ function SaleEditor({
 
           {tab === "asiento" && renderAsientoTab()}
 
-          {error && <p className="text-sm text-rose-600">{error}</p>}
         </div>
       </RecordFormShell>
 
@@ -1474,7 +1513,10 @@ function SalesWorkspace() {
     const res = await fetch(`/api/sales/${row.id}`, { method: "DELETE" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error || "No se pudo eliminar.");
+      await showAppAlert(data.error || "No se pudo eliminar la venta.", {
+        title: "No se pudo eliminar",
+        tone: "error",
+      });
       return;
     }
     void reload();

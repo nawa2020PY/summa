@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { Minus, Pencil, Plus, QrCode } from "lucide-react";
+import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -299,6 +300,7 @@ function PurchaseEditor({
   onPartiesChanged?: () => void;
 }) {
   const { openWindow, closeWindow } = useWindowManager();
+  const { showAlert } = useAppAlert();
   const isExisting = Boolean(initial?.id);
   const [extraParties, setExtraParties] = useState<PartyOpt[]>([]);
   const allParties = useMemo(() => {
@@ -391,7 +393,6 @@ function PurchaseEditor({
   const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [partyFinder, setPartyFinder] = useState(false);
   const [accountFinder, setAccountFinder] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(initial?.status || "DRAFT");
@@ -719,15 +720,17 @@ function PurchaseEditor({
 
   async function save(andPost = false) {
     setSaving(true);
-    setError(null);
     const body = {
       ...payload(),
       ...(andPost && !isExisting ? { post: true } : {}),
     };
     if (body.lines && body.lines.length < 2) {
       setSaving(false);
-      setError("Completá el Asiento (al menos 2 líneas, Debe = Haber).");
       setTab("asiento");
+      await showAlert("Completá el Asiento (al menos 2 líneas, Debe = Haber).", {
+        title: "Asiento incompleto",
+        tone: "error",
+      });
       return;
     }
     const res = await fetch(
@@ -770,7 +773,10 @@ function PurchaseEditor({
     const data = await res.json();
     setSaving(false);
     if (!res.ok) {
-      setError(data.error || "No se pudo guardar la compra.");
+      await showAlert(data.error || "No se pudo guardar la compra.", {
+        title: "No se pudo guardar",
+        tone: "error",
+      });
       return;
     }
     setStatus(data.purchase.status);
@@ -778,6 +784,17 @@ function PurchaseEditor({
     if (andPost && isExisting) {
       await runAction("post", data.purchase.id);
       return;
+    }
+    if (andPost && !isExisting) {
+      await showAlert("Registro aprobado correctamente.", {
+        title: "Aprobación confirmada",
+        tone: "success",
+      });
+    } else {
+      await showAlert("La compra se guardó correctamente.", {
+        title: "Guardado confirmado",
+        tone: "success",
+      });
     }
     onSaved();
   }
@@ -788,7 +805,6 @@ function PurchaseEditor({
   ) {
     if (!id) return;
     setBusy(true);
-    setError(null);
     const res = await fetch(`/api/purchases/${id}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -797,14 +813,38 @@ function PurchaseEditor({
     const data = await res.json();
     setBusy(false);
     if (!res.ok) {
-      setError(data.error || "No se pudo completar la acción.");
+      const titles = {
+        post: "No se pudo contabilizar",
+        unpost: "No se pudo descontabilizar",
+        void: "No se pudo anular",
+      } as const;
+      await showAlert(data.error || "No se pudo completar la acción.", {
+        title: titles[action],
+        tone: "error",
+      });
       return;
     }
     setStatus(data.purchase.status);
     setJournalNumber(data.purchase.journalNumber);
     if (action === "unpost") {
+      setJournalDraft(linesToDraft(data.purchase.lines || []));
       setAsientoTouched(Boolean(data.purchase.lines?.length));
+      await showAlert("La compra volvió a estado borrador.", {
+        title: "Descontabilización confirmada",
+        tone: "success",
+      });
       return;
+    }
+    if (action === "post") {
+      await showAlert("Registro aprobado correctamente.", {
+        title: "Aprobación confirmada",
+        tone: "success",
+      });
+    } else {
+      await showAlert("La compra fue anulada.", {
+        title: "Anulación confirmada",
+        tone: "success",
+      });
     }
     onSaved();
   }
@@ -1643,7 +1683,6 @@ function PurchaseEditor({
             </div>
           )}
 
-          {error && <p className="text-sm text-rose-600">{error}</p>}
         </div>
       </RecordFormShell>
 
@@ -1783,7 +1822,10 @@ function PurchasesWorkspace() {
     const res = await fetch(`/api/purchases/${row.id}`, { method: "DELETE" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error || "No se pudo eliminar.");
+      await showAppAlert(data.error || "No se pudo eliminar la compra.", {
+        title: "No se pudo eliminar",
+        tone: "error",
+      });
       return;
     }
     void reload();

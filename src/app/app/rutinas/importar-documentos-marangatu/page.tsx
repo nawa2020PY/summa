@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { showAppAlert } from "@/components/summa/app-alert";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import {
   RecordsChrome,
@@ -245,11 +245,17 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       return;
     }
     if (!enabledType) {
-      toast.error("Este tipo de documento todavía no está habilitado.");
+      void showAppAlert("Este tipo de documento todavía no está habilitado.", {
+        title: "Tipo no habilitado",
+        tone: "error",
+      });
       return;
     }
     if (!from || !to || from > to) {
-      toast.error("Revisá los filtros de periodo (desde / hasta).");
+      void showAppAlert("Revisá los filtros de periodo (desde / hasta).", {
+        title: "Periodo inválido",
+        tone: "error",
+      });
       return;
     }
     setLoadingFile(true);
@@ -270,14 +276,18 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       );
       setPreview(next);
       if (!next.length) {
-        toast.message("La planilla no tiene filas reconocibles.");
+        void showAppAlert("La planilla no tiene filas reconocibles.", {
+          title: "Planilla vacía",
+          tone: "info",
+        });
       }
     } catch (e) {
       setSheetRows(null);
       setPreview([]);
       setFileName(null);
-      toast.error(
+      void showAppAlert(
         e instanceof Error ? e.message : "No se pudo leer la planilla.",
+        { title: "Error al leer planilla", tone: "error" },
       );
     } finally {
       setLoadingFile(false);
@@ -286,13 +296,17 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
 
   async function processOk() {
     if (!from || !to || from > to) {
-      toast.error("Revisá los filtros de periodo (desde / hasta).");
+      void showAppAlert("Revisá los filtros de periodo (desde / hasta).", {
+        title: "Periodo inválido",
+        tone: "error",
+      });
       return;
     }
     const rows = preview.filter((r) => r.status === "ok");
     if (!rows.length) {
-      toast.error(
+      void showAppAlert(
         "No hay filas válidas para procesar. Revisá fechas vs periodo y errores.",
+        { title: "Sin filas válidas", tone: "error" },
       );
       return;
     }
@@ -326,7 +340,10 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(data.error || "No se pudo procesar la planilla.");
+        void showAppAlert(data.error || "No se pudo procesar la planilla.", {
+          title: "Error al procesar",
+          tone: "error",
+        });
         return;
       }
       setResults(data.results || []);
@@ -334,8 +351,9 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       const created = data.summary?.created ?? 0;
       const dups = data.summary?.duplicates ?? 0;
       const errs = data.summary?.errors ?? 0;
-      toast.success(
+      void showAppAlert(
         `Procesado: ${created} borrador(es), ${dups} duplicado(s), ${errs} error(es).`,
+        { title: "Importación confirmada", tone: "success" },
       );
       const [partiesRes, purchasesRes] = await Promise.all([
         fetch(`/api/parties?companyId=${companyId}`),
