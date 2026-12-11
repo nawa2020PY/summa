@@ -180,7 +180,9 @@ export async function PATCH(
     }
   }
 
-  const company = await prisma.$transaction(async (tx) => {
+  let company;
+  try {
+    company = await prisma.$transaction(async (tx) => {
     await tx.company.update({
       where: { id },
       data: {
@@ -322,7 +324,24 @@ export async function PATCH(
       where: { id },
       include: companyInclude,
     });
-  });
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/Unknown argument [`']?family[`']?/i.test(message)) {
+      return NextResponse.json(
+        {
+          error:
+            "El cliente de Prisma está desactualizado (falta el campo family). Corré: npx prisma generate && npx prisma db push && reiniciá npm run dev.",
+        },
+        { status: 500 },
+      );
+    }
+    console.error("PATCH /api/companies/[id]", err);
+    return NextResponse.json(
+      { error: message || "No se pudo guardar la empresa." },
+      { status: 500 },
+    );
+  }
 
   return NextResponse.json({ company });
 }

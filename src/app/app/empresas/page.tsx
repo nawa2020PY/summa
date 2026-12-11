@@ -334,13 +334,16 @@ function CompanyEditor({
         body: JSON.stringify(payload),
       },
     );
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
-      setError(data.error || "No se pudo guardar");
+      setError(
+        (data as { error?: string }).error ||
+          `No se pudo guardar (HTTP ${res.status}).`,
+      );
       return;
     }
-    onSaved(data.company as CompanyRow);
+    onSaved((data as { company: CompanyRow }).company);
   }
 
   const pointsEst =

@@ -23,8 +23,9 @@ Al **terminar cada cambio** (feature, bugfix, UI), después de tests en verde, c
 ```bash
 git checkout main
 git pull
+npx prisma generate
 npx prisma db push
 npm run dev
 ```
 
-Si el cambio requiere otro paso (seed, variable de entorno, etc.), agregarlo debajo. No dar por cerrado el turno sin esa indicación.
+`prisma generate` es obligatorio tras cambios de schema (si falta, aparecen errores tipo «Unknown argument …»). Si el cambio requiere otro paso (seed, variable de entorno, etc.), agregarlo debajo. No dar por cerrado el turno sin esa indicación.
