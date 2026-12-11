@@ -91,11 +91,11 @@ function cellText(v: unknown): string {
  * 2) encabezado que contiene el alias (sin match inverso corto→largo)
  * Opcionalmente excluye encabezados (p. ej. INFORMANTE).
  */
-function pick(
+function pickValue(
   row: Record<string, unknown>,
   aliases: string[],
   opts?: { excludeHeaderIncludes?: string[] },
-): string {
+): unknown {
   const map = new Map<string, unknown>();
   for (const [k, v] of Object.entries(row)) {
     map.set(normalizeHeader(k), v);
@@ -108,7 +108,7 @@ function pick(
   for (const alias of aliases) {
     const key = normalizeHeader(alias);
     if (map.has(key) && !excluded(key)) {
-      return cellText(map.get(key));
+      return map.get(key);
     }
   }
 
@@ -125,9 +125,17 @@ function pick(
         bestVal = v;
       }
     }
-    if (bestKey != null) return cellText(bestVal);
+    if (bestKey != null) return bestVal;
   }
   return "";
+}
+
+function pick(
+  row: Record<string, unknown>,
+  aliases: string[],
+  opts?: { excludeHeaderIncludes?: string[] },
+): string {
+  return cellText(pickValue(row, aliases, opts));
 }
 
 /** Completa RUC con dígito verificador (base → base-DV). */
@@ -139,17 +147,16 @@ export function formatSupplierRuc(raw: string): {
   return normalizeRuc(raw);
 }
 
-function parseMoneyPy(raw: string | number): number {
+/** Importe Marangatu: número de celda Excel o texto PY (coma decimal). */
+export function parseMoneyPy(raw: unknown): number {
   if (typeof raw === "number") {
     return Number.isFinite(raw) ? money(raw) : 0;
   }
-  const s = String(raw || "").trim();
+  if (raw == null) return 0;
+  const s = String(raw).trim();
   if (!s) return 0;
   const parsed = parseMoneyInput(s);
-  if (parsed != null) return money(parsed);
-  // Fallback: solo dígitos / punto decimal anglosajón
-  const n = Number(s.replace(/[^\d.-]/g, ""));
-  return Number.isFinite(n) ? money(n) : 0;
+  return parsed != null ? money(parsed) : 0;
 }
 
 /** Fecha Marangatu: DD/MM/AAAA, AAAA-MM-DD o serial Excel. */
@@ -347,7 +354,7 @@ export function parseMarangatuPurchaseSheet(
     const cdc = cdcDigits || null;
 
     const base10Inclusive = parseMoneyPy(
-      pick(row, [
+      pickValue(row, [
         "MONTO GRAVADO AL 10 IVA INCLUIDO",
         "MONTO GRAVADO 10",
         "MONTO GRAVADO AL 10",
@@ -355,7 +362,7 @@ export function parseMarangatuPurchaseSheet(
       ]),
     );
     const base5Inclusive = parseMoneyPy(
-      pick(row, [
+      pickValue(row, [
         "MONTO GRAVADO AL 5 IVA INCLUIDO",
         "MONTO GRAVADO 5",
         "MONTO GRAVADO AL 5",
@@ -363,7 +370,7 @@ export function parseMarangatuPurchaseSheet(
       ]),
     );
     const exempt = parseMoneyPy(
-      pick(row, [
+      pickValue(row, [
         "MONTO NO GRAVADO O EXENTO",
         "MONTO NO GRAVADO EXENTO",
         "MONTO NO GRAVADO",
@@ -372,7 +379,7 @@ export function parseMarangatuPurchaseSheet(
       ]),
     );
     const totalCell = parseMoneyPy(
-      pick(row, [
+      pickValue(row, [
         "TOTAL COMPROBANTE",
         "MONTO TOTAL DEL COMPROBANTE",
         "MONTO TOTAL",

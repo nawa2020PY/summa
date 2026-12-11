@@ -11,18 +11,37 @@ export function formatPyg(n: number) {
   }).format(n);
 }
 
-/** Parsea importe tipeado en formato PY (puntos de miles, coma decimal). */
+/**
+ * Parsea importe en formato paraguayo: miles con punto, decimales con coma
+ * (ej. `72.397,75` o `72397,75`).
+ *
+ * También acepta la serialización numérica de Excel/JS (`72397.75`), donde el
+ * punto es decimal — no confundir con separador de miles.
+ */
 export function parseMoneyInput(raw: string): number | null {
-  const trimmed = raw.trim().replace(/\s/g, "");
-  if (!trimmed || trimmed === "-" || trimmed === ",") return null;
+  const trimmed = raw.trim().replace(/\u00a0/g, "").replace(/\s/g, "");
+  if (!trimmed || trimmed === "-" || trimmed === "," || trimmed === ".") {
+    return null;
+  }
+
   let normalized: string;
   if (trimmed.includes(",")) {
-    normalized = trimmed.replace(/\./g, "").replace(",", ".");
+    // PY: la última coma es decimal; los puntos son miles.
+    const lastComma = trimmed.lastIndexOf(",");
+    const intPart = trimmed.slice(0, lastComma).replace(/\./g, "");
+    const fracPart = trimmed.slice(lastComma + 1).replace(/\D/g, "");
+    normalized = fracPart.length ? `${intPart}.${fracPart}` : intPart;
   } else if (/^-?\d{1,3}(\.\d{3})+$/.test(trimmed)) {
+    // Solo miles PY: 1.100.000 / 98.850
     normalized = trimmed.replace(/\./g, "");
+  } else if (/^-?\d+\.\d+$/.test(trimmed)) {
+    // Un solo punto con parte decimal → número Excel/JS, no tipeo PY.
+    normalized = trimmed;
   } else {
-    normalized = trimmed.replace(/\./g, "");
+    normalized = trimmed.replace(/[^\d-]/g, "");
   }
+
+  if (!normalized || normalized === "-" || normalized === ".") return null;
   const n = Number(normalized);
   if (!Number.isFinite(n)) return null;
   return n;

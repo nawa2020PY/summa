@@ -20,10 +20,12 @@ import {
   parseMarangatuJournalFamily,
   parseMarangatuOrigin,
   parseMarangatuPurchaseSheet,
+  parseMoneyPy,
   previewMarangatuPurchases,
   purchaseDuplicateKey,
   stampTypeFromMarangatuOrigin,
 } from "../src/lib/marangatu-compras";
+import { parseMoneyInput } from "../src/lib/money";
 import { PURCHASE_STAMP_TYPES } from "../src/lib/purchases";
 import { rowsFromWorkbookBuffer } from "../src/lib/marangatu-sheet";
 import {
@@ -134,6 +136,45 @@ function assertUnit() {
   assert.equal(rows[0].journalFamily, "MERCADERIA");
   assert.equal(rows[0].journalFamilyRaw, "");
   assert.equal(rows[0].journalFamilyError, null);
+
+  // Decimales PY (coma) y serialización Excel/JS (punto): no multiplicar ×100.
+  assert.equal(parseMoneyInput("72397,75"), 72397.75);
+  assert.equal(parseMoneyInput("72.397,75"), 72397.75);
+  assert.equal(parseMoneyInput("72397.75"), 72397.75);
+  assert.equal(parseMoneyInput("98.850"), 98850);
+  assert.equal(parseMoneyPy(72397.75), 72397.75);
+  assert.equal(parseMoneyPy("72397,75"), 72397.75);
+  assert.equal(parseMoneyPy("72397.75"), 72397.75);
+  const retailDecimal = parseMarangatuPurchaseSheet([
+    {
+      "Número de Identificación del Proveedor/Vendedor": "80016096-7",
+      "Nombre o Razón Social del Proveedor/Vendedor": "RETAIL S.A.",
+      "Fecha de Emisión del Comprobante": "14/01/2026",
+      "Número de Timbrado": "12345678",
+      "Número del Comprobante": "044-009-0477154",
+      "Monto Gravado 10%": 98850,
+      "Monto Gravado 5%": 72397.75,
+      "Monto No Gravado / Exento ": 10000,
+      "Total Comprobante": 181247.75,
+      "Condición de Compra": "Contado",
+    },
+    {
+      "Número de Identificación del Proveedor/Vendedor": "80016096-7",
+      "Nombre o Razón Social del Proveedor/Vendedor": "RETAIL S.A.",
+      "Fecha de Emisión del Comprobante": "14/01/2026",
+      "Número de Timbrado": "12345678",
+      "Número del Comprobante": "044-009-0477155",
+      "Monto Gravado 10%": "98.850",
+      "Monto Gravado 5%": "72397,75",
+      "Monto No Gravado / Exento ": "10.000",
+      "Total Comprobante": "181.247,75",
+      "Condición de Compra": "Contado",
+    },
+  ]);
+  assert.equal(retailDecimal[0].base5Inclusive, 72397.75);
+  assert.notEqual(retailDecimal[0].base5Inclusive, 7239775);
+  assert.equal(retailDecimal[1].base5Inclusive, 72397.75);
+  assert.equal(retailDecimal[1].base10Inclusive, 98850);
 
   assert.equal(parseMarangatuJournalFamily("").family, "MERCADERIA");
   assert.equal(parseMarangatuJournalFamily(null).ok, true);
