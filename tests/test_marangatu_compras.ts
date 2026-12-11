@@ -70,9 +70,16 @@ function assertUnit() {
   assert.equal(parseMarangatuDate("2026-03-15"), "2026-03-15");
   assert.equal(parseMarangatuDate(46096), "2026-03-15"); // Excel serial
 
+  assert.equal(MARANGATU_DOC_TYPES.length, 2);
+  assert.equal(MARANGATU_DOC_TYPES[0].code, "COMPRA_ELECTRONICA");
+  assert.equal(MARANGATU_DOC_TYPES[1].code, "RETENCION_RECIBIDA");
+  assert.ok(
+    !MARANGATU_DOC_TYPES.some((t) => t.code === "NC_COMPRA_ELECTRONICA"),
+  );
   const enabled = MARANGATU_DOC_TYPES.filter((t) => t.enabled);
   assert.equal(enabled.length, 1);
   assert.equal(enabled[0].code, "COMPRA_ELECTRONICA");
+  assert.match(enabled[0].label, /Facturas de compras electrónicas/i);
 
   const rows = parseMarangatuPurchaseSheet([
     {
@@ -136,7 +143,9 @@ function assertUiWiring() {
   assert.ok(page.includes("Seleccionar planilla"));
   assert.ok(page.includes("Procesar"));
   assert.ok(page.includes("Filtros"), "barra de filtros");
+  assert.ok(page.includes("Tipo de Registros"), "filtro Tipo de Registros");
   assert.ok(page.includes('type="date"'), "filtros de periodo");
+  assert.ok(!page.includes("NC_COMPRA_ELECTRONICA"));
   assert.ok(page.includes("MARANGATU_DOC_TYPES"));
   assert.ok(page.includes("/api/rutinas/marangatu/compras/process"));
   assert.ok(page.includes("parseMarangatuPurchaseSheet"));

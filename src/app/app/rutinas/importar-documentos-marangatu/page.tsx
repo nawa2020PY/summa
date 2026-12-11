@@ -284,9 +284,9 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         />
       </label>
       <label className="flex items-center gap-1.5 text-[12px] text-black/55">
-        <span className="whitespace-nowrap">Tipo</span>
+        <span className="whitespace-nowrap">Tipo de Registros</span>
         <select
-          className="h-8 max-w-[18rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
+          className="h-8 max-w-[20rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
           value={docType}
           onChange={(e) => {
             setDocType(e.target.value as MarangatuDocType);

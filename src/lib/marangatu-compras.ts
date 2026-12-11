@@ -7,16 +7,12 @@ import {
 } from "@/lib/purchases";
 import { normalizeRuc } from "@/lib/ruc";
 
+/** Tipos disponibles en el filtro «Tipo de Registros» (primer corte). */
 export const MARANGATU_DOC_TYPES = [
   {
     code: "COMPRA_ELECTRONICA",
-    label: "Facturas de compra electrónicas",
+    label: "Facturas de compras electrónicas",
     enabled: true,
-  },
-  {
-    code: "NC_COMPRA_ELECTRONICA",
-    label: "Notas de crédito de compra electrónicas",
-    enabled: false,
   },
   {
     code: "RETENCION_RECIBIDA",
