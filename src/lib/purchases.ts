@@ -4,8 +4,7 @@ import type { PartyPresetModeValue, PartyPresetRoleValue } from "@/lib/party-pre
 /** Tipos de timbrado del comprobante del proveedor (UI captura). */
 export const PURCHASE_STAMP_TYPES = [
   { code: "ELECTRONICO", label: "Electrónico" },
-  { code: "PREIMPRESO", label: "Pre-impreso" },
-  { code: "AUTOIMPRESO", label: "Autoimpreso" },
+  { code: "MANUAL", label: "Manual" },
   { code: "VIRTUAL", label: "Virtual" },
   { code: "ELECTRONICO_NO_VERIFICADO", label: "Electrónico (no verificado)" },
 ] as const;

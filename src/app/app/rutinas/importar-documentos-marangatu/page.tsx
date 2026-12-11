@@ -320,6 +320,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
             exempt: r.exempt,
             cash: r.cash,
             journalFamily: r.journalFamily,
+            origin: r.origin,
           })),
         }),
       });

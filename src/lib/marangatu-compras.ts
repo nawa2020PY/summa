@@ -238,6 +238,25 @@ export function matchesLoadType(
 }
 
 /**
+ * Tipo de timbrado de la factura de compra según origen Marangatu (col. AB).
+ * - MANUAL → Manual
+ * - ELECTRONICO con CDC → Electrónico
+ * - ELECTRONICO sin CDC → Electrónico (no verificado)
+ * - desconocido: CDC → Electrónico; si no → no verificado
+ */
+export function stampTypeFromMarangatuOrigin(
+  origin: MarangatuOrigin,
+  cdc: string | null | undefined,
+): "ELECTRONICO" | "MANUAL" | "ELECTRONICO_NO_VERIFICADO" {
+  const hasCdc = Boolean(cdc && String(cdc).replace(/\D/g, "").length === 44);
+  if (origin === "MANUAL") return "MANUAL";
+  if (origin === "ELECTRONICO") {
+    return hasCdc ? "ELECTRONICO" : "ELECTRONICO_NO_VERIFICADO";
+  }
+  return hasCdc ? "ELECTRONICO" : "ELECTRONICO_NO_VERIFICADO";
+}
+
+/**
  * Convierte filas de planilla (objetos por encabezado) en filas tipadas.
  */
 export function parseMarangatuPurchaseSheet(

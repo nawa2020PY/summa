@@ -22,7 +22,9 @@ import {
   parseMarangatuPurchaseSheet,
   previewMarangatuPurchases,
   purchaseDuplicateKey,
+  stampTypeFromMarangatuOrigin,
 } from "../src/lib/marangatu-compras";
+import { PURCHASE_STAMP_TYPES } from "../src/lib/purchases";
 import { rowsFromWorkbookBuffer } from "../src/lib/marangatu-sheet";
 import {
   PURCHASE_SERVICE_TEMPLATES,
@@ -144,6 +146,24 @@ function assertUnit() {
   assert.equal(inferPurchaseFamilyFromAccountCode("11.04"), "GASTO");
   assert.equal(inferPurchaseFamilyFromAccountCode("01.01.04.01.01"), "MERCADERIA");
   assert.ok(PURCHASE_SERVICE_TEMPLATES.some((t) => t.family === "GASTO"));
+
+  assert.equal(PURCHASE_STAMP_TYPES.length, 4);
+  assert.deepEqual(
+    PURCHASE_STAMP_TYPES.map((t) => t.code),
+    ["ELECTRONICO", "MANUAL", "VIRTUAL", "ELECTRONICO_NO_VERIFICADO"],
+  );
+  assert.equal(
+    stampTypeFromMarangatuOrigin("MANUAL", null),
+    "MANUAL",
+  );
+  assert.equal(
+    stampTypeFromMarangatuOrigin("ELECTRONICO", CDC44),
+    "ELECTRONICO",
+  );
+  assert.equal(
+    stampTypeFromMarangatuOrigin("ELECTRONICO", null),
+    "ELECTRONICO_NO_VERIFICADO",
+  );
 
   const serviceRow = parseMarangatuPurchaseSheet([
     {
@@ -439,8 +459,16 @@ function assertUiWiring() {
   );
   assert.ok(api.includes("ensureSupplier"));
   assert.ok(api.includes('status: "DRAFT"'));
-  assert.ok(api.includes("ELECTRONICO_NO_VERIFICADO"));
+  assert.ok(api.includes("stampTypeFromMarangatuOrigin"));
+  assert.ok(api.includes("origin"));
   assert.ok(api.includes("isDateInPeriod"));
+  const stampLib = readFileSync(join(root, "src/lib/marangatu-compras.ts"), "utf8");
+  assert.ok(stampLib.includes("ELECTRONICO_NO_VERIFICADO"));
+  assert.ok(stampLib.includes('origin === "MANUAL"'));
+  const purchasesLib = readFileSync(join(root, "src/lib/purchases.ts"), "utf8");
+  assert.ok(purchasesLib.includes('code: "MANUAL"'));
+  assert.ok(!purchasesLib.includes("PREIMPRESO"));
+  assert.ok(!purchasesLib.includes("AUTOIMPRESO"));
   assert.ok(api.includes("periodFrom"));
   assert.ok(api.includes("purchaseDuplicateKey"));
   assert.ok(api.includes("party: { document: ruc.formatted }"));
@@ -451,6 +479,7 @@ function assertUiWiring() {
   assert.ok(page.includes("purchaseDuplicateKey"));
   assert.ok(page.includes("Duplicados"));
   assert.ok(page.includes("journalFamily"));
+  assert.ok(page.includes("origin: r.origin"));
   assert.ok(page.includes("Asiento"));
   assert.ok(page.includes("journalFamilyLabel"));
 
@@ -874,7 +903,7 @@ async function assertHttp() {
   assert.equal(otherRucSameNum.data.summary.created, 1);
   assert.equal(otherRucSameNum.data.results[0].status, "created");
 
-  // Sin CDC → electrónico no verificado; proveedor ya existe
+  // Origen MANUAL (sin CDC) → timbrado Manual; proveedor ya existe
   const noCdc = await jsonFetch("/api/rutinas/marangatu/compras/process", {
     method: "POST",
     cookie: jar.header(),
@@ -895,6 +924,8 @@ async function assertHttp() {
           base5Inclusive: 0,
           exempt: 0,
           cash: false,
+          origin: "MANUAL",
+          journalFamily: "MERCADERIA",
         },
       ],
     },
@@ -905,7 +936,7 @@ async function assertHttp() {
   const v2 = await prisma.fiscalVoucher.findUnique({
     where: { id: noCdc.data.results[0].purchaseId },
   });
-  assert.equal(v2!.stampType, "ELECTRONICO_NO_VERIFICADO");
+  assert.equal(v2!.stampType, "MANUAL");
   assert.equal(v2!.cash, false);
   assert.equal(v2!.installments, 1);
 

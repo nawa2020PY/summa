@@ -32,7 +32,7 @@ function baseInput(over: Record<string, unknown> = {}) {
   return {
     date: "2026-03-01",
     partyId: "p1",
-    stampType: "PREIMPRESO",
+    stampType: "MANUAL",
     documentType: "FACTURA",
     timbrado: "12345678",
     number: "001-001-0000001",
@@ -453,7 +453,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-15",
       partyId: supplier!.id,
-      stampType: "PREIMPRESO",
+      stampType: "MANUAL",
       documentType: "FACTURA",
       timbrado: "19253888",
       number: "1-9-15",
@@ -473,7 +473,7 @@ async function assertHttp() {
   assert.equal(created.data.purchase.base10, 100000);
   assert.equal(created.data.purchase.vat10, 10000);
   assert.equal(created.data.purchase.total, 110000);
-  assert.equal(created.data.purchase.stampType, "PREIMPRESO");
+  assert.equal(created.data.purchase.stampType, "MANUAL");
   assert.equal(created.data.purchase.form120, "DIRECTO");
   assert.ok(created.data.purchase.lines.length >= 2);
   const id = created.data.purchase.id as string;
@@ -578,7 +578,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: supplier!.id,
-      stampType: "AUTOIMPRESO",
+      stampType: "VIRTUAL",
       documentType: "FACTURA",
       timbrado: "19253888",
       number: "001-009-0000017",
@@ -598,7 +598,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: supplier!.id,
-      stampType: "AUTOIMPRESO",
+      stampType: "VIRTUAL",
       documentType: "FACTURA",
       timbrado: "19253888",
       number: "001-009-0000016",
@@ -635,7 +635,7 @@ async function assertHttp() {
       companyId: company.id,
       date: "2026-03-16",
       partyId: supplier!.id,
-      stampType: "PREIMPRESO",
+      stampType: "MANUAL",
       documentType: "FACTURA",
       timbrado: "19253888",
       number: "sin-formato",

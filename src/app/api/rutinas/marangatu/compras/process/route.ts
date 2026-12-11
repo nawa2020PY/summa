@@ -30,6 +30,8 @@ import {
   isDateInPeriod,
   journalFamilyLabel,
   purchaseDuplicateKey,
+  stampTypeFromMarangatuOrigin,
+  type MarangatuOrigin,
 } from "@/lib/marangatu-compras";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
@@ -52,6 +54,10 @@ const rowSchema = z.object({
   cash: z.boolean(),
   /** Columna AC: MERCADERIA (vacío) o GASTO (S). */
   journalFamily: z.enum(["MERCADERIA", "GASTO"]).default("MERCADERIA"),
+  /** Columna AB: ELECTRONICO / MANUAL. */
+  origin: z
+    .enum(["ELECTRONICO", "MANUAL", "DESCONOCIDO"])
+    .default("DESCONOCIDO"),
 });
 
 const bodySchema = z.object({
@@ -379,8 +385,6 @@ export async function POST(request: NextRequest) {
 
       const cdcDigits = row.cdc ? normalizeCdc(row.cdc) : "";
       let cdc: string | null = null;
-      let stampType: "ELECTRONICO" | "ELECTRONICO_NO_VERIFICADO" =
-        "ELECTRONICO_NO_VERIFICADO";
       if (cdcDigits) {
         const cdcErr = validateCdc(cdcDigits);
         if (cdcErr) {
@@ -392,8 +396,9 @@ export async function POST(request: NextRequest) {
           continue;
         }
         cdc = cdcDigits;
-        stampType = "ELECTRONICO";
       }
+      const origin = row.origin as MarangatuOrigin;
+      const stampType = stampTypeFromMarangatuOrigin(origin, cdc);
 
       const observation = `Importado desde Marangatu (${familyLabel.toLowerCase()})`;
       const input = {
