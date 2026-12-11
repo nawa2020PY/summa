@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { showAppAlert } from "@/components/summa/app-alert";
 import {
   invoiceExchangeSide,
   type ExchangeRateSide,
@@ -21,6 +22,7 @@ type Args = {
  * Al elegir moneda ≠ PYG (o cambiar la fecha), carga la cotización:
  * compras → tasa venta; ventas → tasa compra.
  * Si no hay tasa ese día, usa la anterior inmediata.
+ * Los avisos van en modal (no desplazan el campo Cambio).
  */
 export function useInvoiceExchangeRate({
   companyId,
@@ -31,8 +33,8 @@ export function useInvoiceExchangeRate({
   keepInitialRate,
   setExchangeRate,
 }: Args) {
-  const [hint, setHint] = useState<string | null>(null);
   const skipInitial = useRef(keepInitialRate);
+  const lastAlert = useRef<string | null>(null);
   const side: ExchangeRateSide = invoiceExchangeSide(kind);
 
   useEffect(() => {
@@ -40,10 +42,13 @@ export function useInvoiceExchangeRate({
 
     if (currency === "PYG") {
       setExchangeRate("1");
-      setHint(null);
+      lastAlert.current = null;
       skipInitial.current = false;
       return;
     }
+
+    // Nueva moneda/fecha: permitir otro aviso modal.
+    lastAlert.current = null;
 
     if (skipInitial.current) {
       skipInitial.current = false;
@@ -61,36 +66,42 @@ export function useInvoiceExchangeRate({
       const res = await fetch(`/api/exchange-rates/lookup?${qs}`);
       const data = await res.json().catch(() => ({}));
       if (cancelled) return;
+
+      const alertOnce = (message: string, title: string) => {
+        const key = `${title}::${message}`;
+        if (lastAlert.current === key) return;
+        lastAlert.current = key;
+        void showAppAlert(message, { title, tone: "info" });
+      };
+
       if (!res.ok) {
-        setHint(data.error || "No se pudo obtener la cotización.");
+        alertOnce(
+          data.error || "No se pudo obtener la cotización.",
+          "Cotización no encontrada",
+        );
         return;
       }
       if (data.rate == null) {
-        setHint(data.error || "Sin cotización para esta moneda/fecha.");
+        alertOnce(
+          data.error || "Sin cotización para esta moneda/fecha.",
+          "Cotización no encontrada",
+        );
         return;
       }
       setExchangeRate(String(data.rate));
       if (data.fallback && data.asOfDate) {
         const [y, m, d] = String(data.asOfDate).split("-");
-        setHint(
+        alertOnce(
           `Sin tasa el ${date.split("-").reverse().join("/")}; se usó la del ${d}/${m}/${y}.`,
+          "Cotización anterior",
         );
       } else {
-        setHint(null);
+        lastAlert.current = null;
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [
-    companyId,
-    currency,
-    date,
-    side,
-    readOnly,
-    setExchangeRate,
-  ]);
-
-  return hint;
+  }, [companyId, currency, date, side, readOnly, setExchangeRate]);
 }

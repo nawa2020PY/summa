@@ -4,13 +4,14 @@ import { Input } from "@/components/ui/input";
 import { formatMoneyTyping } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-/** Importe con separador de miles es-PY mientras se tipea. */
+/** Importe con separador de miles es-PY (y coma decimal si `decimals` > 0). */
 export function MoneyInput({
   value,
   onChange,
   disabled,
   className,
   allowNegative = false,
+  decimals = 0,
   placeholder = "0",
 }: {
   value: string;
@@ -18,6 +19,8 @@ export function MoneyInput({
   disabled?: boolean;
   className?: string;
   allowNegative?: boolean;
+  /** 0 = solo enteros (guaraníes). >0 permite decimales con coma. */
+  decimals?: number;
   placeholder?: string;
 }) {
   return (
@@ -31,10 +34,12 @@ export function MoneyInput({
       onChange={(e) => {
         const raw = e.target.value;
         if (!allowNegative && raw.includes("-")) {
-          onChange(formatMoneyTyping(raw.replace(/-/g, "")));
+          onChange(
+            formatMoneyTyping(raw.replace(/-/g, ""), { decimals }),
+          );
           return;
         }
-        onChange(formatMoneyTyping(raw));
+        onChange(formatMoneyTyping(raw, { decimals }));
       }}
     />
   );

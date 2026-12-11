@@ -512,15 +512,16 @@ model FiscalVoucher {
   form120         String?
   /** Formulario 145: ORIGINAL | RECTIFICATIVA. */
   form145         String?
-  base10          Decimal      @default(0) @db.Decimal(18, 2)
-  vat10           Decimal      @default(0) @db.Decimal(18, 2)
-  base5           Decimal      @default(0) @db.Decimal(18, 2)
-  vat5            Decimal      @default(0) @db.Decimal(18, 2)
-  exempt          Decimal      @default(0) @db.Decimal(18, 2)
-  rounding        Decimal      @default(0) @db.Decimal(18, 2)
+  /** Hasta 4 decimales para moneda extranjera (PYG sigue en enteros). */
+  base10          Decimal      @default(0) @db.Decimal(18, 4)
+  vat10           Decimal      @default(0) @db.Decimal(18, 4)
+  base5           Decimal      @default(0) @db.Decimal(18, 4)
+  vat5            Decimal      @default(0) @db.Decimal(18, 4)
+  exempt          Decimal      @default(0) @db.Decimal(18, 4)
+  rounding        Decimal      @default(0) @db.Decimal(18, 4)
   /** Costo de mercadería (ventas). */
-  merchandiseCost Decimal      @default(0) @db.Decimal(18, 2)
-  total           Decimal      @default(0) @db.Decimal(18, 2)
+  merchandiseCost Decimal      @default(0) @db.Decimal(18, 4)
+  total           Decimal      @default(0) @db.Decimal(18, 4)
   cash            Boolean      @default(true)
   /** Fecha de vencimiento (solo crédito). */
   dueDate         DateTime?    @db.Date

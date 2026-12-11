@@ -11,9 +11,15 @@ export function formatPyg(n: number) {
   }).format(n);
 }
 
+/** Guaraníes: sin decimales. Otras monedas: hasta 4 decimales (coma). */
+export function moneyDecimalsForCurrency(currency: string | null | undefined): number {
+  const code = String(currency || "PYG").trim().toUpperCase();
+  return code === "PYG" || code === "" ? 0 : 4;
+}
+
 /**
  * Parsea importe en formato paraguayo: miles con punto, decimales con coma
- * (ej. `72.397,75` o `72397,75`).
+ * (ej. `72.397,75` o `130183,2502`).
  *
  * También acepta la serialización numérica de Excel/JS (`72397.75`), donde el
  * punto es decimal — no confundir con separador de miles.
@@ -47,27 +53,60 @@ export function parseMoneyInput(raw: string): number | null {
   return n;
 }
 
+export type MoneyTypingOpts = {
+  /** Decimales permitidos tras la coma. 0 = solo enteros (PYG). */
+  decimals?: number;
+};
+
 /**
  * Formatea mientras se escribe con separador de miles es-PY.
- * Ej.: «1100000» → «1.100.000». Permite signo «-» (redondeo).
+ * Con `decimals > 0` permite coma decimal (ej. `130.183,2502`).
  */
-export function formatMoneyTyping(raw: string): string {
+export function formatMoneyTyping(raw: string, opts?: MoneyTypingOpts): string {
+  const maxDec = Math.max(0, Math.floor(opts?.decimals ?? 0));
   const trimmed = raw.trim();
   if (!trimmed) return "";
   const neg = trimmed.startsWith("-");
-  const digits = trimmed.replace(/\D/g, "");
-  if (!digits) return neg ? "-" : "";
-  const intPart = digits.replace(/^0+(?=\d)/, "");
-  const formatted = Number(intPart).toLocaleString("es-PY", {
+  const body = (neg ? trimmed.slice(1) : trimmed).replace(/\u00a0/g, "");
+
+  if (maxDec <= 0) {
+    const digits = body.replace(/\D/g, "");
+    if (!digits) return neg ? "-" : "";
+    const intPart = digits.replace(/^0+(?=\d)/, "");
+    const formatted = Number(intPart).toLocaleString("es-PY", {
+      maximumFractionDigits: 0,
+    });
+    return neg ? `-${formatted}` : formatted;
+  }
+
+  // Permitir una sola coma decimal; el resto de no-dígitos se ignora en cada parte.
+  const commaIdx = body.indexOf(",");
+  const hasComma = commaIdx >= 0;
+  const intRaw = hasComma ? body.slice(0, commaIdx) : body;
+  const fracRaw = hasComma
+    ? body.slice(commaIdx + 1).replace(/\D/g, "").slice(0, maxDec)
+    : "";
+  const intDigits = intRaw.replace(/\D/g, "");
+
+  if (!intDigits && !hasComma) return neg ? "-" : "";
+
+  const intNormalized = intDigits.replace(/^0+(?=\d)/, "") || "0";
+  const intFormatted = Number(intNormalized).toLocaleString("es-PY", {
     maximumFractionDigits: 0,
   });
-  return neg ? `-${formatted}` : formatted;
+  const prefix = neg ? "-" : "";
+  if (hasComma) return `${prefix}${intFormatted},${fracRaw}`;
+  return `${prefix}${intFormatted}`;
 }
 
-export function formatMoneyDisplay(value: number | null | undefined): string {
+export function formatMoneyDisplay(
+  value: number | null | undefined,
+  opts?: MoneyTypingOpts,
+): string {
   if (value == null || Number.isNaN(value)) return "";
+  const maxDec = Math.max(0, Math.floor(opts?.decimals ?? 0));
   return value.toLocaleString("es-PY", {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    maximumFractionDigits: maxDec,
   });
 }

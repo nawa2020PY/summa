@@ -215,6 +215,9 @@ function assertUiWiring() {
   );
   assert.ok(hook.includes("side"));
   assert.ok(hook.includes("/api/exchange-rates/lookup"));
+  assert.ok(hook.includes("showAppAlert"));
+  assert.ok(!compras.includes("cambioHint &&"));
+  assert.ok(!ventas.includes("cambioHint &&"));
   console.log("OK UI: compras usa venta; ventas usa compra");
 }
 

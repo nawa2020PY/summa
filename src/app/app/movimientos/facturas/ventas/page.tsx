@@ -24,7 +24,12 @@ import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatMoneyDisplay, formatPyg, parseMoneyInput } from "@/lib/money";
+import {
+  formatMoneyDisplay,
+  formatPyg,
+  moneyDecimalsForCurrency,
+  parseMoneyInput,
+} from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
 import {
   FORM_145_OPTIONS,
@@ -260,7 +265,7 @@ function SaleEditor({
   const [exchangeRate, setExchangeRate] = useState(
     String(initial?.exchangeRate ?? 1),
   );
-  const cambioHint = useInvoiceExchangeRate({
+  useInvoiceExchangeRate({
     companyId,
     currency,
     date,
@@ -269,23 +274,48 @@ function SaleEditor({
     keepInitialRate: Boolean(initial?.id),
     setExchangeRate,
   });
+  const amountDec = moneyDecimalsForCurrency(currency);
+  const formatAmt = (n: number) =>
+    currency === "PYG"
+      ? formatPyg(n)
+      : formatMoneyDisplay(n, { decimals: amountDec });
   const [form145, setForm145] = useState(initial?.form145 || "ORIGINAL");
   // Grav. en pantalla = monto con IVA incluido (neto+IVA guardados en BD).
+  const initialDec = moneyDecimalsForCurrency(initial?.currency || "PYG");
   const [base10, setBase10] = useState(
-    formatMoneyDisplay((initial?.base10 ?? 0) + (initial?.vat10 ?? 0)),
+    formatMoneyDisplay((initial?.base10 ?? 0) + (initial?.vat10 ?? 0), {
+      decimals: initialDec,
+    }),
   );
   const [base5, setBase5] = useState(
-    formatMoneyDisplay((initial?.base5 ?? 0) + (initial?.vat5 ?? 0)),
+    formatMoneyDisplay((initial?.base5 ?? 0) + (initial?.vat5 ?? 0), {
+      decimals: initialDec,
+    }),
   );
   const [exempt, setExempt] = useState(
-    formatMoneyDisplay(initial?.exempt ?? 0),
+    formatMoneyDisplay(initial?.exempt ?? 0, { decimals: initialDec }),
   );
   const [rounding, setRounding] = useState(
-    formatMoneyDisplay(initial?.rounding ?? 0),
+    formatMoneyDisplay(initial?.rounding ?? 0, { decimals: initialDec }),
   );
   const [merchandiseCost, setMerchandiseCost] = useState(
-    formatMoneyDisplay(initial?.merchandiseCost ?? 0),
+    formatMoneyDisplay(initial?.merchandiseCost ?? 0, {
+      decimals: initialDec,
+    }),
   );
+
+  useEffect(() => {
+    const reformat = (s: string) => {
+      const n = parseMoneyInput(s);
+      return n == null ? s : formatMoneyDisplay(n, { decimals: amountDec });
+    };
+    setBase10((v) => reformat(v));
+    setBase5((v) => reformat(v));
+    setExempt((v) => reformat(v));
+    setRounding((v) => reformat(v));
+    setMerchandiseCost((v) => reformat(v));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amountDec]);
   const [observation, setObservation] = useState(initial?.observation || "");
   const [journalDraft, setJournalDraft] = useState<DraftLine[]>(
     linesToDraft(initial?.lines || []),
@@ -1274,11 +1304,6 @@ function SaleEditor({
                         : "Tasa de compra de la cotización (o anterior inmediata)"
                     }
                   />
-                  {cambioHint && (
-                    <p className="mt-1 max-w-[14rem] text-[11px] text-amber-800">
-                      {cambioHint}
-                    </p>
-                  )}
                 </div>
                 <div>
                   <Label>Total GS</Label>
@@ -1291,6 +1316,7 @@ function SaleEditor({
                   <MoneyInput
                     className="mt-1 w-36"
                     disabled={readOnly}
+                    decimals={amountDec}
                     value={merchandiseCost}
                     onChange={setMerchandiseCost}
                   />
@@ -1311,6 +1337,7 @@ function SaleEditor({
                       <MoneyInput
                         className="w-36"
                         disabled={readOnly}
+                        decimals={amountDec}
                         value={value}
                         onChange={setter}
                       />
@@ -1318,11 +1345,14 @@ function SaleEditor({
                   ))}
                   <p className="text-[11px] text-black/45">
                     Gravadas con IVA incluido; el asiento separa neto e IVA.
+                    {currency !== "PYG"
+                      ? " En moneda extranjera podés cargar decimales (coma)."
+                      : ""}
                   </p>
                   <div className="flex items-center gap-2">
                     <Label className="w-24 shrink-0">Valor Bruto</Label>
                     <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatPyg(gross)}
+                      {formatAmt(gross)}
                     </div>
                   </div>
                 </div>
@@ -1330,31 +1360,32 @@ function SaleEditor({
                   <div className="flex items-center gap-2">
                     <Label className="w-28 shrink-0">I.V.A. 10%</Label>
                     <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatPyg(amounts.vat10)}
+                      {formatAmt(amounts.vat10)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Label className="w-28 shrink-0">I.V.A. 05%</Label>
                     <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatPyg(amounts.vat5)}
+                      {formatAmt(amounts.vat5)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Label className="w-28 shrink-0">Total I.V.A.</Label>
                     <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatPyg(totalIva)}
+                      {formatAmt(totalIva)}
                     </div>
                   </div>
                   <div className="flex flex-nowrap items-center gap-2">
                     <Label className="w-28 shrink-0">Valor Total</Label>
                     <div className="flex h-9 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
-                      {formatPyg(total)}
+                      {formatAmt(total)}
                     </div>
                     <Label className="ml-2 shrink-0">Redondeo</Label>
                     <MoneyInput
                       className="w-24 shrink-0"
                       disabled={readOnly}
                       allowNegative
+                      decimals={amountDec}
                       value={rounding}
                       onChange={setRounding}
                     />
