@@ -3,6 +3,7 @@ import {
   ALL_PURCHASE_PRESET_TEMPLATES,
   PURCHASE_CASH_TEMPLATE,
   PURCHASE_CREDIT_TEMPLATE,
+  presetLinesForCreate,
   presetsForMode,
   resolvePresetTemplates,
   roleLabel,
@@ -44,5 +45,11 @@ assert.equal(credit[5].account?.code, "02.01.01.01");
 
 const missing = resolvePresetTemplates([{ id: "x", code: "99", name: "X" }]);
 assert.equal(missing.filter((m) => !m.accountId).length, 12);
+
+const forCreate = presetLinesForCreate(accounts);
+assert.equal(forCreate.length, 12);
+assert.ok(forCreate.every((p) => p.accountId));
+assert.equal(forCreate.filter((p) => p.mode === "PURCHASE_CASH").length, 6);
+assert.equal(forCreate.filter((p) => p.mode === "PURCHASE_CREDIT").length, 6);
 
 console.log("OK test_party_presets: plantillas contado/crédito + resolve");

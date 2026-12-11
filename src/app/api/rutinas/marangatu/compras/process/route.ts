@@ -7,8 +7,8 @@ import { guardMutation } from "@/lib/security";
 import { normalizeRuc } from "@/lib/ruc";
 import { validateJournalLines } from "@/lib/journals";
 import {
-  ALL_PURCHASE_PRESET_TEMPLATES,
   presetsForMode,
+  presetLinesForCreate,
   resolvePresetTemplates,
   type PartyPresetRoleValue,
 } from "@/lib/party-presets";
@@ -86,6 +86,42 @@ async function resolvePresetsForParty(
     }));
 }
 
+async function loadDefaultPresets(companyId: string) {
+  const accounts = await prisma.account.findMany({
+    where: { companyId, active: true },
+    select: { id: true, code: true, name: true },
+  });
+  return presetLinesForCreate(accounts);
+}
+
+/** Si la persona no tiene asientos predeterminados de compra, los crea (mismo criterio que Personas). */
+async function ensurePurchasePresets(partyId: string, companyId: string) {
+  const existingCount = await prisma.partyPresetLine.count({
+    where: { partyId },
+  });
+  if (existingCount > 0) return { added: false, count: existingCount };
+
+  const presets = await loadDefaultPresets(companyId);
+  if (!presets.length) {
+    throw new Error(
+      "No se pudieron armar los asientos predeterminados: faltan cuentas del plan.",
+    );
+  }
+  await prisma.partyPresetLine.createMany({
+    data: presets.map((p) => ({
+      partyId,
+      mode: p.mode,
+      role: p.role,
+      accountId: p.accountId,
+      locked: p.locked,
+      sortOrder: p.sortOrder,
+      sampleDebit: p.sampleDebit,
+      sampleCredit: p.sampleCredit,
+    })),
+  });
+  return { added: true, count: presets.length };
+}
+
 async function ensureSupplier(
   companyId: string,
   documentRaw: string,
@@ -110,28 +146,21 @@ async function ensureSupplier(
         where: { id: existing.id },
         data: { kind: "BOTH" },
       });
+      await ensurePurchasePresets(updated.id, companyId);
       return { party: updated, created: false, upgraded: true };
     }
     if (existing.kind === "SUPPLIER" || existing.kind === "BOTH") {
+      await ensurePurchasePresets(existing.id, companyId);
       return { party: existing, created: false, upgraded: false };
     }
   }
 
-  const accounts = await prisma.account.findMany({
-    where: { companyId, active: true },
-    select: { id: true, code: true, name: true },
-  });
-  const presets = resolvePresetTemplates(accounts)
-    .filter((p) => p.accountId)
-    .map((p) => ({
-      mode: p.mode,
-      role: p.role,
-      accountId: p.accountId,
-      locked: p.locked,
-      sortOrder: p.sortOrder,
-      sampleDebit: p.sampleDebit,
-      sampleCredit: p.sampleCredit,
-    }));
+  const presets = await loadDefaultPresets(companyId);
+  if (!presets.length) {
+    throw new Error(
+      "No se pudo crear el proveedor: faltan cuentas para asientos predeterminados en el plan.",
+    );
+  }
 
   const party = await prisma.$transaction(async (tx) => {
     const created = await tx.party.create({
@@ -143,25 +172,18 @@ async function ensureSupplier(
         name: name.trim() || ruc.formatted!,
       },
     });
-    if (presets.length) {
-      await tx.partyPresetLine.createMany({
-        data: presets.map((p) => {
-          const tpl = ALL_PURCHASE_PRESET_TEMPLATES.find(
-            (t) => t.mode === p.mode && t.role === p.role,
-          );
-          return {
-            partyId: created.id,
-            mode: p.mode,
-            role: p.role,
-            accountId: p.accountId,
-            locked: tpl?.locked ?? p.locked,
-            sortOrder: p.sortOrder ?? tpl?.sortOrder ?? 0,
-            sampleDebit: p.sampleDebit ?? tpl?.sampleDebit ?? 0,
-            sampleCredit: p.sampleCredit ?? tpl?.sampleCredit ?? 0,
-          };
-        }),
-      });
-    }
+    await tx.partyPresetLine.createMany({
+      data: presets.map((p) => ({
+        partyId: created.id,
+        mode: p.mode,
+        role: p.role,
+        accountId: p.accountId,
+        locked: p.locked,
+        sortOrder: p.sortOrder,
+        sampleDebit: p.sampleDebit,
+        sampleCredit: p.sampleCredit,
+      })),
+    });
     return created;
   });
 
@@ -413,7 +435,7 @@ export async function POST(request: NextRequest) {
         rowNumber: row.rowNumber,
         status: "created",
         message: partyCreated
-          ? "Compra en borrador; proveedor creado."
+          ? "Compra en borrador; proveedor creado con asientos predeterminados."
           : "Compra en borrador.",
         purchaseId: voucher.id,
         partyCreated,

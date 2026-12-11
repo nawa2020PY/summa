@@ -7,6 +7,7 @@ import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
 import {
   ALL_PURCHASE_PRESET_TEMPLATES,
+  presetLinesForCreate,
   resolvePresetTemplates,
 } from "@/lib/party-presets";
 
@@ -106,17 +107,7 @@ export async function POST(request: NextRequest) {
       where: { companyId: company.id, active: true },
       select: { id: true, code: true, name: true },
     });
-    presets = resolvePresetTemplates(accounts)
-      .filter((p) => p.accountId)
-      .map((p) => ({
-        mode: p.mode,
-        role: p.role,
-        accountId: p.accountId,
-        locked: p.locked,
-        sortOrder: p.sortOrder,
-        sampleDebit: p.sampleDebit,
-        sampleCredit: p.sampleCredit,
-      }));
+    presets = presetLinesForCreate(accounts);
   } else if (presets.length) {
     const accountIds = [...new Set(presets.map((p) => p.accountId))];
     const accounts = await prisma.account.findMany({

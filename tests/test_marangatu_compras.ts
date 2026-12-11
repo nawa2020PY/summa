@@ -434,10 +434,23 @@ async function assertHttp() {
 
   const party = await prisma.party.findFirst({
     where: { companyId: company.id, document: NEW_SUPPLIER_RUC, active: true },
+    include: { presetLines: true },
   });
   assert.ok(party);
   assert.equal(party!.kind, "SUPPLIER");
   assert.equal(party!.name, "PROVEEDOR AUTO MARANGATU");
+  // Asientos predeterminados (Personas): contado + crédito
+  assert.ok(
+    party!.presetLines.length >= 2,
+    `esperaba asientos predeterminados, got ${party!.presetLines.length}`,
+  );
+  const modes = new Set(party!.presetLines.map((l) => l.mode));
+  assert.ok(modes.has("PURCHASE_CASH"), "preset contado");
+  assert.ok(modes.has("PURCHASE_CREDIT"), "preset crédito");
+  assert.match(
+    String(created.data.results[0].message),
+    /asientos predeterminados/i,
+  );
 
   const voucher = await prisma.fiscalVoucher.findUnique({
     where: { id: created.data.results[0].purchaseId },

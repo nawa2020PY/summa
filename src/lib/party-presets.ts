@@ -172,3 +172,33 @@ export function presetsForMode(
     .filter((l) => l.mode === mode)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
+
+/** Filas listas para `partyPresetLine.createMany` (asientos predeterminados Personas). */
+export function presetLinesForCreate(
+  accounts: AccountRef[],
+): Array<{
+  mode: PartyPresetModeValue;
+  role: PartyPresetRoleValue;
+  accountId: string;
+  locked: boolean;
+  sortOrder: number;
+  sampleDebit: number;
+  sampleCredit: number;
+}> {
+  return resolvePresetTemplates(accounts)
+    .filter((p) => p.accountId)
+    .map((p) => {
+      const tpl = ALL_PURCHASE_PRESET_TEMPLATES.find(
+        (t) => t.mode === p.mode && t.role === p.role,
+      );
+      return {
+        mode: p.mode,
+        role: p.role,
+        accountId: p.accountId,
+        locked: tpl?.locked ?? p.locked,
+        sortOrder: p.sortOrder ?? tpl?.sortOrder ?? 0,
+        sampleDebit: p.sampleDebit ?? tpl?.sampleDebit ?? 0,
+        sampleCredit: p.sampleCredit ?? tpl?.sampleCredit ?? 0,
+      };
+    });
+}
