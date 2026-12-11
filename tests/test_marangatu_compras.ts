@@ -458,7 +458,8 @@ function assertUiWiring() {
     "utf8",
   );
   assert.ok(api.includes("ensureSupplier"));
-  assert.ok(api.includes('status: "DRAFT"'));
+  assert.ok(api.includes("proposedJournal"));
+  assert.ok(!api.includes('status: "DRAFT"'));
   assert.ok(api.includes("stampTypeFromMarangatuOrigin"));
   assert.ok(api.includes("origin"));
   assert.ok(api.includes("isDateInPeriod"));
@@ -719,8 +720,9 @@ async function assertHttp() {
   assert.equal(Number(voucher!.base10), 100000);
   assert.equal(Number(voucher!.vat10), 10000);
   assert.equal(Number(voucher!.total), 110000);
-  assert.equal(voucher!.journals[0]?.status, "DRAFT");
-  assert.ok((voucher!.journals[0]?.lines.length || 0) >= 2);
+  assert.equal(voucher!.journals.length, 0);
+  assert.ok(Array.isArray(voucher!.proposedJournal));
+  assert.ok((voucher!.proposedJournal as unknown[]).length >= 2);
   assert.match(String(voucher!.observation || ""), /mercader/i);
 
   const merchPreset = await prisma.partyPresetLine.findFirst({
@@ -781,9 +783,15 @@ async function assertHttp() {
   });
   assert.ok(svcVoucher);
   assert.match(String(svcVoucher!.observation || ""), /servicio/i);
-  const debitCodes = (svcVoucher!.journals[0]?.lines || [])
+  assert.equal(svcVoucher!.journals.length, 0);
+  assert.ok(Array.isArray(svcVoucher!.proposedJournal));
+  const proposedLines = svcVoucher!.proposedJournal as Array<{
+    debit: number;
+    account?: { code?: string } | null;
+  }>;
+  const debitCodes = proposedLines
     .filter((l) => Number(l.debit) > 0)
-    .map((l) => l.account.code);
+    .map((l) => String(l.account?.code || ""));
   assert.ok(
     debitCodes.some((c) => c.startsWith("11.")),
     `esperaba cuenta de gasto en debe, got ${debitCodes.join(",")}`,

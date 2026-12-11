@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
@@ -24,6 +25,14 @@ import {
   saleTotal,
   validateSaleInput,
 } from "@/lib/sales";
+import {
+  attachAccountsToProposed,
+  normalizeProposedJournal,
+  parseProposedJournal,
+  proposedFromJournalLines,
+  serializeVoucherLines,
+  voucherAccountingStatus,
+} from "@/lib/voucher-journal";
 
 const stampCodes = SALE_STAMP_TYPES.map((t) => t.code) as [string, ...string[]];
 const saleTypeCodes = SALE_TYPES.map((t) => t.code) as [string, ...string[]];
@@ -53,63 +62,13 @@ const saleInclude = {
   },
 } as const;
 
-function serializeSale(row: {
-  id: string;
-  companyId: string;
-  kind: string;
-  date: Date;
-  partyId: string | null;
-  cdc: string | null;
-  stampType: string | null;
-  documentType: string | null;
-  saleType: string | null;
-  timbrado: string | null;
-  number: string | null;
-  series: string | null;
-  currency: string;
-  exchangeRate: { toString(): string } | number;
-  form145: string | null;
-  base10: { toString(): string } | number;
-  vat10: { toString(): string } | number;
-  base5: { toString(): string } | number;
-  vat5: { toString(): string } | number;
-  exempt: { toString(): string } | number;
-  rounding: { toString(): string } | number;
-  merchandiseCost: { toString(): string } | number;
-  total: { toString(): string } | number;
-  cash: boolean;
-  observation: string | null;
-  createdAt: Date;
-  party: {
-    id: string;
-    name: string;
-    document: string;
-    docType: string;
-    kind: string;
-  } | null;
-  journals: Array<{
-    id: string;
-    number: number | null;
-    status: string;
-    origin: string;
-    lines: Array<{
-      id: string;
-      accountId: string;
-      partyId: string | null;
-      debit: { toString(): string } | number;
-      credit: { toString(): string } | number;
-      memo: string | null;
-      account: {
-        id: string;
-        code: string;
-        name: string;
-        requiresAuxiliary: boolean;
-      };
-      party: { id: string; name: string; document: string } | null;
-    }>;
-  }>;
-}) {
-  const journal = row.journals[0] || null;
+function serializeSale(
+  row: NonNullable<Awaited<ReturnType<typeof loadOwned>>>,
+) {
+  const accounting = serializeVoucherLines({
+    journals: row.journals,
+    proposedJournal: row.proposedJournal,
+  });
   return {
     id: row.id,
     companyId: row.companyId,
@@ -138,19 +97,10 @@ function serializeSale(row: {
     cash: row.cash,
     observation: row.observation,
     createdAt: row.createdAt.toISOString(),
-    status: journal?.status || "DRAFT",
-    journalId: journal?.id || null,
-    journalNumber: journal?.number ?? null,
-    lines: (journal?.lines || []).map((l) => ({
-      id: l.id,
-      accountId: l.accountId,
-      partyId: l.partyId,
-      debit: money(l.debit),
-      credit: money(l.credit),
-      memo: l.memo,
-      account: l.account,
-      party: l.party,
-    })),
+    status: accounting.status,
+    journalId: accounting.journalId,
+    journalNumber: accounting.journalNumber,
+    lines: accounting.lines,
   };
 }
 
@@ -266,13 +216,14 @@ export async function PATCH(
   if (!existing) {
     return NextResponse.json({ error: "Venta no encontrada" }, { status: 404 });
   }
-  const journal = existing.journals[0];
-  if (!journal || journal.status !== "DRAFT") {
+  if (voucherAccountingStatus(existing.journals) !== "DRAFT") {
     return NextResponse.json(
       { error: "Solo se puede editar una venta en borrador." },
       { status: 400 },
     );
   }
+  const legacyDraftJournal =
+    existing.journals.find((j) => j.status === "DRAFT") || null;
 
   const body = updateSchema.safeParse(await request.json());
   if (!body.success) {
@@ -368,7 +319,23 @@ export async function PATCH(
   }
 
   const total = saleTotal(input);
+  const accountIds = [...new Set(journalLines!.map((l) => l.accountId))];
+  const accounts = await prisma.account.findMany({
+    where: { companyId: existing.companyId, id: { in: accountIds } },
+    select: { id: true, code: true, name: true, requiresAuxiliary: true },
+  });
+  const proposed = attachAccountsToProposed(
+    normalizeProposedJournal(journalLines!),
+    accounts,
+  );
+
   await prisma.$transaction(async (tx) => {
+    if (legacyDraftJournal) {
+      await tx.journalLine.deleteMany({
+        where: { journalId: legacyDraftJournal.id },
+      });
+      await tx.journalEntry.delete({ where: { id: legacyDraftJournal.id } });
+    }
     await tx.fiscalVoucher.update({
       where: { id },
       data: {
@@ -394,24 +361,7 @@ export async function PATCH(
         total,
         cash: input.cash,
         observation: input.observation,
-      },
-    });
-    await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
-    await tx.journalEntry.update({
-      where: { id: journal.id },
-      data: {
-        date: new Date(input.date),
-        memo: `Venta ${input.number}`.trim(),
-        partyId: party.id,
-        lines: {
-          create: journalLines!.map((l) => ({
-            accountId: l.accountId,
-            partyId: l.partyId,
-            debit: l.debit,
-            credit: l.credit,
-            memo: l.memo || null,
-          })),
-        },
+        proposedJournal: proposed,
       },
     });
   });
@@ -437,13 +387,11 @@ export async function POST(
   if (!existing) {
     return NextResponse.json({ error: "Venta no encontrada" }, { status: 404 });
   }
-  const journal = existing.journals[0];
-  if (!journal) {
-    return NextResponse.json(
-      { error: "La venta no tiene asiento vinculado." },
-      { status: 400 },
-    );
-  }
+  const status = voucherAccountingStatus(existing.journals);
+  const journal =
+    existing.journals.find((j) => j.status === "POSTED" || j.status === "VOID") ||
+    existing.journals.find((j) => j.status === "DRAFT") ||
+    null;
 
   const body = actionSchema.safeParse(await request.json());
   if (!body.success) {
@@ -451,34 +399,80 @@ export async function POST(
   }
 
   if (body.data.action === "post") {
-    if (journal.status !== "DRAFT") {
+    if (status !== "DRAFT") {
       return NextResponse.json(
         { error: "Solo se puede contabilizar una venta en borrador." },
         { status: 400 },
       );
     }
-    const lines = journal.lines.map((l) => ({
+
+    let lines = parseProposedJournal(existing.proposedJournal).map((l) => ({
       accountId: l.accountId,
       partyId: l.partyId,
-      debit: money(l.debit),
-      credit: money(l.credit),
+      debit: l.debit,
+      credit: l.credit,
       memo: l.memo || undefined,
     }));
+    if (!lines.length && journal?.status === "DRAFT") {
+      lines = journal.lines.map((l) => ({
+        accountId: l.accountId,
+        partyId: l.partyId,
+        debit: money(l.debit),
+        credit: money(l.credit),
+        memo: l.memo || undefined,
+      }));
+    }
+    if (lines.length < 2) {
+      return NextResponse.json(
+        { error: "Completá el Asiento (al menos 2 líneas) antes de contabilizar." },
+        { status: 400 },
+      );
+    }
     const validated = await validateJournalLines(existing.companyId, lines);
     if ("error" in validated && validated.error) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
-    const number = journal.number ?? (await nextJournalNumber(existing.companyId));
-    await prisma.journalEntry.update({
-      where: { id: journal.id },
-      data: { status: "POSTED", number },
+    const number = await nextJournalNumber(existing.companyId);
+
+    await prisma.$transaction(async (tx) => {
+      if (journal?.status === "DRAFT") {
+        await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
+        await tx.journalEntry.delete({ where: { id: journal.id } });
+      }
+      await tx.journalEntry.create({
+        data: {
+          companyId: existing.companyId,
+          voucherId: existing.id,
+          date: existing.date,
+          memo: `Venta ${existing.number || ""}`.trim(),
+          origin: "VENTAS",
+          status: "POSTED",
+          number,
+          partyId: existing.partyId,
+          authorId: user.id,
+          lines: {
+            create: lines.map((l) => ({
+              accountId: l.accountId,
+              partyId: l.partyId,
+              debit: l.debit,
+              credit: l.credit,
+              memo: l.memo || null,
+            })),
+          },
+        },
+      });
+      await tx.fiscalVoucher.update({
+        where: { id: existing.id },
+        data: { proposedJournal: Prisma.DbNull },
+      });
     });
+
     const sale = await loadOwned(id, user.subscriptionId);
     return NextResponse.json({ sale: serializeSale(sale!) });
   }
 
   if (body.data.action === "unpost") {
-    if (journal.status !== "POSTED") {
+    if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
         {
           error:
@@ -487,15 +481,27 @@ export async function POST(
         { status: 400 },
       );
     }
-    await prisma.journalEntry.update({
-      where: { id: journal.id },
-      data: { status: "DRAFT" },
+    const proposed = proposedFromJournalLines(journal.lines);
+    const accountIds = [...new Set(proposed.map((l) => l.accountId))];
+    const accounts = await prisma.account.findMany({
+      where: { companyId: existing.companyId, id: { in: accountIds } },
+      select: { id: true, code: true, name: true, requiresAuxiliary: true },
+    });
+    const proposedWithAcc = attachAccountsToProposed(proposed, accounts);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
+      await tx.journalEntry.delete({ where: { id: journal.id } });
+      await tx.fiscalVoucher.update({
+        where: { id: existing.id },
+        data: { proposedJournal: proposedWithAcc },
+      });
     });
     const sale = await loadOwned(id, user.subscriptionId);
     return NextResponse.json({ sale: serializeSale(sale!) });
   }
 
-  if (journal.status !== "POSTED") {
+  if (!journal || journal.status !== "POSTED") {
     return NextResponse.json({ error: ANNUL_ONLY_APPROVED_MSG }, { status: 400 });
   }
   await prisma.journalEntry.update({
@@ -523,8 +529,7 @@ export async function DELETE(
   if (!existing) {
     return NextResponse.json({ error: "Venta no encontrada" }, { status: 404 });
   }
-  const journal = existing.journals[0];
-  if (journal && journal.status !== "DRAFT") {
+  if (voucherAccountingStatus(existing.journals) !== "DRAFT") {
     return NextResponse.json(
       {
         error:
@@ -535,7 +540,7 @@ export async function DELETE(
   }
 
   await prisma.$transaction(async (tx) => {
-    if (journal) {
+    for (const journal of existing.journals) {
       await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
       await tx.journalEntry.delete({ where: { id: journal.id } });
     }

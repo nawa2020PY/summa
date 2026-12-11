@@ -488,6 +488,15 @@ async function assertHttp() {
   assert.equal(created.data.purchase.stampType, "MANUAL");
   assert.equal(created.data.purchase.form120, "DIRECTO");
   assert.ok(created.data.purchase.lines.length >= 2);
+  assert.equal(created.data.purchase.journalId, null);
+  const draftVoucher = await prisma.fiscalVoucher.findUnique({
+    where: { id: created.data.purchase.id },
+    include: { journals: true },
+  });
+  assert.ok(draftVoucher);
+  assert.equal(draftVoucher!.journals.length, 0);
+  assert.ok(Array.isArray(draftVoucher!.proposedJournal));
+  assert.ok((draftVoucher!.proposedJournal as unknown[]).length >= 2);
   const id = created.data.purchase.id as string;
 
   const electronicOk = await jsonFetch("/api/purchases", {
@@ -512,12 +521,7 @@ async function assertHttp() {
   assert.equal(electronicOk.res.status, 200, JSON.stringify(electronicOk.data));
   assert.equal(electronicOk.data.purchase.cdc, CDC44);
   assert.equal(electronicOk.data.purchase.vat10, 1000);
-  await prisma.journalLine.deleteMany({
-    where: { journalId: electronicOk.data.purchase.journalId },
-  });
-  await prisma.journalEntry.delete({
-    where: { id: electronicOk.data.purchase.journalId },
-  });
+  assert.equal(electronicOk.data.purchase.journalId, null);
   await prisma.fiscalVoucher.delete({
     where: { id: electronicOk.data.purchase.id },
   });
@@ -544,7 +548,15 @@ async function assertHttp() {
   });
   assert.equal(posted.res.status, 200, JSON.stringify(posted.data));
   assert.equal(posted.data.purchase.status, "POSTED");
+  assert.ok(posted.data.purchase.journalId);
   assert.ok(posted.data.purchase.journalNumber);
+  const postedVoucher = await prisma.fiscalVoucher.findUnique({
+    where: { id },
+    include: { journals: true },
+  });
+  assert.equal(postedVoucher!.journals.length, 1);
+  assert.equal(postedVoucher!.journals[0]?.status, "POSTED");
+  assert.equal(postedVoucher!.proposedJournal, null);
 
   const patchPosted = await jsonFetch(`/api/purchases/${id}`, {
     method: "PATCH",
@@ -560,6 +572,14 @@ async function assertHttp() {
   });
   assert.equal(unposted.res.status, 200, JSON.stringify(unposted.data));
   assert.equal(unposted.data.purchase.status, "DRAFT");
+  assert.equal(unposted.data.purchase.journalId, null);
+  assert.ok(unposted.data.purchase.lines.length >= 2);
+  const unpostedVoucher = await prisma.fiscalVoucher.findUnique({
+    where: { id },
+    include: { journals: true },
+  });
+  assert.equal(unpostedVoucher!.journals.length, 0);
+  assert.ok(Array.isArray(unpostedVoucher!.proposedJournal));
 
   const reposted = await jsonFetch(`/api/purchases/${id}`, {
     method: "POST",
@@ -568,6 +588,7 @@ async function assertHttp() {
   });
   assert.equal(reposted.res.status, 200, JSON.stringify(reposted.data));
   assert.equal(reposted.data.purchase.status, "POSTED");
+  assert.ok(reposted.data.purchase.journalId);
 
   const voided = await jsonFetch(`/api/purchases/${id}`, {
     method: "POST",

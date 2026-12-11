@@ -33,6 +33,10 @@ import {
   stampTypeFromMarangatuOrigin,
   type MarangatuOrigin,
 } from "@/lib/marangatu-compras";
+import {
+  attachAccountsToProposed,
+  normalizeProposedJournal,
+} from "@/lib/voucher-journal";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
@@ -460,8 +464,18 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
+      const accountIds = [...new Set(built.lines.map((l) => l.accountId))];
+      const accounts = await prisma.account.findMany({
+        where: { companyId: company.id, id: { in: accountIds } },
+        select: { id: true, code: true, name: true, requiresAuxiliary: true },
+      });
+      const proposed = attachAccountsToProposed(
+        normalizeProposedJournal(built.lines),
+        accounts,
+      );
+
       const voucher = await prisma.$transaction(async (tx) => {
-        const created = await tx.fiscalVoucher.create({
+        return tx.fiscalVoucher.create({
           data: {
             companyId: company.id,
             kind: "PURCHASE",
@@ -487,31 +501,9 @@ export async function POST(request: NextRequest) {
             observation,
             dueDate: row.cash ? null : new Date(dateIso),
             installments: row.cash ? null : 1,
+            proposedJournal: proposed,
           },
         });
-        await tx.journalEntry.create({
-          data: {
-            companyId: company.id,
-            voucherId: created.id,
-            date: new Date(dateIso),
-            memo: `Compra ${number} (Marangatu · ${familyLabel})`.trim(),
-            origin: "COMPRAS",
-            status: "DRAFT",
-            number: null,
-            partyId: party.id,
-            authorId: user.id,
-            lines: {
-              create: built.lines.map((l) => ({
-                accountId: l.accountId,
-                partyId: l.partyId,
-                debit: l.debit,
-                credit: l.credit,
-                memo: l.memo || null,
-              })),
-            },
-          },
-        });
-        return created;
       });
 
       results.push({

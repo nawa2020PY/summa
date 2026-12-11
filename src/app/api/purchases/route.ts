@@ -5,7 +5,7 @@ import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { guardMutation } from "@/lib/security";
 import { money } from "@/lib/money";
-import { nextJournalNumber, validateJournalLines } from "@/lib/journals";
+import { validateJournalLines } from "@/lib/journals";
 import {
   PURCHASE_MERCHANDISE_TEMPLATES,
   presetsForMode,
@@ -26,6 +26,11 @@ import {
   validatePurchaseInput,
   type AnnexF120Line,
 } from "@/lib/purchases";
+import {
+  attachAccountsToProposed,
+  normalizeProposedJournal,
+  serializeVoucherLines,
+} from "@/lib/voucher-journal";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
@@ -66,6 +71,7 @@ function serializePurchase(row: {
   installments: number | null;
   observation: string | null;
   annexF120: unknown;
+  proposedJournal?: unknown;
   createdAt: Date;
   party: {
     id: string;
@@ -91,7 +97,10 @@ function serializePurchase(row: {
     }>;
   }>;
 }) {
-  const journal = row.journals[0] || null;
+  const accounting = serializeVoucherLines({
+    journals: row.journals,
+    proposedJournal: row.proposedJournal,
+  });
   return {
     id: row.id,
     companyId: row.companyId,
@@ -122,19 +131,10 @@ function serializePurchase(row: {
     observation: row.observation,
     annexF120: (row.annexF120 as AnnexF120Line[] | null) || null,
     createdAt: row.createdAt.toISOString(),
-    status: journal?.status || "DRAFT",
-    journalId: journal?.id || null,
-    journalNumber: journal?.number ?? null,
-    lines: (journal?.lines || []).map((l) => ({
-      id: l.id,
-      accountId: l.accountId,
-      partyId: l.partyId,
-      debit: money(l.debit),
-      credit: money(l.credit),
-      memo: l.memo,
-      account: l.account,
-      party: l.party,
-    })),
+    status: accounting.status,
+    journalId: accounting.journalId,
+    journalNumber: accounting.journalNumber,
+    lines: accounting.lines,
   };
 }
 
@@ -400,37 +400,54 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    let journalNumber: number | null = null;
     if (post) {
       const last = await tx.journalEntry.findFirst({
         where: { companyId: company.id, number: { not: null } },
         orderBy: { number: "desc" },
       });
-      journalNumber = (last?.number || 0) + 1;
-    }
-
-    await tx.journalEntry.create({
-      data: {
-        companyId: company.id,
-        voucherId: voucher.id,
-        date: new Date(input.date),
-        memo: `Compra ${input.number}`.trim(),
-        origin: "COMPRAS",
-        status: post ? "POSTED" : "DRAFT",
-        number: journalNumber,
-        partyId: party.id,
-        authorId: user.id,
-        lines: {
-          create: journalLines!.map((l) => ({
-            accountId: l.accountId,
-            partyId: l.partyId,
-            debit: l.debit,
-            credit: l.credit,
-            memo: l.memo || null,
-          })),
+      const journalNumber = (last?.number || 0) + 1;
+      await tx.journalEntry.create({
+        data: {
+          companyId: company.id,
+          voucherId: voucher.id,
+          date: new Date(input.date),
+          memo: `Compra ${input.number}`.trim(),
+          origin: "COMPRAS",
+          status: "POSTED",
+          number: journalNumber,
+          partyId: party.id,
+          authorId: user.id,
+          lines: {
+            create: journalLines!.map((l) => ({
+              accountId: l.accountId,
+              partyId: l.partyId,
+              debit: l.debit,
+              credit: l.credit,
+              memo: l.memo || null,
+            })),
+          },
         },
-      },
-    });
+      });
+    } else {
+      const accountIds = [...new Set(journalLines!.map((l) => l.accountId))];
+      const accounts = await tx.account.findMany({
+        where: { companyId: company.id, id: { in: accountIds } },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          requiresAuxiliary: true,
+        },
+      });
+      const proposed = attachAccountsToProposed(
+        normalizeProposedJournal(journalLines!),
+        accounts,
+      );
+      await tx.fiscalVoucher.update({
+        where: { id: voucher.id },
+        data: { proposedJournal: proposed },
+      });
+    }
 
     return tx.fiscalVoucher.findUniqueOrThrow({
       where: { id: voucher.id },

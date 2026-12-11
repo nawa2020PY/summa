@@ -529,6 +529,11 @@ model FiscalVoucher {
   observation     String?
   /** Líneas del Anexo F120 (JSON) cuando form120 = DISCRIMINADO. */
   annexF120       Json?
+  /**
+   * Propuesta de asiento mientras el comprobante está en borrador.
+   * El JournalEntry contable se crea recién al contabilizar.
+   */
+  proposedJournal Json?
   createdAt       DateTime     @default(now())
   journals        JournalEntry[]
 

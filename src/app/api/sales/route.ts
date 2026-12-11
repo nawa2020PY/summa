@@ -23,6 +23,11 @@ import {
   saleTotal,
   validateSaleInput,
 } from "@/lib/sales";
+import {
+  attachAccountsToProposed,
+  normalizeProposedJournal,
+  serializeVoucherLines,
+} from "@/lib/voucher-journal";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
@@ -60,6 +65,7 @@ function serializeSale(row: {
   total: { toString(): string } | number;
   cash: boolean;
   observation: string | null;
+  proposedJournal?: unknown;
   createdAt: Date;
   party: {
     id: string;
@@ -90,7 +96,10 @@ function serializeSale(row: {
     }>;
   }>;
 }) {
-  const journal = row.journals[0] || null;
+  const accounting = serializeVoucherLines({
+    journals: row.journals,
+    proposedJournal: row.proposedJournal,
+  });
   return {
     id: row.id,
     companyId: row.companyId,
@@ -119,19 +128,10 @@ function serializeSale(row: {
     cash: row.cash,
     observation: row.observation,
     createdAt: row.createdAt.toISOString(),
-    status: journal?.status || "DRAFT",
-    journalId: journal?.id || null,
-    journalNumber: journal?.number ?? null,
-    lines: (journal?.lines || []).map((l) => ({
-      id: l.id,
-      accountId: l.accountId,
-      partyId: l.partyId,
-      debit: money(l.debit),
-      credit: money(l.credit),
-      memo: l.memo,
-      account: l.account,
-      party: l.party,
-    })),
+    status: accounting.status,
+    journalId: accounting.journalId,
+    journalNumber: accounting.journalNumber,
+    lines: accounting.lines,
   };
 }
 
@@ -376,37 +376,54 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    let journalNumber: number | null = null;
     if (post) {
       const last = await tx.journalEntry.findFirst({
         where: { companyId: company.id, number: { not: null } },
         orderBy: { number: "desc" },
       });
-      journalNumber = (last?.number || 0) + 1;
-    }
-
-    await tx.journalEntry.create({
-      data: {
-        companyId: company.id,
-        voucherId: voucher.id,
-        date: new Date(input.date),
-        memo: `Venta ${input.number}`.trim(),
-        origin: "VENTAS",
-        status: post ? "POSTED" : "DRAFT",
-        number: journalNumber,
-        partyId: party.id,
-        authorId: user.id,
-        lines: {
-          create: journalLines!.map((l) => ({
-            accountId: l.accountId,
-            partyId: l.partyId,
-            debit: l.debit,
-            credit: l.credit,
-            memo: l.memo || null,
-          })),
+      const journalNumber = (last?.number || 0) + 1;
+      await tx.journalEntry.create({
+        data: {
+          companyId: company.id,
+          voucherId: voucher.id,
+          date: new Date(input.date),
+          memo: `Venta ${input.number}`.trim(),
+          origin: "VENTAS",
+          status: "POSTED",
+          number: journalNumber,
+          partyId: party.id,
+          authorId: user.id,
+          lines: {
+            create: journalLines!.map((l) => ({
+              accountId: l.accountId,
+              partyId: l.partyId,
+              debit: l.debit,
+              credit: l.credit,
+              memo: l.memo || null,
+            })),
+          },
         },
-      },
-    });
+      });
+    } else {
+      const accountIds = [...new Set(journalLines!.map((l) => l.accountId))];
+      const accounts = await tx.account.findMany({
+        where: { companyId: company.id, id: { in: accountIds } },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          requiresAuxiliary: true,
+        },
+      });
+      const proposed = attachAccountsToProposed(
+        normalizeProposedJournal(journalLines!),
+        accounts,
+      );
+      await tx.fiscalVoucher.update({
+        where: { id: voucher.id },
+        data: { proposedJournal: proposed },
+      });
+    }
 
     return tx.fiscalVoucher.findUniqueOrThrow({
       where: { id: voucher.id },
