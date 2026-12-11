@@ -192,7 +192,7 @@ const updateSchema = z.object({
 });
 
 const actionSchema = z.object({
-  action: z.enum(["post", "void"]),
+  action: z.enum(["post", "unpost", "void"]),
 });
 
 export async function GET(
@@ -444,6 +444,24 @@ export async function POST(
     await prisma.journalEntry.update({
       where: { id: journal.id },
       data: { status: "POSTED", number },
+    });
+    const purchase = await loadOwned(id, user.subscriptionId);
+    return NextResponse.json({ purchase: serializePurchase(purchase!) });
+  }
+
+  if (body.data.action === "unpost") {
+    if (journal.status !== "POSTED") {
+      return NextResponse.json(
+        {
+          error:
+            "Solo se puede descontabilizar una compra contabilizada (aprobada).",
+        },
+        { status: 400 },
+      );
+    }
+    await prisma.journalEntry.update({
+      where: { id: journal.id },
+      data: { status: "DRAFT" },
     });
     const purchase = await loadOwned(id, user.subscriptionId);
     return NextResponse.json({ purchase: serializePurchase(purchase!) });

@@ -246,8 +246,25 @@ function assertUiWiring() {
   assert.ok(page.includes("Anexo F120"));
   assert.ok(page.includes("Formulario 120"));
   assert.ok(page.includes("Contabilizar"));
+  assert.ok(page.includes("Descontabilizar"));
   assert.ok(page.includes("Anular"));
+  assert.ok(page.includes('action: "unpost"') || page.includes('"unpost"'));
+  assert.ok(page.includes("tabExtras"));
+  assert.ok(page.includes("Aprobado"));
+  assert.ok(page.includes("Anulado"));
   assert.ok(page.includes("/api/purchases"));
+
+  const api = readFileSync(
+    join(root, "src/app/api/purchases/[id]/route.ts"),
+    "utf8",
+  );
+  assert.ok(api.includes('"unpost"'));
+
+  const formShell = readFileSync(
+    join(root, "src/components/summa/record-form.tsx"),
+    "utf8",
+  );
+  assert.ok(formShell.includes("tabExtras"));
   assert.ok(page.includes("Proveedor"));
   assert.ok(page.includes("InvoiceNumberInput"));
   assert.ok(page.includes("MoneyInput"));
@@ -297,8 +314,8 @@ function assertUiWiring() {
   assert.ok(partiesApi.includes("requiresAuxiliary: true"));
   assert.ok(partiesApi.includes("presetLines"));
 
-  const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
-  assert.ok(shell.includes("/app/movimientos/facturas/compras"));
+  const appShell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
+  assert.ok(appShell.includes("/app/movimientos/facturas/compras"));
 
   const notes = readFileSync(
     "/cursor/stores/self/summa/compras-factura-modelo.md",
@@ -307,6 +324,8 @@ function assertUiWiring() {
   assert.ok(notes.includes("Asiento en una sola pestaña"));
   assert.ok(notes.includes("Formulario 120"));
   assert.ok(notes.includes("asiento parametrizado") || notes.includes("proponer el asiento"));
+  assert.ok(notes.includes("Descontabilizar"));
+  assert.ok(notes.includes("Aprobado"));
 
   const seed = readFileSync(join(root, "prisma/seed.ts"), "utf8");
   const readme = readFileSync(join(root, "README.md"), "utf8");
@@ -442,6 +461,13 @@ async function assertHttp() {
   assert.equal(voidDraft.res.status, 400);
   assert.match(String(voidDraft.data.error), /aprobado|Contabilizalo/i);
 
+  const unpostDraft = await jsonFetch(`/api/purchases/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "unpost" },
+  });
+  assert.equal(unpostDraft.res.status, 400);
+
   const posted = await jsonFetch(`/api/purchases/${id}`, {
     method: "POST",
     cookie: jar.header(),
@@ -457,6 +483,22 @@ async function assertHttp() {
     body: { base10: 200000 },
   });
   assert.equal(patchPosted.res.status, 400);
+
+  const unposted = await jsonFetch(`/api/purchases/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "unpost" },
+  });
+  assert.equal(unposted.res.status, 200, JSON.stringify(unposted.data));
+  assert.equal(unposted.data.purchase.status, "DRAFT");
+
+  const reposted = await jsonFetch(`/api/purchases/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "post" },
+  });
+  assert.equal(reposted.res.status, 200, JSON.stringify(reposted.data));
+  assert.equal(reposted.data.purchase.status, "POSTED");
 
   const voided = await jsonFetch(`/api/purchases/${id}`, {
     method: "POST",

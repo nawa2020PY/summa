@@ -13,6 +13,7 @@ export function RecordFormShell({
   tabs,
   activeTab,
   onTabChange,
+  tabExtras,
   onBack,
   onNew,
   onEdit,
@@ -26,6 +27,8 @@ export function RecordFormShell({
   tabs?: FormTab[];
   activeTab?: string;
   onTabChange?: (id: string) => void;
+  /** Contenido a la derecha de las pestañas (p. ej. checks Aprobado / Anulado). */
+  tabExtras?: React.ReactNode;
   onBack?: () => void;
   onNew?: () => void;
   onEdit?: () => void;
@@ -84,22 +87,29 @@ export function RecordFormShell({
         </div>
 
         {showTabs && (
-          <div className="mt-3 flex flex-wrap gap-1">
-            {tabList.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onTabChange?.(tab.id)}
-                className={cn(
-                  "rounded-t-md px-3 py-1.5 text-sm font-medium",
-                  current === tab.id
-                    ? "bg-[oklch(0.55_0.1_230)] text-white"
-                    : "bg-[oklch(0.92_0.01_95)] text-black/55 hover:bg-[oklch(0.9_0.01_95)]",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap gap-1">
+              {tabList.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onTabChange?.(tab.id)}
+                  className={cn(
+                    "rounded-t-md px-3 py-1.5 text-sm font-medium",
+                    current === tab.id
+                      ? "bg-[oklch(0.55_0.1_230)] text-white"
+                      : "bg-[oklch(0.92_0.01_95)] text-black/55 hover:bg-[oklch(0.9_0.01_95)]",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {tabExtras ? (
+              <div className="ml-auto flex flex-wrap items-center gap-4 pr-1">
+                {tabExtras}
+              </div>
+            ) : null}
           </div>
         )}
       </div>

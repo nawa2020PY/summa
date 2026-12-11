@@ -20,5 +20,6 @@ assert.ok(
     shell.includes("@deprecated"),
   "documentar que el badge no se muestra",
 );
+assert.ok(shell.includes("tabExtras"), "slot a la derecha de pestañas");
 
 console.log("OK: RecordFormShell sin badge azul en formularios");

@@ -229,7 +229,6 @@ function PurchaseEditor({
   onCancel: () => void;
 }) {
   const isExisting = Boolean(initial?.id);
-  const readOnly = isExisting && initial?.status !== "DRAFT";
   const suppliers = parties.filter(
     (p) => p.kind === "SUPPLIER" || p.kind === "BOTH",
   );
@@ -311,6 +310,7 @@ function PurchaseEditor({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(initial?.status || "DRAFT");
   const [journalNumber, setJournalNumber] = useState(initial?.journalNumber);
+  const readOnly = isExisting && status !== "DRAFT";
 
   const selectedParty =
     suppliers.find((p) => p.id === partyId) ||
@@ -620,7 +620,10 @@ function PurchaseEditor({
     onSaved();
   }
 
-  async function runAction(action: "post" | "void", id = initial?.id) {
+  async function runAction(
+    action: "post" | "unpost" | "void",
+    id = initial?.id,
+  ) {
     if (!id) return;
     setBusy(true);
     setError(null);
@@ -637,6 +640,10 @@ function PurchaseEditor({
     }
     setStatus(data.purchase.status);
     setJournalNumber(data.purchase.journalNumber);
+    if (action === "unpost") {
+      setAsientoTouched(Boolean(data.purchase.lines?.length));
+      return;
+    }
     onSaved();
   }
 
@@ -872,15 +879,49 @@ function PurchaseEditor({
               </>
             )}
             {readOnly && status === "POSTED" && (
-              <Button
-                type="button"
-                disabled={busy}
-                className="bg-amber-600 text-white hover:bg-amber-500"
-                onClick={() => runAction("void")}
-              >
-                Anular
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  className="bg-amber-200 text-amber-950 hover:bg-amber-300"
+                  onClick={() => runAction("unpost")}
+                >
+                  Descontabilizar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  className="bg-amber-600 text-white hover:bg-amber-500"
+                  onClick={() => runAction("void")}
+                >
+                  Anular
+                </Button>
+              </>
             )}
+          </>
+        }
+        tabExtras={
+          <>
+            <label className="flex cursor-default items-center gap-1.5 text-sm text-black/70">
+              <input
+                type="checkbox"
+                className="size-4 accent-teal-700"
+                checked={status === "POSTED"}
+                disabled
+                readOnly
+              />
+              Aprobado
+            </label>
+            <label className="flex cursor-default items-center gap-1.5 text-sm text-black/70">
+              <input
+                type="checkbox"
+                className="size-4 accent-teal-700"
+                checked={status === "VOID"}
+                disabled
+                readOnly
+              />
+              Anulado
+            </label>
           </>
         }
       >
