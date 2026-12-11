@@ -27,7 +27,7 @@ export function RecordFormShell({
   tabs?: FormTab[];
   activeTab?: string;
   onTabChange?: (id: string) => void;
-  /** Contenido a la derecha de las pestañas (p. ej. checks Aprobado / Anulado). */
+  /** Contenido a la derecha de las pestañas (p. ej. JournalStatusChecks). */
   tabExtras?: React.ReactNode;
   onBack?: () => void;
   onNew?: () => void;

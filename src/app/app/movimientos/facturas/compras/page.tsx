@@ -12,6 +12,7 @@ import {
   type ColumnDef,
 } from "@/components/summa/records-list";
 import { RecordFormShell } from "@/components/summa/record-form";
+import { JournalStatusChecks } from "@/components/summa/status-checks";
 import {
   LookupButton,
   RecordFinderModal,
@@ -900,31 +901,7 @@ function PurchaseEditor({
             )}
           </>
         }
-        tabExtras={(() => {
-          const isContabilizado = status === "POSTED" || status === "VOID";
-          const isAnulado = status === "VOID";
-          const statusCheck = (on: boolean, label: string) => (
-            <span className="flex cursor-default items-center gap-1.5 text-sm text-black/70">
-              <span
-                aria-hidden
-                className={
-                  on
-                    ? "inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] bg-emerald-600 text-[11px] font-bold leading-none text-white shadow-sm"
-                    : "inline-flex size-4 shrink-0 rounded-[3px] border border-black/25 bg-white"
-                }
-              >
-                {on ? "✓" : null}
-              </span>
-              {label}
-            </span>
-          );
-          return (
-            <>
-              {statusCheck(isContabilizado, "Contabilizado")}
-              {statusCheck(isAnulado, "Anulado")}
-            </>
-          );
-        })()}
+        tabExtras={<JournalStatusChecks status={status} />}
       >
         <div className="min-h-0 flex-1 space-y-3 overflow-auto">
           {tab === "encabezado" && (

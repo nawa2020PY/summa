@@ -15,6 +15,7 @@ import {
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
+import { JournalStatusChecks } from "@/components/summa/status-checks";
 import { SearchableSelect } from "@/components/summa/searchable-select";
 import {
   LookupButton,
@@ -424,6 +425,9 @@ function JournalEditor({
       ]}
       activeTab={tab}
       onTabChange={(id) => setTab(id as "encabezado" | "cuentas")}
+      tabExtras={
+        <JournalStatusChecks status={initial?.status || "DRAFT"} />
+      }
       actions={
         <>
           <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
@@ -709,6 +713,7 @@ function JournalFormView({
       ]}
       activeTab={tab}
       onTabChange={setTab}
+      tabExtras={<JournalStatusChecks status={journal.status} />}
       onBack={() => closeWindow(`asiento-${journal.id}`)}
       onNew={onNew}
       onEdit={journal.status === "DRAFT" ? () => setEditing(true) : undefined}
@@ -768,12 +773,6 @@ function JournalFormView({
               </FormField>
               <FormField label="Estado" width="sm">
                 {journalStatusLabel(journal.status)}
-              </FormField>
-              <FormField label="Contabilizado" width="xs">
-                {journal.status === "POSTED" ? "Sí" : "No"}
-              </FormField>
-              <FormField label="Anulado" width="xs">
-                {journal.status === "VOID" ? "Sí" : "No"}
               </FormField>
               <FormField label="Detalle" width="xl">
                 {journal.memo || "—"}
