@@ -1,0 +1,415 @@
+/**
+ * Importar Documentos Marangatu · compras electrónicas.
+ * Uso: npx tsx --env-file=.env tests/test_marangatu_compras.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PrismaClient } from "@prisma/client";
+import * as XLSX from "xlsx";
+import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
+import {
+  MARANGATU_DOC_TYPES,
+  normalizeHeader,
+  parseMarangatuDate,
+  parseMarangatuPurchaseSheet,
+  previewMarangatuPurchases,
+} from "../src/lib/marangatu-compras";
+import { rucCheckDigit } from "../src/lib/ruc";
+
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const prisma = new PrismaClient();
+const root = process.cwd();
+
+const NEW_SUPPLIER_BASE = "80987654";
+const NEW_SUPPLIER_RUC = `${NEW_SUPPLIER_BASE}-${rucCheckDigit(NEW_SUPPLIER_BASE)}`;
+const CDC44 = "01800123456013001001000012320260310123456789";
+
+function cookieJar() {
+  let cookie = "";
+  return {
+    store(res: Response) {
+      for (const c of res.headers.getSetCookie?.() || []) {
+        const part = c.split(";")[0];
+        if (part.startsWith("summa_session=")) cookie = part;
+      }
+    },
+    header() {
+      return cookie;
+    },
+  };
+}
+
+async function jsonFetch(
+  path: string,
+  {
+    method = "GET",
+    body,
+    cookie,
+  }: { method?: string; body?: unknown; cookie?: string } = {},
+) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      "sec-fetch-site": "same-origin",
+      ...(cookie ? { cookie } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
+function assertUnit() {
+  assert.equal(
+    normalizeHeader("Número de Identificación del Proveedor/Vendedor"),
+    "NUMERO DE IDENTIFICACION DEL PROVEEDOR VENDEDOR",
+  );
+  assert.equal(parseMarangatuDate("15/03/2026"), "2026-03-15");
+  assert.equal(parseMarangatuDate("2026-03-15"), "2026-03-15");
+  assert.equal(parseMarangatuDate(46096), "2026-03-15"); // Excel serial
+
+  const enabled = MARANGATU_DOC_TYPES.filter((t) => t.enabled);
+  assert.equal(enabled.length, 1);
+  assert.equal(enabled[0].code, "COMPRA_ELECTRONICA");
+
+  const rows = parseMarangatuPurchaseSheet([
+    {
+      "Número de Identificación del Proveedor/Vendedor": NEW_SUPPLIER_RUC,
+      "Nombre o Razón Social del Proveedor/Vendedor": "PROVEEDOR MARANGATU SA",
+      "Fecha de Emisión del Comprobante": "15/03/2026",
+      "Número de Timbrado": "12345678",
+      "Número del Comprobante": "1-1-55",
+      CDC: CDC44,
+      "Monto Gravado al 10% (IVA Incluido)": "1.100.000",
+      "Monto Gravado al 5% (IVA Incluido)": "0",
+      "Monto no Gravado o Exento": "50.000",
+      "Monto Total del Comprobante": "1.150.000",
+      "Condición de Compra": "Crédito",
+    },
+    {
+      "RUC Proveedor": "123",
+      "Nombre Proveedor": "MALO",
+      Fecha: "10/03/2026",
+      Timbrado: "12",
+      "Número Factura": "xx",
+      Total: "0",
+    },
+  ]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].number, "001-001-0000055");
+  assert.equal(rows[0].cash, false);
+  assert.equal(rows[0].base10Inclusive, 1100000);
+  assert.equal(rows[0].exempt, 50000);
+  assert.equal(rows[0].cdc, CDC44);
+
+  const preview = previewMarangatuPurchases(rows, {
+    from: "2026-03-01",
+    to: "2026-03-31",
+  });
+  assert.equal(preview[0].status, "ok");
+  assert.equal(preview[1].status, "error");
+
+  const outside = previewMarangatuPurchases([rows[0]], {
+    from: "2026-04-01",
+    to: "2026-04-30",
+  });
+  assert.equal(outside[0].status, "skip");
+  assert.equal(outside[0].outsidePeriod, true);
+
+  const withKnown = previewMarangatuPurchases(
+    [rows[0]],
+    { from: "2026-03-01", to: "2026-03-31" },
+    { knownDocuments: new Set() },
+  );
+  assert.match(String(withKnown[0].message), /creará el proveedor/i);
+
+  console.log("OK unit: parser / preview Marangatu compras");
+}
+
+function assertUiWiring() {
+  const page = readFileSync(
+    join(root, "src/app/app/rutinas/importar-documentos-marangatu/page.tsx"),
+    "utf8",
+  );
+  assert.ok(page.includes("Seleccionar planilla"));
+  assert.ok(page.includes("Procesar"));
+  assert.ok(page.includes("MARANGATU_DOC_TYPES"));
+  assert.ok(page.includes("/api/rutinas/marangatu/compras/process"));
+  assert.ok(page.includes("parseMarangatuPurchaseSheet"));
+
+  const shell = readFileSync(
+    join(root, "src/components/summa/app-shell.tsx"),
+    "utf8",
+  );
+  assert.ok(shell.includes("Importar Documentos Marangatu"));
+  assert.ok(!shell.includes("Importar Compras desde Marangatu"));
+
+  const api = readFileSync(
+    join(root, "src/app/api/rutinas/marangatu/compras/process/route.ts"),
+    "utf8",
+  );
+  assert.ok(api.includes("ensureSupplier"));
+  assert.ok(api.includes('status: "DRAFT"'));
+  assert.ok(api.includes("ELECTRONICO_NO_VERIFICADO"));
+
+  console.log("OK wiring: UI + menú + API process");
+}
+
+async function assertHttp() {
+  const jar = cookieJar();
+  const login = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "sec-fetch-site": "same-origin",
+    },
+    body: JSON.stringify(demoLoginBody()),
+  });
+  jar.store(login);
+  assert.equal(login.ok, true, "login");
+
+  const demo = await prisma.user.findUnique({
+    where: { email: DEMO_EMAIL },
+    include: { subscription: { include: { companies: true } } },
+  });
+  assert.ok(demo);
+  const company =
+    demo!.subscription.companies.find((c) => c.ruc === "80012345-1") ||
+    demo!.subscription.companies.find((c) => c.active) ||
+    demo!.subscription.companies[0];
+  assert.ok(company);
+
+  // Limpieza de corridas anteriores
+  const oldParties = await prisma.party.findMany({
+    where: { companyId: company.id, document: NEW_SUPPLIER_RUC },
+  });
+  for (const p of oldParties) {
+    const vouchers = await prisma.fiscalVoucher.findMany({
+      where: { companyId: company.id, partyId: p.id },
+      include: { journals: true },
+    });
+    for (const v of vouchers) {
+      for (const j of v.journals) {
+        await prisma.journalLine.deleteMany({ where: { journalId: j.id } });
+        await prisma.journalEntry.delete({ where: { id: j.id } });
+      }
+      await prisma.fiscalVoucher.delete({ where: { id: v.id } });
+    }
+    await prisma.partyPresetLine.deleteMany({ where: { partyId: p.id } });
+    await prisma.party.delete({ where: { id: p.id } });
+  }
+
+  const oldNums = ["001-088-0000001", "001-088-0000002"];
+  const oldV = await prisma.fiscalVoucher.findMany({
+    where: {
+      companyId: company.id,
+      kind: "PURCHASE",
+      number: { in: oldNums },
+    },
+    include: { journals: true },
+  });
+  for (const v of oldV) {
+    for (const j of v.journals) {
+      await prisma.journalLine.deleteMany({ where: { journalId: j.id } });
+      await prisma.journalEntry.delete({ where: { id: j.id } });
+    }
+    await prisma.fiscalVoucher.delete({ where: { id: v.id } });
+  }
+
+  const sheet = parseMarangatuPurchaseSheet([
+    {
+      "Número de Identificación del Proveedor/Vendedor": NEW_SUPPLIER_RUC,
+      "Nombre o Razón Social del Proveedor/Vendedor": "PROVEEDOR AUTO MARANGATU",
+      "Fecha de Emisión del Comprobante": "2026-03-20",
+      "Número de Timbrado": "19253888",
+      "Número del Comprobante": "001-088-0000001",
+      CDC: CDC44,
+      "Monto Gravado al 10% (IVA Incluido)": 110000,
+      "Monto Gravado al 5% (IVA Incluido)": 0,
+      "Monto no Gravado o Exento": 0,
+      "Monto Total del Comprobante": 110000,
+      "Condición de Compra": "Contado",
+    },
+  ]);
+  const preview = previewMarangatuPurchases(sheet, {
+    from: "2026-03-01",
+    to: "2026-03-31",
+  });
+  assert.equal(preview[0].status, "ok");
+
+  const created = await jsonFetch("/api/rutinas/marangatu/compras/process", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      rows: [
+        {
+          rowNumber: preview[0].rowNumber,
+          supplierDocument: preview[0].supplierDocument,
+          supplierName: preview[0].supplierName,
+          date: preview[0].date,
+          timbrado: preview[0].timbrado,
+          number: preview[0].number,
+          cdc: preview[0].cdc,
+          base10Inclusive: preview[0].base10Inclusive,
+          base5Inclusive: preview[0].base5Inclusive,
+          exempt: preview[0].exempt,
+          cash: preview[0].cash,
+        },
+      ],
+    },
+  });
+  assert.equal(created.res.status, 200, JSON.stringify(created.data));
+  assert.equal(created.data.summary.created, 1);
+  assert.equal(created.data.results[0].status, "created");
+  assert.equal(created.data.results[0].partyCreated, true);
+
+  const party = await prisma.party.findFirst({
+    where: { companyId: company.id, document: NEW_SUPPLIER_RUC, active: true },
+  });
+  assert.ok(party);
+  assert.equal(party!.kind, "SUPPLIER");
+  assert.equal(party!.name, "PROVEEDOR AUTO MARANGATU");
+
+  const voucher = await prisma.fiscalVoucher.findUnique({
+    where: { id: created.data.results[0].purchaseId },
+    include: { journals: { include: { lines: true } } },
+  });
+  assert.ok(voucher);
+  assert.equal(voucher!.kind, "PURCHASE");
+  assert.equal(voucher!.number, "001-088-0000001");
+  assert.equal(voucher!.stampType, "ELECTRONICO");
+  assert.equal(voucher!.cdc, CDC44);
+  assert.equal(Number(voucher!.base10), 100000);
+  assert.equal(Number(voucher!.vat10), 10000);
+  assert.equal(Number(voucher!.total), 110000);
+  assert.equal(voucher!.journals[0]?.status, "DRAFT");
+  assert.ok((voucher!.journals[0]?.lines.length || 0) >= 2);
+
+  // Duplicado
+  const dup = await jsonFetch("/api/rutinas/marangatu/compras/process", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      rows: [
+        {
+          rowNumber: 99,
+          supplierDocument: NEW_SUPPLIER_RUC,
+          supplierName: "PROVEEDOR AUTO MARANGATU",
+          date: "2026-03-20",
+          timbrado: "19253888",
+          number: "001-088-0000001",
+          cdc: CDC44,
+          base10Inclusive: 110000,
+          base5Inclusive: 0,
+          exempt: 0,
+          cash: true,
+        },
+      ],
+    },
+  });
+  assert.equal(dup.res.status, 200, JSON.stringify(dup.data));
+  assert.equal(dup.data.summary.duplicates, 1);
+  assert.equal(dup.data.results[0].status, "duplicate");
+
+  // Sin CDC → electrónico no verificado; proveedor ya existe
+  const noCdc = await jsonFetch("/api/rutinas/marangatu/compras/process", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      rows: [
+        {
+          rowNumber: 3,
+          supplierDocument: NEW_SUPPLIER_RUC,
+          supplierName: "PROVEEDOR AUTO MARANGATU",
+          date: "2026-03-21",
+          timbrado: "19253888",
+          number: "001-088-0000002",
+          cdc: null,
+          base10Inclusive: 55000,
+          base5Inclusive: 0,
+          exempt: 0,
+          cash: false,
+        },
+      ],
+    },
+  });
+  assert.equal(noCdc.res.status, 200, JSON.stringify(noCdc.data));
+  assert.equal(noCdc.data.summary.created, 1);
+  assert.equal(noCdc.data.results[0].partyCreated, false);
+  const v2 = await prisma.fiscalVoucher.findUnique({
+    where: { id: noCdc.data.results[0].purchaseId },
+  });
+  assert.equal(v2!.stampType, "ELECTRONICO_NO_VERIFICADO");
+  assert.equal(v2!.cash, false);
+  assert.equal(v2!.installments, 1);
+
+  // Rechazo sin permiso / datos inválidos
+  const bad = await jsonFetch("/api/rutinas/marangatu/compras/process", {
+    method: "POST",
+    cookie: jar.header(),
+    body: { companyId: company.id, rows: [] },
+  });
+  assert.equal(bad.res.status, 400);
+
+  // Excel round-trip de encabezados
+  const wb = XLSX.utils.book_new();
+  const aoa = [
+    [
+      "Número de Identificación del Proveedor/Vendedor",
+      "Nombre o Razón Social del Proveedor/Vendedor",
+      "Fecha de Emisión del Comprobante",
+      "Número de Timbrado",
+      "Número del Comprobante",
+      "Monto Gravado al 10% (IVA Incluido)",
+      "Monto Gravado al 5% (IVA Incluido)",
+      "Monto no Gravado o Exento",
+      "Monto Total del Comprobante",
+      "Condición de Compra",
+    ],
+    [
+      NEW_SUPPLIER_RUC,
+      "XLSX TEST",
+      "22/03/2026",
+      "19253888",
+      "001-088-0000099",
+      11000,
+      0,
+      0,
+      11000,
+      "Contado",
+    ],
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Hoja1");
+  const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  const parsedWb = XLSX.read(buf, { type: "buffer", cellDates: true });
+  const json = XLSX.utils.sheet_to_json(parsedWb.Sheets[parsedWb.SheetNames[0]], {
+    defval: "",
+    raw: true,
+  }) as Record<string, unknown>[];
+  const fromXlsx = parseMarangatuPurchaseSheet(json);
+  assert.equal(fromXlsx.length, 1);
+  assert.equal(fromXlsx[0].number, "001-088-0000099");
+  assert.equal(fromXlsx[0].date, "2026-03-22");
+
+  console.log("OK http: process crea borrador + proveedor + duplicado + sin CDC");
+}
+
+async function main() {
+  assertUnit();
+  assertUiWiring();
+  await assertHttp();
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

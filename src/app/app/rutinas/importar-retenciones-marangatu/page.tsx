@@ -1,12 +1,13 @@
 "use client";
 
-import { ComingSoonPage } from "@/components/summa/coming-soon";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
+/** Redirige al módulo unificado (retenciones: tipo deshabilitado por ahora). */
 export default function Page() {
-  return (
-    <ComingSoonPage
-      id="rutinas-importar-retenciones-marangatu"
-      title="Importar Retenciones Marangatu"
-    />
-  );
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/app/rutinas/importar-documentos-marangatu");
+  }, [router]);
+  return null;
 }

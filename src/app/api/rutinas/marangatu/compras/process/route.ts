@@ -1,0 +1,416 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
+import { guardMutation } from "@/lib/security";
+import { normalizeRuc } from "@/lib/ruc";
+import { validateJournalLines } from "@/lib/journals";
+import {
+  ALL_PURCHASE_PRESET_TEMPLATES,
+  presetsForMode,
+  resolvePresetTemplates,
+  type PartyPresetRoleValue,
+} from "@/lib/party-presets";
+import {
+  buildPurchaseJournalLines,
+  derivePurchaseAmounts,
+  normalizeCdc,
+  normalizeInvoiceNumber,
+  purchaseMode,
+  purchaseTotal,
+  validateCdc,
+  validatePurchaseInput,
+} from "@/lib/purchases";
+
+async function companyOfUser(companyId: string, subscriptionId: string) {
+  return prisma.company.findFirst({
+    where: { id: companyId, subscriptionId, active: true },
+  });
+}
+
+const rowSchema = z.object({
+  rowNumber: z.number().int().positive(),
+  supplierDocument: z.string().min(1),
+  supplierName: z.string().min(1),
+  date: z.string().min(1),
+  timbrado: z.string().min(1),
+  number: z.string().min(1),
+  cdc: z.string().nullable().optional(),
+  base10Inclusive: z.number().nonnegative(),
+  base5Inclusive: z.number().nonnegative(),
+  exempt: z.number().nonnegative(),
+  cash: z.boolean(),
+});
+
+const bodySchema = z.object({
+  companyId: z.string().min(1),
+  rows: z.array(rowSchema).min(1),
+});
+
+async function resolvePresetsForParty(
+  partyId: string,
+  companyId: string,
+  cash: boolean,
+) {
+  const mode = purchaseMode(cash);
+  const saved = await prisma.partyPresetLine.findMany({
+    where: { partyId, mode },
+    include: {
+      account: {
+        select: { id: true, code: true, name: true, requiresAuxiliary: true },
+      },
+    },
+    orderBy: { sortOrder: "asc" },
+  });
+  if (saved.length) {
+    return saved.map((l) => ({
+      role: l.role as PartyPresetRoleValue,
+      accountId: l.accountId,
+      account: l.account,
+    }));
+  }
+  const accounts = await prisma.account.findMany({
+    where: { companyId, active: true },
+    select: { id: true, code: true, name: true, requiresAuxiliary: true },
+  });
+  return presetsForMode(resolvePresetTemplates(accounts), mode)
+    .filter((l) => l.accountId)
+    .map((l) => ({
+      role: l.role,
+      accountId: l.accountId,
+      account: accounts.find((a) => a.id === l.accountId) || null,
+    }));
+}
+
+async function ensureSupplier(
+  companyId: string,
+  documentRaw: string,
+  name: string,
+) {
+  const ruc = normalizeRuc(documentRaw);
+  if (!ruc.ok || !ruc.formatted) {
+    throw new Error(ruc.message || "RUC inválido");
+  }
+
+  const existing = await prisma.party.findFirst({
+    where: {
+      companyId,
+      active: true,
+      document: ruc.formatted,
+    },
+  });
+
+  if (existing) {
+    if (existing.kind === "CUSTOMER") {
+      const updated = await prisma.party.update({
+        where: { id: existing.id },
+        data: { kind: "BOTH" },
+      });
+      return { party: updated, created: false, upgraded: true };
+    }
+    if (existing.kind === "SUPPLIER" || existing.kind === "BOTH") {
+      return { party: existing, created: false, upgraded: false };
+    }
+  }
+
+  const accounts = await prisma.account.findMany({
+    where: { companyId, active: true },
+    select: { id: true, code: true, name: true },
+  });
+  const presets = resolvePresetTemplates(accounts)
+    .filter((p) => p.accountId)
+    .map((p) => ({
+      mode: p.mode,
+      role: p.role,
+      accountId: p.accountId,
+      locked: p.locked,
+      sortOrder: p.sortOrder,
+      sampleDebit: p.sampleDebit,
+      sampleCredit: p.sampleCredit,
+    }));
+
+  const party = await prisma.$transaction(async (tx) => {
+    const created = await tx.party.create({
+      data: {
+        companyId,
+        kind: "SUPPLIER",
+        docType: "RUC",
+        document: ruc.formatted!,
+        name: name.trim() || ruc.formatted!,
+      },
+    });
+    if (presets.length) {
+      await tx.partyPresetLine.createMany({
+        data: presets.map((p) => {
+          const tpl = ALL_PURCHASE_PRESET_TEMPLATES.find(
+            (t) => t.mode === p.mode && t.role === p.role,
+          );
+          return {
+            partyId: created.id,
+            mode: p.mode,
+            role: p.role,
+            accountId: p.accountId,
+            locked: tpl?.locked ?? p.locked,
+            sortOrder: p.sortOrder ?? tpl?.sortOrder ?? 0,
+            sampleDebit: p.sampleDebit ?? tpl?.sampleDebit ?? 0,
+            sampleCredit: p.sampleCredit ?? tpl?.sampleCredit ?? 0,
+          };
+        }),
+      });
+    }
+    return created;
+  });
+
+  return { party, created: true, upgraded: false };
+}
+
+export async function POST(request: NextRequest) {
+  const blocked = await guardMutation(request);
+  if (blocked) return blocked;
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  }
+  if (!hasPermission(user, "libros_iva")) {
+    return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  }
+
+  const body = bodySchema.safeParse(await request.json());
+  if (!body.success) {
+    return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+  }
+
+  const company = await companyOfUser(body.data.companyId, user.subscriptionId);
+  if (!company) {
+    return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+  }
+
+  const results: Array<{
+    rowNumber: number;
+    status: "created" | "duplicate" | "error";
+    message: string;
+    purchaseId?: string;
+    partyCreated?: boolean;
+  }> = [];
+
+  for (const row of body.data.rows) {
+    try {
+      const number = normalizeInvoiceNumber(row.number);
+      if (!number) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: "Número de factura inválido.",
+        });
+        continue;
+      }
+      const timbrado = row.timbrado.replace(/\D/g, "");
+      if (timbrado.length !== 8) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: "Timbrado inválido.",
+        });
+        continue;
+      }
+
+      const dateIso = row.date.slice(0, 10);
+      const dup = await prisma.fiscalVoucher.findFirst({
+        where: {
+          companyId: company.id,
+          kind: "PURCHASE",
+          number,
+          timbrado,
+          date: new Date(dateIso),
+        },
+      });
+      if (dup) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "duplicate",
+          message: "Ya existe una compra con mismo número/timbrado/fecha.",
+          purchaseId: dup.id,
+        });
+        continue;
+      }
+
+      const { party, created: partyCreated } = await ensureSupplier(
+        company.id,
+        row.supplierDocument,
+        row.supplierName,
+      );
+
+      const amounts = derivePurchaseAmounts({
+        base10: row.base10Inclusive,
+        base5: row.base5Inclusive,
+        exempt: row.exempt,
+        rounding: 0,
+      });
+      const total = purchaseTotal(amounts);
+      if (total <= 0) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: "Total debe ser mayor a cero.",
+        });
+        continue;
+      }
+
+      const cdcDigits = row.cdc ? normalizeCdc(row.cdc) : "";
+      let cdc: string | null = null;
+      let stampType: "ELECTRONICO" | "ELECTRONICO_NO_VERIFICADO" =
+        "ELECTRONICO_NO_VERIFICADO";
+      if (cdcDigits) {
+        const cdcErr = validateCdc(cdcDigits);
+        if (cdcErr) {
+          results.push({
+            rowNumber: row.rowNumber,
+            status: "error",
+            message: cdcErr,
+          });
+          continue;
+        }
+        cdc = cdcDigits;
+        stampType = "ELECTRONICO";
+      }
+
+      const input = {
+        date: dateIso,
+        partyId: party.id,
+        stampType,
+        documentType: "FACTURA" as const,
+        timbrado,
+        number,
+        series: null as string | null,
+        cdc,
+        currency: "PYG",
+        exchangeRate: 1,
+        form120: "DIRECTO" as const,
+        form145: "ORIGINAL" as const,
+        cash: row.cash,
+        dueDate: row.cash ? null : dateIso,
+        installments: row.cash ? null : 1,
+        observation: "Importado desde Marangatu",
+        annexF120: null,
+        ...amounts,
+      };
+      const validationError = validatePurchaseInput(input);
+      if (validationError) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: validationError,
+        });
+        continue;
+      }
+
+      const presets = await resolvePresetsForParty(
+        party.id,
+        company.id,
+        row.cash,
+      );
+      const built = buildPurchaseJournalLines({
+        presets,
+        amounts,
+        partyId: party.id,
+      });
+      if ("error" in built) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: built.error,
+        });
+        continue;
+      }
+      const validated = await validateJournalLines(company.id, built.lines);
+      if ("error" in validated && validated.error) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: validated.error,
+        });
+        continue;
+      }
+
+      const voucher = await prisma.$transaction(async (tx) => {
+        const created = await tx.fiscalVoucher.create({
+          data: {
+            companyId: company.id,
+            kind: "PURCHASE",
+            date: new Date(dateIso),
+            partyId: party.id,
+            cdc,
+            stampType,
+            documentType: "FACTURA",
+            timbrado,
+            number,
+            currency: "PYG",
+            exchangeRate: 1,
+            form120: "DIRECTO",
+            form145: "ORIGINAL",
+            base10: amounts.base10,
+            vat10: amounts.vat10,
+            base5: amounts.base5,
+            vat5: amounts.vat5,
+            exempt: amounts.exempt,
+            rounding: 0,
+            total,
+            cash: row.cash,
+            observation: "Importado desde Marangatu",
+            dueDate: row.cash ? null : new Date(dateIso),
+            installments: row.cash ? null : 1,
+          },
+        });
+        await tx.journalEntry.create({
+          data: {
+            companyId: company.id,
+            voucherId: created.id,
+            date: new Date(dateIso),
+            memo: `Compra ${number} (Marangatu)`.trim(),
+            origin: "COMPRAS",
+            status: "DRAFT",
+            number: null,
+            partyId: party.id,
+            authorId: user.id,
+            lines: {
+              create: built.lines.map((l) => ({
+                accountId: l.accountId,
+                partyId: l.partyId,
+                debit: l.debit,
+                credit: l.credit,
+                memo: l.memo || null,
+              })),
+            },
+          },
+        });
+        return created;
+      });
+
+      results.push({
+        rowNumber: row.rowNumber,
+        status: "created",
+        message: partyCreated
+          ? "Compra en borrador; proveedor creado."
+          : "Compra en borrador.",
+        purchaseId: voucher.id,
+        partyCreated,
+      });
+    } catch (e) {
+      results.push({
+        rowNumber: row.rowNumber,
+        status: "error",
+        message: e instanceof Error ? e.message : "Error al procesar la fila.",
+      });
+    }
+  }
+
+  const created = results.filter((r) => r.status === "created").length;
+  const duplicates = results.filter((r) => r.status === "duplicate").length;
+  const errors = results.filter((r) => r.status === "error").length;
+
+  return NextResponse.json({
+    summary: { created, duplicates, errors, total: results.length },
+    results,
+  });
+}

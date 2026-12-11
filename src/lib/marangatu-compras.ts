@@ -1,0 +1,319 @@
+import { money, parseMoneyInput } from "@/lib/money";
+import {
+  derivePurchaseAmounts,
+  normalizeInvoiceNumber,
+  normalizeCdc,
+  purchaseTotal,
+} from "@/lib/purchases";
+import { normalizeRuc } from "@/lib/ruc";
+
+export const MARANGATU_DOC_TYPES = [
+  {
+    code: "COMPRA_ELECTRONICA",
+    label: "Facturas de compra electrónicas",
+    enabled: true,
+  },
+  {
+    code: "NC_COMPRA_ELECTRONICA",
+    label: "Notas de crédito de compra electrónicas",
+    enabled: false,
+  },
+  {
+    code: "RETENCION_RECIBIDA",
+    label: "Retenciones recibidas",
+    enabled: false,
+  },
+] as const;
+
+export type MarangatuDocType = (typeof MARANGATU_DOC_TYPES)[number]["code"];
+
+export type MarangatuPurchaseRow = {
+  rowNumber: number;
+  supplierDocument: string;
+  supplierName: string;
+  date: string;
+  timbrado: string;
+  number: string;
+  cdc: string | null;
+  base10Inclusive: number;
+  base5Inclusive: number;
+  exempt: number;
+  total: number;
+  cash: boolean;
+  raw: Record<string, string>;
+};
+
+export type MarangatuPreviewRow = MarangatuPurchaseRow & {
+  status: "ok" | "skip" | "error";
+  message: string | null;
+  outsidePeriod?: boolean;
+};
+
+function stripAccents(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+/** Normaliza encabezado para matching flexible. */
+export function normalizeHeader(value: string) {
+  return stripAccents(String(value || ""))
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function pick(
+  row: Record<string, unknown>,
+  aliases: string[],
+): string {
+  const map = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(row)) {
+    map.set(normalizeHeader(k), v);
+  }
+  for (const alias of aliases) {
+    const key = normalizeHeader(alias);
+    if (map.has(key)) {
+      const v = map.get(key);
+      if (v == null) return "";
+      return String(v).trim();
+    }
+    // partial contains
+    for (const [k, v] of map) {
+      if (k.includes(key) || key.includes(k)) {
+        if (v == null) return "";
+        return String(v).trim();
+      }
+    }
+  }
+  return "";
+}
+
+function parseMoneyPy(raw: string | number): number {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) ? money(raw) : 0;
+  }
+  const s = String(raw || "").trim();
+  if (!s) return 0;
+  const parsed = parseMoneyInput(s);
+  if (parsed != null) return money(parsed);
+  // Fallback: solo dígitos / punto decimal anglosajón
+  const n = Number(s.replace(/[^\d.-]/g, ""));
+  return Number.isFinite(n) ? money(n) : 0;
+}
+
+/** Fecha Marangatu: DD/MM/AAAA, AAAA-MM-DD o serial Excel. */
+export function parseMarangatuDate(raw: unknown): string | null {
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    // Excel serial (días desde 1899-12-30)
+    const epoch = Date.UTC(1899, 11, 30);
+    const ms = epoch + Math.round(raw) * 86400000;
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toISOString().slice(0, 10);
+  }
+  const s = String(raw).trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const dmy = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(s);
+  if (dmy) {
+    const day = dmy[1].padStart(2, "0");
+    const month = dmy[2].padStart(2, "0");
+    return `${dmy[3]}-${month}-${day}`;
+  }
+  return null;
+}
+
+function parseCash(raw: string): boolean {
+  const s = normalizeHeader(raw);
+  if (!s) return true;
+  if (s === "2" || s.includes("CREDITO") || s.includes("CREDIT")) return false;
+  return true;
+}
+
+/**
+ * Convierte filas de planilla (objetos por encabezado) en filas tipadas.
+ */
+export function parseMarangatuPurchaseSheet(
+  rows: Record<string, unknown>[],
+): MarangatuPurchaseRow[] {
+  const out: MarangatuPurchaseRow[] = [];
+  rows.forEach((row, idx) => {
+    const supplierDocument = pick(row, [
+      "NUMERO DE IDENTIFICACION DEL PROVEEDOR VENDEDOR",
+      "NUMERO DE IDENTIFICACION DEL PROVEEDOR",
+      "RUC PROVEEDOR",
+      "RUC",
+      "DOCUMENTO PROVEEDOR",
+    ]);
+    const supplierName = pick(row, [
+      "NOMBRE O RAZON SOCIAL DEL PROVEEDOR VENDEDOR",
+      "NOMBRE O RAZON SOCIAL DEL PROVEEDOR",
+      "NOMBRE PROVEEDOR",
+      "RAZON SOCIAL",
+      "PROVEEDOR",
+    ]);
+    const dateRaw = pick(row, [
+      "FECHA DE EMISION DEL COMPROBANTE",
+      "FECHA DE EMISION",
+      "FECHA",
+    ]);
+    // Si vino como Date object en xlsx
+    const dateCell = Object.values(row).find(
+      (v) => v instanceof Date,
+    ) as Date | undefined;
+    let date =
+      parseMarangatuDate(dateRaw) ||
+      (dateCell ? dateCell.toISOString().slice(0, 10) : null);
+
+    // Intentar fecha desde celda con header fecha aunque sea Date
+    if (!date) {
+      for (const [k, v] of Object.entries(row)) {
+        if (normalizeHeader(k).includes("FECHA") && v instanceof Date) {
+          date = v.toISOString().slice(0, 10);
+          break;
+        }
+        if (normalizeHeader(k).includes("FECHA")) {
+          date = parseMarangatuDate(v);
+          if (date) break;
+        }
+      }
+    }
+
+    const timbrado = pick(row, [
+      "NUMERO DE TIMBRADO",
+      "TIMBRADO",
+    ]).replace(/\D/g, "");
+    let number = pick(row, [
+      "NUMERO DEL COMPROBANTE",
+      "NUMERO DE COMPROBANTE",
+      "NUMERO FACTURA",
+      "FACTURA",
+    ]);
+    const normalizedNumber = normalizeInvoiceNumber(number);
+    if (normalizedNumber) number = normalizedNumber;
+
+    const cdcRaw = pick(row, ["CDC", "CODIGO DE CONTROL", "CODIGO CDC"]);
+    const cdc = cdcRaw ? normalizeCdc(cdcRaw) || cdcRaw.replace(/\D/g, "") : null;
+
+    const base10Inclusive = parseMoneyPy(
+      pick(row, [
+        "MONTO GRAVADO AL 10 IVA INCLUIDO",
+        "MONTO GRAVADO AL 10",
+        "GRAVADO 10",
+        "GRAV 10",
+      ]),
+    );
+    const base5Inclusive = parseMoneyPy(
+      pick(row, [
+        "MONTO GRAVADO AL 5 IVA INCLUIDO",
+        "MONTO GRAVADO AL 5",
+        "GRAVADO 5",
+        "GRAV 5",
+      ]),
+    );
+    const exempt = parseMoneyPy(
+      pick(row, [
+        "MONTO NO GRAVADO O EXENTO",
+        "MONTO NO GRAVADO",
+        "EXENTO",
+        "EXENTAS",
+      ]),
+    );
+    const totalCell = parseMoneyPy(
+      pick(row, ["MONTO TOTAL DEL COMPROBANTE", "MONTO TOTAL", "TOTAL"]),
+    );
+    const cash = parseCash(
+      pick(row, ["CONDICION DE COMPRA", "CONDICION", "CONDICION DE VENTA"]),
+    );
+
+    // Fila vacía
+    if (!supplierDocument && !number && !timbrado && !date) return;
+
+    const amounts = derivePurchaseAmounts({
+      base10: base10Inclusive,
+      base5: base5Inclusive,
+      exempt,
+      rounding: 0,
+    });
+    const total = totalCell > 0 ? totalCell : purchaseTotal(amounts);
+
+    out.push({
+      rowNumber: idx + 2, // 1-based + header
+      supplierDocument,
+      supplierName: supplierName || supplierDocument || "Proveedor Marangatu",
+      date: date || "",
+      timbrado,
+      number,
+      cdc: cdc || null,
+      base10Inclusive,
+      base5Inclusive,
+      exempt,
+      total,
+      cash,
+      raw: Object.fromEntries(
+        Object.entries(row).map(([k, v]) => [k, v == null ? "" : String(v)]),
+      ),
+    });
+  });
+  return out;
+}
+
+export function previewMarangatuPurchases(
+  rows: MarangatuPurchaseRow[],
+  period: { from: string; to: string },
+  options?: { knownDocuments?: Set<string> },
+): MarangatuPreviewRow[] {
+  return rows.map((r) => {
+    if (!r.date) {
+      return { ...r, status: "error", message: "Sin fecha de emisión." };
+    }
+    if (r.date < period.from || r.date > period.to) {
+      return {
+        ...r,
+        status: "skip",
+        message: "Fuera del periodo indicado.",
+        outsidePeriod: true,
+      };
+    }
+    if (!r.supplierDocument) {
+      return { ...r, status: "error", message: "Falta RUC del proveedor." };
+    }
+    const ruc = normalizeRuc(r.supplierDocument);
+    if (!ruc.ok || !ruc.formatted) {
+      return {
+        ...r,
+        status: "error",
+        message: ruc.message || "RUC inválido.",
+      };
+    }
+    if (!r.timbrado || r.timbrado.length !== 8) {
+      return {
+        ...r,
+        status: "error",
+        message: "Timbrado inválido (se esperan 8 dígitos).",
+      };
+    }
+    if (!normalizeInvoiceNumber(r.number)) {
+      return {
+        ...r,
+        status: "error",
+        message: "Número de factura inválido (EEE-PPP-NNNNNNN).",
+      };
+    }
+    if (r.total <= 0) {
+      return { ...r, status: "error", message: "Total debe ser mayor a cero." };
+    }
+    const known = options?.knownDocuments;
+    const willCreateParty =
+      known != null && !known.has(ruc.formatted!);
+    return {
+      ...r,
+      supplierDocument: ruc.formatted,
+      number: normalizeInvoiceNumber(r.number)!,
+      status: "ok",
+      message: willCreateParty ? "Se creará el proveedor." : null,
+    };
+  });
+}
+

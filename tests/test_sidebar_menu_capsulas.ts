@@ -15,12 +15,20 @@ assert.ok(shell.includes('label="Movimientos"'), "cápsula Movimientos");
 assert.ok(shell.includes('label="Rutinas"'), "cápsula Rutinas");
 assert.ok(shell.includes('label="Informes"'), "cápsula Informes");
 assert.ok(
-  shell.includes("Importar Compras desde Marangatu"),
-  "submenú Importar Compras desde Marangatu",
+  shell.includes("Importar Documentos Marangatu"),
+  "submenú Importar Documentos Marangatu",
 );
 assert.ok(
-  shell.includes("Importar Retenciones Marangatu"),
-  "submenú Importar Retenciones Marangatu",
+  shell.includes("/app/rutinas/importar-documentos-marangatu"),
+  "ruta unificada Marangatu",
+);
+assert.ok(
+  !shell.includes("Importar Compras desde Marangatu"),
+  "sin submenú viejo de compras Marangatu",
+);
+assert.ok(
+  !shell.includes("Importar Retenciones Marangatu"),
+  "sin submenú viejo de retenciones Marangatu",
 );
 const rutinasIdx = shell.indexOf('label="Rutinas"');
 const informesIdx = shell.indexOf('label="Informes"');

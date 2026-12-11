@@ -116,14 +116,8 @@ const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
 
 const routines: NavLeaf[] = [
   {
-    href: "/app/rutinas/importar-compras-marangatu",
-    label: "Importar Compras desde Marangatu",
-    icon: Workflow,
-    permission: "libros_iva",
-  },
-  {
-    href: "/app/rutinas/importar-retenciones-marangatu",
-    label: "Importar Retenciones Marangatu",
+    href: "/app/rutinas/importar-documentos-marangatu",
+    label: "Importar Documentos Marangatu",
     icon: Workflow,
     permission: "libros_iva",
   },
