@@ -111,6 +111,8 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   );
   const [loadingFile, setLoadingFile] = useState(false);
   const [processing, setProcessing] = useState(false);
+  /** Por defecto borrador; Contabilizado crea el asiento al importar. */
+  const [processAs, setProcessAs] = useState<"DRAFT" | "POSTED">("DRAFT");
   const [results, setResults] = useState<ProcessResult[] | null>(null);
   const [summary, setSummary] = useState<{
     created: number;
@@ -321,6 +323,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           companyId,
           periodFrom: from,
           periodTo: to,
+          processAs,
           rows: rows.map((r) => ({
             rowNumber: r.rowNumber,
             supplierDocument: r.supplierDocument,
@@ -351,8 +354,10 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       const created = data.summary?.created ?? 0;
       const dups = data.summary?.duplicates ?? 0;
       const errs = data.summary?.errors ?? 0;
+      const createdLabel =
+        processAs === "POSTED" ? "contabilizada(s)" : "borrador(es)";
       void showAppAlert(
-        `Procesado: ${created} borrador(es), ${dups} duplicado(s), ${errs} error(es).`,
+        `Procesado: ${created} ${createdLabel}, ${dups} duplicado(s), ${errs} error(es).`,
         { title: "Importación confirmada", tone: "success" },
       );
       const [partiesRes, purchasesRes] = await Promise.all([
@@ -466,6 +471,20 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       >
         {loadingFile ? "Leyendo…" : "Seleccionar planilla"}
       </Button>
+      <label className="flex items-center gap-1.5 text-[12px] text-black/55">
+        <span className="whitespace-nowrap">Procesar como</span>
+        <select
+          className="h-8 max-w-[12rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
+          value={processAs}
+          disabled={processing}
+          onChange={(e) =>
+            setProcessAs(e.target.value === "POSTED" ? "POSTED" : "DRAFT")
+          }
+        >
+          <option value="DRAFT">Borrador</option>
+          <option value="POSTED">Contabilizado</option>
+        </select>
+      </label>
       <Button
         type="button"
         className="h-8 bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-40"

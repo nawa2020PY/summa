@@ -70,6 +70,8 @@ const bodySchema = z.object({
   companyId: z.string().min(1),
   periodFrom: z.string().min(1),
   periodTo: z.string().min(1),
+  /** Borrador (default) o Contabilizado al importar. */
+  processAs: z.enum(["DRAFT", "POSTED"]).default("DRAFT"),
   rows: z.array(rowSchema).min(1),
 });
 
@@ -290,12 +292,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const processAs = body.data.processAs;
+  const postNow = processAs === "POSTED";
+
   const results: Array<{
     rowNumber: number;
     status: "created" | "duplicate" | "error";
     message: string;
     purchaseId?: string;
     partyCreated?: boolean;
+    posted?: boolean;
   }> = [];
 
   const seenInBatch = new Set<string>();
@@ -497,7 +503,7 @@ export async function POST(request: NextRequest) {
       );
 
       const voucher = await prisma.$transaction(async (tx) => {
-        return tx.fiscalVoucher.create({
+        const created = await tx.fiscalVoucher.create({
           data: {
             companyId: company.id,
             kind: "PURCHASE",
@@ -523,19 +529,53 @@ export async function POST(request: NextRequest) {
             observation,
             dueDate: row.cash ? null : new Date(dateIso),
             installments: row.cash ? null : 1,
-            proposedJournal: proposed,
+            proposedJournal: postNow ? undefined : proposed,
           },
         });
+
+        if (postNow) {
+          const last = await tx.journalEntry.findFirst({
+            where: { companyId: company.id, number: { not: null } },
+            orderBy: { number: "desc" },
+          });
+          const journalNumber = (last?.number || 0) + 1;
+          await tx.journalEntry.create({
+            data: {
+              companyId: company.id,
+              voucherId: created.id,
+              date: new Date(dateIso),
+              memo: `Compra ${number}`.trim(),
+              origin: "COMPRAS",
+              status: "POSTED",
+              number: journalNumber,
+              partyId: party.id,
+              authorId: user.id,
+              lines: {
+                create: built.lines.map((l) => ({
+                  accountId: l.accountId,
+                  partyId: l.partyId,
+                  debit: l.debit,
+                  credit: l.credit,
+                  memo: l.memo || null,
+                })),
+              },
+            },
+          });
+        }
+
+        return created;
       });
 
+      const modeLabel = postNow ? "contabilizada" : "en borrador";
       results.push({
         rowNumber: row.rowNumber,
         status: "created",
         message: partyCreated
-          ? `Compra en borrador (${familyLabel.toLowerCase()}); proveedor creado con asientos predeterminados.`
-          : `Compra en borrador (${familyLabel.toLowerCase()}).`,
+          ? `Compra ${modeLabel} (${familyLabel.toLowerCase()}); proveedor creado con asientos predeterminados.`
+          : `Compra ${modeLabel} (${familyLabel.toLowerCase()}).`,
         purchaseId: voucher.id,
         partyCreated,
+        posted: postNow,
       });
     } catch (e) {
       results.push({

@@ -504,7 +504,9 @@ function assertUiWiring() {
   assert.ok(api.includes("ensureSupplier"));
   assert.ok(api.includes("proposedJournal"));
   assert.ok(api.includes("roundPyg"));
-  assert.ok(!api.includes('status: "DRAFT"'));
+  assert.ok(api.includes('processAs: z.enum(["DRAFT", "POSTED"])'));
+  assert.ok(api.includes("postNow"));
+  assert.ok(api.includes('status: "POSTED"'));
   assert.ok(api.includes("stampTypeFromMarangatuOrigin"));
   assert.ok(api.includes("origin"));
   assert.ok(api.includes("isDateInPeriod"));
@@ -538,6 +540,10 @@ function assertUiWiring() {
   assert.ok(page.includes("origin: r.origin"));
   assert.ok(page.includes("Asiento"));
   assert.ok(page.includes("journalFamilyLabel"));
+  assert.ok(page.includes("Procesar como"));
+  assert.ok(page.includes('useState<"DRAFT" | "POSTED">("DRAFT")'));
+  assert.ok(page.includes("processAs"));
+  assert.ok(page.includes("Contabilizado"));
 
   const partiesApi = readFileSync(
     join(root, "src/app/api/parties/route.ts"),
@@ -679,6 +685,8 @@ async function assertHttp() {
   const oldNums = [
     "001-088-0000001",
     "001-088-0000002",
+    "001-088-0000077",
+    "001-088-0000078",
     "001-088-0000091",
     "001-088-0000099",
   ];
@@ -785,6 +793,8 @@ async function assertHttp() {
   assert.ok(Array.isArray(voucher!.proposedJournal));
   assert.ok((voucher!.proposedJournal as unknown[]).length >= 2);
   assert.match(String(voucher!.observation || ""), /mercader/i);
+  assert.match(String(created.data.results[0].message), /borrador/i);
+  assert.equal(created.data.results[0].posted, false);
 
   const merchPreset = await prisma.partyPresetLine.findFirst({
     where: { partyId: party!.id, mode: "PURCHASE_CASH", role: "GRAVADAS_10" },
@@ -1041,6 +1051,100 @@ async function assertHttp() {
   assert.equal(v2!.stampType, "MANUAL");
   assert.equal(v2!.cash, false);
   assert.equal(v2!.installments, 1);
+
+  // processAs POSTED → crea asiento contabilizado (sin proposedJournal)
+  const postedImport = await jsonFetch(
+    "/api/rutinas/marangatu/compras/process",
+    {
+      method: "POST",
+      cookie: jar.header(),
+      body: {
+        companyId: company.id,
+        periodFrom: "2026-03-01",
+        periodTo: "2026-03-31",
+        processAs: "POSTED",
+        rows: [
+          {
+            rowNumber: 77,
+            supplierDocument: NEW_SUPPLIER_RUC,
+            supplierName: "PROVEEDOR AUTO MARANGATU",
+            date: "2026-03-22",
+            timbrado: "19253888",
+            number: "001-088-0000077",
+            cdc: null,
+            base10Inclusive: 22000,
+            base5Inclusive: 0,
+            exempt: 0,
+            cash: true,
+            origin: "MANUAL",
+            journalFamily: "MERCADERIA",
+          },
+        ],
+      },
+    },
+  );
+  assert.equal(postedImport.res.status, 200, JSON.stringify(postedImport.data));
+  assert.equal(postedImport.data.summary.created, 1);
+  assert.equal(postedImport.data.results[0].posted, true);
+  assert.match(String(postedImport.data.results[0].message), /contabilizada/i);
+  const vPosted = await prisma.fiscalVoucher.findUnique({
+    where: { id: postedImport.data.results[0].purchaseId },
+    include: { journals: { include: { lines: true } } },
+  });
+  assert.ok(vPosted);
+  assert.equal(vPosted!.proposedJournal, null);
+  assert.equal(vPosted!.journals.length, 1);
+  assert.equal(vPosted!.journals[0].status, "POSTED");
+  assert.ok(vPosted!.journals[0].number != null);
+  assert.ok(vPosted!.journals[0].lines.length >= 2);
+  const debit = vPosted!.journals[0].lines.reduce(
+    (s, l) => s + Number(l.debit),
+    0,
+  );
+  const credit = vPosted!.journals[0].lines.reduce(
+    (s, l) => s + Number(l.credit),
+    0,
+  );
+  assert.equal(debit, credit);
+  assert.equal(debit, 22000);
+
+  // Sin processAs → sigue siendo borrador (default)
+  const defaultDraft = await jsonFetch(
+    "/api/rutinas/marangatu/compras/process",
+    {
+      method: "POST",
+      cookie: jar.header(),
+      body: {
+        companyId: company.id,
+        periodFrom: "2026-03-01",
+        periodTo: "2026-03-31",
+        rows: [
+          {
+            rowNumber: 78,
+            supplierDocument: NEW_SUPPLIER_RUC,
+            supplierName: "PROVEEDOR AUTO MARANGATU",
+            date: "2026-03-23",
+            timbrado: "19253888",
+            number: "001-088-0000078",
+            cdc: null,
+            base10Inclusive: 11000,
+            base5Inclusive: 0,
+            exempt: 0,
+            cash: true,
+            origin: "MANUAL",
+          },
+        ],
+      },
+    },
+  );
+  assert.equal(defaultDraft.res.status, 200, JSON.stringify(defaultDraft.data));
+  assert.equal(defaultDraft.data.results[0].posted, false);
+  const vDraft = await prisma.fiscalVoucher.findUnique({
+    where: { id: defaultDraft.data.results[0].purchaseId },
+    include: { journals: true },
+  });
+  assert.equal(vDraft!.journals.length, 0);
+  assert.ok(Array.isArray(vDraft!.proposedJournal));
 
   // Fecha fuera del periodo del filtro → error (no crea)
   const outPeriod = await jsonFetch("/api/rutinas/marangatu/compras/process", {
