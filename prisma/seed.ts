@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { config as loadEnv } from "dotenv";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { resolveSalePresetTemplates } from "../src/lib/company-presets";
+import { resolveCompanyPresetTemplates } from "../src/lib/company-presets";
 
 loadEnv();
 
@@ -161,15 +161,16 @@ async function main() {
       where: { companyId: company.id, active: true },
       select: { id: true, code: true, name: true },
     });
-    const salePresets = resolveSalePresetTemplates(seededAccounts).filter(
+    const companyPresets = resolveCompanyPresetTemplates(seededAccounts).filter(
       (p) => p.accountId,
     );
-    if (salePresets.length) {
+    if (companyPresets.length) {
       await prisma.companyPresetLine.createMany({
-        data: salePresets.map((p) => ({
+        data: companyPresets.map((p) => ({
           companyId: company.id,
           mode: p.mode,
           role: p.role,
+          family: p.family,
           accountId: p.accountId,
           locked: p.locked,
           sortOrder: p.sortOrder,

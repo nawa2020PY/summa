@@ -7,7 +7,7 @@ import { guardMutation } from "@/lib/security";
 import {
   COMPANY_ACTIVITIES,
 } from "@/lib/company-activities";
-import { ALL_SALE_PRESET_TEMPLATES } from "@/lib/company-presets";
+import { findCompanyPresetTemplate } from "@/lib/company-presets";
 import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
 import { resolveFixedAssetsBranchCode } from "@/lib/fixed-assets-branch";
 
@@ -31,7 +31,12 @@ async function loadOwned(id: string, subscriptionId: string) {
 }
 
 const presetSchema = z.object({
-  mode: z.enum(["SALE_CASH", "SALE_CREDIT"]),
+  mode: z.enum([
+    "SALE_CASH",
+    "SALE_CREDIT",
+    "PURCHASE_CASH",
+    "PURCHASE_CREDIT",
+  ]),
   role: z.enum([
     "IVA_10",
     "IVA_5",
@@ -40,6 +45,7 @@ const presetSchema = z.object({
     "EXENTAS",
     "CONTRAPARTIDA",
   ]),
+  family: z.enum(["MERCADERIA", "GASTO", "COMMON"]).optional(),
   accountId: z.string().min(1),
   locked: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
@@ -152,13 +158,15 @@ export async function PATCH(
     });
     if (accounts.length !== accountIds.length) {
       return NextResponse.json(
-        { error: "Hay cuentas inválidas en los asientos propuestos de venta." },
+        { error: "Hay cuentas inválidas en los asientos propuestos." },
         { status: 400 },
       );
     }
     for (const line of body.data.presets) {
-      const tpl = ALL_SALE_PRESET_TEMPLATES.find(
-        (t) => t.mode === line.mode && t.role === line.role,
+      const tpl = findCompanyPresetTemplate(
+        line.mode,
+        line.role,
+        line.family,
       );
       if (tpl?.locked) {
         const acc = accounts.find((a) => a.id === line.accountId);
@@ -243,13 +251,13 @@ export async function PATCH(
       if (body.data.presets.length) {
         await tx.companyPresetLine.createMany({
           data: body.data.presets.map((p) => {
-            const tpl = ALL_SALE_PRESET_TEMPLATES.find(
-              (t) => t.mode === p.mode && t.role === p.role,
-            );
+            const family = p.family || "COMMON";
+            const tpl = findCompanyPresetTemplate(p.mode, p.role, family);
             return {
               companyId: id,
               mode: p.mode,
               role: p.role,
+              family,
               accountId: p.accountId,
               locked: tpl?.locked ?? Boolean(p.locked),
               sortOrder: p.sortOrder ?? tpl?.sortOrder ?? 0,

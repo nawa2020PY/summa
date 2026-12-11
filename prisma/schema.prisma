@@ -69,10 +69,19 @@ enum PartyPresetMode {
   PURCHASE_CREDIT
 }
 
-/** Modalidad de asiento predefinido de venta en Empresa. */
+/** Modalidad de asiento predefinido en Empresa (venta y compra). */
 enum CompanyPresetMode {
   SALE_CASH
   SALE_CREDIT
+  PURCHASE_CASH
+  PURCHASE_CREDIT
+}
+
+/** Familia de línea de compra (mercadería vs gasto); ventas usan COMMON. */
+enum CompanyPresetFamily {
+  MERCADERIA
+  GASTO
+  COMMON
 }
 
 /** Desde qué período fiscal se computa depreciación/revalúo del bien. */
@@ -367,19 +376,20 @@ model EstablishmentExpeditionPoint {
 }
 
 model CompanyPresetLine {
-  id           String            @id @default(cuid())
+  id           String               @id @default(cuid())
   companyId    String
-  company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   mode         CompanyPresetMode
   role         PartyPresetRole
+  family       CompanyPresetFamily  @default(COMMON)
   accountId    String
-  account      Account           @relation(fields: [accountId], references: [id])
-  locked       Boolean           @default(false)
-  sortOrder    Int               @default(0)
-  sampleDebit  Decimal           @default(0) @db.Decimal(18, 2)
-  sampleCredit Decimal           @default(0) @db.Decimal(18, 2)
+  account      Account              @relation(fields: [accountId], references: [id])
+  locked       Boolean              @default(false)
+  sortOrder    Int                  @default(0)
+  sampleDebit  Decimal              @default(0) @db.Decimal(18, 2)
+  sampleCredit Decimal              @default(0) @db.Decimal(18, 2)
 
-  @@unique([companyId, mode, role])
+  @@unique([companyId, mode, role, family])
   @@index([companyId, mode])
 }
 

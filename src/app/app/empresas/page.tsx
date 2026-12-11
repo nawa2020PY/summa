@@ -16,6 +16,7 @@ import {
   FormFieldGrid,
   RecordFormShell,
 } from "@/components/summa/record-form";
+import { NestedModeTabs } from "@/components/summa/nested-mode-tabs";
 import { PresetLinesGrid } from "@/components/summa/preset-lines-grid";
 import { RecordFinderModal } from "@/components/summa/record-finder-modal";
 import { Button } from "@/components/ui/button";
@@ -29,13 +30,22 @@ import {
 } from "@/lib/company-activities";
 import {
   COMPANY_GROUPS,
+  companyPresetLineKey,
+  companyPresetsForMode,
   companyRoleLabel,
+  findCompanyPresetTemplate,
+  resolvePurchasePresetTemplates,
   resolveSalePresetTemplates,
-  salePresetsForMode,
+  type CompanyPresetFamilyValue,
   type CompanyPresetModeValue,
   type CompanyPresetRoleValue,
   type CompanyResolvedPresetLine,
 } from "@/lib/company-presets";
+
+const MODE_SUBTABS = [
+  { id: "contado", label: "Contado" },
+  { id: "credito", label: "Crédito" },
+] as const;
 type AccountOpt = { id: string; code: string; name: string };
 type PartyOpt = { id: string; name: string; document: string };
 
@@ -86,24 +96,45 @@ const columns: ColumnDef<CompanyRow>[] = [
   },
 ];
 
+function mapSavedPresetLine(l: NonNullable<CompanyRow["presetLines"]>[number]): CompanyResolvedPresetLine {
+  const mode = l.mode as CompanyPresetModeValue;
+  const role = l.role as CompanyPresetRoleValue;
+  const family = (l.family || "COMMON") as CompanyPresetFamilyValue;
+  const tpl = findCompanyPresetTemplate(mode, role, family);
+  return {
+    mode,
+    role,
+    family,
+    label: tpl?.label || companyRoleLabel(role, mode),
+    accountId: l.accountId,
+    account: l.account,
+    locked: l.locked,
+    sortOrder: l.sortOrder,
+    sampleDebit: Number(l.sampleDebit) || 0,
+    sampleCredit: Number(l.sampleCredit) || 0,
+  };
+}
+
 function presetsFromCompany(
   company: CompanyRow,
   accounts: AccountOpt[],
 ): CompanyResolvedPresetLine[] {
-  if (company.presetLines?.length) {
-    return company.presetLines.map((l) => ({
-      mode: l.mode,
-      role: l.role as CompanyPresetRoleValue,
-      label: l.role,
-      accountId: l.accountId,
-      account: l.account,
-      locked: l.locked,
-      sortOrder: l.sortOrder,
-      sampleDebit: Number(l.sampleDebit) || 0,
-      sampleCredit: Number(l.sampleCredit) || 0,
-    }));
-  }
-  return resolveSalePresetTemplates(accounts);
+  const saved = company.presetLines || [];
+  const saleSaved = saved.filter(
+    (l) => l.mode === "SALE_CASH" || l.mode === "SALE_CREDIT",
+  );
+  const purchaseSaved = saved.filter(
+    (l) => l.mode === "PURCHASE_CASH" || l.mode === "PURCHASE_CREDIT",
+  );
+
+  const sale = saleSaved.length
+    ? saleSaved.map(mapSavedPresetLine)
+    : resolveSalePresetTemplates(accounts);
+  const purchase = purchaseSaved.length
+    ? purchaseSaved.map(mapSavedPresetLine)
+    : resolvePurchasePresetTemplates(accounts);
+
+  return [...sale, ...purchase];
 }
 
 function CompanyEditor({
@@ -121,6 +152,8 @@ function CompanyEditor({
 }) {
   const isExisting = Boolean(initial?.id);
   const [tab, setTab] = useState("datos");
+  const [ventaSub, setVentaSub] = useState<"contado" | "credito">("contado");
+  const [compraSub, setCompraSub] = useState<"contado" | "credito">("contado");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pointsFor, setPointsFor] = useState<number | null>(null);
@@ -153,7 +186,12 @@ function CompanyEditor({
   });
 
   const [presets, setPresets] = useState<CompanyResolvedPresetLine[]>(() =>
-    initial ? presetsFromCompany(initial, accounts) : resolveSalePresetTemplates(accounts),
+    initial
+      ? presetsFromCompany(initial, accounts)
+      : [
+          ...resolveSalePresetTemplates(accounts),
+          ...resolvePurchasePresetTemplates(accounts),
+        ],
   );
 
   const [establishments, setEstablishments] = useState<EstDraft[]>(() => {
@@ -191,27 +229,34 @@ function CompanyEditor({
 
   useEffect(() => {
     if (isExisting) return;
-    setPresets(resolveSalePresetTemplates(accounts));
+    setPresets([
+      ...resolveSalePresetTemplates(accounts),
+      ...resolvePurchasePresetTemplates(accounts),
+    ]);
   }, [accounts, isExisting]);
 
-  const cashLines = useMemo(
-    () => salePresetsForMode(presets, "SALE_CASH"),
+  const saleCashLines = useMemo(
+    () => companyPresetsForMode(presets, "SALE_CASH"),
     [presets],
   );
-  const creditLines = useMemo(
-    () => salePresetsForMode(presets, "SALE_CREDIT"),
+  const saleCreditLines = useMemo(
+    () => companyPresetsForMode(presets, "SALE_CREDIT"),
+    [presets],
+  );
+  const purchaseCashLines = useMemo(
+    () => companyPresetsForMode(presets, "PURCHASE_CASH"),
+    [presets],
+  );
+  const purchaseCreditLines = useMemo(
+    () => companyPresetsForMode(presets, "PURCHASE_CREDIT"),
     [presets],
   );
 
-  function changePresetAccount(
-    mode: CompanyPresetModeValue,
-    role: string,
-    accountId: string,
-  ) {
+  function changePresetAccount(lineKey: string, accountId: string) {
     const acc = accounts.find((a) => a.id === accountId) || null;
     setPresets((prev) =>
       prev.map((l) =>
-        l.mode === mode && l.role === role
+        companyPresetLineKey(l) === lineKey
           ? { ...l, accountId, account: acc }
           : l,
       ),
@@ -264,6 +309,7 @@ function CompanyEditor({
         .map((p) => ({
           mode: p.mode,
           role: p.role,
+          family: p.family,
           accountId: p.accountId,
           locked: p.locked,
           sortOrder: p.sortOrder,
@@ -306,8 +352,8 @@ function CompanyEditor({
       tabs={[
         { id: "datos", label: "Datos" },
         { id: "establecimientos", label: "Establecimientos" },
-        { id: "venta-contado", label: "Asientos Venta - Contado" },
-        { id: "venta-credito", label: "Asientos Venta - Crédito" },
+        { id: "asiento-venta", label: "Asiento Venta" },
+        { id: "asiento-compra", label: "Asiento Compra" },
       ]}
       activeTab={tab}
       onTabChange={setTab}
@@ -791,36 +837,99 @@ function CompanyEditor({
           </div>
         )}
 
-        {tab === "venta-contado" && (
-          <PresetLinesGrid
-            title="Asientos Predefinidos para Ventas al Contado"
-            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos. Se precargarán al cargar una venta al contado."
-            lines={cashLines}
-            accounts={accounts}
-            editable
-            roleLabel={(role) =>
-              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CASH")
-            }
-            onChangeAccount={(role, accountId) =>
-              changePresetAccount("SALE_CASH", role, accountId)
-            }
-          />
+        {tab === "asiento-venta" && (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <NestedModeTabs
+              value={ventaSub}
+              onChange={(v) => setVentaSub(v as "contado" | "credito")}
+              options={[...MODE_SUBTABS]}
+            />
+            {ventaSub === "contado" ? (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Ventas al Contado"
+                description="Se precargarán al cargar una venta al contado."
+                lines={saleCashLines}
+                accounts={accounts}
+                editable
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CASH")
+                }
+                onChangeAccount={changePresetAccount}
+                lineKey={(l) =>
+                  companyPresetLineKey(l as CompanyResolvedPresetLine)
+                }
+              />
+            ) : (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Ventas a Crédito"
+                description="Se precargarán al cargar una venta a crédito."
+                lines={saleCreditLines}
+                accounts={accounts}
+                editable
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(
+                    role as CompanyPresetRoleValue,
+                    "SALE_CREDIT",
+                  )
+                }
+                onChangeAccount={changePresetAccount}
+                lineKey={(l) =>
+                  companyPresetLineKey(l as CompanyResolvedPresetLine)
+                }
+              />
+            )}
+          </div>
         )}
 
-        {tab === "venta-credito" && (
-          <PresetLinesGrid
-            title="Asientos Predefinidos para Ventas a Crédito"
-            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos. Se precargarán al cargar una venta a crédito."
-            lines={creditLines}
-            accounts={accounts}
-            editable
-            roleLabel={(role) =>
-              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CREDIT")
-            }
-            onChangeAccount={(role, accountId) =>
-              changePresetAccount("SALE_CREDIT", role, accountId)
-            }
-          />
+        {tab === "asiento-compra" && (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <NestedModeTabs
+              value={compraSub}
+              onChange={(v) => setCompraSub(v as "contado" | "credito")}
+              options={[...MODE_SUBTABS]}
+            />
+            {compraSub === "contado" ? (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Compras al Contado"
+                description="Mercaderías y gastos (cada neto con su IVA). Base para proponer asientos en Personas / compras."
+                lines={purchaseCashLines}
+                accounts={accounts}
+                editable
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(
+                    role as CompanyPresetRoleValue,
+                    "PURCHASE_CASH",
+                  )
+                }
+                onChangeAccount={changePresetAccount}
+                lineKey={(l) =>
+                  companyPresetLineKey(l as CompanyResolvedPresetLine)
+                }
+              />
+            ) : (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Compras a Crédito"
+                description="Mercaderías y gastos (cada neto con su IVA). Base para proponer asientos en Personas / compras."
+                lines={purchaseCreditLines}
+                accounts={accounts}
+                editable
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(
+                    role as CompanyPresetRoleValue,
+                    "PURCHASE_CREDIT",
+                  )
+                }
+                onChangeAccount={changePresetAccount}
+                lineKey={(l) =>
+                  companyPresetLineKey(l as CompanyResolvedPresetLine)
+                }
+              />
+            )}
+          </div>
         )}
       </div>
 
@@ -885,6 +994,8 @@ function CompanyFormView({
   const { closeWindow } = useWindowManager();
   const [company, setCompany] = useState(initial);
   const [tab, setTab] = useState("datos");
+  const [ventaSub, setVentaSub] = useState<"contado" | "credito">("contado");
+  const [compraSub, setCompraSub] = useState<"contado" | "credito">("contado");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -897,12 +1008,20 @@ function CompanyFormView({
     () => presetsFromCompany(company, accounts),
     [company, accounts],
   );
-  const cashLines = useMemo(
-    () => salePresetsForMode(presets, "SALE_CASH"),
+  const saleCashLines = useMemo(
+    () => companyPresetsForMode(presets, "SALE_CASH"),
     [presets],
   );
-  const creditLines = useMemo(
-    () => salePresetsForMode(presets, "SALE_CREDIT"),
+  const saleCreditLines = useMemo(
+    () => companyPresetsForMode(presets, "SALE_CREDIT"),
+    [presets],
+  );
+  const purchaseCashLines = useMemo(
+    () => companyPresetsForMode(presets, "PURCHASE_CASH"),
+    [presets],
+  );
+  const purchaseCreditLines = useMemo(
+    () => companyPresetsForMode(presets, "PURCHASE_CREDIT"),
     [presets],
   );
 
@@ -951,8 +1070,8 @@ function CompanyFormView({
       tabs={[
         { id: "datos", label: "Datos" },
         { id: "establecimientos", label: "Establecimientos" },
-        { id: "venta-contado", label: "Asientos Venta - Contado" },
-        { id: "venta-credito", label: "Asientos Venta - Crédito" },
+        { id: "asiento-venta", label: "Asiento Venta" },
+        { id: "asiento-compra", label: "Asiento Compra" },
         { id: "resumen", label: "Resumen" },
         { id: "auditoria", label: "Auditoría" },
       ]}
@@ -1091,31 +1210,86 @@ function CompanyFormView({
             </table>
           </div>
         )}
-        {tab === "venta-contado" && (
-          <PresetLinesGrid
-            title="Asientos Predefinidos para Ventas al Contado"
-            description="Se precargarán al cargar una venta al contado."
-            lines={cashLines}
-            accounts={accounts}
-            editable={false}
-            roleLabel={(role) =>
-              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CASH")
-            }
-            onChangeAccount={() => undefined}
-          />
+        {tab === "asiento-venta" && (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <NestedModeTabs
+              value={ventaSub}
+              onChange={(v) => setVentaSub(v as "contado" | "credito")}
+              options={[...MODE_SUBTABS]}
+            />
+            {ventaSub === "contado" ? (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Ventas al Contado"
+                description="Se precargarán al cargar una venta al contado."
+                lines={saleCashLines}
+                accounts={accounts}
+                editable={false}
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CASH")
+                }
+                onChangeAccount={() => undefined}
+              />
+            ) : (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Ventas a Crédito"
+                description="Se precargarán al cargar una venta a crédito."
+                lines={saleCreditLines}
+                accounts={accounts}
+                editable={false}
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(
+                    role as CompanyPresetRoleValue,
+                    "SALE_CREDIT",
+                  )
+                }
+                onChangeAccount={() => undefined}
+              />
+            )}
+          </div>
         )}
-        {tab === "venta-credito" && (
-          <PresetLinesGrid
-            title="Asientos Predefinidos para Ventas a Crédito"
-            description="Se precargarán al cargar una venta a crédito."
-            lines={creditLines}
-            accounts={accounts}
-            editable={false}
-            roleLabel={(role) =>
-              companyRoleLabel(role as CompanyPresetRoleValue, "SALE_CREDIT")
-            }
-            onChangeAccount={() => undefined}
-          />
+        {tab === "asiento-compra" && (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <NestedModeTabs
+              value={compraSub}
+              onChange={(v) => setCompraSub(v as "contado" | "credito")}
+              options={[...MODE_SUBTABS]}
+            />
+            {compraSub === "contado" ? (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Compras al Contado"
+                description="Mercaderías y gastos con su IVA. Modelo de la empresa para compras."
+                lines={purchaseCashLines}
+                accounts={accounts}
+                editable={false}
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(
+                    role as CompanyPresetRoleValue,
+                    "PURCHASE_CASH",
+                  )
+                }
+                onChangeAccount={() => undefined}
+              />
+            ) : (
+              <PresetLinesGrid
+                title="Asientos Predefinidos para Compras a Crédito"
+                description="Mercaderías y gastos con su IVA. Modelo de la empresa para compras."
+                lines={purchaseCreditLines}
+                accounts={accounts}
+                editable={false}
+                roleLabel={(role, line) =>
+                  line.label ||
+                  companyRoleLabel(
+                    role as CompanyPresetRoleValue,
+                    "PURCHASE_CREDIT",
+                  )
+                }
+                onChangeAccount={() => undefined}
+              />
+            )}
+          </div>
         )}
         {tab === "resumen" && (
           <FormFieldGrid>

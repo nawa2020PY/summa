@@ -13,8 +13,7 @@ import {
   DEFAULT_COMPANY_ACTIVITY,
 } from "@/lib/company-activities";
 import {
-  ALL_SALE_PRESET_TEMPLATES,
-  resolveSalePresetTemplates,
+  resolveCompanyPresetTemplates,
 } from "@/lib/company-presets";
 
 export async function GET() {
@@ -132,25 +131,22 @@ export async function POST(request: NextRequest) {
       where: { companyId: created.id, active: true },
       select: { id: true, code: true, name: true },
     });
-    const presets = resolveSalePresetTemplates(accounts).filter((p) => p.accountId);
+    const presets = resolveCompanyPresetTemplates(accounts).filter(
+      (p) => p.accountId,
+    );
     if (presets.length) {
       await tx.companyPresetLine.createMany({
-        data: presets.map((p) => {
-          const tpl = ALL_SALE_PRESET_TEMPLATES.find(
-            (t) => t.mode === p.mode && t.role === p.role,
-          );
-          return {
-            companyId: created.id,
-            mode: p.mode,
-            role: p.role,
-            accountId: p.accountId,
-            locked: p.locked,
-            sortOrder: p.sortOrder,
-            sampleDebit: p.sampleDebit,
-            sampleCredit: p.sampleCredit,
-            ...(tpl ? {} : {}),
-          };
-        }),
+        data: presets.map((p) => ({
+          companyId: created.id,
+          mode: p.mode,
+          role: p.role,
+          family: p.family,
+          accountId: p.accountId,
+          locked: p.locked,
+          sortOrder: p.sortOrder,
+          sampleDebit: p.sampleDebit,
+          sampleCredit: p.sampleCredit,
+        })),
       });
     }
 

@@ -43,8 +43,13 @@ export type CompanyRow = {
     }>;
   }>;
   presetLines?: Array<{
-    mode: "SALE_CASH" | "SALE_CREDIT";
+    mode:
+      | "SALE_CASH"
+      | "SALE_CREDIT"
+      | "PURCHASE_CASH"
+      | "PURCHASE_CREDIT";
     role: string;
+    family?: "MERCADERIA" | "GASTO" | "COMMON";
     accountId: string;
     locked: boolean;
     sortOrder: number;

@@ -1,8 +1,19 @@
-/** Plantillas de asientos propuestos de venta (contado / crédito) por Empresa. */
+/** Plantillas de asientos propuestos de venta y compra por Empresa. */
+
+import {
+  ALL_PURCHASE_PRESET_TEMPLATES,
+  type PresetFamily,
+  type PresetTemplateRow,
+} from "@/lib/party-presets";
 
 export type AccountRef = { id: string; code: string; name: string };
 
-export type CompanyPresetModeValue = "SALE_CASH" | "SALE_CREDIT";
+export type CompanyPresetModeValue =
+  | "SALE_CASH"
+  | "SALE_CREDIT"
+  | "PURCHASE_CASH"
+  | "PURCHASE_CREDIT";
+
 export type CompanyPresetRoleValue =
   | "IVA_10"
   | "IVA_5"
@@ -11,9 +22,12 @@ export type CompanyPresetRoleValue =
   | "EXENTAS"
   | "CONTRAPARTIDA";
 
+export type CompanyPresetFamilyValue = PresetFamily;
+
 export type CompanyResolvedPresetLine = {
   mode: CompanyPresetModeValue;
   role: CompanyPresetRoleValue;
+  family: CompanyPresetFamilyValue;
   label: string;
   accountId: string;
   account: AccountRef | null;
@@ -26,6 +40,7 @@ export type CompanyResolvedPresetLine = {
 export type CompanyPresetTemplateRow = {
   mode: CompanyPresetModeValue;
   role: CompanyPresetRoleValue;
+  family: CompanyPresetFamilyValue;
   label: string;
   defaultCode: string;
   locked: boolean;
@@ -93,6 +108,7 @@ const SALE_CREDIT_SIDE: Array<{
 export const SALE_CASH_TEMPLATE: CompanyPresetTemplateRow[] = [
   {
     mode: "SALE_CASH",
+    family: "COMMON",
     role: "CONTRAPARTIDA",
     label: "Activo",
     defaultCode: "01.01.01.02.01",
@@ -101,12 +117,17 @@ export const SALE_CASH_TEMPLATE: CompanyPresetTemplateRow[] = [
     sampleDebit: 315000,
     sampleCredit: 0,
   },
-  ...SALE_CREDIT_SIDE.map((r) => ({ ...r, mode: "SALE_CASH" as const })),
+  ...SALE_CREDIT_SIDE.map((r) => ({
+    ...r,
+    mode: "SALE_CASH" as const,
+    family: "COMMON" as const,
+  })),
 ];
 
 export const SALE_CREDIT_TEMPLATE: CompanyPresetTemplateRow[] = [
   {
     mode: "SALE_CREDIT",
+    family: "COMMON",
     role: "CONTRAPARTIDA",
     label: "Activo",
     defaultCode: "01.01.03.01",
@@ -115,7 +136,11 @@ export const SALE_CREDIT_TEMPLATE: CompanyPresetTemplateRow[] = [
     sampleDebit: 315000,
     sampleCredit: 0,
   },
-  ...SALE_CREDIT_SIDE.map((r) => ({ ...r, mode: "SALE_CREDIT" as const })),
+  ...SALE_CREDIT_SIDE.map((r) => ({
+    ...r,
+    mode: "SALE_CREDIT" as const,
+    family: "COMMON" as const,
+  })),
 ];
 
 export const ALL_SALE_PRESET_TEMPLATES: CompanyPresetTemplateRow[] = [
@@ -123,13 +148,48 @@ export const ALL_SALE_PRESET_TEMPLATES: CompanyPresetTemplateRow[] = [
   ...SALE_CREDIT_TEMPLATE,
 ];
 
+function purchaseRowToCompany(t: PresetTemplateRow): CompanyPresetTemplateRow {
+  return {
+    mode: t.mode,
+    role: t.role,
+    family: t.family,
+    label: t.label,
+    defaultCode: t.defaultCode,
+    locked: t.locked,
+    sortOrder: t.sortOrder,
+    sampleDebit: t.sampleDebit,
+    sampleCredit: t.sampleCredit,
+  };
+}
+
+export const ALL_PURCHASE_COMPANY_PRESET_TEMPLATES: CompanyPresetTemplateRow[] =
+  ALL_PURCHASE_PRESET_TEMPLATES.map(purchaseRowToCompany);
+
+export const ALL_COMPANY_PRESET_TEMPLATES: CompanyPresetTemplateRow[] = [
+  ...ALL_SALE_PRESET_TEMPLATES,
+  ...ALL_PURCHASE_COMPANY_PRESET_TEMPLATES,
+];
+
 export const COMPANY_GROUPS = ["PREDETERMINADO"] as const;
+
+export function companyPresetLineKey(
+  line: Pick<
+    CompanyResolvedPresetLine,
+    "mode" | "family" | "role" | "sortOrder"
+  >,
+): string {
+  return `${line.mode}|${line.family}|${line.role}|${line.sortOrder}`;
+}
 
 export function companyRoleLabel(
   role: CompanyPresetRoleValue,
-  _mode: CompanyPresetModeValue,
+  mode: CompanyPresetModeValue,
 ): string {
-  if (role === "CONTRAPARTIDA") return "Activo";
+  if (role === "CONTRAPARTIDA") {
+    if (mode === "PURCHASE_CASH") return "Activo";
+    if (mode === "PURCHASE_CREDIT") return "Pasivo";
+    return "Activo";
+  }
   const map: Record<CompanyPresetRoleValue, string> = {
     IVA_10: "Iva 10",
     IVA_5: "Iva 5",
@@ -141,9 +201,25 @@ export function companyRoleLabel(
   return map[role];
 }
 
-export function resolveSalePresetTemplates(
+export function findCompanyPresetTemplate(
+  mode: CompanyPresetModeValue,
+  role: CompanyPresetRoleValue,
+  family?: CompanyPresetFamilyValue,
+): CompanyPresetTemplateRow | undefined {
+  if (family) {
+    const exact = ALL_COMPANY_PRESET_TEMPLATES.find(
+      (t) => t.mode === mode && t.role === role && t.family === family,
+    );
+    if (exact) return exact;
+  }
+  return ALL_COMPANY_PRESET_TEMPLATES.find(
+    (t) => t.mode === mode && t.role === role,
+  );
+}
+
+export function resolveCompanyPresetTemplates(
   accounts: AccountRef[],
-  templates: CompanyPresetTemplateRow[] = ALL_SALE_PRESET_TEMPLATES,
+  templates: CompanyPresetTemplateRow[] = ALL_COMPANY_PRESET_TEMPLATES,
 ): CompanyResolvedPresetLine[] {
   const byCode = new Map(accounts.map((a) => [a.code, a]));
   return templates.map((t) => {
@@ -151,6 +227,7 @@ export function resolveSalePresetTemplates(
     return {
       mode: t.mode,
       role: t.role,
+      family: t.family,
       label: t.label,
       accountId: account?.id || "",
       account,
@@ -162,6 +239,22 @@ export function resolveSalePresetTemplates(
   });
 }
 
+export function resolveSalePresetTemplates(
+  accounts: AccountRef[],
+  templates: CompanyPresetTemplateRow[] = ALL_SALE_PRESET_TEMPLATES,
+): CompanyResolvedPresetLine[] {
+  return resolveCompanyPresetTemplates(accounts, templates);
+}
+
+export function resolvePurchasePresetTemplates(
+  accounts: AccountRef[],
+): CompanyResolvedPresetLine[] {
+  return resolveCompanyPresetTemplates(
+    accounts,
+    ALL_PURCHASE_COMPANY_PRESET_TEMPLATES,
+  );
+}
+
 export function salePresetsForMode(
   lines: CompanyResolvedPresetLine[],
   mode: CompanyPresetModeValue,
@@ -170,3 +263,5 @@ export function salePresetsForMode(
     .filter((l) => l.mode === mode)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
+
+export const companyPresetsForMode = salePresetsForMode;
