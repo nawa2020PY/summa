@@ -903,32 +903,31 @@ function PurchaseEditor({
         tabExtras={(() => {
           const isContabilizado = status === "POSTED" || status === "VOID";
           const isAnulado = status === "VOID";
-          const labelClass = (on: boolean) =>
-            on
-              ? "flex cursor-default items-center gap-1.5 text-sm font-semibold text-emerald-600"
-              : "flex cursor-default items-center gap-1.5 text-sm text-black/70";
+          const statusCheck = (on: boolean, label: string) => (
+            <span
+              className={
+                on
+                  ? "flex cursor-default items-center gap-1.5 text-sm font-semibold text-emerald-700"
+                  : "flex cursor-default items-center gap-1.5 text-sm text-black/70"
+              }
+            >
+              <span
+                aria-hidden
+                className={
+                  on
+                    ? "inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] bg-emerald-600 text-[11px] font-bold leading-none text-white shadow-sm"
+                    : "inline-flex size-4 shrink-0 rounded-[3px] border border-black/25 bg-white"
+                }
+              >
+                {on ? "✓" : null}
+              </span>
+              {label}
+            </span>
+          );
           return (
             <>
-              <label className={labelClass(isContabilizado)}>
-                <input
-                  type="checkbox"
-                  className="size-4 accent-emerald-600"
-                  checked={isContabilizado}
-                  disabled
-                  readOnly
-                />
-                Contabilizado
-              </label>
-              <label className={labelClass(isAnulado)}>
-                <input
-                  type="checkbox"
-                  className="size-4 accent-emerald-600"
-                  checked={isAnulado}
-                  disabled
-                  readOnly
-                />
-                Anulado
-              </label>
+              {statusCheck(isContabilizado, "Contabilizado")}
+              {statusCheck(isAnulado, "Anulado")}
             </>
           );
         })()}
