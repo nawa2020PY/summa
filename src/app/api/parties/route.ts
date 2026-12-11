@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
 import {
+  partyPurchasePresetsFromCompanyLines,
   presetLinesForCreate,
   resolvePresetTemplates,
   templateMatch,
@@ -104,11 +105,26 @@ export async function POST(request: NextRequest) {
 
   let presets = body.data.presets;
   if (!presets) {
-    const accounts = await prisma.account.findMany({
-      where: { companyId: company.id, active: true },
-      select: { id: true, code: true, name: true },
+    const companyLines = await prisma.companyPresetLine.findMany({
+      where: {
+        companyId: company.id,
+        mode: { in: ["PURCHASE_CASH", "PURCHASE_CREDIT"] },
+      },
+      orderBy: [{ mode: "asc" }, { sortOrder: "asc" }, { role: "asc" }],
     });
-    presets = presetLinesForCreate(accounts);
+    const fromCompany = partyPurchasePresetsFromCompanyLines(
+      companyLines,
+      "MERCADERIA",
+    );
+    if (fromCompany.length > 0) {
+      presets = fromCompany;
+    } else {
+      const accounts = await prisma.account.findMany({
+        where: { companyId: company.id, active: true },
+        select: { id: true, code: true, name: true },
+      });
+      presets = presetLinesForCreate(accounts);
+    }
   } else if (presets.length) {
     const dup = validatePresetRolesUnique(presets);
     if (dup) {

@@ -142,6 +142,7 @@ async function resolvePresetsForParty(
       role: l.role as PartyPresetRoleValue,
       accountId: l.accountId,
       account: l.account,
+      sortOrder: l.sortOrder,
     }));
   }
 
@@ -156,8 +157,9 @@ async function resolvePresetsForParty(
     .filter((l) => l.accountId)
     .map((l) => ({
       role: l.role,
-      accountId: l.accountId,
+      accountId: l.accountId!,
       account: accounts.find((a) => a.id === l.accountId) || null,
+      sortOrder: l.sortOrder ?? 0,
     }));
 }
 

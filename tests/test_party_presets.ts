@@ -4,6 +4,7 @@ import {
   PURCHASE_CASH_TEMPLATE,
   PURCHASE_CREDIT_TEMPLATE,
   PURCHASE_MERCHANDISE_TEMPLATES,
+  partyPurchasePresetsFromCompanyLines,
   presetLineKey,
   presetLinesForCreate,
   presetsForMode,
@@ -87,6 +88,87 @@ const merchResolved = resolvePresetTemplates(
   PURCHASE_MERCHANDISE_TEMPLATES,
 );
 assert.equal(presetsForMode(merchResolved, "PURCHASE_CASH").length, 6);
+
+// Copia desde Empresa: solo familia pedida + COMMON, conserva orden
+const companyLike = [
+  {
+    mode: "PURCHASE_CASH",
+    role: "GRAVADAS_10",
+    family: "GASTO",
+    accountId: "a8",
+    locked: false,
+    sortOrder: 6,
+    sampleDebit: 100,
+    sampleCredit: 0,
+  },
+  {
+    mode: "PURCHASE_CASH",
+    role: "IVA_10",
+    family: "GASTO",
+    accountId: "a1",
+    locked: true,
+    sortOrder: 7,
+    sampleDebit: 10,
+    sampleCredit: 0,
+  },
+  {
+    mode: "PURCHASE_CASH",
+    role: "GRAVADAS_10",
+    family: "MERCADERIA",
+    accountId: "a3",
+    locked: false,
+    sortOrder: 1,
+    sampleDebit: 100,
+    sampleCredit: 0,
+  },
+  {
+    mode: "PURCHASE_CASH",
+    role: "IVA_10",
+    family: "MERCADERIA",
+    accountId: "a1",
+    locked: true,
+    sortOrder: 2,
+    sampleDebit: 10,
+    sampleCredit: 0,
+  },
+  {
+    mode: "PURCHASE_CASH",
+    role: "CONTRAPARTIDA",
+    family: "COMMON",
+    accountId: "a6",
+    locked: false,
+    sortOrder: 11,
+    sampleDebit: 0,
+    sampleCredit: 110,
+  },
+  {
+    mode: "SALE_CASH",
+    role: "IVA_10",
+    family: "COMMON",
+    accountId: "a1",
+    locked: true,
+    sortOrder: 1,
+    sampleDebit: 0,
+    sampleCredit: 10,
+  },
+];
+const fromGasto = partyPurchasePresetsFromCompanyLines(companyLike, "GASTO");
+assert.equal(fromGasto.length, 3);
+assert.deepEqual(
+  fromGasto.map((p) => p.role),
+  ["GRAVADAS_10", "IVA_10", "CONTRAPARTIDA"],
+);
+assert.equal(fromGasto[0].accountId, "a8");
+assert.equal(fromGasto[0].sortOrder, 6);
+assert.equal(fromGasto[1].sortOrder, 7);
+
+const fromMerc = partyPurchasePresetsFromCompanyLines(companyLike, "MERCADERIA");
+assert.equal(fromMerc.length, 3);
+assert.equal(fromMerc[0].accountId, "a3");
+assert.deepEqual(
+  fromMerc.map((p) => p.role),
+  ["GRAVADAS_10", "IVA_10", "CONTRAPARTIDA"],
+);
 
 console.log(
   "OK test_party_presets: modelo mercadería+gastos, orden IVA, unique, create",

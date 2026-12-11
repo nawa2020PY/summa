@@ -508,6 +508,9 @@ function assertUiWiring() {
   assert.ok(api.includes("stampTypeFromMarangatuOrigin"));
   assert.ok(api.includes("origin"));
   assert.ok(api.includes("isDateInPeriod"));
+  assert.ok(api.includes("partyPurchasePresetsFromCompanyLines"));
+  assert.ok(api.includes("companyPresetLine.findMany"));
+  assert.ok(api.includes("sortOrder: l.sortOrder"));
   const stampLib = readFileSync(join(root, "src/lib/marangatu-compras.ts"), "utf8");
   assert.ok(stampLib.includes("ELECTRONICO_NO_VERIFICADO"));
   assert.ok(stampLib.includes('origin === "MANUAL"'));
@@ -515,6 +518,13 @@ function assertUiWiring() {
   assert.ok(purchasesLib.includes('code: "MANUAL"'));
   assert.ok(!purchasesLib.includes("PREIMPRESO"));
   assert.ok(!purchasesLib.includes("AUTOIMPRESO"));
+  assert.ok(purchasesLib.includes("defaultOrder"));
+  assert.ok(purchasesLib.includes('role: "GRAVADAS_10"'));
+  assert.ok(
+    purchasesLib.indexOf('role: "GRAVADAS_10"') <
+      purchasesLib.indexOf('role: "IVA_10"'),
+    "en asiento, gravada antes que IVA",
+  );
   assert.ok(api.includes("periodFrom"));
   assert.ok(api.includes("purchaseDuplicateKey"));
   assert.ok(api.includes("party: { document: ruc.formatted }"));
@@ -528,6 +538,12 @@ function assertUiWiring() {
   assert.ok(page.includes("origin: r.origin"));
   assert.ok(page.includes("Asiento"));
   assert.ok(page.includes("journalFamilyLabel"));
+
+  const partiesApi = readFileSync(
+    join(root, "src/app/api/parties/route.ts"),
+    "utf8",
+  );
+  assert.ok(partiesApi.includes("partyPurchasePresetsFromCompanyLines"));
 
   const parseApi = readFileSync(
     join(root, "src/app/api/rutinas/marangatu/parse/route.ts"),
@@ -817,8 +833,33 @@ async function assertHttp() {
   const svcGrav = svcParty!.presetLines.find(
     (l) => l.mode === "PURCHASE_CASH" && l.role === "GRAVADAS_10",
   );
+  const svcIva = svcParty!.presetLines.find(
+    (l) => l.mode === "PURCHASE_CASH" && l.role === "IVA_10",
+  );
   assert.ok(svcGrav?.account?.code.startsWith("11."));
   assert.equal(inferPurchaseFamilyFromAccountCode(svcGrav?.account?.code), "GASTO");
+  assert.ok(svcIva, "IVA 10 debajo de gravada");
+  assert.ok(
+    (svcGrav!.sortOrder ?? 0) < (svcIva!.sortOrder ?? 0),
+    "orden empresa: gravada antes que IVA",
+  );
+
+  const companyGasto = await prisma.companyPresetLine.findFirst({
+    where: {
+      companyId: company.id,
+      mode: "PURCHASE_CASH",
+      role: "GRAVADAS_10",
+      family: "GASTO",
+    },
+  });
+  if (companyGasto) {
+    assert.equal(
+      svcGrav!.accountId,
+      companyGasto.accountId,
+      "proveedor hereda cuenta de gasto de la empresa",
+    );
+    assert.equal(svcGrav!.sortOrder, companyGasto.sortOrder);
+  }
 
   const svcVoucher = await prisma.fiscalVoucher.findUnique({
     where: { id: svcCreated.data.results[0].purchaseId },
@@ -832,6 +873,7 @@ async function assertHttp() {
   assert.ok(Array.isArray(svcVoucher!.proposedJournal));
   const proposedLines = svcVoucher!.proposedJournal as Array<{
     debit: number;
+    memo?: string | null;
     account?: { code?: string } | null;
   }>;
   const debitCodes = proposedLines
@@ -841,6 +883,13 @@ async function assertHttp() {
     debitCodes.some((c) => c.startsWith("11.")),
     `esperaba cuenta de gasto en debe, got ${debitCodes.join(",")}`,
   );
+  const debitMemos = proposedLines
+    .filter((l) => Number(l.debit) > 0)
+    .map((l) => String(l.memo || ""));
+  const iGrav = debitMemos.indexOf("GRAVADAS_10");
+  const iIva = debitMemos.indexOf("IVA_10");
+  assert.ok(iGrav >= 0 && iIva >= 0, `memos debe: ${debitMemos.join(",")}`);
+  assert.ok(iGrav < iIva, "en asiento propuesto, gravada antes que IVA");
 
   // Duplicado: mismo timbrado + RUC + número (aunque cambie la fecha)
   const dup = await jsonFetch("/api/rutinas/marangatu/compras/process", {

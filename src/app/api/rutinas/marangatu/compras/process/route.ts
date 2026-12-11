@@ -11,6 +11,7 @@ import {
   PURCHASE_SERVICE_TEMPLATES,
   presetsForMode,
   presetLinesForCreate,
+  partyPurchasePresetsFromCompanyLines,
   resolvePresetTemplates,
   inferPurchaseFamilyFromAccountCode,
   type PartyPresetRoleValue,
@@ -107,6 +108,7 @@ async function resolvePresetsForParty(
         role: l.role as PartyPresetRoleValue,
         accountId: l.accountId,
         account: l.account,
+        sortOrder: l.sortOrder,
       }));
     }
   }
@@ -121,15 +123,33 @@ async function resolvePresetsForParty(
     .filter((l) => l.accountId)
     .map((l) => ({
       role: l.role,
-      accountId: l.accountId,
+      accountId: l.accountId!,
       account: accounts.find((a) => a.id === l.accountId) || null,
+      sortOrder: l.sortOrder ?? 0,
     }));
 }
 
+/**
+ * Preferir asiento Compra de la Empresa (cuentas + orden + IVA bajo cada
+ * mercadería/gasto). Si no hay líneas de empresa, plantilla por familia.
+ */
 async function loadDefaultPresets(
   companyId: string,
   journalFamily: PurchaseJournalFamily,
 ) {
+  const companyLines = await prisma.companyPresetLine.findMany({
+    where: {
+      companyId,
+      mode: { in: ["PURCHASE_CASH", "PURCHASE_CREDIT"] },
+    },
+    orderBy: [{ mode: "asc" }, { sortOrder: "asc" }, { role: "asc" }],
+  });
+  const fromCompany = partyPurchasePresetsFromCompanyLines(
+    companyLines,
+    journalFamily,
+  );
+  if (fromCompany.length > 0) return fromCompany;
+
   const accounts = await prisma.account.findMany({
     where: { companyId, active: true },
     select: { id: true, code: true, name: true },

@@ -158,6 +158,41 @@ function assertUnit() {
     const grav10 = built.lines.find((l) => l.memo === "GRAVADAS_10");
     assert.equal(iva10?.debit, 100000);
     assert.equal(grav10?.debit, 1000000);
+    // Orden canónico: cada gravada seguida de su IVA (no IVA primero)
+    assert.deepEqual(
+      built.lines.map((l) => l.memo),
+      [
+        "GRAVADAS_10",
+        "IVA_10",
+        "GRAVADAS_5",
+        "IVA_5",
+        "EXENTAS",
+        "CONTRAPARTIDA",
+      ],
+    );
+  }
+
+  const orderedByPreset = buildPurchaseJournalLines({
+    partyId: "p1",
+    amounts: {
+      base10: 1000,
+      vat10: 100,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+    },
+    presets: [
+      { role: "IVA_10", accountId: "a-iva10", sortOrder: 1 },
+      { role: "GRAVADAS_10", accountId: "a-g10", sortOrder: 2 },
+      { role: "CONTRAPARTIDA", accountId: "a-c", sortOrder: 3 },
+    ],
+  });
+  assert.ok(!("error" in orderedByPreset));
+  if (!("error" in orderedByPreset)) {
+    assert.deepEqual(
+      orderedByPreset.lines.map((l) => l.memo),
+      ["IVA_10", "GRAVADAS_10", "CONTRAPARTIDA"],
+    );
   }
 
   const missingCounter = buildPurchaseJournalLines({

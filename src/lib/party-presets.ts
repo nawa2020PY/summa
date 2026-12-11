@@ -342,11 +342,7 @@ function templateMatch(
   );
 }
 
-/** Filas listas para createMany: una sola familia (sin roles duplicados). */
-export function presetLinesForCreate(
-  accounts: AccountRef[],
-  family: PurchaseJournalFamily = "MERCADERIA",
-): Array<{
+export type PartyPresetCreateRow = {
   mode: PartyPresetModeValue;
   role: PartyPresetRoleValue;
   accountId: string;
@@ -354,7 +350,53 @@ export function presetLinesForCreate(
   sortOrder: number;
   sampleDebit: number;
   sampleCredit: number;
-}> {
+};
+
+/**
+ * Copia asientos de compra de la Empresa (cuentas + orden) a filas de Persona.
+ * Filtra mercadería o gasto + COMMON (contrapartida); respeta sortOrder
+ * para que cada gravada quede con su IVA debajo.
+ */
+export function partyPurchasePresetsFromCompanyLines(
+  lines: Array<{
+    mode: string;
+    role: string;
+    family: string;
+    accountId: string;
+    locked: boolean;
+    sortOrder: number;
+    sampleDebit: unknown;
+    sampleCredit: unknown;
+  }>,
+  family: PurchaseJournalFamily,
+): PartyPresetCreateRow[] {
+  const purchaseModes = new Set(["PURCHASE_CASH", "PURCHASE_CREDIT"]);
+  return lines
+    .filter(
+      (l) =>
+        purchaseModes.has(l.mode) &&
+        (l.family === family || l.family === "COMMON"),
+    )
+    .map((l) => ({
+      mode: l.mode as PartyPresetModeValue,
+      role: l.role as PartyPresetRoleValue,
+      accountId: l.accountId,
+      locked: l.locked,
+      sortOrder: l.sortOrder,
+      sampleDebit: Number(l.sampleDebit) || 0,
+      sampleCredit: Number(l.sampleCredit) || 0,
+    }))
+    .sort((a, b) => {
+      if (a.mode !== b.mode) return a.mode.localeCompare(b.mode);
+      return a.sortOrder - b.sortOrder;
+    });
+}
+
+/** Filas listas para createMany: una sola familia (sin roles duplicados). */
+export function presetLinesForCreate(
+  accounts: AccountRef[],
+  family: PurchaseJournalFamily = "MERCADERIA",
+): PartyPresetCreateRow[] {
   return resolvePresetTemplates(accounts, purchaseTemplatesForFamily(family))
     .filter((p) => p.accountId)
     .map((p) => {
@@ -362,7 +404,7 @@ export function presetLinesForCreate(
       return {
         mode: p.mode,
         role: p.role,
-        accountId: p.accountId,
+        accountId: p.accountId!,
         locked: tpl?.locked ?? p.locked,
         sortOrder: p.sortOrder ?? tpl?.sortOrder ?? 0,
         sampleDebit: p.sampleDebit ?? tpl?.sampleDebit ?? 0,

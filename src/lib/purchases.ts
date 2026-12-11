@@ -225,6 +225,8 @@ type PresetRef = {
   role: PartyPresetRoleValue | string;
   accountId: string;
   account?: { requiresAuxiliary?: boolean } | null;
+  /** Orden del modelo empresa/persona (gravada y debajo su IVA). */
+  sortOrder?: number;
 };
 
 export type PurchaseJournalLine = {
@@ -235,16 +237,18 @@ export type PurchaseJournalLine = {
   memo: string;
 };
 
+/** Orden canónico: cada gravada seguida de su IVA (como en Empresa · Asiento Compra). */
 const ROLE_AMOUNT: Array<{
   role: PartyPresetRoleValue;
   amountKey: keyof PurchaseAmounts;
   side: "debit" | "credit";
+  defaultOrder: number;
 }> = [
-  { role: "IVA_10", amountKey: "vat10", side: "debit" },
-  { role: "IVA_5", amountKey: "vat5", side: "debit" },
-  { role: "GRAVADAS_10", amountKey: "base10", side: "debit" },
-  { role: "GRAVADAS_5", amountKey: "base5", side: "debit" },
-  { role: "EXENTAS", amountKey: "exempt", side: "debit" },
+  { role: "GRAVADAS_10", amountKey: "base10", side: "debit", defaultOrder: 1 },
+  { role: "IVA_10", amountKey: "vat10", side: "debit", defaultOrder: 2 },
+  { role: "GRAVADAS_5", amountKey: "base5", side: "debit", defaultOrder: 3 },
+  { role: "IVA_5", amountKey: "vat5", side: "debit", defaultOrder: 4 },
+  { role: "EXENTAS", amountKey: "exempt", side: "debit", defaultOrder: 5 },
 ];
 
 /**
@@ -262,8 +266,14 @@ export function buildPurchaseJournalLines(args: {
     return { error: "El total de la compra debe ser mayor a cero." };
   }
 
+  const debitSpecs = [...ROLE_AMOUNT].sort((a, b) => {
+    const ao = byRole.get(a.role)?.sortOrder ?? a.defaultOrder;
+    const bo = byRole.get(b.role)?.sortOrder ?? b.defaultOrder;
+    return ao - bo;
+  });
+
   const lines: PurchaseJournalLine[] = [];
-  for (const spec of ROLE_AMOUNT) {
+  for (const spec of debitSpecs) {
     const amount = money(args.amounts[spec.amountKey] ?? 0);
     if (amount <= 0) continue;
     const preset = byRole.get(spec.role);
