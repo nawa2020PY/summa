@@ -17,9 +17,11 @@ import { RecordFormShell } from "@/components/summa/record-form";
 import { JournalStatusChecks } from "@/components/summa/status-checks";
 import {
   ACCOUNT_ONLY_IMPUTABLE_TOGGLE,
+  AddRecordButton,
   LookupButton,
   RecordFinderModal,
 } from "@/components/summa/record-finder-modal";
+import { PartyEditor } from "@/components/summa/party-editor";
 import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
 import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
@@ -249,6 +251,7 @@ function SaleEditor({
   initial,
   onSaved,
   onCancel,
+  onPartiesChanged,
 }: {
   companyId: string;
   parties: PartyOpt[];
@@ -257,11 +260,23 @@ function SaleEditor({
   initial?: SaleRow | null;
   onSaved: () => void;
   onCancel: () => void;
+  onPartiesChanged?: () => void;
 }) {
+  const { openWindow, closeWindow } = useWindowManager();
   const { showAlert } = useAppAlert();
   const isExisting = Boolean(initial?.id);
-  const customers = parties.filter(
-    (p) => p.kind === "CUSTOMER" || p.kind === "BOTH",
+  const [extraParties, setExtraParties] = useState<PartyOpt[]>([]);
+  const allParties = useMemo(() => {
+    const map = new Map<string, PartyOpt>();
+    for (const p of parties) map.set(p.id, p);
+    for (const p of extraParties) map.set(p.id, p);
+    return [...map.values()];
+  }, [parties, extraParties]);
+  const customers = allParties.filter(
+    (p) =>
+      p.kind === "CUSTOMER" ||
+      p.kind === "BOTH" ||
+      extraParties.some((extra) => extra.id === p.id),
   );
   const imputable = useMemo(
     () => accounts.filter((a) => a.type === "IMPUTABLE"),
@@ -450,6 +465,47 @@ function SaleEditor({
     setPartyDoc(p.document);
     setPartySuggestOpen(false);
     setAsientoTouched(false);
+  }
+
+  async function openNewParty() {
+    const winId = `persona-nueva-desde-venta-${Date.now()}`;
+    let chartAccounts = accounts;
+    try {
+      const res = await fetch(`/api/accounts?companyId=${companyId}`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
+        chartAccounts = data.accounts;
+      }
+    } catch {
+      // usa cuentas imputables ya cargadas
+    }
+    openWindow({
+      id: winId,
+      title: "Nueva persona",
+      kind: "form",
+      content: (
+        <PartyEditor
+          companyId={companyId}
+          accounts={chartAccounts}
+          defaultKind="CUSTOMER"
+          onCancel={() => closeWindow(winId)}
+          onSaved={(saved) => {
+            const opt: PartyOpt = {
+              id: saved.id,
+              name: saved.name,
+              document: saved.document,
+              docType: saved.docType,
+              kind: saved.kind,
+            };
+            setExtraParties((xs) => [...xs.filter((p) => p.id !== opt.id), opt]);
+            applyParty(opt);
+            setPartyDoc(saved.document);
+            closeWindow(winId);
+            onPartiesChanged?.();
+          }}
+        />
+      ),
+    });
   }
 
   function proposeAsientoFromCompany(force = false) {
@@ -1335,10 +1391,16 @@ function SaleEditor({
                       placeholder="Nombre"
                     />
                     {!readOnly && (
-                      <LookupButton
-                        title="Buscar cliente"
-                        onClick={() => setPartyFinder(true)}
-                      />
+                      <>
+                        <LookupButton
+                          title="Buscar cliente"
+                          onClick={() => setPartyFinder(true)}
+                        />
+                        <AddRecordButton
+                          title="Nueva persona"
+                          onClick={() => void openNewParty()}
+                        />
+                      </>
                     )}
                     {partySuggestOpen && partySuggestions.length > 0 && !readOnly && (
                       <div className="absolute left-0 top-full z-40 mt-1 max-h-56 w-[min(28rem,100%)] overflow-auto rounded-md border border-black/10 bg-white shadow-lg">
@@ -1665,6 +1727,7 @@ function SalesWorkspace() {
             closeWindow("venta-nueva");
             void reload();
           }}
+          onPartiesChanged={() => void reload()}
         />
       ),
     });
@@ -1684,6 +1747,7 @@ function SalesWorkspace() {
           accounts={accounts}
           stamps={stamps}
           initial={row}
+          onPartiesChanged={() => void reload()}
           onCancel={() => closeWindow(id)}
           onSaved={() => {
             closeWindow(id);

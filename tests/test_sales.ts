@@ -343,6 +343,14 @@ function assertUiWiring() {
   assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
   assert.ok(!page.includes("function SaleView"));
   assert.ok(page.includes("SaleEditor"));
+  assert.ok(page.includes("AddRecordButton"));
+  assert.ok(page.includes('title="Nueva persona"'));
+  assert.ok(page.includes("openNewParty"));
+  assert.ok(page.includes("PartyEditor"));
+  assert.ok(page.includes('defaultKind="CUSTOMER"'));
+  assert.ok(page.includes("persona-nueva-desde-venta"));
+  assert.ok(page.includes("setPartyDoc(saved.document)"));
+  assert.ok(page.includes("applyParty(opt)"));
   assert.ok(page.includes("forSale=1"));
   assert.ok(!page.includes("Electrónico (no verificado)"));
   assert.ok(page.includes('className="!w-40"'));
@@ -794,6 +802,115 @@ async function assertHttp() {
     }),
     "19253888 001-001",
   );
+
+  const customerDoc = "45981237";
+  const previousCustomers = await prisma.party.findMany({
+    where: {
+      companyId: company.id,
+      OR: [
+        { document: { startsWith: customerDoc } },
+        { document: { startsWith: "45981238" } },
+      ],
+    },
+  });
+  for (const p of previousCustomers) {
+    const used = await prisma.fiscalVoucher.findMany({
+      where: { partyId: p.id },
+      include: { journals: true },
+    });
+    for (const v of used) {
+      for (const j of v.journals) {
+        await prisma.journalLine.deleteMany({ where: { journalId: j.id } });
+        await prisma.journalEntry.delete({ where: { id: j.id } });
+      }
+      await prisma.fiscalVoucher.delete({ where: { id: v.id } });
+    }
+    await prisma.partyPresetLine.deleteMany({ where: { partyId: p.id } });
+    await prisma.party.delete({ where: { id: p.id } });
+  }
+
+  const createdCustomer = await jsonFetch("/api/parties", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      kind: "CUSTOMER",
+      docType: "RUC",
+      document: customerDoc,
+      name: "Cliente alta desde venta",
+    },
+  });
+  assert.equal(
+    createdCustomer.res.status,
+    200,
+    JSON.stringify(createdCustomer.data),
+  );
+  assert.equal(createdCustomer.data.party.kind, "CUSTOMER");
+  assert.match(String(createdCustomer.data.party.document), /^45981237-\d$/);
+
+  const saleWithNewCustomer = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: createdCustomer.data.party.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000032",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 11000,
+    },
+  });
+  assert.equal(
+    saleWithNewCustomer.res.status,
+    200,
+    JSON.stringify(saleWithNewCustomer.data),
+  );
+  assert.equal(
+    saleWithNewCustomer.data.sale.party.document,
+    createdCustomer.data.party.document,
+  );
+  assert.equal(
+    saleWithNewCustomer.data.sale.partyId,
+    createdCustomer.data.party.id,
+  );
+  await prisma.fiscalVoucher.delete({
+    where: { id: saleWithNewCustomer.data.sale.id },
+  });
+
+  const supplierOnly = await jsonFetch("/api/parties", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      kind: "SUPPLIER",
+      docType: "RUC",
+      document: "45981238",
+      name: "Proveedor no cliente",
+    },
+  });
+  assert.equal(supplierOnly.res.status, 200, JSON.stringify(supplierOnly.data));
+  const saleWithSupplier = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: supplierOnly.data.party.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000033",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 11000,
+    },
+  });
+  assert.equal(saleWithSupplier.res.status, 400);
+  assert.match(String(saleWithSupplier.data.error), /cliente/i);
 
   const unverifiedType = await jsonFetch("/api/sales", {
     method: "POST",
