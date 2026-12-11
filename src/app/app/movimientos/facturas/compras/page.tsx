@@ -33,7 +33,7 @@ import {
   PURCHASE_DOCUMENT_TYPES,
   PURCHASE_STAMP_TYPES,
   buildPurchaseJournalLines,
-  calcVatFromBase,
+  derivePurchaseAmounts,
   isElectronicStamp,
   normalizeCdc,
   normalizeInvoiceNumber,
@@ -264,10 +264,13 @@ function PurchaseEditor({
   );
   const [form120, setForm120] = useState(initial?.form120 || "DIRECTO");
   const [form145, setForm145] = useState(initial?.form145 || "ORIGINAL");
+  // Grav. en pantalla = monto con IVA incluido (neto+IVA guardados en BD).
   const [base10, setBase10] = useState(
-    formatMoneyDisplay(initial?.base10 ?? 0),
+    formatMoneyDisplay((initial?.base10 ?? 0) + (initial?.vat10 ?? 0)),
   );
-  const [base5, setBase5] = useState(formatMoneyDisplay(initial?.base5 ?? 0));
+  const [base5, setBase5] = useState(
+    formatMoneyDisplay((initial?.base5 ?? 0) + (initial?.vat5 ?? 0)),
+  );
   const [exempt, setExempt] = useState(
     formatMoneyDisplay(initial?.exempt ?? 0),
   );
@@ -445,20 +448,12 @@ function PurchaseEditor({
   }
 
   const amounts = useMemo(() => {
-    const b10 = parseMoneyInput(base10) ?? 0;
-    const b5 = parseMoneyInput(base5) ?? 0;
-    const ex = parseMoneyInput(exempt) ?? 0;
-    const rnd = parseMoneyInput(rounding) ?? 0;
-    const v10 = calcVatFromBase(b10, 10);
-    const v5 = calcVatFromBase(b5, 5);
-    return {
-      base10: b10,
-      vat10: v10,
-      base5: b5,
-      vat5: v5,
-      exempt: ex,
-      rounding: rnd,
-    };
+    return derivePurchaseAmounts({
+      base10: parseMoneyInput(base10) ?? 0,
+      base5: parseMoneyInput(base5) ?? 0,
+      exempt: parseMoneyInput(exempt) ?? 0,
+      rounding: parseMoneyInput(rounding) ?? 0,
+    });
   }, [base10, base5, exempt, rounding]);
 
   useEffect(() => {
@@ -1208,6 +1203,9 @@ function PurchaseEditor({
                       />
                     </div>
                   ))}
+                  <p className="text-[11px] text-black/45">
+                    Gravadas con IVA incluido; el asiento separa neto e IVA.
+                  </p>
                   <div className="flex items-center gap-2">
                     <Label className="w-24 shrink-0">Valor Bruto</Label>
                     <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
@@ -1667,8 +1665,8 @@ function PurchasesWorkspace() {
       }
     >
       <RecordsHint>
-        Carga según modelo Encabezado / Asiento / Anexo F120. Al cargar
-        proveedor e importes se propone el asiento parametrizado en Persona.
+        Gravadas con IVA incluido: el sistema desglosa neto e IVA para el
+        asiento. Al cargar proveedor e importes se propone desde Persona.
         Contabilizar aprueba; solo se anula lo contabilizado.
       </RecordsHint>
       <RecordsTable

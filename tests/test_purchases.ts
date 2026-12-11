@@ -11,10 +11,12 @@ import {
   ANNUL_ONLY_APPROVED_MSG,
   INVOICE_NUMBER_MASK,
   buildPurchaseJournalLines,
-  calcVatFromBase,
+  calcVatFromInclusive,
+  derivePurchaseAmounts,
   formatInvoiceNumberTyping,
   normalizeInvoiceNumber,
   purchaseTotal,
+  splitInclusiveVat,
   validateCdc,
   validatePurchaseInput,
   validateTimbrado,
@@ -98,24 +100,44 @@ function assertUnit() {
   assert.match(String(validateTimbrado("123")), /8 dígitos/);
   assert.equal(validateCdc(CDC44), null);
   assert.match(String(validateCdc("123")), /44 dígitos/);
-  assert.equal(calcVatFromBase(100000, 10), 10000);
-  assert.equal(calcVatFromBase(100000, 5), 5000);
+  assert.deepEqual(splitInclusiveVat(1100000, 10), {
+    base: 1000000,
+    vat: 100000,
+  });
+  assert.equal(calcVatFromInclusive(1100000, 10), 100000);
+  assert.deepEqual(splitInclusiveVat(500000, 5), {
+    base: 476190,
+    vat: 23810,
+  });
+  assert.equal(calcVatFromInclusive(500000, 5), 23810);
+
+  const fromUi = derivePurchaseAmounts({
+    base10: 1100000,
+    base5: 500000,
+    exempt: 50000,
+    rounding: 0,
+  });
+  assert.equal(fromUi.base10, 1000000);
+  assert.equal(fromUi.vat10, 100000);
+  assert.equal(fromUi.base5, 476190);
+  assert.equal(fromUi.vat5, 23810);
+  assert.equal(purchaseTotal(fromUi), 1650000);
 
   assert.equal(
     purchaseTotal({
-      base10: 100000,
-      vat10: 10000,
+      base10: 1000000,
+      vat10: 100000,
       base5: 0,
       vat5: 0,
       exempt: 0,
       rounding: 50,
     }),
-    110050,
+    1100050,
   );
 
   const built = buildPurchaseJournalLines({
     partyId: "p1",
-    amounts: { base10: 100000, vat10: 10000, base5: 0, vat5: 0, exempt: 5000 },
+    amounts: fromUi,
     presets: [
       { role: "IVA_10", accountId: "a-iva10" },
       { role: "IVA_5", accountId: "a-iva5" },
@@ -127,11 +149,15 @@ function assertUnit() {
   });
   assert.ok(!("error" in built));
   if (!("error" in built)) {
-    assert.equal(built.lines.length, 4);
+    assert.equal(built.lines.length, 6);
     const debit = built.lines.reduce((s, l) => s + l.debit, 0);
     const credit = built.lines.reduce((s, l) => s + l.credit, 0);
     assert.equal(debit, credit);
-    assert.equal(credit, 115000);
+    assert.equal(credit, 1650000);
+    const iva10 = built.lines.find((l) => l.memo === "IVA_10");
+    const grav10 = built.lines.find((l) => l.memo === "GRAVADAS_10");
+    assert.equal(iva10?.debit, 100000);
+    assert.equal(grav10?.debit, 1000000);
   }
 
   const missingCounter = buildPurchaseJournalLines({
@@ -244,10 +270,16 @@ function assertUiWiring() {
   assert.ok(page.includes("partySuggestions") || page.includes("applyParty"));
   assert.ok(page.includes("proposeAsientoFromParty"));
   assert.ok(page.includes("buildPurchaseJournalLines"));
+  assert.ok(page.includes("derivePurchaseAmounts"));
   assert.ok(page.includes("asientoTouched"));
   assert.ok(page.includes("Regenerar desde proveedor"));
   assert.ok(page.includes("/api/parties/"));
   assert.ok(page.includes("partyPresetRows"));
+  assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
+
+  const purchasesLib = readFileSync(join(root, "src/lib/purchases.ts"), "utf8");
+  assert.ok(purchasesLib.includes("splitInclusiveVat"));
+  assert.ok(purchasesLib.includes("(100 + rate)"));
 
   const maskInput = readFileSync(
     join(root, "src/components/summa/invoice-number-input.tsx"),
@@ -350,7 +382,8 @@ async function assertHttp() {
       form120: "DIRECTO",
       form145: "ORIGINAL",
       cash: true,
-      base10: 100000,
+      // Grav. 10% con IVA incluido
+      base10: 110000,
       base5: 0,
       exempt: 0,
       rounding: 0,
@@ -359,6 +392,7 @@ async function assertHttp() {
   assert.equal(created.res.status, 200, JSON.stringify(created.data));
   assert.equal(created.data.purchase.number, "001-009-0000015");
   assert.equal(created.data.purchase.status, "DRAFT");
+  assert.equal(created.data.purchase.base10, 100000);
   assert.equal(created.data.purchase.vat10, 10000);
   assert.equal(created.data.purchase.total, 110000);
   assert.equal(created.data.purchase.stampType, "PREIMPRESO");
@@ -381,12 +415,13 @@ async function assertHttp() {
       form120: "DIRECTO",
       form145: "ORIGINAL",
       cash: true,
-      base10: 10000,
+      base10: 11000,
       exempt: 0,
     },
   });
   assert.equal(electronicOk.res.status, 200, JSON.stringify(electronicOk.data));
   assert.equal(electronicOk.data.purchase.cdc, CDC44);
+  assert.equal(electronicOk.data.purchase.vat10, 1000);
   await prisma.journalLine.deleteMany({
     where: { journalId: electronicOk.data.purchase.journalId },
   });
@@ -449,14 +484,16 @@ async function assertHttp() {
       form120: "DIRECTO",
       form145: "ORIGINAL",
       cash: false,
-      base10: 50000,
-      base5: 20000,
+      base10: 55000,
+      base5: 21000,
       exempt: 0,
     },
   });
   assert.equal(draft2.res.status, 200, JSON.stringify(draft2.data));
   assert.equal(draft2.data.purchase.vat10, 5000);
+  assert.equal(draft2.data.purchase.base10, 50000);
   assert.equal(draft2.data.purchase.vat5, 1000);
+  assert.equal(draft2.data.purchase.base5, 20000);
   assert.equal(draft2.data.purchase.total, 76000);
   assert.equal(draft2.data.purchase.cash, false);
 

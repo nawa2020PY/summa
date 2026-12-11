@@ -128,30 +128,72 @@ export type PurchaseAmounts = {
   rounding?: number;
 };
 
-/** IVA desde gravadas (modelo captura: Grav → I.V.A. automático). */
-export function calcVatFromBase(base: number, rate: 10 | 5): number {
-  const b = money(base);
-  if (b <= 0) return 0;
-  return money(Math.round(b * (rate / 100) * 100) / 100);
+/**
+ * Desglosa un monto con IVA incluido (factura de compra PY).
+ * 10%: IVA = monto/11; 5%: IVA = monto×5/105. Neto + IVA = monto.
+ */
+export function splitInclusiveVat(
+  grossInclusive: number,
+  rate: 10 | 5,
+): { base: number; vat: number } {
+  const g = money(grossInclusive);
+  if (g <= 0) return { base: 0, vat: 0 };
+  const vat = money(Math.round((g * rate) / (100 + rate)));
+  const base = money(g - vat);
+  return { base, vat };
 }
 
+/** IVA contenido en un monto gravado con IVA incluido. */
+export function calcVatFromInclusive(
+  grossInclusive: number,
+  rate: 10 | 5,
+): number {
+  return splitInclusiveVat(grossInclusive, rate).vat;
+}
+
+/** @deprecated Preferir splitInclusiveVat; se mantiene por compatibilidad. */
+export function calcVatFromBase(base: number, rate: 10 | 5): number {
+  return calcVatFromInclusive(base, rate);
+}
+
+/**
+ * Arma bases e IVA para guardar/asiento.
+ * - Si no mandás vat*: `base10`/`base5` son gravadas **con IVA incluido** y se desglosan.
+ * - Si mandás vat*: `base*` ya es neto y `vat*` se respeta (desglose hecho en UI).
+ */
 export function derivePurchaseAmounts(input: {
   base10: number;
   base5: number;
   exempt: number;
   rounding?: number;
-  /** Si se pasan, respetan override; si no, se calculan. */
   vat10?: number | null;
   vat5?: number | null;
 }): Required<PurchaseAmounts> {
-  const base10 = money(input.base10);
-  const base5 = money(input.base5);
   const exempt = money(input.exempt);
   const rounding = money(input.rounding ?? 0);
-  const vat10 =
-    input.vat10 == null ? calcVatFromBase(base10, 10) : money(input.vat10);
-  const vat5 =
-    input.vat5 == null ? calcVatFromBase(base5, 5) : money(input.vat5);
+
+  let base10: number;
+  let vat10: number;
+  if (input.vat10 == null) {
+    const s = splitInclusiveVat(input.base10, 10);
+    base10 = s.base;
+    vat10 = s.vat;
+  } else {
+    base10 = money(input.base10);
+    vat10 = money(input.vat10);
+  }
+
+  let base5: number;
+  let vat5: number;
+  if (input.vat5 == null) {
+    const s = splitInclusiveVat(input.base5, 5);
+    base5 = s.base;
+    vat5 = s.vat;
+  } else {
+    base5 = money(input.base5);
+    vat5 = money(input.vat5);
+  }
+
   return { base10, vat10, base5, vat5, exempt, rounding };
 }
 
@@ -365,10 +407,13 @@ export function validatePurchaseInput(data: PurchaseInput): string | null {
     const sum10 = annex.reduce((s, l) => s + money(l.base10), 0);
     const sum5 = annex.reduce((s, l) => s + money(l.base5), 0);
     const sumEx = annex.reduce((s, l) => s + money(l.exempt), 0);
-    if (Math.abs(sum10 - money(data.base10)) > 0.009) {
+    // Anexo y encabezado usan gravadas con IVA incluido.
+    const grav10Incl = money(data.base10) + money(data.vat10);
+    const grav5Incl = money(data.base5) + money(data.vat5);
+    if (Math.abs(sum10 - grav10Incl) > 0.009) {
       return "El Anexo F120 (Grav. 10%) no cuadra con el encabezado.";
     }
-    if (Math.abs(sum5 - money(data.base5)) > 0.009) {
+    if (Math.abs(sum5 - grav5Incl) > 0.009) {
       return "El Anexo F120 (Grav. 5%) no cuadra con el encabezado.";
     }
     if (Math.abs(sumEx - money(data.exempt)) > 0.009) {
