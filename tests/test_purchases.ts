@@ -213,6 +213,24 @@ function assertUnit() {
 
   assert.equal(validatePurchaseInput(baseInput()), null);
   assert.match(
+    String(validatePurchaseInput(baseInput({ cash: false }))),
+    /vencimiento/i,
+  );
+  assert.equal(
+    validatePurchaseInput(
+      baseInput({ cash: false, dueDate: "2026-04-01", installments: 1 }),
+    ),
+    null,
+  );
+  assert.match(
+    String(
+      validatePurchaseInput(
+        baseInput({ cash: false, dueDate: "2026-04-01", installments: 0 }),
+      ),
+    ),
+    /cuota/i,
+  );
+  assert.match(
     String(validatePurchaseInput(baseInput({ number: "mal" }))),
     /EEE-PPP/,
   );
@@ -295,6 +313,17 @@ function assertUiWiring() {
   assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
   assert.ok(!page.includes("function PurchaseView"), "vista usa el mismo editor con pestañas");
   assert.ok(page.includes("Misma ficha") || page.includes("PurchaseEditor"));
+  assert.ok(page.includes("Fecha Vencimiento"));
+  assert.ok(page.includes(">Cuota<") || page.includes("Cuota"));
+  assert.ok(page.includes("!cash") && page.includes("Fecha Vencimiento"));
+  assert.ok(page.includes('setInstallments((prev) =>'));
+  // Condición arriba (fila de timbrado/serie), no junto al proveedor
+  const condicionIdx = page.indexOf("<Label>Condición</Label>");
+  const proveedorIdx = page.indexOf("<Label>Proveedor</Label>");
+  assert.ok(
+    condicionIdx > 0 && proveedorIdx > condicionIdx,
+    "Condición debe ir arriba del Proveedor",
+  );
 
   const purchasesLib = readFileSync(join(root, "src/lib/purchases.ts"), "utf8");
   assert.ok(purchasesLib.includes("splitInclusiveVat"));
@@ -514,6 +543,26 @@ async function assertHttp() {
   });
   assert.equal(deleteVoid.res.status, 400);
 
+  const creditMissingDue = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: supplier!.id,
+      stampType: "AUTOIMPRESO",
+      documentType: "FACTURA",
+      timbrado: "19253888",
+      number: "001-009-0000017",
+      form120: "DIRECTO",
+      form145: "ORIGINAL",
+      cash: false,
+      base10: 11000,
+      exempt: 0,
+    },
+  });
+  assert.equal(creditMissingDue.res.status, 400);
+
   const draft2 = await jsonFetch("/api/purchases", {
     method: "POST",
     cookie: jar.header(),
@@ -528,6 +577,8 @@ async function assertHttp() {
       form120: "DIRECTO",
       form145: "ORIGINAL",
       cash: false,
+      dueDate: "2026-04-16",
+      installments: 1,
       base10: 55000,
       base5: 21000,
       exempt: 0,
@@ -540,6 +591,8 @@ async function assertHttp() {
   assert.equal(draft2.data.purchase.base5, 20000);
   assert.equal(draft2.data.purchase.total, 76000);
   assert.equal(draft2.data.purchase.cash, false);
+  assert.equal(draft2.data.purchase.dueDate, "2026-04-16");
+  assert.equal(draft2.data.purchase.installments, 1);
 
   const del = await jsonFetch(`/api/purchases/${draft2.data.purchase.id}`, {
     method: "DELETE",

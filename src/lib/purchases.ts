@@ -353,6 +353,8 @@ export type PurchaseInput = {
   form120: string;
   form145: string;
   cash: boolean;
+  dueDate?: string | null;
+  installments?: number | null;
   observation?: string | null;
   annexF120?: AnnexF120Line[] | null;
 } & PurchaseAmounts;
@@ -388,6 +390,15 @@ export function validatePurchaseInput(data: PurchaseInput): string | null {
   }
   if (!data.currency?.trim()) return "Indicá la moneda.";
   if (!(data.exchangeRate > 0)) return "El tipo de cambio debe ser mayor a cero.";
+  if (!data.cash) {
+    if (!data.dueDate || Number.isNaN(Date.parse(data.dueDate))) {
+      return "En crédito indicá la fecha de vencimiento.";
+    }
+    const installments = Number(data.installments ?? 0);
+    if (!Number.isInteger(installments) || installments < 1) {
+      return "En crédito la cuota debe ser un entero mayor o igual a 1.";
+    }
+  }
   for (const key of ["base10", "vat10", "base5", "vat5", "exempt"] as const) {
     if (data[key] < 0 || Number.isNaN(data[key])) {
       return "Los importes no pueden ser negativos.";

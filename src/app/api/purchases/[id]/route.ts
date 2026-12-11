@@ -85,6 +85,8 @@ function serializePurchase(
     rounding: money(row.rounding),
     total: money(row.total),
     cash: row.cash,
+    dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
+    installments: row.installments,
     observation: row.observation,
     annexF120: (row.annexF120 as AnnexF120Line[] | null) || null,
     createdAt: row.createdAt.toISOString(),
@@ -186,6 +188,8 @@ const updateSchema = z.object({
   exempt: z.number().nonnegative().optional(),
   rounding: z.number().optional(),
   cash: z.boolean().optional(),
+  dueDate: z.string().nullable().optional(),
+  installments: z.number().int().positive().nullable().optional(),
   observation: z.string().nullable().optional(),
   annexF120: z.array(annexSchema).nullable().optional(),
   lines: z.array(lineSchema).min(2).optional(),
@@ -274,6 +278,22 @@ export async function PATCH(
     form120,
     form145: body.data.form145 ?? existing.form145 ?? "ORIGINAL",
     cash: body.data.cash ?? existing.cash,
+    dueDate: (() => {
+      const cash = body.data.cash ?? existing.cash;
+      if (cash) return null;
+      if (body.data.dueDate !== undefined) return body.data.dueDate || null;
+      return existing.dueDate
+        ? existing.dueDate.toISOString().slice(0, 10)
+        : null;
+    })(),
+    installments: (() => {
+      const cash = body.data.cash ?? existing.cash;
+      if (cash) return null;
+      if (body.data.installments !== undefined) {
+        return body.data.installments ?? 1;
+      }
+      return existing.installments ?? 1;
+    })(),
     observation:
       body.data.observation !== undefined
         ? body.data.observation?.trim() || null
@@ -382,6 +402,8 @@ export async function PATCH(
         rounding: input.rounding ?? 0,
         total,
         cash: input.cash,
+        dueDate: input.dueDate ? new Date(input.dueDate) : null,
+        installments: input.cash ? null : input.installments ?? 1,
         observation: input.observation,
         annexF120: input.annexF120 ?? undefined,
       },

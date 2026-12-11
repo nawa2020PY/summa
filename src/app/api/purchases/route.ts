@@ -61,6 +61,8 @@ function serializePurchase(row: {
   rounding: { toString(): string } | number;
   total: { toString(): string } | number;
   cash: boolean;
+  dueDate: Date | null;
+  installments: number | null;
   observation: string | null;
   annexF120: unknown;
   createdAt: Date;
@@ -114,6 +116,8 @@ function serializePurchase(row: {
     rounding: money(row.rounding),
     total: money(row.total),
     cash: row.cash,
+    dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
+    installments: row.installments,
     observation: row.observation,
     annexF120: (row.annexF120 as AnnexF120Line[] | null) || null,
     createdAt: row.createdAt.toISOString(),
@@ -193,6 +197,8 @@ const createSchema = z.object({
   exempt: z.number().nonnegative().default(0),
   rounding: z.number().default(0),
   cash: z.boolean().default(true),
+  dueDate: z.string().nullable().optional(),
+  installments: z.number().int().positive().nullable().optional(),
   observation: z.string().nullable().optional(),
   annexF120: z.array(annexSchema).nullable().optional(),
   lines: z.array(lineSchema).min(2).optional(),
@@ -294,6 +300,12 @@ export async function POST(request: NextRequest) {
     form120: body.data.form120,
     form145: body.data.form145,
     cash: body.data.cash,
+    dueDate: body.data.cash ? null : body.data.dueDate || null,
+    installments: body.data.cash
+      ? null
+      : body.data.installments != null
+        ? body.data.installments
+        : 1,
     observation: body.data.observation?.trim() || null,
     annexF120:
       body.data.form120 === "DISCRIMINADO" ? body.data.annexF120 || [] : null,
@@ -377,6 +389,8 @@ export async function POST(request: NextRequest) {
         rounding: input.rounding ?? 0,
         total,
         cash: input.cash,
+        dueDate: input.dueDate ? new Date(input.dueDate) : null,
+        installments: input.cash ? null : input.installments ?? 1,
         observation: input.observation,
         annexF120: input.annexF120 ?? undefined,
       },

@@ -512,6 +512,10 @@ model FiscalVoucher {
   merchandiseCost Decimal      @default(0) @db.Decimal(18, 2)
   total           Decimal      @default(0) @db.Decimal(18, 2)
   cash            Boolean      @default(true)
+  /** Fecha de vencimiento (solo crédito). */
+  dueDate         DateTime?    @db.Date
+  /** Cantidad de cuotas (solo crédito; por defecto 1). */
+  installments    Int?
   observation     String?
   /** Líneas del Anexo F120 (JSON) cuando form120 = DISCRIMINADO. */
   annexF120       Json?

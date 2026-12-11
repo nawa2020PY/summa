@@ -106,6 +106,8 @@ type PurchaseRow = {
   rounding: number;
   total: number;
   cash: boolean;
+  dueDate: string | null;
+  installments: number | null;
   observation: string | null;
   annexF120: AnnexF120Line[] | null;
   status: string;
@@ -254,6 +256,12 @@ function PurchaseEditor({
   const [cdc, setCdc] = useState(initial?.cdc || "");
   const [cdcMsg, setCdcMsg] = useState<string | null>(null);
   const [cash, setCash] = useState(initial?.cash ?? true);
+  const [dueDate, setDueDate] = useState(
+    initial?.dueDate || initial?.date || new Date().toISOString().slice(0, 10),
+  );
+  const [installments, setInstallments] = useState(
+    String(initial?.installments ?? (initial?.cash === false ? 1 : "")),
+  );
   const [currency, setCurrency] = useState(initial?.currency || "PYG");
   const [exchangeRate, setExchangeRate] = useState(
     String(initial?.exchangeRate ?? 1),
@@ -549,6 +557,10 @@ function PurchaseEditor({
       exempt: amounts.exempt,
       rounding: amounts.rounding,
       cash,
+      dueDate: cash ? null : dueDate || null,
+      installments: cash
+        ? null
+        : Math.max(1, Number.parseInt(installments || "1", 10) || 1),
       observation: observation.trim() || null,
       annexF120:
         form120 === "DISCRIMINADO"
@@ -598,6 +610,8 @@ function PurchaseEditor({
                 exempt: body.exempt,
                 rounding: body.rounding,
                 cash: body.cash,
+                dueDate: body.dueDate,
+                installments: body.installments,
                 observation: body.observation,
                 annexF120: body.annexF120,
                 lines: body.lines,
@@ -1025,14 +1039,48 @@ function PurchaseEditor({
                     onChange={(e) => setSeries(e.target.value)}
                   />
                 </div>
+                <div className="pb-1">
+                  <Label>Condición</Label>
+                  <div className="mt-2 flex gap-3 text-sm">
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        disabled={readOnly}
+                        checked={cash}
+                        onChange={() => {
+                          setCash(true);
+                          setInstallments("");
+                          setAsientoTouched(false);
+                        }}
+                      />
+                      Contado
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        disabled={readOnly}
+                        checked={!cash}
+                        onChange={() => {
+                          setCash(false);
+                          setInstallments((prev) =>
+                            prev && Number(prev) >= 1 ? prev : "1",
+                          );
+                          setDueDate((prev) => prev || date);
+                          setAsientoTouched(false);
+                        }}
+                      />
+                      Crédito
+                    </label>
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-                <div className="min-w-0 flex-1 basis-[28rem]">
+                <div className="min-w-0 w-full max-w-md basis-[16rem] shrink">
                   <Label>Proveedor</Label>
                   <div className="relative mt-1 flex min-w-0 flex-wrap items-center gap-2">
                     <Input
-                      className="w-32 shrink-0 font-mono text-[12px]"
+                      className="w-28 shrink-0 font-mono text-[12px]"
                       disabled={readOnly}
                       value={partyDoc}
                       placeholder="Documento"
@@ -1053,12 +1101,12 @@ function PurchaseEditor({
                       }}
                     />
                     <Input
-                      className="w-16 shrink-0"
+                      className="w-14 shrink-0"
                       readOnly
                       value={selectedParty?.docType || "RUC"}
                     />
                     <Input
-                      className="min-w-[14rem] flex-1"
+                      className="min-w-[8rem] max-w-[14rem] flex-1"
                       readOnly
                       value={selectedParty?.name || ""}
                       placeholder="Nombre"
@@ -1098,38 +1146,43 @@ function PurchaseEditor({
                     type="date"
                     disabled={readOnly}
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                      if (!cash && !dueDate) setDueDate(e.target.value);
+                    }}
                   />
                 </div>
-                <div className="pb-1">
-                  <Label>Condición</Label>
-                  <div className="mt-2 flex gap-3 text-sm">
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
+                {!cash && (
+                  <>
+                    <div>
+                      <Label>Fecha Vencimiento</Label>
+                      <Input
+                        className="mt-1 w-36"
+                        type="date"
                         disabled={readOnly}
-                        checked={cash}
-                        onChange={() => {
-                          setCash(true);
-                          setAsientoTouched(false);
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <Label>Cuota</Label>
+                      <Input
+                        className="mt-1 w-16 text-right font-mono text-[12px]"
+                        disabled={readOnly}
+                        inputMode="numeric"
+                        value={installments}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "");
+                          setInstallments(digits);
+                        }}
+                        onBlur={() => {
+                          const n = Number.parseInt(installments || "0", 10);
+                          setInstallments(String(n >= 1 ? n : 1));
                         }}
                       />
-                      Contado
-                    </label>
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        disabled={readOnly}
-                        checked={!cash}
-                        onChange={() => {
-                          setCash(false);
-                          setAsientoTouched(false);
-                        }}
-                      />
-                      Crédito
-                    </label>
-                  </div>
-                </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
