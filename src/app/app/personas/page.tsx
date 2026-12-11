@@ -236,56 +236,62 @@ function PartyEditor({
         )}
 
         {tab === "encabezado" && (
-          <div className="max-w-xl space-y-4 overflow-auto">
-            <div>
-              <Label>Tipo</Label>
-              <select
-                className="mt-1 w-56 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
-                value={kind}
-                onChange={(e) => setKind(e.target.value)}
-              >
-                <option value="CUSTOMER">Cliente</option>
-                <option value="SUPPLIER">Proveedor</option>
-                <option value="BOTH">Cliente y proveedor</option>
-              </select>
-              <p className="mt-1 text-[11px] text-black/45">
+          <div className="space-y-4 overflow-auto">
+            <div className="space-y-1">
+              <div className="flex w-full flex-nowrap items-end gap-x-3">
+                <div className="shrink-0">
+                  <Label>Tipo</Label>
+                  <select
+                    className="mt-1 w-48 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm"
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value)}
+                  >
+                    <option value="CUSTOMER">Cliente</option>
+                    <option value="SUPPLIER">Proveedor</option>
+                    <option value="BOTH">Cliente y proveedor</option>
+                  </select>
+                </div>
+                <div className="shrink-0">
+                  <Label>RUC / documento</Label>
+                  <Input
+                    className="mt-1 w-40"
+                    value={document}
+                    onChange={(e) => setDocument(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <Label>Nombre</Label>
+                  <Input
+                    className="mt-1 w-full"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-black/45">
                 Al elegir el tipo se proponen los asientos de compra Contado y
                 Crédito (editables).
               </p>
             </div>
-            <div>
-              <Label>RUC / documento</Label>
-              <Input
-                className="mt-1 w-56"
-                value={document}
-                onChange={(e) => setDocument(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <Label>Nombre</Label>
-              <Input
-                className="mt-1 w-full max-w-md"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <Label>Dirección</Label>
-              <Input
-                className="mt-1 w-full max-w-md"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Teléfono</Label>
-              <Input
-                className="mt-1 w-56"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+              <div className="min-w-0 flex-1 basis-[16rem]">
+                <Label>Dirección</Label>
+                <Input
+                  className="mt-1 w-full"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                />
+              </div>
+              <div className="shrink-0">
+                <Label>Teléfono</Label>
+                <Input
+                  className="mt-1 w-40"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
             </div>
           </div>
         )}
