@@ -252,13 +252,15 @@ function assertUiWiring() {
   assert.ok(page.includes("tabExtras"));
   assert.ok(page.includes("Contabilizado"));
   assert.ok(page.includes("Anulado"));
-  assert.ok(page.includes("text-emerald-700"));
+  assert.ok(page.includes("text-emerald-600"));
   assert.ok(page.includes("isContabilizado"));
-  assert.ok(page.includes("bothChecked"));
+  assert.ok(page.includes("labelClass"));
   const tabExtrasIdx = page.indexOf("tabExtras=");
-  const tabExtrasBlock = page.slice(tabExtrasIdx, tabExtrasIdx + 900);
+  const tabExtrasBlock = page.slice(tabExtrasIdx, tabExtrasIdx + 1100);
   assert.ok(tabExtrasBlock.includes("Contabilizado"));
   assert.ok(!tabExtrasBlock.includes("Aprobado"));
+  assert.ok(tabExtrasBlock.includes("labelClass(isContabilizado)"));
+  assert.ok(tabExtrasBlock.includes("labelClass(isAnulado)"));
   assert.ok(page.includes("/api/purchases"));
 
   const api = readFileSync(

@@ -903,13 +903,13 @@ function PurchaseEditor({
         tabExtras={(() => {
           const isContabilizado = status === "POSTED" || status === "VOID";
           const isAnulado = status === "VOID";
-          const bothChecked = isContabilizado && isAnulado;
-          const checkClass = bothChecked
-            ? "flex cursor-default items-center gap-1.5 text-sm font-medium text-emerald-700"
-            : "flex cursor-default items-center gap-1.5 text-sm text-black/70";
+          const labelClass = (on: boolean) =>
+            on
+              ? "flex cursor-default items-center gap-1.5 text-sm font-semibold text-emerald-600"
+              : "flex cursor-default items-center gap-1.5 text-sm text-black/70";
           return (
             <>
-              <label className={checkClass}>
+              <label className={labelClass(isContabilizado)}>
                 <input
                   type="checkbox"
                   className="size-4 accent-emerald-600"
@@ -919,7 +919,7 @@ function PurchaseEditor({
                 />
                 Contabilizado
               </label>
-              <label className={checkClass}>
+              <label className={labelClass(isAnulado)}>
                 <input
                   type="checkbox"
                   className="size-4 accent-emerald-600"
