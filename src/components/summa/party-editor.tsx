@@ -304,7 +304,8 @@ export function PartyEditor({
                 <p className="mt-1 text-[11px] text-amber-800">{rucHint}</p>
               ) : (
                 <p className="mt-1 text-[11px] text-black/45">
-                  RUC editable; el DV se corrige con el algoritmo DNIT.
+                  RUC editable (también con letra); el DV se corrige con DNIT
+                  (módulo 11).
                 </p>
               )}
             </div>

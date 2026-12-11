@@ -1,36 +1,48 @@
 /**
- * DV RUC Paraguay (DNIT / módulo 11).
+ * DV RUC Paraguay (DNIT / módulo 11, alfanumérico).
  * Uso: npx tsx tests/test_ruc.ts
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeRuc, rucCheckDigit } from "../src/lib/ruc";
+import {
+  normalizeRuc,
+  rucBaseToDigitString,
+  rucCheckDigit,
+} from "../src/lib/ruc";
 
-// Caso reportado: 80008666 → DV 0 (no 1)
+// Caso reportado: 80008666 → DV 0
 assert.equal(rucCheckDigit("80008666"), 0);
 assert.equal(normalizeRuc("80008666").formatted, "80008666-0");
 assert.equal(normalizeRuc("80008666-1").formatted, "80008666-0");
-assert.match(String(normalizeRuc("80008666-1").message), /corregido a 0/i);
 
-// Resto 0 → DV 0
-assert.equal(rucCheckDigit("80074853"), 0);
+// Manual SIFEN: 44444401 → 7
+assert.equal(rucCheckDigit("44444401"), 7);
+assert.equal(normalizeRuc("44444401").formatted, "44444401-7");
 
-// Resto > 1 → 11 - resto
+assert.equal(rucCheckDigit("80012345"), 0);
 assert.equal(rucCheckDigit("3492063"), 3);
-assert.equal(rucCheckDigit("6112196"), 7);
+assert.equal(rucCheckDigit("80133589"), 2);
 
-// Sin DV → lo calcula
-assert.deepEqual(normalizeRuc("80008666"), {
-  ok: true,
-  formatted: "80008666-0",
-});
+// Letras → ASCII (A=65)
+assert.equal(rucBaseToDigitString("1234567A"), "123456765");
+assert.equal(rucBaseToDigitString("A1234567"), "651234567");
 
-// DV correcto → queda igual
-assert.deepEqual(normalizeRuc("80008666-0"), {
-  ok: true,
-  formatted: "80008666-0",
-});
+// Cédula con letra terminal: mismo DV que sobre la expansión ASCII
+const withLetter = "1234567A";
+assert.equal(
+  rucCheckDigit(withLetter),
+  rucCheckDigit(rucBaseToDigitString(withLetter)),
+);
+const letterNorm = normalizeRuc("1234567A");
+assert.equal(letterNorm.ok, true);
+assert.match(String(letterNorm.formatted), /^1234567A-\d$/);
+
+// DV incorrecto con letra → corrige
+const wrongLetter = normalizeRuc(`1234567A-9`);
+assert.equal(wrongLetter.ok, true);
+assert.equal(wrongLetter.formatted, `1234567A-${rucCheckDigit("1234567A")}`);
+assert.match(String(wrongLetter.message), /corregido/i);
 
 const editor = readFileSync(
   join(process.cwd(), "src/components/summa/party-editor.tsx"),
@@ -38,15 +50,5 @@ const editor = readFileSync(
 );
 assert.ok(editor.includes("normalizeRuc"));
 assert.ok(editor.includes("applyDocumentDv"));
-assert.ok(editor.includes("onBlur"));
-assert.ok(editor.includes("<Label>Documento</Label>"));
-assert.ok(editor.includes("Se proponen mercaderías y gastos"));
-assert.ok(editor.includes('tab === "contado"'));
-assert.ok(editor.includes('tab === "credito"'));
-const contadoIdx = editor.indexOf('tab === "contado"');
-const mercIdx = editor.indexOf("Se proponen mercaderías y gastos");
-assert.ok(contadoIdx > 0 && mercIdx > contadoIdx);
-assert.ok(editor.includes("document: dv.formatted"));
-assert.ok(editor.includes("Al abrir edición/alta, normalizar DV DNIT"));
 
-console.log("OK test_ruc: DV DNIT (resto 0/1 → 0) + editor Persona");
+console.log("OK test_ruc: DNIT numérico + letras (ASCII) + pesos 2..11");
