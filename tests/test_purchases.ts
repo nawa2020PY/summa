@@ -301,6 +301,11 @@ function assertUiWiring() {
   assert.ok(page.includes("formatMoneyTyping") || page.includes("MoneyInput"));
   assert.ok(page.includes("onPartyDocChange") || page.includes("partyDoc"));
   assert.ok(page.includes('title="Buscar proveedor"'));
+  assert.ok(page.includes("AddRecordButton"));
+  assert.ok(page.includes('title="Nueva persona"'));
+  assert.ok(page.includes("openNewParty"));
+  assert.ok(page.includes("PartyEditor"));
+  assert.ok(page.includes('defaultKind="SUPPLIER"'));
   assert.ok(!page.includes("<Search"), "lupa sin componente Search con texto");
   assert.ok(page.includes("partySuggestions") || page.includes("applyParty"));
   assert.ok(page.includes("proposeAsientoFromParty"));

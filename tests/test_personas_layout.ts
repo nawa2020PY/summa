@@ -11,14 +11,19 @@ const page = readFileSync(
   "utf8",
 );
 
-assert.ok(page.includes("Nueva persona"));
-assert.ok(page.includes("RUC / documento"));
+assert.ok(page.includes("Nueva persona") || page.includes("PartyEditor"));
+assert.ok(page.includes('from "@/components/summa/party-editor"'));
 
-const rowStart = page.indexOf('flex w-full flex-nowrap items-end gap-x-3');
+const editor = readFileSync(
+  join(process.cwd(), "src/components/summa/party-editor.tsx"),
+  "utf8",
+);
+assert.ok(editor.includes("RUC / documento"));
+const rowStart = editor.indexOf("flex w-full flex-nowrap items-end gap-x-3");
 assert.ok(rowStart > 0, "fila Tipo/RUC/Nombre");
-const direccionIdx = page.indexOf("<Label>Dirección</Label>", rowStart);
+const direccionIdx = editor.indexOf("<Label>Dirección</Label>", rowStart);
 assert.ok(direccionIdx > rowStart);
-const row = page.slice(rowStart, direccionIdx);
+const row = editor.slice(rowStart, direccionIdx);
 assert.ok(row.includes("<Label>Tipo</Label>"));
 assert.ok(row.includes("<Label>RUC / documento</Label>"));
 assert.ok(row.includes("<Label>Nombre</Label>"));

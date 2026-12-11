@@ -15,9 +15,11 @@ import {
 import { RecordFormShell } from "@/components/summa/record-form";
 import { JournalStatusChecks } from "@/components/summa/status-checks";
 import {
+  AddRecordButton,
   LookupButton,
   RecordFinderModal,
 } from "@/components/summa/record-finder-modal";
+import { PartyEditor } from "@/components/summa/party-editor";
 import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
 import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
@@ -224,6 +226,7 @@ function PurchaseEditor({
   initial,
   onSaved,
   onCancel,
+  onPartiesChanged,
 }: {
   companyId: string;
   parties: PartyOpt[];
@@ -231,9 +234,18 @@ function PurchaseEditor({
   initial?: PurchaseRow | null;
   onSaved: () => void;
   onCancel: () => void;
+  onPartiesChanged?: () => void;
 }) {
+  const { openWindow, closeWindow } = useWindowManager();
   const isExisting = Boolean(initial?.id);
-  const suppliers = parties.filter(
+  const [extraParties, setExtraParties] = useState<PartyOpt[]>([]);
+  const allParties = useMemo(() => {
+    const map = new Map<string, PartyOpt>();
+    for (const p of parties) map.set(p.id, p);
+    for (const p of extraParties) map.set(p.id, p);
+    return [...map.values()];
+  }, [parties, extraParties]);
+  const suppliers = allParties.filter(
     (p) => p.kind === "SUPPLIER" || p.kind === "BOTH",
   );
   const imputable = accounts;
@@ -357,6 +369,46 @@ function PurchaseEditor({
     setPartyDoc(p.document);
     setPartySuggestOpen(false);
     setAsientoTouched(false);
+  }
+
+  async function openNewParty() {
+    const winId = `persona-nueva-desde-compra-${Date.now()}`;
+    let chartAccounts = accounts;
+    try {
+      const res = await fetch(`/api/accounts?companyId=${companyId}`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
+        chartAccounts = data.accounts;
+      }
+    } catch {
+      // usa cuentas imputables ya cargadas
+    }
+    openWindow({
+      id: winId,
+      title: "Nueva persona",
+      kind: "form",
+      content: (
+        <PartyEditor
+          companyId={companyId}
+          accounts={chartAccounts}
+          defaultKind="SUPPLIER"
+          onCancel={() => closeWindow(winId)}
+          onSaved={(saved) => {
+            const opt: PartyOpt = {
+              id: saved.id,
+              name: saved.name,
+              document: saved.document,
+              docType: saved.docType,
+              kind: saved.kind,
+            };
+            setExtraParties((xs) => [...xs.filter((p) => p.id !== opt.id), opt]);
+            applyParty(opt);
+            closeWindow(winId);
+            onPartiesChanged?.();
+          }}
+        />
+      ),
+    });
   }
 
   function proposeAsientoFromParty(force = false) {
@@ -1121,10 +1173,16 @@ function PurchaseEditor({
                       placeholder="Nombre"
                     />
                     {!readOnly && (
-                      <LookupButton
-                        title="Buscar proveedor"
-                        onClick={() => setPartyFinder(true)}
-                      />
+                      <>
+                        <LookupButton
+                          title="Buscar proveedor"
+                          onClick={() => setPartyFinder(true)}
+                        />
+                        <AddRecordButton
+                          title="Nueva persona"
+                          onClick={() => void openNewParty()}
+                        />
+                      </>
                     )}
                   </div>
                   {partySuggestOpen && partySuggestions.length > 0 && !readOnly && (
@@ -1556,6 +1614,7 @@ function PurchasesWorkspace() {
             closeWindow("compra-nueva");
             void reload();
           }}
+          onPartiesChanged={() => void reload()}
         />
       ),
     });
@@ -1579,6 +1638,7 @@ function PurchasesWorkspace() {
             closeWindow(id);
             void reload();
           }}
+          onPartiesChanged={() => void reload()}
         />
       ),
     });

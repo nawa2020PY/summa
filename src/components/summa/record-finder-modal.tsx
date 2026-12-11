@@ -250,3 +250,29 @@ export function LookupButton({
     </button>
   );
 }
+
+/** Botón chiquito con + para alta rápida (p. ej. nueva persona). */
+export function AddRecordButton({
+  onClick,
+  disabled,
+  title = "Nuevo",
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-teal-700/30 bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-40"
+    >
+      <span className="text-[16px] leading-none font-semibold" aria-hidden>
+        +
+      </span>
+    </button>
+  );
+}
