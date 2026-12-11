@@ -1075,10 +1075,10 @@ function PurchaseEditor({
                 </div>
               </div>
 
-              <div className="flex flex-nowrap items-end gap-x-2 overflow-x-auto pb-0.5">
-                <div className="relative shrink-0">
+              <div className="flex w-full flex-nowrap items-end gap-x-2">
+                <div className="relative min-w-0 flex-1">
                   <Label>Proveedor</Label>
-                  <div className="mt-1 flex flex-nowrap items-center gap-1.5">
+                  <div className="mt-1 flex min-w-0 flex-nowrap items-center gap-1.5">
                     <Input
                       className="w-28 shrink-0 font-mono text-[12px]"
                       disabled={readOnly}
@@ -1105,7 +1105,7 @@ function PurchaseEditor({
                       value={selectedParty?.docType || "RUC"}
                     />
                     <Input
-                      className="w-40 shrink-0"
+                      className="min-w-[8rem] flex-1"
                       readOnly
                       value={selectedParty?.name || ""}
                       placeholder="Nombre"

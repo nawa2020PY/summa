@@ -324,7 +324,7 @@ function assertUiWiring() {
     condicionIdx > 0 && proveedorIdx > condicionIdx,
     "Condición debe ir arriba del Proveedor",
   );
-  // Proveedor + Fecha + Vencimiento + Cuota en una sola fila
+  // Proveedor + Fecha + Vencimiento + Cuota en una sola fila; Nombre ocupa el sobrante
   const proveedorBlock = page.slice(
     proveedorIdx,
     page.indexOf("Formulario 120", proveedorIdx),
@@ -336,6 +336,16 @@ function assertUiWiring() {
   assert.ok(
     !proveedorBlock.includes("flex-wrap items-center"),
     "el grupo Proveedor no debe hacer wrap interno",
+  );
+  assert.ok(
+    proveedorBlock.includes('className="min-w-[8rem] flex-1"') ||
+      proveedorBlock.includes("min-w-[8rem] flex-1"),
+    "Nombre debe crecer y ocupar el espacio sobrante",
+  );
+  assert.ok(
+    proveedorBlock.includes("flex-1") &&
+      proveedorBlock.includes('placeholder="Nombre"'),
+    "Nombre flex-1 junto a Fecha/Vencimiento/Cuota fijos",
   );
 
   const purchasesLib = readFileSync(join(root, "src/lib/purchases.ts"), "utf8");
