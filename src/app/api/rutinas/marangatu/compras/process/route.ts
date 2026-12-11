@@ -8,10 +8,13 @@ import { normalizeRuc } from "@/lib/ruc";
 import { validateJournalLines } from "@/lib/journals";
 import {
   PURCHASE_MERCHANDISE_TEMPLATES,
+  PURCHASE_SERVICE_TEMPLATES,
   presetsForMode,
   presetLinesForCreate,
   resolvePresetTemplates,
+  inferPurchaseFamilyFromAccountCode,
   type PartyPresetRoleValue,
+  type PurchaseJournalFamily,
 } from "@/lib/party-presets";
 import {
   buildPurchaseJournalLines,
@@ -25,6 +28,7 @@ import {
 } from "@/lib/purchases";
 import {
   isDateInPeriod,
+  journalFamilyLabel,
   purchaseDuplicateKey,
 } from "@/lib/marangatu-compras";
 
@@ -46,6 +50,8 @@ const rowSchema = z.object({
   base5Inclusive: z.number().nonnegative(),
   exempt: z.number().nonnegative(),
   cash: z.boolean(),
+  /** Columna AC: MERCADERIA (vacío) o GASTO (S). */
+  journalFamily: z.enum(["MERCADERIA", "GASTO"]).default("MERCADERIA"),
 });
 
 const bodySchema = z.object({
@@ -55,10 +61,17 @@ const bodySchema = z.object({
   rows: z.array(rowSchema).min(1),
 });
 
+function templatesForFamily(family: PurchaseJournalFamily) {
+  return family === "GASTO"
+    ? PURCHASE_SERVICE_TEMPLATES
+    : PURCHASE_MERCHANDISE_TEMPLATES;
+}
+
 async function resolvePresetsForParty(
   partyId: string,
   companyId: string,
   cash: boolean,
+  journalFamily: PurchaseJournalFamily,
 ) {
   const mode = purchaseMode(cash);
   const saved = await prisma.partyPresetLine.findMany({
@@ -71,18 +84,27 @@ async function resolvePresetsForParty(
     orderBy: { sortOrder: "asc" },
   });
   if (saved.length) {
-    return saved.map((l) => ({
-      role: l.role as PartyPresetRoleValue,
-      accountId: l.accountId,
-      account: l.account,
-    }));
+    const sample = saved.find(
+      (l) =>
+        l.role === "GRAVADAS_10" ||
+        l.role === "GRAVADAS_5" ||
+        l.role === "EXENTAS",
+    );
+    const inferred = inferPurchaseFamilyFromAccountCode(sample?.account?.code);
+    if (inferred === journalFamily) {
+      return saved.map((l) => ({
+        role: l.role as PartyPresetRoleValue,
+        accountId: l.accountId,
+        account: l.account,
+      }));
+    }
   }
   const accounts = await prisma.account.findMany({
     where: { companyId, active: true },
     select: { id: true, code: true, name: true, requiresAuxiliary: true },
   });
   return presetsForMode(
-    resolvePresetTemplates(accounts, PURCHASE_MERCHANDISE_TEMPLATES),
+    resolvePresetTemplates(accounts, templatesForFamily(journalFamily)),
     mode,
   )
     .filter((l) => l.accountId)
@@ -93,22 +115,29 @@ async function resolvePresetsForParty(
     }));
 }
 
-async function loadDefaultPresets(companyId: string) {
+async function loadDefaultPresets(
+  companyId: string,
+  journalFamily: PurchaseJournalFamily,
+) {
   const accounts = await prisma.account.findMany({
     where: { companyId, active: true },
     select: { id: true, code: true, name: true },
   });
-  return presetLinesForCreate(accounts);
+  return presetLinesForCreate(accounts, journalFamily);
 }
 
-/** Si la persona no tiene asientos predeterminados de compra, los crea (mismo criterio que Personas). */
-async function ensurePurchasePresets(partyId: string, companyId: string) {
+/** Si la persona no tiene asientos predeterminados de compra, los crea. */
+async function ensurePurchasePresets(
+  partyId: string,
+  companyId: string,
+  journalFamily: PurchaseJournalFamily,
+) {
   const existingCount = await prisma.partyPresetLine.count({
     where: { partyId },
   });
   if (existingCount > 0) return { added: false, count: existingCount };
 
-  const presets = await loadDefaultPresets(companyId);
+  const presets = await loadDefaultPresets(companyId, journalFamily);
   if (!presets.length) {
     throw new Error(
       "No se pudieron armar los asientos predeterminados: faltan cuentas del plan.",
@@ -133,6 +162,7 @@ async function ensureSupplier(
   companyId: string,
   documentRaw: string,
   name: string,
+  journalFamily: PurchaseJournalFamily,
 ) {
   const ruc = normalizeRuc(documentRaw);
   if (!ruc.ok || !ruc.formatted) {
@@ -153,16 +183,16 @@ async function ensureSupplier(
         where: { id: existing.id },
         data: { kind: "BOTH" },
       });
-      await ensurePurchasePresets(updated.id, companyId);
+      await ensurePurchasePresets(updated.id, companyId, journalFamily);
       return { party: updated, created: false, upgraded: true };
     }
     if (existing.kind === "SUPPLIER" || existing.kind === "BOTH") {
-      await ensurePurchasePresets(existing.id, companyId);
+      await ensurePurchasePresets(existing.id, companyId, journalFamily);
       return { party: existing, created: false, upgraded: false };
     }
   }
 
-  const presets = await loadDefaultPresets(companyId);
+  const presets = await loadDefaultPresets(companyId, journalFamily);
   if (!presets.length) {
     throw new Error(
       "No se pudo crear el proveedor: faltan cuentas para asientos predeterminados en el plan.",
@@ -241,6 +271,8 @@ export async function POST(request: NextRequest) {
 
   for (const row of body.data.rows) {
     try {
+      const journalFamily = row.journalFamily;
+      const familyLabel = journalFamilyLabel(journalFamily);
       const dateIso = row.date.slice(0, 10);
       if (!isDateInPeriod(dateIso, period)) {
         results.push({
@@ -326,6 +358,7 @@ export async function POST(request: NextRequest) {
         company.id,
         ruc.formatted,
         row.supplierName,
+        journalFamily,
       );
 
       const amounts = derivePurchaseAmounts({
@@ -362,6 +395,7 @@ export async function POST(request: NextRequest) {
         stampType = "ELECTRONICO";
       }
 
+      const observation = `Importado desde Marangatu (${familyLabel.toLowerCase()})`;
       const input = {
         date: dateIso,
         partyId: party.id,
@@ -378,7 +412,7 @@ export async function POST(request: NextRequest) {
         cash: row.cash,
         dueDate: row.cash ? null : dateIso,
         installments: row.cash ? null : 1,
-        observation: "Importado desde Marangatu",
+        observation,
         annexF120: null,
         ...amounts,
       };
@@ -396,6 +430,7 @@ export async function POST(request: NextRequest) {
         party.id,
         company.id,
         row.cash,
+        journalFamily,
       );
       const built = buildPurchaseJournalLines({
         presets,
@@ -444,7 +479,7 @@ export async function POST(request: NextRequest) {
             rounding: 0,
             total,
             cash: row.cash,
-            observation: "Importado desde Marangatu",
+            observation,
             dueDate: row.cash ? null : new Date(dateIso),
             installments: row.cash ? null : 1,
           },
@@ -454,7 +489,7 @@ export async function POST(request: NextRequest) {
             companyId: company.id,
             voucherId: created.id,
             date: new Date(dateIso),
-            memo: `Compra ${number} (Marangatu)`.trim(),
+            memo: `Compra ${number} (Marangatu · ${familyLabel})`.trim(),
             origin: "COMPRAS",
             status: "DRAFT",
             number: null,
@@ -478,8 +513,8 @@ export async function POST(request: NextRequest) {
         rowNumber: row.rowNumber,
         status: "created",
         message: partyCreated
-          ? "Compra en borrador; proveedor creado con asientos predeterminados."
-          : "Compra en borrador.",
+          ? `Compra en borrador (${familyLabel.toLowerCase()}); proveedor creado con asientos predeterminados.`
+          : `Compra en borrador (${familyLabel.toLowerCase()}).`,
         purchaseId: voucher.id,
         partyCreated,
       });

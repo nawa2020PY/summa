@@ -199,14 +199,38 @@ export const ALL_PURCHASE_PRESET_TEMPLATES: PresetTemplateRow[] = [
   ...PURCHASE_CREDIT_TEMPLATE,
 ];
 
+/** Familia de asiento de compra usada en importación / alta automática. */
+export type PurchaseJournalFamily = "MERCADERIA" | "GASTO";
+
+export function purchaseTemplatesForFamily(
+  family: PurchaseJournalFamily,
+): PresetTemplateRow[] {
+  return ALL_PURCHASE_PRESET_TEMPLATES.filter(
+    (t) => t.family === family || t.family === "COMMON",
+  );
+}
+
 /**
  * Default sin duplicados (solo mercaderías): alta automática / fallback de asiento
  * cuando la Persona aún no tiene presets guardados.
  */
 export const PURCHASE_MERCHANDISE_TEMPLATES: PresetTemplateRow[] =
-  ALL_PURCHASE_PRESET_TEMPLATES.filter(
-    (t) => t.family === "MERCADERIA" || t.family === "COMMON",
-  );
+  purchaseTemplatesForFamily("MERCADERIA");
+
+/** Solo gastos/servicios + contrapartida (importación Marangatu columna AC = S). */
+export const PURCHASE_SERVICE_TEMPLATES: PresetTemplateRow[] =
+  purchaseTemplatesForFamily("GASTO");
+
+/** Infiere mercadería vs gasto a partir de la cuenta de gravadas/exentas. */
+export function inferPurchaseFamilyFromAccountCode(
+  code: string | null | undefined,
+): PurchaseJournalFamily {
+  const c = String(code || "").trim();
+  if (c.startsWith("11.") || c.startsWith("10.") || c.startsWith("13.")) {
+    return "GASTO";
+  }
+  return "MERCADERIA";
+}
 
 export function contrapartaLabel(mode: PartyPresetModeValue): string {
   return mode === "PURCHASE_CASH" ? "Activo" : "Pasivo";
@@ -318,9 +342,10 @@ function templateMatch(
   );
 }
 
-/** Filas listas para createMany: solo mercaderías (sin roles duplicados). */
+/** Filas listas para createMany: una sola familia (sin roles duplicados). */
 export function presetLinesForCreate(
   accounts: AccountRef[],
+  family: PurchaseJournalFamily = "MERCADERIA",
 ): Array<{
   mode: PartyPresetModeValue;
   role: PartyPresetRoleValue;
@@ -330,7 +355,7 @@ export function presetLinesForCreate(
   sampleDebit: number;
   sampleCredit: number;
 }> {
-  return resolvePresetTemplates(accounts, PURCHASE_MERCHANDISE_TEMPLATES)
+  return resolvePresetTemplates(accounts, purchaseTemplatesForFamily(family))
     .filter((p) => p.accountId)
     .map((p) => {
       const tpl = templateMatch(p.mode, p.role, p.family);

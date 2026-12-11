@@ -5,7 +5,10 @@ import {
   normalizeCdc,
   purchaseTotal,
 } from "@/lib/purchases";
+import type { PurchaseJournalFamily } from "@/lib/party-presets";
 import { normalizeRuc } from "@/lib/ruc";
+
+export type { PurchaseJournalFamily };
 
 /** Filtro «Tipo de Documento». */
 export const MARANGATU_DOC_TYPES = [
@@ -43,6 +46,11 @@ export type MarangatuPurchaseRow = {
   number: string;
   cdc: string | null;
   origin: MarangatuOrigin;
+  /** Columna AC: vacío → mercadería; S → servicio/gasto. */
+  journalFamily: PurchaseJournalFamily;
+  /** Valor crudo de AC (vacío o S); null si inválido. */
+  journalFamilyRaw: string;
+  journalFamilyError: string | null;
   base10Inclusive: number;
   base5Inclusive: number;
   exempt: number;
@@ -185,6 +193,38 @@ export function parseMarangatuOrigin(
   if (cdc && cdc.replace(/\D/g, "").length === 44) return "ELECTRONICO";
   if (raw.trim()) return "DESCONOCIDO";
   return cdc ? "ELECTRONICO" : "MANUAL";
+}
+
+/**
+ * Columna AC: tipo de asiento.
+ * - vacío → MERCADERIA
+ * - "S" (mayúscula) → GASTO (servicio)
+ * - otro valor → error
+ */
+export function parseMarangatuJournalFamily(raw: unknown): {
+  ok: boolean;
+  family: PurchaseJournalFamily;
+  raw: string;
+  message?: string;
+} {
+  const text = raw == null ? "" : String(raw).trim();
+  if (!text) {
+    return { ok: true, family: "MERCADERIA", raw: "" };
+  }
+  if (text === "S") {
+    return { ok: true, family: "GASTO", raw: "S" };
+  }
+  return {
+    ok: false,
+    family: "MERCADERIA",
+    raw: text,
+    message:
+      "Columna AC inválida: dejala vacía (mercadería) o poné S (servicio).",
+  };
+}
+
+export function journalFamilyLabel(family: PurchaseJournalFamily): string {
+  return family === "GASTO" ? "Servicio" : "Mercadería";
 }
 
 export function matchesLoadType(
@@ -335,6 +375,19 @@ export function parseMarangatuPurchaseSheet(
     ]);
     const origin = parseMarangatuOrigin(originRaw, cdc);
 
+    const journalFamilyRawFromHeader = pick(row, [
+      "TIPO DE ASIENTO",
+      "TIPO ASIENTO",
+      "ASIENTO MERCADERIA SERVICIO",
+      "MERCADERIA O SERVICIO",
+      "TIPO DE CUENTA",
+    ]);
+    const journalFamilyCell =
+      journalFamilyRawFromHeader ||
+      cellText(row.__COL_AC) ||
+      cellText(row["__COL_AC"]);
+    const journalFamilyParsed = parseMarangatuJournalFamily(journalFamilyCell);
+
     // Fila vacía
     if (!supplierDocument && !number && !timbrado && !date) return;
 
@@ -356,6 +409,11 @@ export function parseMarangatuPurchaseSheet(
       number,
       cdc,
       origin,
+      journalFamily: journalFamilyParsed.family,
+      journalFamilyRaw: journalFamilyParsed.raw,
+      journalFamilyError: journalFamilyParsed.ok
+        ? null
+        : journalFamilyParsed.message || "Columna AC inválida.",
       base10Inclusive,
       base5Inclusive,
       exempt,
@@ -412,6 +470,9 @@ export function previewMarangatuPurchases(
   return rows.map((r) => {
     if (!r.date) {
       return { ...r, status: "error", message: "Sin fecha de emisión." };
+    }
+    if (r.journalFamilyError) {
+      return { ...r, status: "error", message: r.journalFamilyError };
     }
     if (!isDateInPeriod(r.date, period)) {
       return {
@@ -492,12 +553,15 @@ export function previewMarangatuPurchases(
     const known = options?.knownDocuments;
     const willCreateParty =
       known != null && !known.has(ruc.formatted!);
+    const familyMsg = journalFamilyLabel(r.journalFamily).toLowerCase();
     return {
       ...r,
       supplierDocument: ruc.formatted,
       number: normalizedNumber,
       status: "ok",
-      message: willCreateParty ? "Se creará el proveedor." : null,
+      message: willCreateParty
+        ? `Se creará el proveedor (${familyMsg}).`
+        : `Asiento ${familyMsg}.`,
     };
   });
 }

@@ -13,14 +13,21 @@ import {
   MARANGATU_LOAD_TYPES,
   formatSupplierRuc,
   isDateInPeriod,
+  journalFamilyLabel,
   matchesLoadType,
   normalizeHeader,
   parseMarangatuDate,
+  parseMarangatuJournalFamily,
   parseMarangatuOrigin,
   parseMarangatuPurchaseSheet,
   previewMarangatuPurchases,
   purchaseDuplicateKey,
 } from "../src/lib/marangatu-compras";
+import { rowsFromWorkbookBuffer } from "../src/lib/marangatu-sheet";
+import {
+  PURCHASE_SERVICE_TEMPLATES,
+  inferPurchaseFamilyFromAccountCode,
+} from "../src/lib/party-presets";
 import { rucCheckDigit } from "../src/lib/ruc";
 
 const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
@@ -122,6 +129,61 @@ function assertUnit() {
   assert.equal(rows[0].base10Inclusive, 1100000);
   assert.equal(rows[0].exempt, 50000);
   assert.equal(rows[0].cdc, CDC44);
+  assert.equal(rows[0].journalFamily, "MERCADERIA");
+  assert.equal(rows[0].journalFamilyRaw, "");
+  assert.equal(rows[0].journalFamilyError, null);
+
+  assert.equal(parseMarangatuJournalFamily("").family, "MERCADERIA");
+  assert.equal(parseMarangatuJournalFamily(null).ok, true);
+  assert.equal(parseMarangatuJournalFamily("S").family, "GASTO");
+  assert.equal(parseMarangatuJournalFamily("S").ok, true);
+  assert.equal(parseMarangatuJournalFamily("s").ok, false);
+  assert.equal(parseMarangatuJournalFamily("X").ok, false);
+  assert.equal(journalFamilyLabel("GASTO"), "Servicio");
+  assert.equal(journalFamilyLabel("MERCADERIA"), "Mercadería");
+  assert.equal(inferPurchaseFamilyFromAccountCode("11.04"), "GASTO");
+  assert.equal(inferPurchaseFamilyFromAccountCode("01.01.04.01.01"), "MERCADERIA");
+  assert.ok(PURCHASE_SERVICE_TEMPLATES.some((t) => t.family === "GASTO"));
+
+  const serviceRow = parseMarangatuPurchaseSheet([
+    {
+      "Número de Identificación del Proveedor/Vendedor": NEW_SUPPLIER_RUC,
+      "Nombre o Razón Social del Proveedor/Vendedor": "SERVICIO SA",
+      "Fecha de Emisión del Comprobante": "15/03/2026",
+      "Número de Timbrado": "12345678",
+      "Número del Comprobante": "1-1-56",
+      "Monto Gravado al 10% (IVA Incluido)": "11000",
+      "Monto Gravado al 5% (IVA Incluido)": "0",
+      "Monto no Gravado o Exento": "0",
+      "Monto Total del Comprobante": "11000",
+      "Condición de Compra": "Contado",
+      __COL_AC: "S",
+    },
+  ]);
+  assert.equal(serviceRow[0].journalFamily, "GASTO");
+  assert.equal(serviceRow[0].journalFamilyRaw, "S");
+
+  const badAc = parseMarangatuPurchaseSheet([
+    {
+      "Número de Identificación del Proveedor/Vendedor": NEW_SUPPLIER_RUC,
+      "Nombre o Razón Social del Proveedor/Vendedor": "X",
+      "Fecha de Emisión del Comprobante": "15/03/2026",
+      "Número de Timbrado": "12345678",
+      "Número del Comprobante": "1-1-57",
+      "Monto Gravado al 10% (IVA Incluido)": "11000",
+      "Monto Gravado al 5% (IVA Incluido)": "0",
+      "Monto no Gravado o Exento": "0",
+      "Monto Total del Comprobante": "11000",
+      "Condición de Compra": "Contado",
+      __COL_AC: "Z",
+    },
+  ]);
+  const badPreview = previewMarangatuPurchases(badAc, {
+    from: "2026-03-01",
+    to: "2026-03-31",
+  });
+  assert.equal(badPreview[0].status, "error");
+  assert.match(String(badPreview[0].message), /Columna AC/i);
 
   const preview = previewMarangatuPurchases(rows, {
     from: "2026-03-01",
@@ -129,6 +191,7 @@ function assertUnit() {
   });
   assert.equal(preview[0].status, "ok");
   assert.equal(preview[1].status, "error");
+  assert.match(String(preview[0].message), /mercader/i);
 
   assert.equal(isDateInPeriod("2026-01-15", { from: "2026-01-01", to: "2026-01-31" }), true);
   assert.equal(isDateInPeriod("2026-02-01", { from: "2026-01-01", to: "2026-01-31" }), false);
@@ -146,7 +209,7 @@ function assertUnit() {
     { from: "2026-03-01", to: "2026-03-31" },
     { knownDocuments: new Set() },
   );
-  assert.match(String(withKnown[0].message), /creará el proveedor/i);
+  assert.match(String(withKnown[0].message), /creará el proveedor.*mercader/i);
 
   // Duplicados: clave timbrado|RUC|número
   const dupKey = purchaseDuplicateKey({
@@ -206,22 +269,68 @@ function assertUnit() {
   assert.equal(previewExisting[0].status, "duplicate");
   assert.match(String(previewExisting[0].message), /ya existe/i);
 
+  // Columna AC por índice (vacío / S) vía lector de planilla
+  {
+    const wb = XLSX.utils.book_new();
+    const header = Array.from({ length: 29 }, (_, i) =>
+      i === 2
+        ? "RUC / Nº de Identificacion del Informado"
+        : i === 4
+          ? "Nombre o Razón Social del Informado"
+          : i === 7
+            ? "Fecha de Emisión"
+            : i === 11
+              ? "Timbrado del Comprobante"
+              : i === 12
+                ? "Numero de Comprobante"
+                : i === 14
+                  ? "Monto Gravado 10%"
+                  : i === 18
+                    ? "Monto No Gravado / Exento"
+                    : i === 19
+                      ? "Total Comprobante"
+                      : i === 27
+                        ? "Origen de la Información"
+                        : i === 28
+                          ? "Tipo de Asiento"
+                          : `Col${i}`,
+    );
+    const data = Array.from({ length: 29 }, () => "");
+    data[2] = NEW_SUPPLIER_BASE;
+    data[4] = "AC TEST";
+    data[7] = "15/03/2026";
+    data[11] = "12345678";
+    data[12] = "001-001-0000090";
+    data[14] = 11000;
+    data[18] = 0;
+    data[19] = 11000;
+    data[27] = "ELECTRONICO";
+    data[28] = "S";
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([header, data]),
+      "Hoja1",
+    );
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+    const objs = rowsFromWorkbookBuffer(buf);
+    assert.equal(objs[0].__COL_AC, "S");
+    const parsedAc = parseMarangatuPurchaseSheet(objs);
+    assert.equal(parsedAc[0].journalFamily, "GASTO");
+  }
+
   // Planilla real Marangatu (Informado sin DV)
   const samplePath =
     "/home/ubuntu/.cursor/projects/agent-repos-tmp-1efabb5eb108ecbe/uploads/Compras012026_893e.xlsx";
   if (existsSync(samplePath)) {
     const buf = readFileSync(samplePath);
-    const wb = XLSX.read(buf, { type: "buffer", cellDates: true });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const objs = XLSX.utils.sheet_to_json(sheet, {
-      defval: "",
-      raw: true,
-    }) as Record<string, unknown>[];
+    const objs = rowsFromWorkbookBuffer(buf);
     const parsed = parseMarangatuPurchaseSheet(objs);
     assert.ok(parsed.length >= 20);
     const first = parsed[0];
     assert.equal(first.supplierDocument, "3492063-3");
     assert.equal(first.supplierName, "ANA LAURA TORRES HERMOSA");
+    assert.equal(first.journalFamily, "MERCADERIA");
+    assert.equal(first.journalFamilyRaw, "");
     assert.notEqual(first.supplierDocument.startsWith("80133589"), true);
     const second = parsed[1];
     assert.equal(second.supplierDocument, "6112196-7");
@@ -314,9 +423,14 @@ function assertUiWiring() {
   assert.ok(api.includes("purchaseDuplicateKey"));
   assert.ok(api.includes("party: { document: ruc.formatted }"));
   assert.ok(api.includes("seenInBatch"));
+  assert.ok(api.includes("journalFamily"));
+  assert.ok(api.includes("PURCHASE_SERVICE_TEMPLATES"));
   assert.ok(page.includes("existingPurchaseKeys"));
   assert.ok(page.includes("purchaseDuplicateKey"));
   assert.ok(page.includes("Duplicados"));
+  assert.ok(page.includes("journalFamily"));
+  assert.ok(page.includes("Asiento"));
+  assert.ok(page.includes("journalFamilyLabel"));
 
   const parseApi = readFileSync(
     join(root, "src/app/api/rutinas/marangatu/parse/route.ts"),
@@ -325,6 +439,8 @@ function assertUiWiring() {
   assert.ok(parseApi.includes("rowsFromWorkbookBuffer"));
   const sheetLib = readFileSync(join(root, "src/lib/marangatu-sheet.ts"), "utf8");
   assert.ok(sheetLib.includes('from "xlsx"'));
+  assert.ok(sheetLib.includes("MARANGATU_COL_AC_INDEX"));
+  assert.ok(sheetLib.includes("__COL_AC"));
   const cfg = readFileSync(join(root, "next.config.ts"), "utf8");
   assert.ok(cfg.includes('serverExternalPackages: ["xlsx"]'));
 
@@ -412,12 +528,14 @@ async function assertHttp() {
 
   const OTHER_BASE = "80987655";
   const OTHER_RUC = `${OTHER_BASE}-${rucCheckDigit(OTHER_BASE)}`;
+  const SVC_BASE = "80987656";
+  const SVC_RUC = `${SVC_BASE}-${rucCheckDigit(SVC_BASE)}`;
 
   // Limpieza de corridas anteriores
   const oldParties = await prisma.party.findMany({
     where: {
       companyId: company.id,
-      document: { in: [NEW_SUPPLIER_RUC, OTHER_RUC] },
+      document: { in: [NEW_SUPPLIER_RUC, OTHER_RUC, SVC_RUC] },
     },
   });
   for (const p of oldParties) {
@@ -440,6 +558,7 @@ async function assertHttp() {
     "001-088-0000001",
     "001-088-0000002",
     "001-088-0000091",
+    "001-088-0000099",
   ];
   const oldV = await prisma.fiscalVoucher.findMany({
     where: {
@@ -526,6 +645,7 @@ async function assertHttp() {
     String(created.data.results[0].message),
     /asientos predeterminados/i,
   );
+  assert.match(String(created.data.results[0].message), /mercader/i);
 
   const voucher = await prisma.fiscalVoucher.findUnique({
     where: { id: created.data.results[0].purchaseId },
@@ -541,6 +661,73 @@ async function assertHttp() {
   assert.equal(Number(voucher!.total), 110000);
   assert.equal(voucher!.journals[0]?.status, "DRAFT");
   assert.ok((voucher!.journals[0]?.lines.length || 0) >= 2);
+  assert.match(String(voucher!.observation || ""), /mercader/i);
+
+  const merchPreset = await prisma.partyPresetLine.findFirst({
+    where: { partyId: party!.id, mode: "PURCHASE_CASH", role: "GRAVADAS_10" },
+    include: { account: true },
+  });
+  assert.ok(merchPreset?.account?.code.startsWith("01."));
+
+  // Columna AC = S → asiento de servicio (gasto) en Persona y factura
+  const svcCreated = await jsonFetch("/api/rutinas/marangatu/compras/process", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      periodFrom: "2026-03-01",
+      periodTo: "2026-03-31",
+      rows: [
+        {
+          rowNumber: 88,
+          supplierDocument: SVC_RUC,
+          supplierName: "PROVEEDOR SERVICIO MARANGATU",
+          date: "2026-03-21",
+          timbrado: "19253888",
+          number: "001-088-0000099",
+          cdc: null,
+          base10Inclusive: 110000,
+          base5Inclusive: 0,
+          exempt: 0,
+          cash: true,
+          journalFamily: "GASTO",
+        },
+      ],
+    },
+  });
+  assert.equal(svcCreated.res.status, 200, JSON.stringify(svcCreated.data));
+  assert.equal(svcCreated.data.summary.created, 1);
+  assert.equal(svcCreated.data.results[0].partyCreated, true);
+  assert.match(String(svcCreated.data.results[0].message), /servicio/i);
+
+  const svcParty = await prisma.party.findFirst({
+    where: { companyId: company.id, document: SVC_RUC, active: true },
+    include: {
+      presetLines: { include: { account: true } },
+    },
+  });
+  assert.ok(svcParty);
+  const svcGrav = svcParty!.presetLines.find(
+    (l) => l.mode === "PURCHASE_CASH" && l.role === "GRAVADAS_10",
+  );
+  assert.ok(svcGrav?.account?.code.startsWith("11."));
+  assert.equal(inferPurchaseFamilyFromAccountCode(svcGrav?.account?.code), "GASTO");
+
+  const svcVoucher = await prisma.fiscalVoucher.findUnique({
+    where: { id: svcCreated.data.results[0].purchaseId },
+    include: {
+      journals: { include: { lines: { include: { account: true } } } },
+    },
+  });
+  assert.ok(svcVoucher);
+  assert.match(String(svcVoucher!.observation || ""), /servicio/i);
+  const debitCodes = (svcVoucher!.journals[0]?.lines || [])
+    .filter((l) => Number(l.debit) > 0)
+    .map((l) => l.account.code);
+  assert.ok(
+    debitCodes.some((c) => c.startsWith("11.")),
+    `esperaba cuenta de gasto en debe, got ${debitCodes.join(",")}`,
+  );
 
   // Duplicado: mismo timbrado + RUC + número (aunque cambie la fecha)
   const dup = await jsonFetch("/api/rutinas/marangatu/compras/process", {

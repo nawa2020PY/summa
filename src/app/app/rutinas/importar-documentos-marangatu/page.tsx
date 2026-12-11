@@ -16,6 +16,7 @@ import {
   MARANGATU_DOC_TYPES,
   MARANGATU_LOAD_TYPES,
   parseMarangatuPurchaseSheet,
+  journalFamilyLabel,
   previewMarangatuPurchases,
   purchaseDuplicateKey,
   type MarangatuDocType,
@@ -307,6 +308,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
             base5Inclusive: r.base5Inclusive,
             exempt: r.exempt,
             cash: r.cash,
+            journalFamily: r.journalFamily,
           })),
         }),
       });
@@ -542,6 +544,9 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
               </th>
               <th className="whitespace-nowrap px-2 py-2 font-medium">Cond.</th>
               <th className="whitespace-nowrap px-2 py-2 font-medium">
+                Asiento
+              </th>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">
                 Estado
               </th>
               <th className="min-w-[12rem] px-2 py-2 font-medium">Mensaje</th>
@@ -551,7 +556,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
             {preview.length === 0 && (
               <tr>
                 <td
-                  colSpan={13}
+                  colSpan={14}
                   className="px-3 py-10 text-center text-sm text-black/45"
                 >
                   Ajustá los filtros y seleccioná la planilla para cargar la
@@ -612,6 +617,11 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
                   </td>
                   <td className="whitespace-nowrap px-2 py-1.5">
                     {r.cash ? "Contado" : "Crédito"}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5">
+                    {r.journalFamilyError
+                      ? "—"
+                      : journalFamilyLabel(r.journalFamily)}
                   </td>
                   <td className="px-2 py-1.5">
                     <span
