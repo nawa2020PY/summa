@@ -51,7 +51,7 @@ async function main() {
   });
   assert.ok(demo);
   const company =
-    demo!.subscription.companies.find((c) => c.ruc === "80012345-1") ||
+    demo!.subscription.companies.find((c) => c.ruc.startsWith("80012345")) ||
     demo!.subscription.companies.find((c) => c.active) ||
     demo!.subscription.companies[0];
   assert.ok(company);

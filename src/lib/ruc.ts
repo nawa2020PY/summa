@@ -1,4 +1,8 @@
-/** DV RUC Paraguay (módulo 11), lógica compatible con OpenOrange/Colossus. */
+/**
+ * DV RUC Paraguay (SET/DNIT, módulo 11).
+ * Misma regla que Colossus: pesos 2..9 de derecha a izquierda;
+ * si resto es 0 o 1 → DV = 0; si no → DV = 11 - resto.
+ */
 export function rucCheckDigit(base: string): number {
   const digits = base.replace(/\D/g, "");
   let sum = 0;
@@ -7,13 +11,15 @@ export function rucCheckDigit(base: string): number {
     sum += Number(digits[i]) * factor;
     factor = factor === 9 ? 2 : factor + 1;
   }
-  const mod = 11 - (sum % 11);
-  if (mod === 11) return 0;
-  if (mod === 10) return 1;
-  return mod;
+  const remainder = sum % 11;
+  return remainder > 1 ? 11 - remainder : 0;
 }
 
-export function normalizeRuc(input: string): { ok: boolean; formatted?: string; message?: string } {
+export function normalizeRuc(input: string): {
+  ok: boolean;
+  formatted?: string;
+  message?: string;
+} {
   const raw = input.trim().replace(/\s+/g, "");
   if (!raw) return { ok: false, message: "RUC requerido" };
   const parts = raw.split("-");
@@ -24,9 +30,15 @@ export function normalizeRuc(input: string): { ok: boolean; formatted?: string; 
     return { ok: true, formatted: `${base}-${expected}` };
   }
   const dv = Number(parts[1]);
-  if (Number.isNaN(dv)) return { ok: false, message: "Dígito verificador inválido" };
+  if (Number.isNaN(dv)) {
+    return { ok: false, message: "Dígito verificador inválido" };
+  }
   if (dv !== expected) {
-    return { ok: true, formatted: `${base}-${expected}`, message: `DV corregido a ${expected}` };
+    return {
+      ok: true,
+      formatted: `${base}-${expected}`,
+      message: `DV corregido a ${expected}`,
+    };
   }
   return { ok: true, formatted: `${base}-${dv}` };
 }
