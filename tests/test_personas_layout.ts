@@ -14,8 +14,8 @@ const page = readFileSync(
 assert.ok(page.includes("Nueva persona") || page.includes("PartyEditor"));
 assert.ok(page.includes('from "@/components/summa/party-editor"'));
 assert.ok(
-  page.includes("imputable=1"),
-  "Personas: buscador de cuentas solo imputables",
+  !page.includes("imputable=1"),
+  "Personas carga el plan; Solo imputables se filtra en el buscador",
 );
 
 const editor = readFileSync(

@@ -27,7 +27,12 @@ import {
   type ResolvedPresetLine,
 } from "@/lib/party-presets";
 
-type AccountOpt = { id: string; code: string; name: string };
+type AccountOpt = {
+  id: string;
+  code: string;
+  name: string;
+  type?: string | null;
+};
 
 type Party = PartyEditorParty;
 
@@ -232,7 +237,7 @@ function PersonasWorkspace() {
     setBusy(true);
     const [pRes, aRes] = await Promise.all([
       fetch(`/api/parties?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}&imputable=1`),
+      fetch(`/api/accounts?companyId=${companyId}`),
     ]);
     const pData = await pRes.json();
     const aData = await aRes.json();

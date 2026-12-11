@@ -12,7 +12,10 @@ import {
   type ColumnDef,
 } from "@/components/summa/records-list";
 import { RecordFormShell } from "@/components/summa/record-form";
-import { RecordFinderModal } from "@/components/summa/record-finder-modal";
+import {
+  ACCOUNT_ONLY_IMPUTABLE_TOGGLE,
+  RecordFinderModal,
+} from "@/components/summa/record-finder-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,10 +28,17 @@ import {
   DEFAULT_FIXED_ASSETS_BRANCH_CODE,
   DEFAULT_FIXED_ASSETS_BRANCH_LABEL,
   filterFixedAssetAccounts,
+  isAccumulatedDepreciationAccount,
+  isUnderAccountBranch,
   resolveFixedAssetsBranchCode,
 } from "@/lib/fixed-assets-branch";
 
-type AccountOpt = { id: string; code: string; name: string; type?: string };
+type AccountOpt = {
+  id: string;
+  code: string;
+  name: string;
+  type?: string | null;
+};
 
 type GroupRow = {
   id: string;
@@ -121,11 +131,22 @@ function GroupEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const branchAccounts = useMemo(() => {
+    const branch = resolveFixedAssetsBranchCode(branchCode);
+    return accounts.filter(
+      (a) =>
+        isUnderAccountBranch(a.code, branch) &&
+        !isAccumulatedDepreciationAccount(a),
+    );
+  }, [accounts, branchCode]);
   const assetAccounts = useMemo(
-    () => filterFixedAssetAccounts(accounts.map((a) => ({ ...a, type: "IMPUTABLE" })), branchCode),
+    () => filterFixedAssetAccounts(accounts, branchCode),
     [accounts, branchCode],
   );
-  const selectedAccount = assetAccounts.find((a) => a.id === accountId) || null;
+  const selectedAccount =
+    branchAccounts.find((a) => a.id === accountId) ||
+    assetAccounts.find((a) => a.id === accountId) ||
+    null;
 
   function patchRule(activity: string, patch: Partial<AssetGroupFiscalRuleInput>) {
     setRules((prev) =>
@@ -383,8 +404,9 @@ function GroupEditor({
         onOpenChange={setAccountFinder}
         title="Buscar cuenta contable"
         filterPlaceholder="Código o nombre…"
-        rows={assetAccounts}
+        rows={branchAccounts}
         getRowId={(a) => a.id}
+        onlyImputableToggle={ACCOUNT_ONLY_IMPUTABLE_TOGGLE}
         columns={[
           { key: "code", header: "Código", value: (a) => a.code, sortValue: (a) => a.code },
           { key: "name", header: "Nombre", value: (a) => a.name, sortValue: (a) => a.name },
@@ -399,9 +421,7 @@ function GruposBienesWorkspace() {
   const { companyId, companies, loading } = useActiveCompany();
   const { openWindow, closeWindow } = useWindowManager();
   const [groups, setGroups] = useState<GroupRow[]>([]);
-  const [accounts, setAccounts] = useState<Array<{ id: string; code: string; name: string }>>(
-    [],
-  );
+  const [accounts, setAccounts] = useState<AccountOpt[]>([]);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const branchCode = resolveFixedAssetsBranchCode(
@@ -413,7 +433,7 @@ function GruposBienesWorkspace() {
     setBusy(true);
     const [gRes, aRes] = await Promise.all([
       fetch(`/api/asset-groups?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}&imputable=1`),
+      fetch(`/api/accounts?companyId=${companyId}`),
     ]);
     const gData = await gRes.json();
     const aData = await aRes.json();
@@ -423,6 +443,7 @@ function GruposBienesWorkspace() {
         id: a.id,
         code: a.code,
         name: String(a.name),
+        type: a.type || null,
       })),
     );
     setBusy(false);

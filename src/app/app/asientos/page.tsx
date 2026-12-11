@@ -18,6 +18,7 @@ import {
 import { JournalStatusChecks } from "@/components/summa/status-checks";
 import { SearchableSelect } from "@/components/summa/searchable-select";
 import {
+  ACCOUNT_ONLY_IMPUTABLE_TOGGLE,
   LookupButton,
   RecordFinderModal,
 } from "@/components/summa/record-finder-modal";
@@ -40,6 +41,7 @@ type Account = {
   id: string;
   code: string;
   name: string;
+  type?: string | null;
   requiresAuxiliary?: boolean;
 };
 type Party = {
@@ -220,9 +222,12 @@ function AccountPicker({
       <RecordFinderModal
         open={open}
         onOpenChange={setOpen}
+        title="Buscar cuenta contable"
+        filterPlaceholder="Código o nombre…"
         rows={accounts}
         getRowId={(a) => a.id}
         initialSelectedId={value}
+        onlyImputableToggle={ACCOUNT_ONLY_IMPUTABLE_TOGGLE}
         onSelect={(a) => onChange(a.id)}
         columns={[
           {
@@ -230,12 +235,14 @@ function AccountPicker({
             header: "Código",
             value: (a) => a.code,
             className: "font-mono whitespace-nowrap",
+            sortValue: (a) => a.code,
           },
           {
             key: "name",
-            header: "Descripción",
+            header: "Cuenta",
             value: (a) =>
               a.requiresAuxiliary ? `${a.name} *` : a.name,
+            sortValue: (a) => a.name,
           },
         ]}
       />
@@ -841,7 +848,7 @@ function AsientosWorkspace() {
     setBusy(true);
     const [jRes, aRes, pRes] = await Promise.all([
       fetch(`/api/journals?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}&imputable=1`),
+      fetch(`/api/accounts?companyId=${companyId}`),
       fetch(`/api/parties?companyId=${companyId}`),
     ]);
     const jData = await jRes.json();

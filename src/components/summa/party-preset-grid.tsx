@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { Lock, Pencil, Trash2 } from "lucide-react";
-import { RecordFinderModal } from "@/components/summa/record-finder-modal";
+import {
+  ACCOUNT_ONLY_IMPUTABLE_TOGGLE,
+  RecordFinderModal,
+} from "@/components/summa/record-finder-modal";
 import { formatPyg } from "@/lib/money";
 import {
   presetLineKey,
@@ -10,7 +13,12 @@ import {
 } from "@/lib/party-presets";
 import { cn } from "@/lib/utils";
 
-type AccountOpt = { id: string; code: string; name: string };
+type AccountOpt = {
+  id: string;
+  code: string;
+  name: string;
+  type?: string | null;
+};
 
 export function PartyPresetGrid({
   title,
@@ -130,6 +138,7 @@ export function PartyPresetGrid({
         rows={accounts}
         getRowId={(a) => a.id}
         initialSelectedId={editing?.accountId}
+        onlyImputableToggle={ACCOUNT_ONLY_IMPUTABLE_TOGGLE}
         onSelect={(a) => {
           if (editKey) onChangeAccount(editKey, a.id);
           setEditKey(null);

@@ -83,8 +83,14 @@ assert.ok(page.includes("NestedModeTabs"));
 assert.ok(page.includes("PURCHASE_CASH"));
 assert.ok(!page.includes('label: "Asientos Venta - Contado"'));
 assert.ok(
-  page.includes("imputable=1"),
-  "Empresa · asientos: buscador solo cuentas imputables",
+  !page.includes("imputable=1"),
+  "Empresa carga el plan; el check Solo imputables filtra en el buscador",
+);
+assert.ok(
+  readFileSync(
+    join(process.cwd(), "src/components/summa/preset-lines-grid.tsx"),
+    "utf8",
+  ).includes("ACCOUNT_ONLY_IMPUTABLE_TOGGLE"),
 );
 
 console.log("OK test_company_presets: venta + compra + pestañas anidadas");

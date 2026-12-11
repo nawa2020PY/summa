@@ -1,6 +1,6 @@
 /**
- * En ventanas de carga de datos, el buscador de cuentas solo lista imputables.
- * El plan de cuentas sigue cargando el plan completo.
+ * Buscador de cuentas en carga de datos: check «Solo imputables» (default on).
+ * Al desmarcar, lista todas las cuentas del plan.
  * Uso: npx tsx --env-file=.env tests/test_account_finder_imputable.ts
  */
 import assert from "node:assert/strict";
@@ -33,44 +33,54 @@ function read(rel: string) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-// --- Wiring: carga de datos usa imputable=1; plan completo no ---
-const dataEntryPages = [
+const modal = read("src/components/summa/record-finder-modal.tsx");
+assert.ok(modal.includes("onlyImputableToggle"));
+assert.ok(modal.includes("ACCOUNT_ONLY_IMPUTABLE_TOGGLE"));
+assert.ok(modal.includes("Solo imputables"));
+assert.ok(modal.includes("defaultChecked !== false"));
+
+const accountFinders = [
+  "src/components/summa/preset-lines-grid.tsx",
+  "src/components/summa/party-preset-grid.tsx",
+  "src/app/app/movimientos/facturas/compras/page.tsx",
+  "src/app/app/movimientos/facturas/ventas/page.tsx",
+  "src/app/app/asientos/page.tsx",
+  "src/app/app/grupos-bienes/page.tsx",
+];
+for (const rel of accountFinders) {
+  const src = read(rel);
+  assert.ok(
+    src.includes("onlyImputableToggle") ||
+      src.includes("ACCOUNT_ONLY_IMPUTABLE_TOGGLE"),
+    `${rel} debe exponer el check Solo imputables`,
+  );
+}
+
+// Carga de datos trae el plan completo (el check filtra en el modal)
+const dataEntryLoads = [
   "src/app/app/empresas/page.tsx",
   "src/app/app/personas/page.tsx",
   "src/app/app/movimientos/facturas/compras/page.tsx",
   "src/app/app/movimientos/facturas/ventas/page.tsx",
   "src/app/app/asientos/page.tsx",
-  "src/app/app/libros-iva/page.tsx",
-  "src/app/app/grupos-bienes/page.tsx",
 ];
-
-for (const rel of dataEntryPages) {
+for (const rel of dataEntryLoads) {
   const src = read(rel);
   assert.ok(
-    src.includes("imputable=1"),
-    `${rel} debe pedir cuentas imputables`,
+    src.includes("/api/accounts?companyId="),
+    `${rel} carga cuentas`,
+  );
+  assert.ok(
+    !src.includes("imputable=1"),
+    `${rel}: el filtro imputable va en el buscador, no en el fetch`,
   );
 }
 
 const plan = read("src/app/app/plan-cuentas/page.tsx");
-assert.ok(plan.includes("/api/accounts?companyId="));
-assert.ok(
-  !plan.includes("imputable=1"),
-  "plan de cuentas debe listar todas las cuentas",
-);
+assert.ok(!plan.includes("onlyImputableToggle"));
+assert.ok(!plan.includes("imputable=1"));
 
-const api = read("src/app/api/accounts/route.ts");
-assert.ok(api.includes('get("imputable") === "1"'));
-assert.ok(api.includes('type: "IMPUTABLE"'));
-assert.ok(api.includes('hasPermission(user, "empresas")'));
-assert.ok(api.includes('hasPermission(user, "personas")'));
-
-const presetGrid = read("src/components/summa/preset-lines-grid.tsx");
-assert.ok(presetGrid.includes('title="Buscar cuenta contable"'));
-const partyGrid = read("src/components/summa/party-preset-grid.tsx");
-assert.ok(partyGrid.includes('title="Buscar cuenta contable"'));
-
-console.log("OK wiring: buscador imputable en carga de datos");
+console.log("OK wiring: check Solo imputables en buscador de cuentas");
 
 async function assertHttp() {
   const jar = cookieJar();
@@ -96,10 +106,9 @@ async function assertHttp() {
     demo!.subscription.companies[0];
   assert.ok(company);
 
-  const allRes = await fetch(
-    `${BASE}/api/accounts?companyId=${company.id}`,
-    { headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" } },
-  );
+  const allRes = await fetch(`${BASE}/api/accounts?companyId=${company.id}`, {
+    headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" },
+  });
   const allData = await allRes.json();
   assert.equal(allRes.status, 200, JSON.stringify(allData));
   const all = allData.accounts as Array<{ type: string }>;
@@ -112,16 +121,12 @@ async function assertHttp() {
   );
   const impData = await impRes.json();
   assert.equal(impRes.status, 200, JSON.stringify(impData));
-  const imputables = impData.accounts as Array<{ type: string; code: string }>;
-  assert.ok(imputables.length > 0);
-  assert.ok(
-    imputables.every((a) => a.type === "IMPUTABLE"),
-    "imputable=1 no debe devolver mayorizadoras ni formuladas",
-  );
+  const imputables = impData.accounts as Array<{ type: string }>;
+  assert.ok(imputables.every((a) => a.type === "IMPUTABLE"));
   assert.ok(imputables.length < all.length);
 
   console.log(
-    `OK http: plan ${all.length} cuentas; buscador imputable ${imputables.length}`,
+    `OK http: plan ${all.length}; API imputable ${imputables.length} (check filtra en UI)`,
   );
 }
 

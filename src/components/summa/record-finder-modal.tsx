@@ -19,6 +19,22 @@ export type RecordFinderColumn<T> = {
   className?: string;
 };
 
+/** Filtro opcional para buscadores de cuenta contable. */
+export type OnlyImputableToggle<T> = {
+  getType: (row: T) => string | null | undefined;
+  /** Por defecto true: solo imputables. */
+  defaultChecked?: boolean;
+  label?: string;
+};
+
+/** Configuración estándar del check «Solo imputables» en buscadores de cuenta. */
+export const ACCOUNT_ONLY_IMPUTABLE_TOGGLE = {
+  getType: (row: unknown) =>
+    (row as { type?: string | null } | null | undefined)?.type ?? null,
+  defaultChecked: true as boolean,
+  label: "Solo imputables",
+};
+
 export function RecordFinderModal<T>({
   open,
   onOpenChange,
@@ -29,6 +45,7 @@ export function RecordFinderModal<T>({
   initialSelectedId,
   onSelect,
   filterPlaceholder = "Filtrar...",
+  onlyImputableToggle,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -39,11 +56,19 @@ export function RecordFinderModal<T>({
   initialSelectedId?: string;
   onSelect: (row: T) => void;
   filterPlaceholder?: string;
+  /** Si se pasa, muestra el check «Solo imputables» (marcado por defecto). */
+  onlyImputableToggle?: {
+    getType: (row: T) => string | null | undefined;
+    defaultChecked?: boolean;
+    label?: string;
+  };
 }) {
+  const imputableDefault = onlyImputableToggle?.defaultChecked !== false;
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState(initialSelectedId || "");
   const [sortKey, setSortKey] = useState(columns[0]?.key || "");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [onlyImputable, setOnlyImputable] = useState(imputableDefault);
 
   useEffect(() => {
     if (!open) return;
@@ -51,13 +76,19 @@ export function RecordFinderModal<T>({
     setSelectedId(initialSelectedId || "");
     setSortKey(columns[0]?.key || "");
     setSortDir("asc");
-  }, [open, initialSelectedId, columns]);
+    setOnlyImputable(onlyImputableToggle?.defaultChecked !== false);
+  }, [open, initialSelectedId, columns, onlyImputableToggle?.defaultChecked]);
 
   const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase();
     let list = rows;
+    if (onlyImputableToggle && onlyImputable) {
+      list = list.filter(
+        (row) => onlyImputableToggle.getType(row) === "IMPUTABLE",
+      );
+    }
+    const q = filter.trim().toLowerCase();
     if (q) {
-      list = rows.filter((row) =>
+      list = list.filter((row) =>
         columns.some((col) => col.value(row).toLowerCase().includes(q)),
       );
     }
@@ -73,7 +104,15 @@ export function RecordFinderModal<T>({
           : String(av).localeCompare(String(bv), "es", { numeric: true });
       return sortDir === "asc" ? cmp : -cmp;
     });
-  }, [rows, columns, filter, sortKey, sortDir]);
+  }, [
+    rows,
+    columns,
+    filter,
+    sortKey,
+    sortDir,
+    onlyImputable,
+    onlyImputableToggle,
+  ]);
 
   function toggleSort(key: string) {
     if (sortKey === key) {
@@ -124,6 +163,17 @@ export function RecordFinderModal<T>({
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
+          {onlyImputableToggle ? (
+            <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12px] text-black/65">
+              <input
+                type="checkbox"
+                className="size-3.5 rounded border-black/25 accent-teal-700"
+                checked={onlyImputable}
+                onChange={(e) => setOnlyImputable(e.target.checked)}
+              />
+              <span>{onlyImputableToggle.label || "Solo imputables"}</span>
+            </label>
+          ) : null}
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto">

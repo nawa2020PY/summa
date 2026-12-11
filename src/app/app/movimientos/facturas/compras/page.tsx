@@ -16,6 +16,7 @@ import {
 import { RecordFormShell } from "@/components/summa/record-form";
 import { JournalStatusChecks } from "@/components/summa/status-checks";
 import {
+  ACCOUNT_ONLY_IMPUTABLE_TOGGLE,
   AddRecordButton,
   LookupButton,
   RecordFinderModal,
@@ -71,6 +72,7 @@ type AccountOpt = {
   id: string;
   code: string;
   name: string;
+  type?: string | null;
   requiresAuxiliary?: boolean;
 };
 
@@ -317,7 +319,10 @@ function PurchaseEditor({
   const suppliers = allParties.filter(
     (p) => p.kind === "SUPPLIER" || p.kind === "BOTH",
   );
-  const imputable = accounts;
+  const imputable = useMemo(
+    () => accounts.filter((a) => a.type === "IMPUTABLE"),
+    [accounts],
+  );
 
   const [tab, setTab] = useState("encabezado");
   const [date, setDate] = useState(
@@ -471,9 +476,7 @@ function PurchaseEditor({
     const winId = `persona-nueva-desde-compra-${Date.now()}`;
     let chartAccounts = accounts;
     try {
-      const res = await fetch(
-        `/api/accounts?companyId=${companyId}&imputable=1`,
-      );
+      const res = await fetch(`/api/accounts?companyId=${companyId}`);
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
         chartAccounts = data.accounts;
@@ -893,7 +896,7 @@ function PurchaseEditor({
                   className="w-28 shrink-0 font-mono text-[12px]"
                   readOnly
                   value={
-                    imputable.find((a) => a.id === draftAccountId)?.code || ""
+                    accounts.find((a) => a.id === draftAccountId)?.code || ""
                   }
                   placeholder="Código"
                 />
@@ -901,7 +904,7 @@ function PurchaseEditor({
                   className="min-w-[12rem] flex-1"
                   readOnly
                   value={
-                    imputable.find((a) => a.id === draftAccountId)?.name || ""
+                    accounts.find((a) => a.id === draftAccountId)?.name || ""
                   }
                   placeholder="Cuenta"
                 />
@@ -994,7 +997,7 @@ function PurchaseEditor({
                 </tr>
               ) : (
                 journalDraft.map((l) => {
-                  const acc = imputable.find((a) => a.id === l.accountId);
+                  const acc = accounts.find((a) => a.id === l.accountId);
                   return (
                     <tr
                       key={l.key}
@@ -1750,8 +1753,9 @@ function PurchaseEditor({
         onOpenChange={setAccountFinder}
         title="Buscar cuenta contable"
         filterPlaceholder="Código o nombre…"
-        rows={imputable}
+        rows={accounts}
         getRowId={(a) => a.id}
+        onlyImputableToggle={ACCOUNT_ONLY_IMPUTABLE_TOGGLE}
         columns={[
           {
             key: "code",
@@ -1788,7 +1792,7 @@ function PurchasesWorkspace() {
     const [pRes, partyRes, accRes] = await Promise.all([
       fetch(`/api/purchases?companyId=${companyId}`),
       fetch(`/api/parties?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}&imputable=1`),
+      fetch(`/api/accounts?companyId=${companyId}`),
     ]);
     const pData = await pRes.json();
     const partyData = await partyRes.json();
