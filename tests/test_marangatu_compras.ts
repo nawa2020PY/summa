@@ -137,14 +137,14 @@ function assertUnit() {
   assert.equal(rows[0].journalFamilyRaw, "");
   assert.equal(rows[0].journalFamilyError, null);
 
-  // Decimales PY (coma) y serialización Excel/JS (punto): no multiplicar ×100.
+  // Decimales PY/Excel: no multiplicar ×100; al importar Marangatu se redondea a entero.
   assert.equal(parseMoneyInput("72397,75"), 72397.75);
   assert.equal(parseMoneyInput("72.397,75"), 72397.75);
   assert.equal(parseMoneyInput("72397.75"), 72397.75);
   assert.equal(parseMoneyInput("98.850"), 98850);
-  assert.equal(parseMoneyPy(72397.75), 72397.75);
-  assert.equal(parseMoneyPy("72397,75"), 72397.75);
-  assert.equal(parseMoneyPy("72397.75"), 72397.75);
+  assert.equal(parseMoneyPy(72397.75), 72398);
+  assert.equal(parseMoneyPy("72397,75"), 72398);
+  assert.equal(parseMoneyPy("72397.75"), 72398);
   const retailDecimal = parseMarangatuPurchaseSheet([
     {
       "Número de Identificación del Proveedor/Vendedor": "80016096-7",
@@ -171,10 +171,13 @@ function assertUnit() {
       "Condición de Compra": "Contado",
     },
   ]);
-  assert.equal(retailDecimal[0].base5Inclusive, 72397.75);
+  assert.equal(retailDecimal[0].base5Inclusive, 72398);
   assert.notEqual(retailDecimal[0].base5Inclusive, 7239775);
-  assert.equal(retailDecimal[1].base5Inclusive, 72397.75);
+  assert.equal(retailDecimal[1].base5Inclusive, 72398);
   assert.equal(retailDecimal[1].base10Inclusive, 98850);
+  // Total = suma de gravadas redondeadas + exentas (no el total crudo de Excel).
+  assert.equal(retailDecimal[0].total, 98850 + 72398 + 10000);
+  assert.equal(retailDecimal[1].total, 98850 + 72398 + 10000);
 
   assert.equal(parseMarangatuJournalFamily("").family, "MERCADERIA");
   assert.equal(parseMarangatuJournalFamily(null).ok, true);
@@ -500,6 +503,7 @@ function assertUiWiring() {
   );
   assert.ok(api.includes("ensureSupplier"));
   assert.ok(api.includes("proposedJournal"));
+  assert.ok(api.includes("roundPyg"));
   assert.ok(!api.includes('status: "DRAFT"'));
   assert.ok(api.includes("stampTypeFromMarangatuOrigin"));
   assert.ok(api.includes("origin"));

@@ -33,6 +33,7 @@ import {
   stampTypeFromMarangatuOrigin,
   type MarangatuOrigin,
 } from "@/lib/marangatu-compras";
+import { roundPyg } from "@/lib/money";
 import {
   attachAccountsToProposed,
   normalizeProposedJournal,
@@ -371,13 +372,14 @@ export async function POST(request: NextRequest) {
         journalFamily,
       );
 
+      // Marangatu es PYG: redondear importes a entero antes de desglosar/guardar.
       const amounts = derivePurchaseAmounts({
-        base10: row.base10Inclusive,
-        base5: row.base5Inclusive,
-        exempt: row.exempt,
+        base10: roundPyg(row.base10Inclusive),
+        base5: roundPyg(row.base5Inclusive),
+        exempt: roundPyg(row.exempt),
         rounding: 0,
       });
-      const total = purchaseTotal(amounts);
+      const total = roundPyg(purchaseTotal(amounts));
       if (total <= 0) {
         results.push({
           rowNumber: row.rowNumber,

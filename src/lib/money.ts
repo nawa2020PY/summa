@@ -3,6 +3,11 @@ export function money(n: number | string | { toString(): string } | null | undef
   return Number(typeof n === "object" ? n.toString() : n);
 }
 
+/** Redondeo a entero (guaraníes / importación Marangatu). */
+export function roundPyg(n: number | string | { toString(): string } | null | undefined) {
+  return Math.round(money(n));
+}
+
 export function formatPyg(n: number) {
   return new Intl.NumberFormat("es-PY", {
     style: "currency",

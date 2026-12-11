@@ -1,4 +1,4 @@
-import { money, parseMoneyInput } from "@/lib/money";
+import { money, parseMoneyInput, roundPyg } from "@/lib/money";
 import {
   derivePurchaseAmounts,
   normalizeInvoiceNumber,
@@ -147,16 +147,19 @@ export function formatSupplierRuc(raw: string): {
   return normalizeRuc(raw);
 }
 
-/** Importe Marangatu: número de celda Excel o texto PY (coma decimal). */
+/**
+ * Importe Marangatu (siempre PYG): lee Excel/texto PY y redondea a entero
+ * antes de preview/guardar (ej. 72397,75 → 72398).
+ */
 export function parseMoneyPy(raw: unknown): number {
   if (typeof raw === "number") {
-    return Number.isFinite(raw) ? money(raw) : 0;
+    return Number.isFinite(raw) ? roundPyg(raw) : 0;
   }
   if (raw == null) return 0;
   const s = String(raw).trim();
   if (!s) return 0;
   const parsed = parseMoneyInput(s);
-  return parsed != null ? money(parsed) : 0;
+  return parsed != null ? roundPyg(parsed) : 0;
 }
 
 /** Fecha Marangatu: DD/MM/AAAA, AAAA-MM-DD o serial Excel. */
@@ -421,13 +424,15 @@ export function parseMarangatuPurchaseSheet(
     // Fila vacía
     if (!supplierDocument && !number && !timbrado && !date) return;
 
+    // Importes ya redondeados en parseMoneyPy; total = suma del desglose redondeado.
     const amounts = derivePurchaseAmounts({
       base10: base10Inclusive,
       base5: base5Inclusive,
       exempt,
       rounding: 0,
     });
-    const total = totalCell > 0 ? totalCell : purchaseTotal(amounts);
+    const computed = roundPyg(purchaseTotal(amounts));
+    const total = computed > 0 ? computed : roundPyg(totalCell);
 
     out.push({
       rowNumber: idx + 2, // 1-based + header
