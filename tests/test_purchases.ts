@@ -324,6 +324,19 @@ function assertUiWiring() {
     condicionIdx > 0 && proveedorIdx > condicionIdx,
     "Condición debe ir arriba del Proveedor",
   );
+  // Proveedor + Fecha + Vencimiento + Cuota en una sola fila
+  const proveedorBlock = page.slice(
+    proveedorIdx,
+    page.indexOf("Formulario 120", proveedorIdx),
+  );
+  assert.ok(
+    proveedorBlock.includes("flex-nowrap"),
+    "Proveedor/Fecha/Vencimiento/Cuota en una sola fila",
+  );
+  assert.ok(
+    !proveedorBlock.includes("flex-wrap items-center"),
+    "el grupo Proveedor no debe hacer wrap interno",
+  );
 
   const purchasesLib = readFileSync(join(root, "src/lib/purchases.ts"), "utf8");
   assert.ok(purchasesLib.includes("splitInclusiveVat"));

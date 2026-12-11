@@ -1075,10 +1075,10 @@ function PurchaseEditor({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-                <div className="min-w-0 w-full max-w-md basis-[16rem] shrink">
+              <div className="flex flex-nowrap items-end gap-x-2 overflow-x-auto pb-0.5">
+                <div className="relative shrink-0">
                   <Label>Proveedor</Label>
-                  <div className="relative mt-1 flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="mt-1 flex flex-nowrap items-center gap-1.5">
                     <Input
                       className="w-28 shrink-0 font-mono text-[12px]"
                       disabled={readOnly}
@@ -1089,7 +1089,6 @@ function PurchaseEditor({
                         if (partyDoc.trim()) setPartySuggestOpen(true);
                       }}
                       onBlur={() => {
-                        // defer close so click on suggestion registers
                         window.setTimeout(() => setPartySuggestOpen(false), 150);
                       }}
                       onKeyDown={(e) => {
@@ -1106,7 +1105,7 @@ function PurchaseEditor({
                       value={selectedParty?.docType || "RUC"}
                     />
                     <Input
-                      className="min-w-[8rem] max-w-[14rem] flex-1"
+                      className="w-40 shrink-0"
                       readOnly
                       value={selectedParty?.name || ""}
                       placeholder="Nombre"
@@ -1117,29 +1116,29 @@ function PurchaseEditor({
                         onClick={() => setPartyFinder(true)}
                       />
                     )}
-                    {partySuggestOpen && partySuggestions.length > 0 && !readOnly && (
-                      <div className="absolute left-0 top-full z-40 mt-1 max-h-56 w-[min(28rem,100%)] overflow-auto rounded-md border border-black/10 bg-white shadow-lg">
-                        {partySuggestions.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            className="flex w-full flex-col gap-0.5 border-b border-black/5 px-3 py-2 text-left hover:bg-sky-50"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => applyParty(p)}
-                          >
-                            <span className="font-mono text-[12px]">
-                              {p.document}
-                            </span>
-                            <span className="text-[12px] text-black/70">
-                              {p.name}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
                   </div>
+                  {partySuggestOpen && partySuggestions.length > 0 && !readOnly && (
+                    <div className="absolute left-0 top-full z-40 mt-1 max-h-56 w-[min(28rem,100%)] overflow-auto rounded-md border border-black/10 bg-white shadow-lg">
+                      {partySuggestions.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className="flex w-full flex-col gap-0.5 border-b border-black/5 px-3 py-2 text-left hover:bg-sky-50"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => applyParty(p)}
+                        >
+                          <span className="font-mono text-[12px]">
+                            {p.document}
+                          </span>
+                          <span className="text-[12px] text-black/70">
+                            {p.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div>
+                <div className="shrink-0">
                   <Label>Fecha</Label>
                   <Input
                     className="mt-1 w-36"
@@ -1154,7 +1153,7 @@ function PurchaseEditor({
                 </div>
                 {!cash && (
                   <>
-                    <div>
+                    <div className="shrink-0">
                       <Label>Fecha Vencimiento</Label>
                       <Input
                         className="mt-1 w-36"
@@ -1164,7 +1163,7 @@ function PurchaseEditor({
                         onChange={(e) => setDueDate(e.target.value)}
                       />
                     </div>
-                    <div>
+                    <div className="shrink-0">
                       <Label>Cuota</Label>
                       <Input
                         className="mt-1 w-16 text-right font-mono text-[12px]"
