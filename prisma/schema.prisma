@@ -491,6 +491,8 @@ model FiscalVoucher {
   stampType       String?
   /** Tipo de documento de compra (Factura, Autofactura, …). */
   documentType    String?
+  /** Tipo de venta (Bienes/Servicios, agrícolas, exportación, …). */
+  saleType        String?
   timbrado        String?
   number          String?
   series          String?
@@ -506,6 +508,8 @@ model FiscalVoucher {
   vat5            Decimal      @default(0) @db.Decimal(18, 2)
   exempt          Decimal      @default(0) @db.Decimal(18, 2)
   rounding        Decimal      @default(0) @db.Decimal(18, 2)
+  /** Costo de mercadería (ventas). */
+  merchandiseCost Decimal      @default(0) @db.Decimal(18, 2)
   total           Decimal      @default(0) @db.Decimal(18, 2)
   cash            Boolean      @default(true)
   observation     String?

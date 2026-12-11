@@ -1,0 +1,646 @@
+/**
+ * Facturas · Ventas: validación, wiring UI y API HTTP (borrador / contabilizar / anular).
+ * Asiento propuesto desde presets de Empresa (SALE_CASH / SALE_CREDIT).
+ * Uso: npx tsx --env-file=.env tests/test_sales.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PrismaClient } from "@prisma/client";
+import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
+import {
+  ANNUL_ONLY_APPROVED_MSG,
+  buildSaleJournalLines,
+  deriveSaleAmounts,
+  normalizeInvoiceNumber,
+  saleMode,
+  saleTotal,
+  splitInclusiveVat,
+  validateCdc,
+  validateSaleInput,
+  validateTimbrado,
+} from "../src/lib/sales";
+import {
+  resolveSalePresetTemplates,
+  salePresetsForMode,
+} from "../src/lib/company-presets";
+
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const prisma = new PrismaClient();
+const root = process.cwd();
+
+const CDC44 = "01800123456013001001000012320260310123456789";
+
+function baseInput(over: Record<string, unknown> = {}) {
+  return {
+    date: "2026-03-01",
+    partyId: "p1",
+    stampType: "PREIMPRESO",
+    saleType: "BIENES_SERVICIOS",
+    timbrado: "12345678",
+    number: "001-001-0000001",
+    currency: "PYG",
+    exchangeRate: 1,
+    form145: "ORIGINAL",
+    cash: true,
+    base10: 1000,
+    vat10: 100,
+    base5: 0,
+    vat5: 0,
+    exempt: 0,
+    rounding: 0,
+    merchandiseCost: 0,
+    ...over,
+  };
+}
+
+function cookieJar() {
+  let cookie = "";
+  return {
+    store(res: Response) {
+      for (const c of res.headers.getSetCookie?.() || []) {
+        const part = c.split(";")[0];
+        if (part.startsWith("summa_session=")) cookie = part;
+      }
+    },
+    header() {
+      return cookie;
+    },
+  };
+}
+
+async function jsonFetch(
+  path: string,
+  {
+    method = "GET",
+    body,
+    cookie,
+  }: { method?: string; body?: unknown; cookie?: string } = {},
+) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      "sec-fetch-site": "same-origin",
+      ...(cookie ? { cookie } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
+function assertUnit() {
+  assert.equal(normalizeInvoiceNumber("1-1-123"), "001-001-0000123");
+  assert.equal(validateTimbrado("12345678"), null);
+  assert.equal(validateCdc(CDC44), null);
+  assert.equal(saleMode(true), "SALE_CASH");
+  assert.equal(saleMode(false), "SALE_CREDIT");
+
+  assert.deepEqual(splitInclusiveVat(1100000, 10), {
+    base: 1000000,
+    vat: 100000,
+  });
+
+  const fromUi = deriveSaleAmounts({
+    base10: 1100000,
+    base5: 500000,
+    exempt: 50000,
+    rounding: 0,
+  });
+  assert.equal(fromUi.base10, 1000000);
+  assert.equal(fromUi.vat10, 100000);
+  assert.equal(fromUi.base5, 476190);
+  assert.equal(fromUi.vat5, 23810);
+  assert.equal(saleTotal(fromUi), 1650000);
+
+  const built = buildSaleJournalLines({
+    partyId: "cli-1",
+    amounts: fromUi,
+    presets: [
+      { role: "IVA_10", accountId: "a-iva10" },
+      { role: "IVA_5", accountId: "a-iva5" },
+      { role: "GRAVADAS_10", accountId: "a-g10" },
+      { role: "GRAVADAS_5", accountId: "a-g5" },
+      { role: "EXENTAS", accountId: "a-ex" },
+      {
+        role: "CONTRAPARTIDA",
+        accountId: "a-c",
+        account: { requiresAuxiliary: true },
+      },
+    ],
+  });
+  assert.ok(!("error" in built));
+  if (!("error" in built)) {
+    assert.equal(built.lines.length, 6);
+    const debit = built.lines.reduce((s, l) => s + l.debit, 0);
+    const credit = built.lines.reduce((s, l) => s + l.credit, 0);
+    assert.equal(debit, credit);
+    assert.equal(debit, 1650000);
+    const contraparta = built.lines.find((l) => l.memo === "CONTRAPARTIDA");
+    const iva10 = built.lines.find((l) => l.memo === "IVA_10");
+    const grav10 = built.lines.find((l) => l.memo === "GRAVADAS_10");
+    assert.equal(contraparta?.debit, 1650000);
+    assert.equal(contraparta?.partyId, "cli-1");
+    assert.equal(iva10?.credit, 100000);
+    assert.equal(grav10?.credit, 1000000);
+  }
+
+  const missingCounter = buildSaleJournalLines({
+    partyId: "cli-1",
+    amounts: { base10: 100, vat10: 0, base5: 0, vat5: 0, exempt: 0 },
+    presets: [{ role: "GRAVADAS_10", accountId: "a" }],
+  });
+  assert.ok("error" in missingCounter);
+  if ("error" in missingCounter) {
+    assert.match(missingCounter.error, /contrapartida/i);
+  }
+
+  const withRounding = buildSaleJournalLines({
+    partyId: "cli-1",
+    amounts: {
+      base10: 100000,
+      vat10: 10000,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+      rounding: 50,
+    },
+    presets: [
+      {
+        role: "IVA_10",
+        accountId: "a-iva10",
+        account: { requiresAuxiliary: false },
+      },
+      {
+        role: "GRAVADAS_10",
+        accountId: "a-g10",
+        account: { requiresAuxiliary: false },
+      },
+      {
+        role: "EXENTAS",
+        accountId: "a-ex",
+        account: { requiresAuxiliary: false },
+      },
+      {
+        role: "CONTRAPARTIDA",
+        accountId: "a-c",
+        account: { requiresAuxiliary: true },
+      },
+    ],
+  });
+  assert.ok(!("error" in withRounding));
+  if (!("error" in withRounding)) {
+    const debit = withRounding.lines.reduce((s, l) => s + l.debit, 0);
+    const credit = withRounding.lines.reduce((s, l) => s + l.credit, 0);
+    assert.equal(debit, credit);
+    assert.equal(debit, 110050);
+    const contraparta = withRounding.lines.find(
+      (l) => l.memo === "CONTRAPARTIDA",
+    );
+    assert.equal(contraparta?.debit, 110050);
+    const roundLine = withRounding.lines.find((l) => l.memo === "REDONDEO");
+    assert.equal(roundLine?.credit, 50);
+  }
+
+  const accounts = [
+    { id: "1", code: "01.01.01.02.01", name: "Caja" },
+    { id: "2", code: "01.01.03.01", name: "Deudores" },
+    { id: "3", code: "02.01.03.01.02.01", name: "IVA 10" },
+    { id: "4", code: "02.01.03.01.02.02", name: "IVA 5" },
+    { id: "5", code: "04.01.01.01", name: "Grav 10" },
+    { id: "6", code: "04.01.01.02", name: "Grav 5" },
+    { id: "7", code: "04.01.02", name: "Exentas" },
+  ];
+  const cashPresets = salePresetsForMode(
+    resolveSalePresetTemplates(accounts),
+    "SALE_CASH",
+  );
+  const creditPresets = salePresetsForMode(
+    resolveSalePresetTemplates(accounts),
+    "SALE_CREDIT",
+  );
+  assert.ok(cashPresets.some((p) => p.role === "CONTRAPARTIDA" && p.accountId));
+  assert.ok(
+    creditPresets.some((p) => p.role === "CONTRAPARTIDA" && p.accountId),
+  );
+  assert.equal(
+    cashPresets.find((p) => p.role === "CONTRAPARTIDA")?.accountId,
+    "1",
+  );
+  assert.equal(
+    creditPresets.find((p) => p.role === "CONTRAPARTIDA")?.accountId,
+    "2",
+  );
+
+  assert.equal(validateSaleInput(baseInput()), null);
+  assert.match(
+    String(validateSaleInput(baseInput({ number: "mal" }))),
+    /EEE-PPP/,
+  );
+  assert.match(
+    String(validateSaleInput(baseInput({ saleType: "OTRO" }))),
+    /tipo de venta/i,
+  );
+  assert.match(
+    String(
+      validateSaleInput(
+        baseInput({
+          stampType: "ELECTRONICO",
+          cdc: null,
+        }),
+      ),
+    ),
+    /CDC/,
+  );
+  assert.match(
+    String(validateSaleInput(baseInput({ merchandiseCost: -1 }))),
+    /costo/i,
+  );
+  assert.ok(ANNUL_ONLY_APPROVED_MSG.includes("aprobado"));
+  console.log("OK unit: IVA, asiento Empresa SALE_CASH/SALE_CREDIT, validación");
+}
+
+function assertUiWiring() {
+  const page = readFileSync(
+    join(root, "src/app/app/movimientos/facturas/ventas/page.tsx"),
+    "utf8",
+  );
+  assert.ok(!page.includes("ComingSoonPage"));
+  assert.ok(page.includes("useLaunchModule"));
+  assert.ok(page.includes("RecordsChrome"));
+  assert.ok(page.includes("Encabezado"));
+  assert.ok(page.includes('label: "Asiento"'));
+  assert.ok(!page.includes("Asiento Debe"));
+  assert.ok(!page.includes("Asiento Haber"));
+  assert.ok(!page.includes("Anexo F120"));
+  assert.ok(!page.includes("Formulario 120"));
+  assert.ok(page.includes("Formulario 145"));
+  assert.ok(page.includes("Tipo de venta"));
+  assert.ok(page.includes("Costo Merc."));
+  assert.ok(page.includes("Cliente"));
+  assert.ok(page.includes("Contabilizar"));
+  assert.ok(page.includes("Descontabilizar"));
+  assert.ok(page.includes("Anular"));
+  assert.ok(page.includes('"unpost"'));
+  assert.ok(page.includes('tabExtras={<JournalStatusChecks status={status} />}'));
+  assert.ok(page.includes("/api/sales"));
+  assert.ok(page.includes("/api/companies/"));
+  assert.ok(page.includes("proposeAsientoFromCompany"));
+  assert.ok(page.includes("buildSaleJournalLines"));
+  assert.ok(page.includes("companyPresetRows"));
+  assert.ok(page.includes("Regenerar desde Empresa"));
+  assert.ok(page.includes("Asiento propuesto desde Empresa"));
+  assert.ok(page.includes("salePresetsForMode"));
+  assert.ok(page.includes("SALE_TYPES"));
+  assert.ok(page.includes("merchandiseCost"));
+  assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
+  assert.ok(!page.includes("function SaleView"));
+  assert.ok(page.includes("SaleEditor"));
+
+  const apiList = readFileSync(join(root, "src/app/api/sales/route.ts"), "utf8");
+  assert.ok(apiList.includes('kind: "SALE"'));
+  assert.ok(apiList.includes("buildSaleJournalLines"));
+  assert.ok(apiList.includes("resolvePresetsForCompany") || apiList.includes("presetLines"));
+
+  const apiId = readFileSync(
+    join(root, "src/app/api/sales/[id]/route.ts"),
+    "utf8",
+  );
+  assert.ok(apiId.includes('"unpost"'));
+  assert.ok(apiId.includes('"void"'));
+  assert.ok(apiId.includes('"post"'));
+
+  const salesLib = readFileSync(join(root, "src/lib/sales.ts"), "utf8");
+  assert.ok(salesLib.includes("buildSaleJournalLines"));
+  assert.ok(salesLib.includes("SALE_CASH"));
+  assert.ok(salesLib.includes("debit: total"));
+
+  const companyPresets = readFileSync(
+    join(root, "src/lib/company-presets.ts"),
+    "utf8",
+  );
+  assert.ok(companyPresets.includes("SALE_CASH_TEMPLATE"));
+  assert.ok(companyPresets.includes("SALE_CREDIT_TEMPLATE"));
+
+  const appShell = readFileSync(
+    join(root, "src/components/summa/app-shell.tsx"),
+    "utf8",
+  );
+  assert.ok(appShell.includes("/app/movimientos/facturas/ventas"));
+
+  const schema = readFileSync(join(root, "prisma/schema.prisma"), "utf8");
+  assert.ok(schema.includes("saleType"));
+  assert.ok(schema.includes("merchandiseCost"));
+
+  console.log("OK UI/wiring: Encabezado / Asiento + presets Empresa");
+}
+
+async function assertHttp() {
+  const jar = cookieJar();
+  const login = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "sec-fetch-site": "same-origin",
+    },
+    body: JSON.stringify(demoLoginBody()),
+  });
+  jar.store(login);
+  assert.equal(login.ok, true, "login");
+
+  const demo = await prisma.user.findUnique({
+    where: { email: DEMO_EMAIL },
+    include: { subscription: { include: { companies: true } } },
+  });
+  assert.ok(demo);
+  const company =
+    demo!.subscription.companies.find((c) => c.ruc === "80012345-1") ||
+    demo!.subscription.companies.find((c) => c.active) ||
+    demo!.subscription.companies[0];
+  assert.ok(company);
+
+  const customer = await prisma.party.findFirst({
+    where: {
+      companyId: company.id,
+      active: true,
+      kind: { in: ["CUSTOMER", "BOTH"] },
+    },
+  });
+  assert.ok(customer, "hace falta un cliente demo");
+
+  let companyRow = await prisma.company.findUnique({
+    where: { id: company.id },
+    include: { presetLines: true },
+  });
+  if (!companyRow?.presetLines?.length) {
+    const accounts = await prisma.account.findMany({
+      where: { companyId: company.id, active: true },
+      select: { id: true, code: true, name: true },
+    });
+    const resolved = resolveSalePresetTemplates(accounts).filter(
+      (p) => p.accountId,
+    );
+    assert.ok(
+      resolved.length >= 6,
+      "el plan de cuentas demo debe resolver presets de venta",
+    );
+    await prisma.companyPresetLine.createMany({
+      data: resolved.map((p) => ({
+        companyId: company.id,
+        mode: p.mode,
+        role: p.role,
+        accountId: p.accountId,
+        locked: p.locked,
+        sortOrder: p.sortOrder,
+        sampleDebit: p.sampleDebit,
+        sampleCredit: p.sampleCredit,
+      })),
+    });
+    companyRow = await prisma.company.findUnique({
+      where: { id: company.id },
+      include: { presetLines: true },
+    });
+  }
+  assert.ok(
+    (companyRow?.presetLines?.length || 0) > 0,
+    "la Empresa demo debe tener presets de venta",
+  );
+
+  const old = await prisma.fiscalVoucher.findMany({
+    where: {
+      companyId: company.id,
+      kind: "SALE",
+      number: { startsWith: "001-008-" },
+    },
+    include: { journals: true },
+  });
+  for (const v of old) {
+    for (const j of v.journals) {
+      await prisma.journalLine.deleteMany({ where: { journalId: j.id } });
+      await prisma.journalEntry.delete({ where: { id: j.id } });
+    }
+    await prisma.fiscalVoucher.delete({ where: { id: v.id } });
+  }
+
+  const created = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-15",
+      partyId: customer!.id,
+      stampType: "PREIMPRESO",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "1-8-15",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 110000,
+      base5: 0,
+      exempt: 0,
+      rounding: 0,
+      merchandiseCost: 45000,
+    },
+  });
+  assert.equal(created.res.status, 200, JSON.stringify(created.data));
+  assert.equal(created.data.sale.number, "001-008-0000015");
+  assert.equal(created.data.sale.status, "DRAFT");
+  assert.equal(created.data.sale.base10, 100000);
+  assert.equal(created.data.sale.vat10, 10000);
+  assert.equal(created.data.sale.total, 110000);
+  assert.equal(created.data.sale.saleType, "BIENES_SERVICIOS");
+  assert.equal(created.data.sale.merchandiseCost, 45000);
+  assert.ok(created.data.sale.lines.length >= 2);
+  const contraparta = created.data.sale.lines.find(
+    (l: { debit: number; credit: number }) => l.debit > 0,
+  );
+  const haber = created.data.sale.lines.filter(
+    (l: { credit: number }) => l.credit > 0,
+  );
+  assert.ok(contraparta);
+  assert.ok(haber.length >= 1);
+  assert.equal(
+    contraparta.debit,
+    haber.reduce((s: number, l: { credit: number }) => s + l.credit, 0),
+  );
+  const id = created.data.sale.id as string;
+
+  const electronicOk = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-15",
+      partyId: customer!.id,
+      stampType: "ELECTRONICO",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000099",
+      cdc: CDC44,
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 11000,
+      exempt: 0,
+    },
+  });
+  assert.equal(electronicOk.res.status, 200, JSON.stringify(electronicOk.data));
+  assert.equal(electronicOk.data.sale.cdc, CDC44);
+  assert.equal(electronicOk.data.sale.vat10, 1000);
+  await prisma.journalLine.deleteMany({
+    where: { journalId: electronicOk.data.sale.journalId },
+  });
+  await prisma.journalEntry.delete({
+    where: { id: electronicOk.data.sale.journalId },
+  });
+  await prisma.fiscalVoucher.delete({
+    where: { id: electronicOk.data.sale.id },
+  });
+
+  const voidDraft = await jsonFetch(`/api/sales/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "void" },
+  });
+  assert.equal(voidDraft.res.status, 400);
+  assert.match(String(voidDraft.data.error), /aprobado|Contabilizalo/i);
+
+  const unpostDraft = await jsonFetch(`/api/sales/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "unpost" },
+  });
+  assert.equal(unpostDraft.res.status, 400);
+
+  const posted = await jsonFetch(`/api/sales/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "post" },
+  });
+  assert.equal(posted.res.status, 200, JSON.stringify(posted.data));
+  assert.equal(posted.data.sale.status, "POSTED");
+  assert.ok(posted.data.sale.journalNumber);
+
+  const patchPosted = await jsonFetch(`/api/sales/${id}`, {
+    method: "PATCH",
+    cookie: jar.header(),
+    body: { base10: 200000 },
+  });
+  assert.equal(patchPosted.res.status, 400);
+
+  const unposted = await jsonFetch(`/api/sales/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "unpost" },
+  });
+  assert.equal(unposted.res.status, 200, JSON.stringify(unposted.data));
+  assert.equal(unposted.data.sale.status, "DRAFT");
+
+  const reposted = await jsonFetch(`/api/sales/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "post" },
+  });
+  assert.equal(reposted.res.status, 200, JSON.stringify(reposted.data));
+  assert.equal(reposted.data.sale.status, "POSTED");
+
+  const voided = await jsonFetch(`/api/sales/${id}`, {
+    method: "POST",
+    cookie: jar.header(),
+    body: { action: "void" },
+  });
+  assert.equal(voided.res.status, 200, JSON.stringify(voided.data));
+  assert.equal(voided.data.sale.status, "VOID");
+
+  const deleteVoid = await jsonFetch(`/api/sales/${id}`, {
+    method: "DELETE",
+    cookie: jar.header(),
+  });
+  assert.equal(deleteVoid.res.status, 400);
+
+  const draft2 = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "AUTOIMPRESO",
+      saleType: "PRODUCTOS_AGRICOLAS",
+      timbrado: "19253888",
+      number: "001-008-0000016",
+      form145: "ORIGINAL",
+      cash: false,
+      base10: 55000,
+      base5: 21000,
+      exempt: 0,
+    },
+  });
+  assert.equal(draft2.res.status, 200, JSON.stringify(draft2.data));
+  assert.equal(draft2.data.sale.vat10, 5000);
+  assert.equal(draft2.data.sale.base10, 50000);
+  assert.equal(draft2.data.sale.vat5, 1000);
+  assert.equal(draft2.data.sale.base5, 20000);
+  assert.equal(draft2.data.sale.total, 76000);
+  assert.equal(draft2.data.sale.cash, false);
+  assert.equal(draft2.data.sale.saleType, "PRODUCTOS_AGRICOLAS");
+
+  const del = await jsonFetch(`/api/sales/${draft2.data.sale.id}`, {
+    method: "DELETE",
+    cookie: jar.header(),
+  });
+  assert.equal(del.res.status, 200);
+
+  const badNumber = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "PREIMPRESO",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "sin-formato",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 1000,
+    },
+  });
+  assert.equal(badNumber.res.status, 400);
+
+  const badCustomer = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: "no-existe",
+      stampType: "PREIMPRESO",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000017",
+      form145: "ORIGINAL",
+      cash: true,
+      base10: 1100,
+    },
+  });
+  assert.equal(badCustomer.res.status, 400);
+
+  console.log("OK HTTP: venta borrador, asiento Empresa, contabilizar, anular");
+}
+
+async function main() {
+  assertUnit();
+  assertUiWiring();
+  await assertHttp();
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

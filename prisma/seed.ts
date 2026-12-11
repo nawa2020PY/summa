@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { config as loadEnv } from "dotenv";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { resolveSalePresetTemplates } from "../src/lib/company-presets";
 
 loadEnv();
 
@@ -155,6 +156,28 @@ async function main() {
         };
       }),
     });
+
+    const seededAccounts = await prisma.account.findMany({
+      where: { companyId: company.id, active: true },
+      select: { id: true, code: true, name: true },
+    });
+    const salePresets = resolveSalePresetTemplates(seededAccounts).filter(
+      (p) => p.accountId,
+    );
+    if (salePresets.length) {
+      await prisma.companyPresetLine.createMany({
+        data: salePresets.map((p) => ({
+          companyId: company.id,
+          mode: p.mode,
+          role: p.role,
+          accountId: p.accountId,
+          locked: p.locked,
+          sortOrder: p.sortOrder,
+          sampleDebit: p.sampleDebit,
+          sampleCredit: p.sampleCredit,
+        })),
+      });
+    }
 
     await prisma.party.createMany({
       data: [

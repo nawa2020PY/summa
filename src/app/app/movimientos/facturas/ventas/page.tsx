@@ -1,7 +1,1469 @@
 "use client";
 
-import { ComingSoonPage } from "@/components/summa/coming-soon";
+import { useEffect, useMemo, useState } from "react";
+import { Minus, Plus, QrCode } from "lucide-react";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
+import { useWindowManager } from "@/components/summa/window-manager";
+import {
+  RecordsChrome,
+  RecordsSearch,
+  RecordsHint,
+  RecordsTable,
+  type ColumnDef,
+} from "@/components/summa/records-list";
+import { RecordFormShell } from "@/components/summa/record-form";
+import { JournalStatusChecks } from "@/components/summa/status-checks";
+import {
+  LookupButton,
+  RecordFinderModal,
+} from "@/components/summa/record-finder-modal";
+import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
+import { MoneyInput } from "@/components/summa/money-input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { formatMoneyDisplay, formatPyg, parseMoneyInput } from "@/lib/money";
+import { journalStatusLabel } from "@/lib/journal-kinds";
+import {
+  FORM_145_OPTIONS,
+  SALE_STAMP_TYPES,
+  SALE_TYPES,
+  buildSaleJournalLines,
+  deriveSaleAmounts,
+  isElectronicStamp,
+  normalizeCdc,
+  normalizeInvoiceNumber,
+  saleGross,
+  saleMode,
+  saleTotal,
+  saleTotalGs,
+  requiresCdc,
+  validateCdc,
+} from "@/lib/sales";
+import {
+  salePresetsForMode,
+  resolveSalePresetTemplates,
+  type CompanyPresetRoleValue,
+} from "@/lib/company-presets";
+import { useActiveCompany } from "@/hooks/use-active-company";
+
+type PartyOpt = {
+  id: string;
+  name: string;
+  document: string;
+  docType?: string;
+  kind: string;
+};
+
+type AccountOpt = {
+  id: string;
+  code: string;
+  name: string;
+  requiresAuxiliary?: boolean;
+};
+
+type SaleLine = {
+  id?: string;
+  accountId: string;
+  partyId: string | null;
+  debit: number;
+  credit: number;
+  memo: string | null;
+  account: { code: string; name: string };
+  party?: { name: string; document: string } | null;
+};
+
+type DraftLine = {
+  key: string;
+  accountId: string;
+  debit: number;
+  credit: number;
+  transactionNumber: string;
+};
+
+type SaleRow = {
+  id: string;
+  date: string;
+  partyId: string | null;
+  party: PartyOpt | null;
+  cdc: string | null;
+  stampType: string | null;
+  documentType: string | null;
+  saleType: string | null;
+  timbrado: string | null;
+  number: string | null;
+  series: string | null;
+  currency: string;
+  exchangeRate: number;
+  form145: string | null;
+  base10: number;
+  vat10: number;
+  base5: number;
+  vat5: number;
+  exempt: number;
+  rounding: number;
+  merchandiseCost: number;
+  total: number;
+  cash: boolean;
+  observation: string | null;
+  status: string;
+  journalId: string | null;
+  journalNumber: number | null;
+  lines: SaleLine[];
+};
+
+const columns: ColumnDef<SaleRow>[] = [
+  {
+    key: "date",
+    header: "Fecha",
+    cell: (r) => r.date.split("-").reverse().join("/"),
+    sortValue: (r) => r.date,
+    filterValue: (r) => r.date.split("-").reverse().join("/"),
+  },
+  {
+    key: "number",
+    header: "Número",
+    cell: (r) => r.number || "—",
+    sortValue: (r) => r.number || "",
+    filterValue: (r) => r.number || "",
+  },
+  {
+    key: "timbrado",
+    header: "Timbrado",
+    cell: (r) => r.timbrado || "—",
+    sortValue: (r) => r.timbrado || "",
+    filterValue: (r) => r.timbrado || "",
+  },
+  {
+    key: "party",
+    header: "Cliente",
+    cell: (r) => r.party?.name || "—",
+    sortValue: (r) => r.party?.name || "",
+    filterValue: (r) =>
+      `${r.party?.name || ""} ${r.party?.document || ""}`.trim(),
+  },
+  {
+    key: "total",
+    header: "Total",
+    cell: (r) => formatPyg(r.total),
+    sortValue: (r) => r.total,
+    filterValue: (r) => String(r.total),
+  },
+  {
+    key: "cash",
+    header: "Condición",
+    cell: (r) => (r.cash ? "Contado" : "Crédito"),
+    sortValue: (r) => (r.cash ? 0 : 1),
+    filterValue: (r) => (r.cash ? "Contado" : "Crédito"),
+  },
+  {
+    key: "status",
+    header: "Estado",
+    cell: (r) => journalStatusLabel(r.status),
+    sortValue: (r) => r.status,
+    filterValue: (r) => journalStatusLabel(r.status),
+  },
+];
+
+function newKey() {
+  return `k-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function linesToDraft(lines: SaleLine[]): DraftLine[] {
+  return lines
+    .filter((l) => l.debit > 0 || l.credit > 0)
+    .map((l) => ({
+      key: l.id || newKey(),
+      accountId: l.accountId,
+      debit: l.debit,
+      credit: l.credit,
+      transactionNumber: "",
+    }));
+}
+
+function draftToJournalLines(
+  draft: DraftLine[],
+  partyId: string,
+  accounts: AccountOpt[],
+) {
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const out: Array<{
+    accountId: string;
+    partyId: string | null;
+    debit: number;
+    credit: number;
+    memo: string;
+  }> = [];
+  for (const l of draft) {
+    if (!l.accountId) continue;
+    if ((l.debit > 0 && l.credit > 0) || (l.debit <= 0 && l.credit <= 0)) {
+      continue;
+    }
+    const acc = byId.get(l.accountId);
+    const needsParty = Boolean(acc?.requiresAuxiliary) || l.credit > 0;
+    out.push({
+      accountId: l.accountId,
+      partyId: needsParty ? partyId : null,
+      debit: l.debit > 0 ? l.debit : 0,
+      credit: l.credit > 0 ? l.credit : 0,
+      memo: "",
+    });
+  }
+  return out;
+}
+
+function SaleEditor({
+  companyId,
+  parties,
+  accounts,
+  initial,
+  onSaved,
+  onCancel,
+}: {
+  companyId: string;
+  parties: PartyOpt[];
+  accounts: AccountOpt[];
+  initial?: SaleRow | null;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const isExisting = Boolean(initial?.id);
+  const customers = parties.filter(
+    (p) => p.kind === "CUSTOMER" || p.kind === "BOTH",
+  );
+  const imputable = accounts;
+
+  const [tab, setTab] = useState("encabezado");
+  const [date, setDate] = useState(
+    initial?.date || new Date().toISOString().slice(0, 10),
+  );
+  const [partyId, setPartyId] = useState(initial?.partyId || "");
+  const [partyDoc, setPartyDoc] = useState(initial?.party?.document || "");
+  const [partySuggestOpen, setPartySuggestOpen] = useState(false);
+  const [stampType, setStampType] = useState(
+    initial?.stampType || "ELECTRONICO",
+  );
+  const [documentType] = useState(initial?.documentType || "FACTURA");
+  const [saleType, setSaleType] = useState(
+    initial?.saleType || "BIENES_SERVICIOS",
+  );
+  const [timbrado, setTimbrado] = useState(initial?.timbrado || "");
+  const [number, setNumber] = useState(initial?.number || "");
+  const [series, setSeries] = useState(initial?.series || "");
+  const [cdc, setCdc] = useState(initial?.cdc || "");
+  const [cdcMsg, setCdcMsg] = useState<string | null>(null);
+  const [cash, setCash] = useState(initial?.cash ?? true);
+  const [currency, setCurrency] = useState(initial?.currency || "PYG");
+  const [exchangeRate, setExchangeRate] = useState(
+    String(initial?.exchangeRate ?? 1),
+  );
+  const [form145, setForm145] = useState(initial?.form145 || "ORIGINAL");
+  // Grav. en pantalla = monto con IVA incluido (neto+IVA guardados en BD).
+  const [base10, setBase10] = useState(
+    formatMoneyDisplay((initial?.base10 ?? 0) + (initial?.vat10 ?? 0)),
+  );
+  const [base5, setBase5] = useState(
+    formatMoneyDisplay((initial?.base5 ?? 0) + (initial?.vat5 ?? 0)),
+  );
+  const [exempt, setExempt] = useState(
+    formatMoneyDisplay(initial?.exempt ?? 0),
+  );
+  const [rounding, setRounding] = useState(
+    formatMoneyDisplay(initial?.rounding ?? 0),
+  );
+  const [merchandiseCost, setMerchandiseCost] = useState(
+    formatMoneyDisplay(initial?.merchandiseCost ?? 0),
+  );
+  const [observation, setObservation] = useState(initial?.observation || "");
+  const [journalDraft, setJournalDraft] = useState<DraftLine[]>(
+    linesToDraft(initial?.lines || []),
+  );
+  const [asientoTouched, setAsientoTouched] = useState(
+    Boolean(initial?.lines?.length),
+  );
+  const [companyPresetRows, setCompanyPresetRows] = useState<
+    Array<{
+      mode: string;
+      role: string;
+      accountId: string;
+      account: {
+        id: string;
+        code: string;
+        name: string;
+        requiresAuxiliary?: boolean;
+      } | null;
+    }>
+  >([]);
+  const [proposeInfo, setProposeInfo] = useState<string | null>(null);
+  const [draftAccountId, setDraftAccountId] = useState("");
+  const [draftDebit, setDraftDebit] = useState("");
+  const [draftCredit, setDraftCredit] = useState("");
+  const [draftTxn, setDraftTxn] = useState("");
+  const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
+  const [partyFinder, setPartyFinder] = useState(false);
+  const [accountFinder, setAccountFinder] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(initial?.status || "DRAFT");
+  const [journalNumber, setJournalNumber] = useState(initial?.journalNumber);
+  const readOnly = isExisting && status !== "DRAFT";
+
+  const selectedParty =
+    customers.find((p) => p.id === partyId) ||
+    (initial?.party && initial.party.id === partyId ? initial.party : null);
+
+  const partySuggestions = useMemo(() => {
+    const q = partyDoc.trim().toLowerCase();
+    if (!q || q.length < 1) return [];
+    const digits = q.replace(/\D/g, "");
+    return customers
+      .filter((p) => {
+        const doc = p.document.toLowerCase();
+        const docDigits = p.document.replace(/\D/g, "");
+        return (
+          doc.includes(q) ||
+          p.name.toLowerCase().includes(q) ||
+          (digits.length >= 2 && docDigits.includes(digits))
+        );
+      })
+      .slice(0, 8);
+  }, [partyDoc, customers]);
+
+  function applyParty(p: PartyOpt) {
+    setPartyId(p.id);
+    setPartyDoc(p.document);
+    setPartySuggestOpen(false);
+    setAsientoTouched(false);
+  }
+
+  function proposeAsientoFromCompany(force = false) {
+    if (!partyId) {
+      if (!asientoTouched || force) {
+        setJournalDraft([]);
+        setProposeInfo(null);
+      }
+      return;
+    }
+    if (asientoTouched && !force) return;
+    if (saleTotal(amounts) <= 0) {
+      if (!asientoTouched || force) {
+        setJournalDraft([]);
+        setProposeInfo(
+          "Ingresá importes en el encabezado para proponer el asiento.",
+        );
+      }
+      return;
+    }
+
+    const mode = saleMode(cash);
+    let presets = companyPresetRows
+      .filter((l) => l.mode === mode && l.accountId)
+      .map((l) => {
+        const acc =
+          imputable.find((a) => a.id === l.accountId) ||
+          (l.account
+            ? {
+                id: l.account.id,
+                code: l.account.code,
+                name: l.account.name,
+                requiresAuxiliary: l.account.requiresAuxiliary,
+              }
+            : null);
+        return {
+          role: l.role as CompanyPresetRoleValue,
+          accountId: l.accountId,
+          account: acc,
+        };
+      });
+
+    if (!presets.length) {
+      presets = salePresetsForMode(
+        resolveSalePresetTemplates(imputable),
+        mode,
+      )
+        .filter((l) => l.accountId)
+        .map((l) => ({
+          role: l.role,
+          accountId: l.accountId,
+          account: imputable.find((a) => a.id === l.accountId) || null,
+        }));
+    }
+
+    const built = buildSaleJournalLines({
+      presets,
+      amounts,
+      partyId,
+    });
+    if ("error" in built) {
+      setProposeInfo(built.error);
+      if (force) setJournalDraft([]);
+      return;
+    }
+    setJournalDraft(
+      built.lines.map((l) => ({
+        key: newKey(),
+        accountId: l.accountId,
+        debit: l.debit,
+        credit: l.credit,
+        transactionNumber: "",
+      })),
+    );
+    setProposeInfo(
+      `Asiento propuesto desde Empresa (${cash ? "contado" : "crédito"}).`,
+    );
+    if (force) setAsientoTouched(false);
+  }
+
+  function onPartyDocChange(value: string) {
+    setPartyDoc(value);
+    setPartySuggestOpen(true);
+    const trimmed = value.trim().toLowerCase();
+    const digits = trimmed.replace(/\D/g, "");
+    const exact = customers.find((p) => {
+      const doc = p.document.toLowerCase();
+      const docDigits = p.document.replace(/\D/g, "");
+      return doc === trimmed || (digits.length >= 5 && docDigits === digits);
+    });
+    if (exact) {
+      setPartyId(exact.id);
+      setPartyDoc(exact.document);
+      setPartySuggestOpen(false);
+      setAsientoTouched(false);
+      return;
+    }
+    if (partyId) {
+      const current = customers.find((p) => p.id === partyId);
+      if (current && current.document.toLowerCase() !== trimmed) {
+        setPartyId("");
+      }
+    }
+  }
+
+  const amounts = useMemo(() => {
+    return deriveSaleAmounts({
+      base10: parseMoneyInput(base10) ?? 0,
+      base5: parseMoneyInput(base5) ?? 0,
+      exempt: parseMoneyInput(exempt) ?? 0,
+      rounding: parseMoneyInput(rounding) ?? 0,
+    });
+  }, [base10, base5, exempt, rounding]);
+
+  useEffect(() => {
+    if (!companyId) {
+      setCompanyPresetRows([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const res = await fetch(`/api/companies/${companyId}`);
+      const data = await res.json().catch(() => ({}));
+      if (cancelled) return;
+      if (!res.ok) {
+        setCompanyPresetRows([]);
+        return;
+      }
+      setCompanyPresetRows(data.company?.presetLines || []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId]);
+
+  useEffect(() => {
+    proposeAsientoFromCompany(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyId, cash, amounts, companyPresetRows, asientoTouched, imputable]);
+
+  const gross = saleGross(amounts);
+  const total = saleTotal(amounts);
+  const totalGs = saleTotalGs(amounts, Number(exchangeRate || 1));
+  const totalIva = amounts.vat10 + amounts.vat5;
+
+  const debeSum = journalDraft.reduce((s, l) => s + (l.debit || 0), 0);
+  const haberSum = journalDraft.reduce((s, l) => s + (l.credit || 0), 0);
+  const diff = Math.round((debeSum - haberSum) * 100) / 100;
+
+  const electronic = isElectronicStamp(stampType);
+
+  function verifyCdc() {
+    const err = validateCdc(cdc);
+    setCdcMsg(err || "CDC con formato válido (44 dígitos).");
+    if (!err) setCdc(normalizeCdc(cdc));
+  }
+
+  function addJournalLine() {
+    const debit = Number(draftDebit || 0);
+    const credit = Number(draftCredit || 0);
+    if (!draftAccountId) return;
+    if ((debit > 0 && credit > 0) || (debit <= 0 && credit <= 0)) return;
+    setAsientoTouched(true);
+    setJournalDraft((xs) => [
+      ...xs,
+      {
+        key: newKey(),
+        accountId: draftAccountId,
+        debit: debit > 0 ? debit : 0,
+        credit: credit > 0 ? credit : 0,
+        transactionNumber: draftTxn.trim(),
+      },
+    ]);
+    setDraftAccountId("");
+    setDraftDebit("");
+    setDraftCredit("");
+    setDraftTxn("");
+  }
+
+  function removeSelectedLine() {
+    if (!selectedLineKey) return;
+    setAsientoTouched(true);
+    setJournalDraft((xs) => xs.filter((l) => l.key !== selectedLineKey));
+    setSelectedLineKey(null);
+  }
+
+  function payload() {
+    const normalized = normalizeInvoiceNumber(number) || number.trim();
+    const journalLines = draftToJournalLines(journalDraft, partyId, imputable);
+    return {
+      companyId,
+      date,
+      partyId,
+      stampType,
+      documentType,
+      saleType,
+      timbrado: timbrado.trim(),
+      number: normalized,
+      series: series.trim() || null,
+      cdc: normalizeCdc(cdc) || null,
+      currency: currency.trim().toUpperCase() || "PYG",
+      exchangeRate: Number(exchangeRate || 1),
+      form145,
+      base10: amounts.base10,
+      vat10: amounts.vat10,
+      base5: amounts.base5,
+      vat5: amounts.vat5,
+      exempt: amounts.exempt,
+      rounding: amounts.rounding,
+      merchandiseCost: parseMoneyInput(merchandiseCost) ?? 0,
+      cash,
+      observation: observation.trim() || null,
+      lines: journalLines.length >= 2 ? journalLines : undefined,
+    };
+  }
+
+  async function save(andPost = false) {
+    setSaving(true);
+    setError(null);
+    const body = {
+      ...payload(),
+      ...(andPost && !isExisting ? { post: true } : {}),
+    };
+    if (body.lines && body.lines.length < 2) {
+      setSaving(false);
+      setError("Completá el Asiento (al menos 2 líneas, Debe = Haber).");
+      setTab("asiento");
+      return;
+    }
+    const res = await fetch(
+      isExisting ? `/api/sales/${initial!.id}` : "/api/sales",
+      {
+        method: isExisting ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(
+          isExisting
+            ? {
+                date: body.date,
+                partyId: body.partyId,
+                stampType: body.stampType,
+                documentType: body.documentType,
+                saleType: body.saleType,
+                timbrado: body.timbrado,
+                number: body.number,
+                series: body.series,
+                cdc: body.cdc,
+                currency: body.currency,
+                exchangeRate: body.exchangeRate,
+                form145: body.form145,
+                base10: body.base10,
+                vat10: body.vat10,
+                base5: body.base5,
+                vat5: body.vat5,
+                exempt: body.exempt,
+                rounding: body.rounding,
+                cash: body.cash,
+                observation: body.observation,
+                merchandiseCost: body.merchandiseCost,
+                lines: body.lines,
+              }
+            : body,
+        ),
+      },
+    );
+    const data = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo guardar la venta.");
+      return;
+    }
+    setStatus(data.sale.status);
+    setJournalNumber(data.sale.journalNumber);
+    if (andPost && isExisting) {
+      await runAction("post", data.sale.id);
+      return;
+    }
+    onSaved();
+  }
+
+  async function runAction(
+    action: "post" | "unpost" | "void",
+    id = initial?.id,
+  ) {
+    if (!id) return;
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/sales/${id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json();
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo completar la acción.");
+      return;
+    }
+    setStatus(data.sale.status);
+    setJournalNumber(data.sale.journalNumber);
+    if (action === "unpost") {
+      setAsientoTouched(Boolean(data.sale.lines?.length));
+      return;
+    }
+    onSaved();
+  }
+
+  function renderAsientoTab() {
+    return (
+      <div className="space-y-3">
+        {!readOnly && (
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-0 flex-1 basis-[20rem]">
+              <Label>Cuenta Contable</Label>
+              <div className="mt-1 flex gap-2">
+                <Input
+                  className="w-28 shrink-0 font-mono text-[12px]"
+                  readOnly
+                  value={
+                    imputable.find((a) => a.id === draftAccountId)?.code || ""
+                  }
+                  placeholder="Código"
+                />
+                <Input
+                  className="min-w-[12rem] flex-1"
+                  readOnly
+                  value={
+                    imputable.find((a) => a.id === draftAccountId)?.name || ""
+                  }
+                  placeholder="Cuenta"
+                />
+                <LookupButton
+                  title="Buscar cuenta"
+                  onClick={() => setAccountFinder(true)}
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Debe</Label>
+              <Input
+                className="mt-1 w-28 text-right font-mono text-[12px]"
+                inputMode="decimal"
+                value={draftDebit}
+                onChange={(e) => {
+                  setDraftDebit(e.target.value);
+                  if (e.target.value) setDraftCredit("");
+                }}
+              />
+            </div>
+            <div>
+              <Label>Haber</Label>
+              <Input
+                className="mt-1 w-28 text-right font-mono text-[12px]"
+                inputMode="decimal"
+                value={draftCredit}
+                onChange={(e) => {
+                  setDraftCredit(e.target.value);
+                  if (e.target.value) setDraftDebit("");
+                }}
+              />
+            </div>
+            <div>
+              <Label>Nº Transacción</Label>
+              <Input
+                className="mt-1 w-28 font-mono text-[12px]"
+                value={draftTxn}
+                onChange={(e) => setDraftTxn(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-1 pb-0.5">
+              <Button
+                type="button"
+                className="h-9 w-9 bg-sky-600 p-0 text-white hover:bg-sky-500"
+                onClick={addJournalLine}
+                title="Agregar"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                className="h-9 w-9 bg-rose-600 p-0 text-white hover:bg-rose-500"
+                onClick={removeSelectedLine}
+                title="Quitar"
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+        <div className="overflow-auto rounded-md border border-black/10">
+          <table className="w-full min-w-[36rem] text-left text-[12px]">
+            <thead className="bg-[oklch(0.93_0.02_230)] text-black/55">
+              <tr>
+                <th className="px-2 py-1.5 font-medium">Código</th>
+                <th className="px-2 py-1.5 font-medium">Cuenta</th>
+                <th className="px-2 py-1.5 font-medium">Debe</th>
+                <th className="px-2 py-1.5 font-medium">Haber</th>
+                <th className="px-2 py-1.5 font-medium">Nº Transacción</th>
+              </tr>
+            </thead>
+            <tbody>
+              {journalDraft.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="px-2 py-6 text-center text-black/40"
+                  >
+                    Sin datos que mostrar
+                  </td>
+                </tr>
+              ) : (
+                journalDraft.map((l) => {
+                  const acc = imputable.find((a) => a.id === l.accountId);
+                  return (
+                    <tr
+                      key={l.key}
+                      className={`cursor-pointer border-t border-black/5 ${
+                        selectedLineKey === l.key ? "bg-sky-50" : ""
+                      }`}
+                      onClick={() => setSelectedLineKey(l.key)}
+                    >
+                      <td className="px-2 py-1.5 font-mono">
+                        {acc?.code || "—"}
+                      </td>
+                      <td className="px-2 py-1.5">{acc?.name || "—"}</td>
+                      <td className="px-2 py-1.5 text-right font-mono">
+                        {l.debit ? formatPyg(l.debit) : ""}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono">
+                        {l.credit ? formatPyg(l.credit) : ""}
+                      </td>
+                      <td className="px-2 py-1.5 font-mono">
+                        {l.transactionNumber || "—"}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap gap-4 text-[12px]">
+          <div>
+            <span className="text-black/45">Debe: </span>
+            <span className="font-mono">{formatPyg(debeSum)}</span>
+          </div>
+          <div>
+            <span className="text-black/45">Haber: </span>
+            <span className="font-mono">{formatPyg(haberSum)}</span>
+          </div>
+          <div>
+            <span className="text-black/45">Diferencia: </span>
+            <span
+              className={`font-mono ${diff !== 0 ? "text-rose-600" : ""}`}
+            >
+              {formatPyg(diff)}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-8 text-[12px]"
+              onClick={() => proposeAsientoFromCompany(true)}
+            >
+              Regenerar desde Empresa
+            </Button>
+          )}
+          {proposeInfo && (
+            <p className="text-[11px] text-black/55">{proposeInfo}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <RecordFormShell
+        badge={
+          isExisting
+            ? `Venta · ${journalStatusLabel(status)}${
+                journalNumber != null ? ` · Asiento ${journalNumber}` : ""
+              }`
+            : "Registrar Nueva Venta"
+        }
+        tabs={[
+          { id: "encabezado", label: "Encabezado" },
+          { id: "asiento", label: "Asiento" },
+        ]}
+        activeTab={tab}
+        onTabChange={setTab}
+        onBack={onCancel}
+        actions={
+          <>
+            {!readOnly && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving || busy}
+                  onClick={onCancel}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={saving || busy}
+                  className="bg-teal-700 text-white hover:bg-teal-600"
+                  onClick={() => save(false)}
+                >
+                  {saving ? "Guardando…" : "Guardar"}
+                </Button>
+                {!isExisting && (
+                  <Button
+                    type="button"
+                    disabled={saving || busy}
+                    className="bg-teal-800 text-white hover:bg-teal-700"
+                    onClick={() => save(true)}
+                  >
+                    Guardar y contabilizar
+                  </Button>
+                )}
+                {isExisting && status === "DRAFT" && (
+                  <Button
+                    type="button"
+                    disabled={saving || busy}
+                    className="bg-teal-800 text-white hover:bg-teal-700"
+                    onClick={() => save(true)}
+                  >
+                    Contabilizar
+                  </Button>
+                )}
+              </>
+            )}
+            {readOnly && status === "POSTED" && (
+              <>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  className="bg-amber-200 text-amber-950 hover:bg-amber-300"
+                  onClick={() => runAction("unpost")}
+                >
+                  Descontabilizar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  className="bg-amber-600 text-white hover:bg-amber-500"
+                  onClick={() => runAction("void")}
+                >
+                  Anular
+                </Button>
+              </>
+            )}
+          </>
+        }
+        tabExtras={<JournalStatusChecks status={status} />}
+      >
+        <div className="min-h-0 flex-1 space-y-3 overflow-auto">
+          {tab === "encabezado" && (
+            <div className="space-y-3">
+              {electronic && (
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-0 flex-1 basis-[28rem]">
+                    <Label>CDC</Label>
+                    <Input
+                      className="mt-1 w-full font-mono text-[12px]"
+                      disabled={readOnly}
+                      value={cdc}
+                      onChange={(e) => {
+                        setCdc(e.target.value);
+                        setCdcMsg(null);
+                      }}
+                      placeholder="44 dígitos del CDC electrónico"
+                    />
+                  </div>
+                  {!readOnly && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9"
+                        onClick={verifyCdc}
+                      >
+                        Verificar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9"
+                        title="Lectura QR (próximamente)"
+                        onClick={() =>
+                          setCdcMsg(
+                            "La lectura por QR se habilitará en una próxima versión.",
+                          )
+                        }
+                      >
+                        <QrCode className="h-4 w-4" />
+                        <span className="ml-1">QR</span>
+                      </Button>
+                    </>
+                  )}
+                  {cdcMsg && (
+                    <p
+                      className={`w-full text-[12px] ${
+                        cdcMsg.includes("válido")
+                          ? "text-teal-700"
+                          : "text-rose-600"
+                      }`}
+                    >
+                      {cdcMsg}
+                    </p>
+                  )}
+                  {requiresCdc(stampType) && !cdc && (
+                    <p className="w-full text-[11px] text-black/45">
+                      Electrónico requiere CDC verificado.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+                <div>
+                  <Label>Tipo timb.</Label>
+                  <select
+                    className="mt-1 w-48 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    disabled={readOnly}
+                    value={stampType}
+                    onChange={(e) => setStampType(e.target.value)}
+                  >
+                    {SALE_STAMP_TYPES.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label>Timbrado</Label>
+                  <Input
+                    className="mt-1 w-28 font-mono text-[12px]"
+                    disabled={readOnly}
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={timbrado}
+                    onChange={(e) => setTimbrado(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Tipo de venta</Label>
+                  <select
+                    className="mt-1 w-52 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    disabled={readOnly}
+                    value={saleType}
+                    onChange={(e) => setSaleType(e.target.value)}
+                  >
+                    {SALE_TYPES.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label>Factura</Label>
+                  <InvoiceNumberInput
+                    disabled={readOnly}
+                    value={number}
+                    onChange={setNumber}
+                  />
+                </div>
+                <div>
+                  <Label>Serie</Label>
+                  <Input
+                    className="mt-1 w-20"
+                    disabled={readOnly}
+                    value={series}
+                    onChange={(e) => setSeries(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+                <div className="min-w-0 flex-1 basis-[28rem]">
+                  <Label>Cliente</Label>
+                  <div className="relative mt-1 flex min-w-0 flex-wrap items-center gap-2">
+                    <Input
+                      className="w-32 shrink-0 font-mono text-[12px]"
+                      disabled={readOnly}
+                      value={partyDoc}
+                      placeholder="Documento"
+                      onChange={(e) => onPartyDocChange(e.target.value)}
+                      onFocus={() => {
+                        if (partyDoc.trim()) setPartySuggestOpen(true);
+                      }}
+                      onBlur={() => {
+                        // defer close so click on suggestion registers
+                        window.setTimeout(() => setPartySuggestOpen(false), 150);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && partySuggestions[0]) {
+                          e.preventDefault();
+                          applyParty(partySuggestions[0]);
+                        }
+                        if (e.key === "Escape") setPartySuggestOpen(false);
+                      }}
+                    />
+                    <Input
+                      className="w-16 shrink-0"
+                      readOnly
+                      value={selectedParty?.docType || "RUC"}
+                    />
+                    <Input
+                      className="min-w-[14rem] flex-1"
+                      readOnly
+                      value={selectedParty?.name || ""}
+                      placeholder="Nombre"
+                    />
+                    {!readOnly && (
+                      <LookupButton
+                        title="Buscar cliente"
+                        onClick={() => setPartyFinder(true)}
+                      />
+                    )}
+                    {partySuggestOpen && partySuggestions.length > 0 && !readOnly && (
+                      <div className="absolute left-0 top-full z-40 mt-1 max-h-56 w-[min(28rem,100%)] overflow-auto rounded-md border border-black/10 bg-white shadow-lg">
+                        {partySuggestions.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className="flex w-full flex-col gap-0.5 border-b border-black/5 px-3 py-2 text-left hover:bg-sky-50"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => applyParty(p)}
+                          >
+                            <span className="font-mono text-[12px]">
+                              {p.document}
+                            </span>
+                            <span className="text-[12px] text-black/70">
+                              {p.name}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <Label>Fecha</Label>
+                  <Input
+                    className="mt-1 w-36"
+                    type="date"
+                    disabled={readOnly}
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                  />
+                </div>
+                <div className="pb-1">
+                  <Label>Condición</Label>
+                  <div className="mt-2 flex gap-3 text-sm">
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        disabled={readOnly}
+                        checked={cash}
+                        onChange={() => {
+                          setCash(true);
+                          setAsientoTouched(false);
+                        }}
+                      />
+                      Contado
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        disabled={readOnly}
+                        checked={!cash}
+                        onChange={() => {
+                          setCash(false);
+                          setAsientoTouched(false);
+                        }}
+                      />
+                      Crédito
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+                <div>
+                  <Label>Formulario 145</Label>
+                  <select
+                    className="mt-1 w-36 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    disabled={readOnly}
+                    value={form145}
+                    onChange={(e) => setForm145(e.target.value)}
+                  >
+                    {FORM_145_OPTIONS.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label>Moneda</Label>
+                  <select
+                    className="mt-1 w-32 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    disabled={readOnly}
+                    value={currency}
+                    onChange={(e) => {
+                      setCurrency(e.target.value);
+                      if (e.target.value === "PYG") setExchangeRate("1");
+                    }}
+                  >
+                    <option value="PYG">GUARANÍ</option>
+                    <option value="USD">DÓLAR</option>
+                    <option value="EUR">EURO</option>
+                    <option value="BRL">REAL</option>
+                    <option value="ARS">PESO ARG.</option>
+                  </select>
+                </div>
+                <div>
+                  <Label>Cambio</Label>
+                  <Input
+                    className="mt-1 w-24 text-right font-mono text-[12px]"
+                    disabled={readOnly || currency === "PYG"}
+                    inputMode="decimal"
+                    value={exchangeRate}
+                    onChange={(e) => setExchangeRate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Total GS</Label>
+                  <div className="mt-1 flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                    {formatPyg(totalGs)}
+                  </div>
+                </div>
+                <div>
+                  <Label>Costo Merc.</Label>
+                  <MoneyInput
+                    className="mt-1 w-36"
+                    disabled={readOnly}
+                    value={merchandiseCost}
+                    onChange={setMerchandiseCost}
+                  />
+                </div>
+              </div>
+
+              <div className="grid max-w-3xl grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
+                <div className="space-y-2">
+                  {(
+                    [
+                      ["Grav. 10%", base10, setBase10],
+                      ["Grav. 05%", base5, setBase5],
+                      ["Exentas", exempt, setExempt],
+                    ] as const
+                  ).map(([label, value, setter]) => (
+                    <div key={label} className="flex items-center gap-2">
+                      <Label className="w-24 shrink-0">{label}</Label>
+                      <MoneyInput
+                        className="w-36"
+                        disabled={readOnly}
+                        value={value}
+                        onChange={setter}
+                      />
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-black/45">
+                    Gravadas con IVA incluido; el asiento separa neto e IVA.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-24 shrink-0">Valor Bruto</Label>
+                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatPyg(gross)}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Label className="w-28 shrink-0">I.V.A. 10%</Label>
+                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatPyg(amounts.vat10)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-28 shrink-0">I.V.A. 05%</Label>
+                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatPyg(amounts.vat5)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-28 shrink-0">Total I.V.A.</Label>
+                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatPyg(totalIva)}
+                    </div>
+                  </div>
+                  <div className="flex flex-nowrap items-center gap-2">
+                    <Label className="w-28 shrink-0">Valor Total</Label>
+                    <div className="flex h-9 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
+                      {formatPyg(total)}
+                    </div>
+                    <Label className="ml-2 shrink-0">Redondeo</Label>
+                    <MoneyInput
+                      className="w-24 shrink-0"
+                      disabled={readOnly}
+                      allowNegative
+                      value={rounding}
+                      onChange={setRounding}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <Label>Observación</Label>
+                <Input
+                  className="mt-1 w-full max-w-3xl"
+                  disabled={readOnly}
+                  value={observation}
+                  onChange={(e) => setObservation(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {tab === "asiento" && renderAsientoTab()}
+
+          {error && <p className="text-sm text-rose-600">{error}</p>}
+        </div>
+      </RecordFormShell>
+
+      <RecordFinderModal
+        open={partyFinder}
+        onOpenChange={setPartyFinder}
+        title="Buscar cliente"
+        filterPlaceholder="Documento o nombre…"
+        rows={customers}
+        getRowId={(p) => p.id}
+        columns={[
+          {
+            key: "document",
+            header: "Documento",
+            value: (p) => p.document,
+            sortValue: (p) => p.document,
+          },
+          {
+            key: "name",
+            header: "Nombre",
+            value: (p) => p.name,
+            sortValue: (p) => p.name,
+          },
+        ]}
+        onSelect={(r) => {
+          applyParty(r);
+          setPartyFinder(false);
+        }}
+      />
+
+      <RecordFinderModal
+        open={accountFinder}
+        onOpenChange={setAccountFinder}
+        title="Buscar cuenta contable"
+        filterPlaceholder="Código o nombre…"
+        rows={imputable}
+        getRowId={(a) => a.id}
+        columns={[
+          {
+            key: "code",
+            header: "Código",
+            value: (a) => a.code,
+            sortValue: (a) => a.code,
+          },
+          {
+            key: "name",
+            header: "Cuenta",
+            value: (a) => a.name,
+            sortValue: (a) => a.name,
+          },
+        ]}
+        onSelect={(r) => {
+          setDraftAccountId(r.id);
+          setAccountFinder(false);
+        }}
+      />
+    </>
+  );
+}
+
+function SalesWorkspace() {
+  const { companyId, loading } = useActiveCompany();
+  const { openWindow, closeWindow } = useWindowManager();
+  const [rows, setRows] = useState<SaleRow[]>([]);
+  const [parties, setParties] = useState<PartyOpt[]>([]);
+  const [accounts, setAccounts] = useState<AccountOpt[]>([]);
+  const [query, setQuery] = useState("");
+
+  async function reload() {
+    if (!companyId) return;
+    const [pRes, partyRes, accRes] = await Promise.all([
+      fetch(`/api/sales?companyId=${companyId}`),
+      fetch(`/api/parties?companyId=${companyId}`),
+      fetch(`/api/accounts?companyId=${companyId}&imputable=1`),
+    ]);
+    const pData = await pRes.json();
+    const partyData = await partyRes.json();
+    const accData = await accRes.json();
+    setRows(pData.sales || []);
+    setParties(partyData.parties || []);
+    setAccounts(accData.accounts || []);
+  }
+
+  useEffect(() => {
+    if (!loading && companyId) void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, loading]);
+
+  function openNew() {
+    openWindow({
+      id: "venta-nueva",
+      title: "Registrar Nueva Venta",
+      kind: "form",
+      content: (
+        <SaleEditor
+          companyId={companyId!}
+          parties={parties}
+          accounts={accounts}
+          onCancel={() => closeWindow("venta-nueva")}
+          onSaved={() => {
+            closeWindow("venta-nueva");
+            void reload();
+          }}
+        />
+      ),
+    });
+  }
+
+  function openRow(row: SaleRow, _edit = false) {
+    const id = `venta-${row.id}`;
+    // Misma ficha (Encabezado / Asiento) en vista y edición.
+    openWindow({
+      id,
+      title: `Venta · ${row.number || "borrador"}`,
+      kind: "form",
+      content: (
+        <SaleEditor
+          companyId={companyId!}
+          parties={parties}
+          accounts={accounts}
+          initial={row}
+          onCancel={() => closeWindow(id)}
+          onSaved={() => {
+            closeWindow(id);
+            void reload();
+          }}
+        />
+      ),
+    });
+  }
+
+  async function removeRow(row: SaleRow) {
+    if (row.status !== "DRAFT") return;
+    if (!confirm("¿Eliminar esta venta en borrador?")) return;
+    const res = await fetch(`/api/sales/${row.id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "No se pudo eliminar.");
+      return;
+    }
+    void reload();
+  }
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => {
+      const hay = [
+        r.number,
+        r.timbrado,
+        r.cdc,
+        r.party?.name,
+        r.party?.document,
+        journalStatusLabel(r.status),
+        r.cash ? "contado" : "crédito",
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [rows, query]);
+
+  return (
+    <RecordsChrome
+      title="Facturas · Ventas"
+      onNew={openNew}
+      toolbar={
+        <RecordsSearch placeholder="Buscar ventas…" onSearch={setQuery} />
+      }
+    >
+      <RecordsHint>
+        Gravadas con IVA incluido: el sistema desglosa neto e IVA para el
+        asiento. Al cargar cliente e importes se propone desde los modelos de
+        Empresa (contado/crédito). Contabilizar aprueba; solo se anula lo
+        contabilizado.
+      </RecordsHint>
+      <RecordsTable
+        columns={columns}
+        rows={filtered}
+        onView={(row) => openRow(row, false)}
+        onDelete={removeRow}
+        canDelete={(row) => row.status === "DRAFT"}
+      />
+    </RecordsChrome>
+  );
+}
 
 export default function Page() {
-  return <ComingSoonPage id="facturas-ventas" title="Facturas · Ventas" />;
+  const { companyId, loading } = useActiveCompany();
+  useLaunchModule(
+    () => ({
+      id: "facturas-ventas",
+      title: "Facturas · Ventas",
+      kind: "list",
+      maximized: true,
+      content: <SalesWorkspace />,
+    }),
+    !loading && Boolean(companyId),
+  );
+  return null;
 }
