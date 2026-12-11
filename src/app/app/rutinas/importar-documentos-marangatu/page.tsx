@@ -30,16 +30,24 @@ function monthBounds(d = new Date()) {
   return { from: iso(from), to: iso(to) };
 }
 
-async function rowsFromFile(file: File): Promise<Record<string, unknown>[]> {
-  const XLSX = await import("xlsx");
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: "array", cellDates: true });
-  const name = wb.SheetNames[0];
-  if (!name) return [];
-  return XLSX.utils.sheet_to_json(wb.Sheets[name], {
-    defval: "",
-    raw: true,
-  }) as Record<string, unknown>[];
+async function rowsFromFile(file: File): Promise<{
+  fileName: string;
+  rows: Record<string, unknown>[];
+}> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch("/api/rutinas/marangatu/parse", {
+    method: "POST",
+    body,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || "No se pudo leer la planilla.");
+  }
+  return {
+    fileName: String(data.fileName || file.name),
+    rows: (data.rows || []) as Record<string, unknown>[],
+  };
 }
 
 type ProcessResult = {
@@ -174,9 +182,10 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     setLoadingFile(true);
     setFileName(file.name);
     try {
-      const rows = await rowsFromFile(file);
-      setSheetRows(rows);
-      const parsed = parseMarangatuPurchaseSheet(rows);
+      const parsedFile = await rowsFromFile(file);
+      setFileName(parsedFile.fileName);
+      setSheetRows(parsedFile.rows);
+      const parsed = parseMarangatuPurchaseSheet(parsedFile.rows);
       const next = previewMarangatuPurchases(
         parsed,
         { from, to },
@@ -189,6 +198,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     } catch (e) {
       setSheetRows(null);
       setPreview([]);
+      setFileName(null);
       toast.error(
         e instanceof Error ? e.message : "No se pudo leer la planilla.",
       );

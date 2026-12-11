@@ -148,8 +148,10 @@ function assertUiWiring() {
   assert.ok(!page.includes("NC_COMPRA_ELECTRONICA"));
   assert.ok(page.includes("MARANGATU_DOC_TYPES"));
   assert.ok(page.includes("/api/rutinas/marangatu/compras/process"));
+  assert.ok(page.includes("/api/rutinas/marangatu/parse"));
   assert.ok(page.includes("parseMarangatuPurchaseSheet"));
-  assert.ok(page.includes('import("xlsx")'), "xlsx por import dinámico");
+  assert.ok(!page.includes('import("xlsx")'), "sin xlsx en el cliente");
+  assert.ok(!page.includes('from "xlsx"'), "sin import estático de xlsx");
 
   const shell = readFileSync(
     join(root, "src/components/summa/app-shell.tsx"),
@@ -166,6 +168,16 @@ function assertUiWiring() {
   assert.ok(api.includes('status: "DRAFT"'));
   assert.ok(api.includes("ELECTRONICO_NO_VERIFICADO"));
 
+  const parseApi = readFileSync(
+    join(root, "src/app/api/rutinas/marangatu/parse/route.ts"),
+    "utf8",
+  );
+  assert.ok(parseApi.includes("rowsFromWorkbookBuffer"));
+  const sheetLib = readFileSync(join(root, "src/lib/marangatu-sheet.ts"), "utf8");
+  assert.ok(sheetLib.includes('from "xlsx"'));
+  const cfg = readFileSync(join(root, "next.config.ts"), "utf8");
+  assert.ok(cfg.includes('serverExternalPackages: ["xlsx"]'));
+
   console.log("OK wiring: UI + menú + API process");
 }
 
@@ -181,6 +193,61 @@ async function assertHttp() {
   });
   jar.store(login);
   assert.equal(login.ok, true, "login");
+
+  // Parse API (xlsx solo en servidor)
+  {
+    const wb = XLSX.utils.book_new();
+    const aoa = [
+      [
+        "Número de Identificación del Proveedor/Vendedor",
+        "Nombre o Razón Social del Proveedor/Vendedor",
+        "Fecha de Emisión del Comprobante",
+        "Número de Timbrado",
+        "Número del Comprobante",
+        "Monto Gravado al 10% (IVA Incluido)",
+        "Monto Gravado al 5% (IVA Incluido)",
+        "Monto no Gravado o Exento",
+        "Monto Total del Comprobante",
+        "Condición de Compra",
+      ],
+      [
+        NEW_SUPPLIER_RUC,
+        "PARSE API TEST",
+        "20/03/2026",
+        "19253888",
+        "001-088-0000100",
+        11000,
+        0,
+        0,
+        11000,
+        "Contado",
+      ],
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Hoja1");
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([buf], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      "marangatu-test.xlsx",
+    );
+    const parseRes = await fetch(`${BASE}/api/rutinas/marangatu/parse`, {
+      method: "POST",
+      headers: {
+        "sec-fetch-site": "same-origin",
+        cookie: jar.header(),
+      },
+      body: form,
+    });
+    const parseData = await parseRes.json().catch(() => ({}));
+    assert.equal(parseRes.status, 200, JSON.stringify(parseData));
+    assert.equal(parseData.rowCount, 1);
+    assert.ok(Array.isArray(parseData.rows));
+    const parsed = parseMarangatuPurchaseSheet(parseData.rows);
+    assert.equal(parsed[0]?.number, "001-088-0000100");
+  }
 
   const demo = await prisma.user.findUnique({
     where: { email: DEMO_EMAIL },
