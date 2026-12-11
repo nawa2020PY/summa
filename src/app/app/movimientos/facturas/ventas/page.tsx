@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Minus, Plus, QrCode } from "lucide-react";
+import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -257,6 +258,15 @@ function SaleEditor({
   const [exchangeRate, setExchangeRate] = useState(
     String(initial?.exchangeRate ?? 1),
   );
+  const cambioHint = useInvoiceExchangeRate({
+    companyId,
+    currency,
+    date,
+    kind: "SALE",
+    readOnly: Boolean(initial?.id && initial.status !== "DRAFT"),
+    keepInitialRate: Boolean(initial?.id),
+    setExchangeRate,
+  });
   const [form145, setForm145] = useState(initial?.form145 || "ORIGINAL");
   // Grav. en pantalla = monto con IVA incluido (neto+IVA guardados en BD).
   const [base10, setBase10] = useState(
@@ -1146,10 +1156,7 @@ function SaleEditor({
                     className="mt-1 w-32 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
                     disabled={readOnly}
                     value={currency}
-                    onChange={(e) => {
-                      setCurrency(e.target.value);
-                      if (e.target.value === "PYG") setExchangeRate("1");
-                    }}
+                    onChange={(e) => setCurrency(e.target.value)}
                   >
                     <option value="PYG">GUARANÍ</option>
                     <option value="USD">DÓLAR</option>
@@ -1166,7 +1173,17 @@ function SaleEditor({
                     inputMode="decimal"
                     value={exchangeRate}
                     onChange={(e) => setExchangeRate(e.target.value)}
+                    title={
+                      currency === "PYG"
+                        ? undefined
+                        : "Tasa de compra de la cotización (o anterior inmediata)"
+                    }
                   />
+                  {cambioHint && (
+                    <p className="mt-1 max-w-[14rem] text-[11px] text-amber-800">
+                      {cambioHint}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <Label>Total GS</Label>
