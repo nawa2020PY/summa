@@ -22,7 +22,10 @@ import {
   validateCdc,
   validatePurchaseInput,
 } from "@/lib/purchases";
-import { isDateInPeriod } from "@/lib/marangatu-compras";
+import {
+  isDateInPeriod,
+  purchaseDuplicateKey,
+} from "@/lib/marangatu-compras";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
@@ -230,6 +233,8 @@ export async function POST(request: NextRequest) {
     partyCreated?: boolean;
   }> = [];
 
+  const seenInBatch = new Set<string>();
+
   for (const row of body.data.rows) {
     try {
       const dateIso = row.date.slice(0, 10);
@@ -260,28 +265,62 @@ export async function POST(request: NextRequest) {
         });
         continue;
       }
+
+      const ruc = normalizeRuc(row.supplierDocument);
+      if (!ruc.ok || !ruc.formatted) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: ruc.message || "RUC inválido.",
+        });
+        continue;
+      }
+
+      const dupKey = purchaseDuplicateKey({
+        supplierDocument: ruc.formatted,
+        timbrado,
+        number,
+      });
+      if (!dupKey) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "error",
+          message: "No se pudo armar la clave de duplicado (timbrado/RUC/número).",
+        });
+        continue;
+      }
+      if (seenInBatch.has(dupKey)) {
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "duplicate",
+          message: "Duplicado en el lote: mismo timbrado, RUC y número.",
+        });
+        continue;
+      }
+
       const dup = await prisma.fiscalVoucher.findFirst({
         where: {
           companyId: company.id,
           kind: "PURCHASE",
           number,
           timbrado,
-          date: new Date(dateIso),
+          party: { document: ruc.formatted },
         },
       });
       if (dup) {
         results.push({
           rowNumber: row.rowNumber,
           status: "duplicate",
-          message: "Ya existe una compra con mismo número/timbrado/fecha.",
+          message: "Duplicado: ya existe compra con mismo timbrado, RUC y número.",
           purchaseId: dup.id,
         });
         continue;
       }
+      seenInBatch.add(dupKey);
 
       const { party, created: partyCreated } = await ensureSupplier(
         company.id,
-        row.supplierDocument,
+        ruc.formatted,
         row.supplierName,
       );
 

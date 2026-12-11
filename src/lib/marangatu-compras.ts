@@ -52,10 +52,11 @@ export type MarangatuPurchaseRow = {
 };
 
 export type MarangatuPreviewRow = MarangatuPurchaseRow & {
-  status: "ok" | "skip" | "error";
+  status: "ok" | "skip" | "error" | "duplicate";
   message: string | null;
   outsidePeriod?: boolean;
   outsideLoadType?: boolean;
+  duplicate?: boolean;
 };
 
 function stripAccents(value: string) {
@@ -377,15 +378,37 @@ export function isDateInPeriod(
   return date >= period.from && date <= period.to;
 }
 
+/**
+ * Clave de duplicado de factura de compra:
+ * timbrado + RUC proveedor + número (normalizados).
+ */
+export function purchaseDuplicateKey(args: {
+  supplierDocument: string;
+  timbrado: string;
+  number: string;
+}): string | null {
+  const ruc = normalizeRuc(args.supplierDocument);
+  if (!ruc.ok || !ruc.formatted) return null;
+  const timbrado = String(args.timbrado || "").replace(/\D/g, "");
+  const number = normalizeInvoiceNumber(args.number);
+  if (timbrado.length !== 8 || !number) return null;
+  return `${timbrado}|${ruc.formatted}|${number}`;
+}
+
 export function previewMarangatuPurchases(
   rows: MarangatuPurchaseRow[],
   period: { from: string; to: string },
   options?: {
     knownDocuments?: Set<string>;
     loadType?: MarangatuLoadType;
+    /** Claves existentes en la empresa: timbrado|RUC|número */
+    existingPurchaseKeys?: Set<string>;
   },
 ): MarangatuPreviewRow[] {
   const loadType = options?.loadType ?? "TODOS";
+  const existingKeys = options?.existingPurchaseKeys;
+  const seenInSheet = new Set<string>();
+
   return rows.map((r) => {
     if (!r.date) {
       return { ...r, status: "error", message: "Sin fecha de emisión." };
@@ -427,7 +450,8 @@ export function previewMarangatuPurchases(
         message: "Timbrado inválido (se esperan 8 dígitos).",
       };
     }
-    if (!normalizeInvoiceNumber(r.number)) {
+    const normalizedNumber = normalizeInvoiceNumber(r.number);
+    if (!normalizedNumber) {
       return {
         ...r,
         status: "error",
@@ -437,13 +461,41 @@ export function previewMarangatuPurchases(
     if (r.total <= 0) {
       return { ...r, status: "error", message: "Total debe ser mayor a cero." };
     }
+
+    const dupKey = purchaseDuplicateKey({
+      supplierDocument: ruc.formatted!,
+      timbrado: r.timbrado,
+      number: normalizedNumber,
+    });
+    if (dupKey && existingKeys?.has(dupKey)) {
+      return {
+        ...r,
+        supplierDocument: ruc.formatted,
+        number: normalizedNumber,
+        status: "duplicate",
+        duplicate: true,
+        message: "Duplicado: ya existe compra con mismo timbrado, RUC y número.",
+      };
+    }
+    if (dupKey && seenInSheet.has(dupKey)) {
+      return {
+        ...r,
+        supplierDocument: ruc.formatted,
+        number: normalizedNumber,
+        status: "duplicate",
+        duplicate: true,
+        message: "Duplicado en la planilla: mismo timbrado, RUC y número.",
+      };
+    }
+    if (dupKey) seenInSheet.add(dupKey);
+
     const known = options?.knownDocuments;
     const willCreateParty =
       known != null && !known.has(ruc.formatted!);
     return {
       ...r,
       supplierDocument: ruc.formatted,
-      number: normalizeInvoiceNumber(r.number)!,
+      number: normalizedNumber,
       status: "ok",
       message: willCreateParty ? "Se creará el proveedor." : null,
     };

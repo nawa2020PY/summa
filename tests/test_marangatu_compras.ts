@@ -19,6 +19,7 @@ import {
   parseMarangatuOrigin,
   parseMarangatuPurchaseSheet,
   previewMarangatuPurchases,
+  purchaseDuplicateKey,
 } from "../src/lib/marangatu-compras";
 import { rucCheckDigit } from "../src/lib/ruc";
 
@@ -147,6 +148,64 @@ function assertUnit() {
   );
   assert.match(String(withKnown[0].message), /creará el proveedor/i);
 
+  // Duplicados: clave timbrado|RUC|número
+  const dupKey = purchaseDuplicateKey({
+    supplierDocument: NEW_SUPPLIER_RUC,
+    timbrado: "12345678",
+    number: "001-001-0000055",
+  });
+  assert.equal(dupKey, `12345678|${NEW_SUPPLIER_RUC}|001-001-0000055`);
+  assert.equal(
+    purchaseDuplicateKey({
+      supplierDocument: NEW_SUPPLIER_BASE, // sin DV
+      timbrado: "12345678",
+      number: "1-1-55",
+    }),
+    dupKey,
+  );
+
+  const sheetDup = parseMarangatuPurchaseSheet([
+    {
+      "Número de Identificación del Proveedor/Vendedor": NEW_SUPPLIER_RUC,
+      "Nombre o Razón Social del Proveedor/Vendedor": "A",
+      "Fecha de Emisión del Comprobante": "15/03/2026",
+      "Número de Timbrado": "12345678",
+      "Número del Comprobante": "001-001-0000055",
+      "Monto Gravado al 10% (IVA Incluido)": "11000",
+      "Monto Gravado al 5% (IVA Incluido)": "0",
+      "Monto no Gravado o Exento": "0",
+      "Monto Total del Comprobante": "11000",
+      "Condición de Compra": "Contado",
+    },
+    {
+      "Número de Identificación del Proveedor/Vendedor": NEW_SUPPLIER_RUC,
+      "Nombre o Razón Social del Proveedor/Vendedor": "A",
+      "Fecha de Emisión del Comprobante": "16/03/2026",
+      "Número de Timbrado": "12345678",
+      "Número del Comprobante": "001-001-0000055",
+      "Monto Gravado al 10% (IVA Incluido)": "11000",
+      "Monto Gravado al 5% (IVA Incluido)": "0",
+      "Monto no Gravado o Exento": "0",
+      "Monto Total del Comprobante": "11000",
+      "Condición de Compra": "Contado",
+    },
+  ]);
+  const previewSheetDup = previewMarangatuPurchases(sheetDup, {
+    from: "2026-03-01",
+    to: "2026-03-31",
+  });
+  assert.equal(previewSheetDup[0].status, "ok");
+  assert.equal(previewSheetDup[1].status, "duplicate");
+  assert.match(String(previewSheetDup[1].message), /planilla/i);
+
+  const previewExisting = previewMarangatuPurchases(
+    [sheetDup[0]],
+    { from: "2026-03-01", to: "2026-03-31" },
+    { existingPurchaseKeys: new Set([dupKey!]) },
+  );
+  assert.equal(previewExisting[0].status, "duplicate");
+  assert.match(String(previewExisting[0].message), /ya existe/i);
+
   // Planilla real Marangatu (Informado sin DV)
   const samplePath =
     "/home/ubuntu/.cursor/projects/agent-repos-tmp-1efabb5eb108ecbe/uploads/Compras012026_893e.xlsx";
@@ -252,6 +311,12 @@ function assertUiWiring() {
   assert.ok(api.includes("ELECTRONICO_NO_VERIFICADO"));
   assert.ok(api.includes("isDateInPeriod"));
   assert.ok(api.includes("periodFrom"));
+  assert.ok(api.includes("purchaseDuplicateKey"));
+  assert.ok(api.includes("party: { document: ruc.formatted }"));
+  assert.ok(api.includes("seenInBatch"));
+  assert.ok(page.includes("existingPurchaseKeys"));
+  assert.ok(page.includes("purchaseDuplicateKey"));
+  assert.ok(page.includes("Duplicados"));
 
   const parseApi = readFileSync(
     join(root, "src/app/api/rutinas/marangatu/parse/route.ts"),
@@ -345,9 +410,15 @@ async function assertHttp() {
     demo!.subscription.companies[0];
   assert.ok(company);
 
+  const OTHER_BASE = "80987655";
+  const OTHER_RUC = `${OTHER_BASE}-${rucCheckDigit(OTHER_BASE)}`;
+
   // Limpieza de corridas anteriores
   const oldParties = await prisma.party.findMany({
-    where: { companyId: company.id, document: NEW_SUPPLIER_RUC },
+    where: {
+      companyId: company.id,
+      document: { in: [NEW_SUPPLIER_RUC, OTHER_RUC] },
+    },
   });
   for (const p of oldParties) {
     const vouchers = await prisma.fiscalVoucher.findMany({
@@ -365,7 +436,11 @@ async function assertHttp() {
     await prisma.party.delete({ where: { id: p.id } });
   }
 
-  const oldNums = ["001-088-0000001", "001-088-0000002"];
+  const oldNums = [
+    "001-088-0000001",
+    "001-088-0000002",
+    "001-088-0000091",
+  ];
   const oldV = await prisma.fiscalVoucher.findMany({
     where: {
       companyId: company.id,
@@ -467,7 +542,7 @@ async function assertHttp() {
   assert.equal(voucher!.journals[0]?.status, "DRAFT");
   assert.ok((voucher!.journals[0]?.lines.length || 0) >= 2);
 
-  // Duplicado
+  // Duplicado: mismo timbrado + RUC + número (aunque cambie la fecha)
   const dup = await jsonFetch("/api/rutinas/marangatu/compras/process", {
     method: "POST",
     cookie: jar.header(),
@@ -480,7 +555,7 @@ async function assertHttp() {
           rowNumber: 99,
           supplierDocument: NEW_SUPPLIER_RUC,
           supplierName: "PROVEEDOR AUTO MARANGATU",
-          date: "2026-03-20",
+          date: "2026-03-25",
           timbrado: "19253888",
           number: "001-088-0000001",
           cdc: CDC44,
@@ -495,6 +570,91 @@ async function assertHttp() {
   assert.equal(dup.res.status, 200, JSON.stringify(dup.data));
   assert.equal(dup.data.summary.duplicates, 1);
   assert.equal(dup.data.results[0].status, "duplicate");
+  assert.match(
+    String(dup.data.results[0].message),
+    /timbrado.*RUC.*n[uú]mero/i,
+  );
+
+  // Duplicado en el mismo lote (dos filas idénticas en clave)
+  const batchDup = await jsonFetch("/api/rutinas/marangatu/compras/process", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      periodFrom: "2026-03-01",
+      periodTo: "2026-03-31",
+      rows: [
+        {
+          rowNumber: 10,
+          supplierDocument: OTHER_RUC,
+          supplierName: "OTRO PROVEEDOR BATCH",
+          date: "2026-03-18",
+          timbrado: "19253888",
+          number: "001-088-0000091",
+          cdc: null,
+          base10Inclusive: 11000,
+          base5Inclusive: 0,
+          exempt: 0,
+          cash: true,
+        },
+        {
+          rowNumber: 11,
+          supplierDocument: OTHER_RUC,
+          supplierName: "OTRO PROVEEDOR BATCH",
+          date: "2026-03-19",
+          timbrado: "19253888",
+          number: "001-088-0000091",
+          cdc: null,
+          base10Inclusive: 11000,
+          base5Inclusive: 0,
+          exempt: 0,
+          cash: true,
+        },
+      ],
+    },
+  });
+  assert.equal(batchDup.res.status, 200, JSON.stringify(batchDup.data));
+  assert.equal(batchDup.data.summary.created, 1);
+  assert.equal(batchDup.data.summary.duplicates, 1);
+  assert.equal(batchDup.data.results[0].status, "created");
+  assert.equal(batchDup.data.results[1].status, "duplicate");
+  assert.match(String(batchDup.data.results[1].message), /lote/i);
+
+  // Mismo número/timbrado pero otro RUC → no es duplicado
+  const otherRucSameNum = await jsonFetch(
+    "/api/rutinas/marangatu/compras/process",
+    {
+      method: "POST",
+      cookie: jar.header(),
+      body: {
+        companyId: company.id,
+        periodFrom: "2026-03-01",
+        periodTo: "2026-03-31",
+        rows: [
+          {
+            rowNumber: 12,
+            supplierDocument: OTHER_RUC,
+            supplierName: "OTRO PROVEEDOR BATCH",
+            date: "2026-03-20",
+            timbrado: "19253888",
+            number: "001-088-0000001",
+            cdc: null,
+            base10Inclusive: 11000,
+            base5Inclusive: 0,
+            exempt: 0,
+            cash: true,
+          },
+        ],
+      },
+    },
+  );
+  assert.equal(
+    otherRucSameNum.res.status,
+    200,
+    JSON.stringify(otherRucSameNum.data),
+  );
+  assert.equal(otherRucSameNum.data.summary.created, 1);
+  assert.equal(otherRucSameNum.data.results[0].status, "created");
 
   // Sin CDC → electrónico no verificado; proveedor ya existe
   const noCdc = await jsonFetch("/api/rutinas/marangatu/compras/process", {

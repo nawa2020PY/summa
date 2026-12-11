@@ -17,6 +17,7 @@ import {
   MARANGATU_LOAD_TYPES,
   parseMarangatuPurchaseSheet,
   previewMarangatuPurchases,
+  purchaseDuplicateKey,
   type MarangatuDocType,
   type MarangatuLoadType,
   type MarangatuPreviewRow,
@@ -72,8 +73,11 @@ function statusTone(status: string) {
   if (status === "ok" || status === "created") {
     return "bg-teal-50 text-teal-900 ring-teal-700/15";
   }
-  if (status === "skip" || status === "duplicate") {
+  if (status === "skip") {
     return "bg-amber-50 text-amber-950 ring-amber-700/15";
+  }
+  if (status === "duplicate") {
+    return "bg-orange-50 text-orange-950 ring-orange-700/20";
   }
   return "bg-red-50 text-red-800 ring-red-700/15";
 }
@@ -90,6 +94,9 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   );
   const [preview, setPreview] = useState<MarangatuPreviewRow[]>([]);
   const [knownDocs, setKnownDocs] = useState<Set<string>>(new Set());
+  const [existingPurchaseKeys, setExistingPurchaseKeys] = useState<Set<string>>(
+    new Set(),
+  );
   const [loadingFile, setLoadingFile] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [results, setResults] = useState<ProcessResult[] | null>(null);
@@ -104,20 +111,38 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const res = await fetch(`/api/parties?companyId=${companyId}`);
-      const data = await res.json().catch(() => ({}));
-      if (cancelled || !res.ok) return;
-      const docs = new Set<string>();
-      for (const p of data.parties || []) {
-        if (
-          p.active !== false &&
-          (p.kind === "SUPPLIER" || p.kind === "BOTH") &&
-          p.document
-        ) {
-          docs.add(String(p.document));
+      const [partiesRes, purchasesRes] = await Promise.all([
+        fetch(`/api/parties?companyId=${companyId}`),
+        fetch(`/api/purchases?companyId=${companyId}`),
+      ]);
+      const partiesData = await partiesRes.json().catch(() => ({}));
+      const purchasesData = await purchasesRes.json().catch(() => ({}));
+      if (cancelled) return;
+      if (partiesRes.ok) {
+        const docs = new Set<string>();
+        for (const p of partiesData.parties || []) {
+          if (
+            p.active !== false &&
+            (p.kind === "SUPPLIER" || p.kind === "BOTH") &&
+            p.document
+          ) {
+            docs.add(String(p.document));
+          }
         }
+        setKnownDocs(docs);
       }
-      setKnownDocs(docs);
+      if (purchasesRes.ok) {
+        const keys = new Set<string>();
+        for (const p of purchasesData.purchases || []) {
+          const key = purchaseDuplicateKey({
+            supplierDocument: String(p.party?.document || ""),
+            timbrado: String(p.timbrado || ""),
+            number: String(p.number || ""),
+          });
+          if (key) keys.add(key);
+        }
+        setExistingPurchaseKeys(keys);
+      }
     })();
     return () => {
       cancelled = true;
@@ -134,6 +159,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       period: { from: string; to: string },
       docs: Set<string>,
       load: MarangatuLoadType,
+      purchaseKeys: Set<string>,
     ) => {
       if (!rows) {
         setPreview([]);
@@ -144,6 +170,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         previewMarangatuPurchases(parsed, period, {
           knownDocuments: docs,
           loadType: load,
+          existingPurchaseKeys: purchaseKeys,
         }),
       );
     },
@@ -154,16 +181,39 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     if (!sheetRows) return;
     setResults(null);
     setSummary(null);
-    rebuildPreview(sheetRows, { from, to }, knownDocs, loadType);
-  }, [from, to, loadType, knownDocs, sheetRows, rebuildPreview]);
+    rebuildPreview(
+      sheetRows,
+      { from, to },
+      knownDocs,
+      loadType,
+      existingPurchaseKeys,
+    );
+  }, [
+    from,
+    to,
+    loadType,
+    knownDocs,
+    existingPurchaseKeys,
+    sheetRows,
+    rebuildPreview,
+  ]);
 
   const counts = useMemo(() => {
     const ok = preview.filter((r) => r.status === "ok").length;
     const skipPeriod = preview.filter((r) => r.outsidePeriod).length;
     const skipLoad = preview.filter((r) => r.outsideLoadType).length;
+    const duplicates = preview.filter((r) => r.status === "duplicate").length;
     const skip = preview.filter((r) => r.status === "skip").length;
     const error = preview.filter((r) => r.status === "error").length;
-    return { ok, skip, skipPeriod, skipLoad, error, total: preview.length };
+    return {
+      ok,
+      skip,
+      skipPeriod,
+      skipLoad,
+      duplicates,
+      error,
+      total: preview.length,
+    };
   }, [preview]);
 
   function clearSheet() {
@@ -200,7 +250,11 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       const next = previewMarangatuPurchases(
         parsed,
         { from, to },
-        { knownDocuments: knownDocs, loadType },
+        {
+          knownDocuments: knownDocs,
+          loadType,
+          existingPurchaseKeys,
+        },
       );
       setPreview(next);
       if (!next.length) {
@@ -269,8 +323,12 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       toast.success(
         `Procesado: ${created} borrador(es), ${dups} duplicado(s), ${errs} error(es).`,
       );
-      const partiesRes = await fetch(`/api/parties?companyId=${companyId}`);
+      const [partiesRes, purchasesRes] = await Promise.all([
+        fetch(`/api/parties?companyId=${companyId}`),
+        fetch(`/api/purchases?companyId=${companyId}`),
+      ]);
       const partiesData = await partiesRes.json().catch(() => ({}));
+      const purchasesData = await purchasesRes.json().catch(() => ({}));
       if (partiesRes.ok) {
         const docs = new Set<string>();
         for (const p of partiesData.parties || []) {
@@ -283,6 +341,18 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           }
         }
         setKnownDocs(docs);
+      }
+      if (purchasesRes.ok) {
+        const keys = new Set<string>();
+        for (const p of purchasesData.purchases || []) {
+          const key = purchaseDuplicateKey({
+            supplierDocument: String(p.party?.document || ""),
+            timbrado: String(p.timbrado || ""),
+            number: String(p.number || ""),
+          });
+          if (key) keys.add(key);
+        }
+        setExistingPurchaseKeys(keys);
       }
     } finally {
       setProcessing(false);
@@ -427,6 +497,10 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
             </span>
           ) : null}
           <span>
+            Duplicados{" "}
+            <strong className="text-orange-800">{counts.duplicates}</strong>
+          </span>
+          <span>
             Error <strong className="text-red-700">{counts.error}</strong>
           </span>
         </div>
@@ -491,11 +565,13 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
                 const message = proc?.message || r.message;
                 const statusLabel = proc
                   ? STATUS_LABEL[status] || status
-                  : r.outsidePeriod
-                    ? "Fuera de periodo"
-                    : r.outsideLoadType
-                      ? "Fuera de carga"
-                      : STATUS_LABEL[status] || status;
+                  : r.status === "duplicate"
+                    ? "Duplicado"
+                    : r.outsidePeriod
+                      ? "Fuera de periodo"
+                      : r.outsideLoadType
+                        ? "Fuera de carga"
+                        : STATUS_LABEL[status] || status;
                 return (
                   <tr
                     key={`${r.rowNumber}-${r.number}-${r.timbrado}`}
