@@ -60,8 +60,8 @@ export function SearchableSelect({
         type="button"
         disabled={disabled}
         className={cn(
-          "flex h-7 w-full items-center gap-1 rounded-md border border-black/10 bg-white px-2 text-left text-[11px]",
-          disabled && "opacity-50",
+          "flex h-7 w-full items-center gap-1 rounded-md border border-black/10 bg-white px-2 text-left text-[11px] text-[oklch(0.28_0.02_250)]",
+          disabled && "cursor-not-allowed border-black/10 bg-black/[0.04] opacity-100",
         )}
         onClick={() => {
           if (disabled) return;

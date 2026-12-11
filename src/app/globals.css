@@ -76,6 +76,29 @@
   body {
     @apply bg-background text-foreground;
   }
+
+  /*
+   * Modo lectura: mismo contraste que «Valor Bruto» (texto oscuro, fondo gris claro).
+   * Aplica a input/select/textarea nativos en todo el sistema.
+   */
+  input:disabled,
+  textarea:disabled,
+  select:disabled {
+    opacity: 1 !important;
+    color: var(--foreground) !important;
+    -webkit-text-fill-color: var(--foreground);
+    background-color: color-mix(in oklab, black 4%, transparent);
+    border-color: color-mix(in oklab, black 10%, transparent);
+    cursor: not-allowed;
+  }
+
+  input:read-only:not(:disabled),
+  textarea:read-only:not(:disabled) {
+    color: var(--foreground);
+    -webkit-text-fill-color: var(--foreground);
+    background-color: color-mix(in oklab, black 4%, transparent);
+    border-color: color-mix(in oklab, black 10%, transparent);
+  }
 }
 
 /*
