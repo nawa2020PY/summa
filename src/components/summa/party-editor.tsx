@@ -16,6 +16,7 @@ import {
   type PartyPresetRoleValue,
   type ResolvedPresetLine,
 } from "@/lib/party-presets";
+import { normalizeRuc } from "@/lib/ruc";
 
 export type PartyEditorAccount = { id: string; code: string; name: string };
 
@@ -78,6 +79,7 @@ export function PartyEditor({
   const [tab, setTab] = useState("encabezado");
   const [kind, setKind] = useState(initial?.kind || defaultKind);
   const [document, setDocument] = useState(initial?.document || "");
+  const [rucHint, setRucHint] = useState<string | null>(null);
   const [name, setName] = useState(initial?.name || "");
   const [address, setAddress] = useState(initial?.address || "");
   const [phone, setPhone] = useState(initial?.phone || "");
@@ -87,6 +89,31 @@ export function PartyEditor({
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  /** Aplica DV DNIT (módulo 11) y deja el RUC formateado base-DV. */
+  function applyDocumentDv(raw: string): {
+    ok: boolean;
+    formatted?: string;
+    message?: string;
+  } {
+    const ruc = normalizeRuc(raw);
+    if (!ruc.ok || !ruc.formatted) {
+      const message = ruc.message || "RUC inválido";
+      setRucHint(message);
+      return { ok: false, message };
+    }
+    const before = raw.trim().replace(/\s+/g, "");
+    setDocument(ruc.formatted);
+    if (ruc.message || before !== ruc.formatted) {
+      const message =
+        ruc.message ||
+        `Dígito verificador corregido según DNIT: ${ruc.formatted}`;
+      setRucHint(message);
+      return { ok: true, formatted: ruc.formatted, message };
+    }
+    setRucHint(null);
+    return { ok: true, formatted: ruc.formatted };
+  }
 
   useEffect(() => {
     if (isExisting) return;
@@ -120,6 +147,13 @@ export function PartyEditor({
   async function save() {
     setSaving(true);
     setError(null);
+    const dv = applyDocumentDv(document);
+    if (!dv.ok || !dv.formatted) {
+      setError(dv.message || "RUC inválido. Revisá el documento.");
+      setSaving(false);
+      setTab("encabezado");
+      return;
+    }
     const payloadLines = presetsPayload(presets);
     const dup = validatePresetRolesUnique(payloadLines);
     if (dup) {
@@ -131,7 +165,7 @@ export function PartyEditor({
     const payload = {
       kind,
       docType: "RUC",
-      document,
+      document: dv.formatted,
       name,
       address: address || undefined,
       phone: phone || undefined,
@@ -147,13 +181,16 @@ export function PartyEditor({
         ),
       },
     );
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
-      setError(data.error || "No se pudo guardar");
+      setError(
+        (data as { error?: string }).error ||
+          `No se pudo guardar (HTTP ${res.status}).`,
+      );
       return;
     }
-    onSaved(data.party as PartyEditorParty);
+    onSaved((data as { party: PartyEditorParty }).party);
   }
 
   return (
@@ -209,13 +246,29 @@ export function PartyEditor({
                   </select>
                 </div>
                 <div className="shrink-0">
-                  <Label>RUC / documento</Label>
+                  <Label>Documento</Label>
                   <Input
-                    className="mt-1 w-40"
+                    className="mt-1 w-40 font-mono"
                     value={document}
-                    onChange={(e) => setDocument(e.target.value)}
+                    onChange={(e) => {
+                      setDocument(e.target.value);
+                      setRucHint(null);
+                    }}
+                    onBlur={() => {
+                      if (document.trim()) applyDocumentDv(document);
+                    }}
+                    placeholder="80000000-0"
                     required
                   />
+                  {rucHint ? (
+                    <p className="mt-1 max-w-[14rem] text-[11px] text-amber-800">
+                      {rucHint}
+                    </p>
+                  ) : (
+                    <p className="mt-1 max-w-[14rem] text-[11px] text-black/45">
+                      RUC editable; el DV se corrige con el algoritmo DNIT.
+                    </p>
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <Label>Nombre</Label>
