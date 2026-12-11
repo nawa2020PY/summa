@@ -135,9 +135,12 @@ function assertUiWiring() {
   );
   assert.ok(page.includes("Seleccionar planilla"));
   assert.ok(page.includes("Procesar"));
+  assert.ok(page.includes("Filtros"), "barra de filtros");
+  assert.ok(page.includes('type="date"'), "filtros de periodo");
   assert.ok(page.includes("MARANGATU_DOC_TYPES"));
   assert.ok(page.includes("/api/rutinas/marangatu/compras/process"));
   assert.ok(page.includes("parseMarangatuPurchaseSheet"));
+  assert.ok(page.includes('import("xlsx")'), "xlsx por import dinámico");
 
   const shell = readFileSync(
     join(root, "src/components/summa/app-shell.tsx"),

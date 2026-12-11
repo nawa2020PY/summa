@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import * as XLSX from "xlsx";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
-import { RecordsChrome } from "@/components/summa/records-list";
-import { Field, CompactInput, fieldWidth } from "@/components/summa/form-fields";
+import {
+  RecordsChrome,
+  RecordsHint,
+} from "@/components/summa/records-list";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import { formatMoneyDisplay } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -22,21 +23,23 @@ import {
 function monthBounds(d = new Date()) {
   const y = d.getFullYear();
   const m = d.getMonth();
-  const from = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
-  const to = new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
-  return { from, to };
+  const from = new Date(y, m, 1);
+  const to = new Date(y, m + 1, 0);
+  const iso = (x: Date) =>
+    `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  return { from: iso(from), to: iso(to) };
 }
 
-function rowsFromFile(file: File): Promise<Record<string, unknown>[]> {
-  return file.arrayBuffer().then((buf) => {
-    const wb = XLSX.read(buf, { type: "array", cellDates: true });
-    const name = wb.SheetNames[0];
-    if (!name) return [];
-    return XLSX.utils.sheet_to_json(wb.Sheets[name], {
-      defval: "",
-      raw: true,
-    }) as Record<string, unknown>[];
-  });
+async function rowsFromFile(file: File): Promise<Record<string, unknown>[]> {
+  const XLSX = await import("xlsx");
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: "array", cellDates: true });
+  const name = wb.SheetNames[0];
+  if (!name) return [];
+  return XLSX.utils.sheet_to_json(wb.Sheets[name], {
+    defval: "",
+    raw: true,
+  }) as Record<string, unknown>[];
 }
 
 type ProcessResult = {
@@ -47,12 +50,33 @@ type ProcessResult = {
   partyCreated?: boolean;
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  ok: "Listo",
+  skip: "Fuera de periodo",
+  error: "Error",
+  created: "Creado",
+  duplicate: "Duplicado",
+};
+
+function statusTone(status: string) {
+  if (status === "ok" || status === "created") {
+    return "bg-teal-50 text-teal-900 ring-teal-700/15";
+  }
+  if (status === "skip" || status === "duplicate") {
+    return "bg-amber-50 text-amber-950 ring-amber-700/15";
+  }
+  return "bg-red-50 text-red-800 ring-red-700/15";
+}
+
 function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   const bounds = useMemo(() => monthBounds(), []);
   const [from, setFrom] = useState(bounds.from);
   const [to, setTo] = useState(bounds.to);
   const [docType, setDocType] = useState<MarangatuDocType>("COMPRA_ELECTRONICA");
   const [fileName, setFileName] = useState<string | null>(null);
+  const [sheetRows, setSheetRows] = useState<Record<string, unknown>[] | null>(
+    null,
+  );
   const [preview, setPreview] = useState<MarangatuPreviewRow[]>([]);
   const [knownDocs, setKnownDocs] = useState<Set<string>>(new Set());
   const [loadingFile, setLoadingFile] = useState(false);
@@ -91,6 +115,31 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
 
   const enabledType = MARANGATU_DOC_TYPES.find((t) => t.code === docType)?.enabled;
 
+  const rebuildPreview = useCallback(
+    (
+      rows: Record<string, unknown>[] | null,
+      period: { from: string; to: string },
+      docs: Set<string>,
+    ) => {
+      if (!rows) {
+        setPreview([]);
+        return;
+      }
+      const parsed = parseMarangatuPurchaseSheet(rows);
+      setPreview(
+        previewMarangatuPurchases(parsed, period, { knownDocuments: docs }),
+      );
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!sheetRows) return;
+    setResults(null);
+    setSummary(null);
+    rebuildPreview(sheetRows, { from, to }, knownDocs);
+  }, [from, to, knownDocs, sheetRows, rebuildPreview]);
+
   const counts = useMemo(() => {
     const ok = preview.filter((r) => r.status === "ok").length;
     const skip = preview.filter((r) => r.status === "skip").length;
@@ -98,12 +147,20 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     return { ok, skip, error, total: preview.length };
   }, [preview]);
 
+  function clearSheet() {
+    setFileName(null);
+    setSheetRows(null);
+    setPreview([]);
+    setResults(null);
+    setSummary(null);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
   async function onPickFile(file: File | null) {
     setResults(null);
     setSummary(null);
     if (!file) {
-      setFileName(null);
-      setPreview([]);
+      clearSheet();
       return;
     }
     if (!enabledType) {
@@ -111,14 +168,15 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       return;
     }
     if (!from || !to || from > to) {
-      toast.error("Revisá el periodo (desde / hasta).");
+      toast.error("Revisá los filtros de periodo (desde / hasta).");
       return;
     }
     setLoadingFile(true);
     setFileName(file.name);
     try {
-      const sheetRows = await rowsFromFile(file);
-      const parsed = parseMarangatuPurchaseSheet(sheetRows);
+      const rows = await rowsFromFile(file);
+      setSheetRows(rows);
+      const parsed = parseMarangatuPurchaseSheet(rows);
       const next = previewMarangatuPurchases(
         parsed,
         { from, to },
@@ -129,6 +187,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         toast.message("La planilla no tiene filas reconocibles.");
       }
     } catch (e) {
+      setSheetRows(null);
       setPreview([]);
       toast.error(
         e instanceof Error ? e.message : "No se pudo leer la planilla.",
@@ -181,7 +240,6 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       toast.success(
         `Procesado: ${created} borrador(es), ${dups} duplicado(s), ${errs} error(es).`,
       );
-      // refrescar proveedores conocidos
       const partiesRes = await fetch(`/api/parties?companyId=${companyId}`);
       const partiesData = await partiesRes.json().catch(() => ({}));
       if (partiesRes.ok) {
@@ -202,194 +260,243 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     }
   }
 
-  function statusClass(status: string) {
-    if (status === "ok" || status === "created") return "text-teal-800";
-    if (status === "skip" || status === "duplicate") return "text-amber-800";
-    return "text-red-700";
-  }
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-black/40">
+        Filtros
+      </span>
+      <label className="flex items-center gap-1.5 text-[12px] text-black/55">
+        <span className="whitespace-nowrap">Desde</span>
+        <Input
+          type="date"
+          className="h-8 w-auto text-[12px]"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+      </label>
+      <label className="flex items-center gap-1.5 text-[12px] text-black/55">
+        <span className="whitespace-nowrap">Hasta</span>
+        <Input
+          type="date"
+          className="h-8 w-auto text-[12px]"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
+      </label>
+      <label className="flex items-center gap-1.5 text-[12px] text-black/55">
+        <span className="whitespace-nowrap">Tipo</span>
+        <select
+          className="h-8 max-w-[18rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
+          value={docType}
+          onChange={(e) => {
+            setDocType(e.target.value as MarangatuDocType);
+            clearSheet();
+          }}
+        >
+          {MARANGATU_DOC_TYPES.map((t) => (
+            <option key={t.code} value={t.code} disabled={!t.enabled}>
+              {t.label}
+              {!t.enabled ? " (próximamente)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+        className="hidden"
+        onChange={(e) => void onPickFile(e.target.files?.[0] || null)}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        className="h-8"
+        disabled={loadingFile || !enabledType}
+        onClick={() => inputRef.current?.click()}
+      >
+        {loadingFile ? "Leyendo…" : "Seleccionar planilla"}
+      </Button>
+      <Button
+        type="button"
+        className="h-8 bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-40"
+        disabled={processing || counts.ok === 0}
+        onClick={() => void processOk()}
+      >
+        {processing ? "Procesando…" : "Procesar"}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        className="h-8"
+        disabled={!fileName && preview.length === 0}
+        onClick={clearSheet}
+      >
+        Limpiar
+      </Button>
+      {fileName ? (
+        <span
+          className="max-w-[14rem] truncate text-[12px] text-black/50"
+          title={fileName}
+        >
+          {fileName}
+        </span>
+      ) : null}
+    </div>
+  );
 
   return (
-    <RecordsChrome title="Importar Documentos Marangatu" paginated={false}>
-      <div className="space-y-4 p-1">
-        <p className="max-w-3xl text-sm text-black/60">
-          Subí la planilla de Marangatu (consulta de comprobantes electrónicos
-          recibidos). Se crean facturas de compra en borrador; los proveedores
-          inexistentes se dan de alta automáticamente.
-        </p>
+    <RecordsChrome
+      title="Importar Documentos Marangatu"
+      paginated={false}
+      toolbar={toolbar}
+    >
+      <RecordsHint>
+        Definí los filtros (periodo y tipo), seleccioná la planilla y revisá la
+        vista previa. Procesar crea compras en borrador; si el proveedor no
+        existe, se da de alta.
+      </RecordsHint>
 
-        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-          <Field label="Desde" className={fieldWidth.date}>
-            <CompactInput
-              width="date"
-              type="date"
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
-                setPreview([]);
-                setResults(null);
-              }}
-            />
-          </Field>
-          <Field label="Hasta" className={fieldWidth.date}>
-            <CompactInput
-              width="date"
-              type="date"
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
-                setPreview([]);
-                setResults(null);
-              }}
-            />
-          </Field>
-          <Field label="Tipo de documento" className="w-[22rem] max-w-full">
-            <select
-              className="h-9 w-full rounded-md border border-black/15 bg-white px-2 text-sm"
-              value={docType}
-              onChange={(e) => {
-                setDocType(e.target.value as MarangatuDocType);
-                setPreview([]);
-                setFileName(null);
-                setResults(null);
-                if (inputRef.current) inputRef.current.value = "";
-              }}
-            >
-              {MARANGATU_DOC_TYPES.map((t) => (
-                <option key={t.code} value={t.code} disabled={!t.enabled}>
-                  {t.label}
-                  {!t.enabled ? " (próximamente)" : ""}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="min-w-0">
-            <Label className="text-sm text-black/65">Planilla</Label>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <input
-                ref={inputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-                className="hidden"
-                onChange={(e) => void onPickFile(e.target.files?.[0] || null)}
-              />
-              <Button
-                type="button"
-                disabled={loadingFile || !enabledType}
-                onClick={() => inputRef.current?.click()}
-                className="bg-teal-700 text-white hover:bg-teal-600"
-              >
-                {loadingFile ? "Leyendo…" : "Seleccionar planilla"}
-              </Button>
-              <span className="text-sm text-black/55">
-                {fileName || "Ningún archivo seleccionado"}
-              </span>
-            </div>
-          </div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[13px] font-semibold text-[oklch(0.32_0.02_250)]">
+          Vista previa
         </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-black/60">
+          <span>
+            Filas <strong className="text-black/80">{counts.total}</strong>
+          </span>
+          <span>
+            Listas <strong className="text-teal-800">{counts.ok}</strong>
+          </span>
+          <span>
+            Fuera de periodo{" "}
+            <strong className="text-amber-800">{counts.skip}</strong>
+          </span>
+          <span>
+            Error <strong className="text-red-700">{counts.error}</strong>
+          </span>
+        </div>
+      </div>
 
-        {preview.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 text-sm text-black/65">
-            <span>
-              Filas: <strong className="text-black/80">{counts.total}</strong>
-            </span>
-            <span>
-              OK: <strong className="text-teal-800">{counts.ok}</strong>
-            </span>
-            <span>
-              Fuera de periodo:{" "}
-              <strong className="text-amber-800">{counts.skip}</strong>
-            </span>
-            <span>
-              Error: <strong className="text-red-700">{counts.error}</strong>
-            </span>
-            <Button
-              type="button"
-              disabled={processing || counts.ok === 0}
-              onClick={() => void processOk()}
-              className="bg-teal-700 text-white hover:bg-teal-600"
-            >
-              {processing ? "Procesando…" : "Procesar"}
-            </Button>
-          </div>
-        )}
+      {summary && (
+        <div className="mb-2 rounded-md border border-teal-700/20 bg-teal-50/70 px-3 py-2 text-sm text-teal-950">
+          Resultado del proceso: {summary.created} creadas en borrador,{" "}
+          {summary.duplicates} duplicadas, {summary.errors} con error (de{" "}
+          {summary.total}).
+        </div>
+      )}
 
-        {summary && (
-          <div className="rounded-md border border-teal-700/20 bg-teal-50/60 px-3 py-2 text-sm text-teal-950">
-            Resultado: {summary.created} creadas en borrador,{" "}
-            {summary.duplicates} duplicadas, {summary.errors} con error (de{" "}
-            {summary.total}).
-          </div>
-        )}
-
-        <div className="overflow-auto rounded-md border border-black/10 bg-white">
-          <table className="min-w-full text-left text-[12px]">
-            <thead className="bg-black/[0.03] text-black/55">
+      <div className="min-h-0 flex-1 overflow-auto rounded-md border border-black/10 bg-white">
+        <table className="min-w-full text-left text-[12px]">
+          <thead className="sticky top-0 bg-[oklch(0.97_0.005_95)] text-black/55">
+            <tr>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">Fila</th>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">Fecha</th>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">RUC</th>
+              <th className="min-w-[10rem] px-2 py-2 font-medium">Proveedor</th>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">
+                Timbrado
+              </th>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">
+                Número
+              </th>
+              <th className="whitespace-nowrap px-2 py-2 text-right font-medium">
+                Grav. 10%
+              </th>
+              <th className="whitespace-nowrap px-2 py-2 text-right font-medium">
+                Grav. 5%
+              </th>
+              <th className="whitespace-nowrap px-2 py-2 text-right font-medium">
+                Exento
+              </th>
+              <th className="whitespace-nowrap px-2 py-2 text-right font-medium">
+                Total
+              </th>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">Cond.</th>
+              <th className="whitespace-nowrap px-2 py-2 font-medium">
+                Estado
+              </th>
+              <th className="min-w-[12rem] px-2 py-2 font-medium">Mensaje</th>
+            </tr>
+          </thead>
+          <tbody>
+            {preview.length === 0 && (
               <tr>
-                <th className="px-2 py-2 font-medium">Fila</th>
-                <th className="px-2 py-2 font-medium">Fecha</th>
-                <th className="px-2 py-2 font-medium">RUC</th>
-                <th className="px-2 py-2 font-medium">Proveedor</th>
-                <th className="px-2 py-2 font-medium">Timbrado</th>
-                <th className="px-2 py-2 font-medium">Número</th>
-                <th className="px-2 py-2 font-medium text-right">Total</th>
-                <th className="px-2 py-2 font-medium">Cond.</th>
-                <th className="px-2 py-2 font-medium">Estado</th>
-                <th className="px-2 py-2 font-medium">Mensaje</th>
+                <td
+                  colSpan={13}
+                  className="px-3 py-10 text-center text-sm text-black/45"
+                >
+                  Ajustá los filtros y seleccioná la planilla para cargar la
+                  vista previa.
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {preview.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={10}
-                    className="px-3 py-8 text-center text-sm text-black/45"
-                  >
-                    Elegí periodo, tipo y planilla para ver la vista previa.
+            )}
+            {preview.map((r) => {
+              const proc = results?.find((x) => x.rowNumber === r.rowNumber);
+              const status = proc?.status || r.status;
+              const message = proc?.message || r.message;
+              return (
+                <tr
+                  key={`${r.rowNumber}-${r.number}-${r.timbrado}`}
+                  className="border-t border-black/6 hover:bg-black/[0.015]"
+                >
+                  <td className="px-2 py-1.5 font-mono tabular-nums">
+                    {r.rowNumber}
                   </td>
-                </tr>
-              )}
-              {preview.map((r) => {
-                const proc = results?.find((x) => x.rowNumber === r.rowNumber);
-                const status = proc?.status || r.status;
-                const message = proc?.message || r.message;
-                return (
-                  <tr
-                    key={`${r.rowNumber}-${r.number}-${r.timbrado}`}
-                    className="border-t border-black/6"
+                  <td className="whitespace-nowrap px-2 py-1.5 font-mono">
+                    {r.date || "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 font-mono">
+                    {r.supplierDocument || "—"}
+                  </td>
+                  <td
+                    className="max-w-[14rem] truncate px-2 py-1.5"
+                    title={r.supplierName}
                   >
-                    <td className="px-2 py-1.5 font-mono">{r.rowNumber}</td>
-                    <td className="px-2 py-1.5 font-mono">{r.date || "—"}</td>
-                    <td className="px-2 py-1.5 font-mono">
-                      {r.supplierDocument || "—"}
-                    </td>
-                    <td className="max-w-[14rem] truncate px-2 py-1.5">
-                      {r.supplierName}
-                    </td>
-                    <td className="px-2 py-1.5 font-mono">{r.timbrado || "—"}</td>
-                    <td className="px-2 py-1.5 font-mono">{r.number || "—"}</td>
-                    <td className="px-2 py-1.5 text-right font-mono">
-                      {formatMoneyDisplay(r.total)}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {r.cash ? "Contado" : "Crédito"}
-                    </td>
-                    <td
+                    {r.supplierName}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 font-mono">
+                    {r.timbrado || "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 font-mono">
+                    {r.number || "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono tabular-nums">
+                    {formatMoneyDisplay(r.base10Inclusive)}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono tabular-nums">
+                    {formatMoneyDisplay(r.base5Inclusive)}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono tabular-nums">
+                    {formatMoneyDisplay(r.exempt)}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono tabular-nums">
+                    {formatMoneyDisplay(r.total)}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5">
+                    {r.cash ? "Contado" : "Crédito"}
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <span
                       className={cn(
-                        "px-2 py-1.5 font-medium uppercase",
-                        statusClass(status),
+                        "inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset",
+                        statusTone(status),
                       )}
                     >
-                      {status}
-                    </td>
-                    <td className="max-w-[16rem] truncate px-2 py-1.5 text-black/60">
-                      {message || "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      {STATUS_LABEL[status] || status}
+                    </span>
+                  </td>
+                  <td
+                    className="max-w-[16rem] truncate px-2 py-1.5 text-black/60"
+                    title={message || undefined}
+                  >
+                    {message || "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </RecordsChrome>
   );
