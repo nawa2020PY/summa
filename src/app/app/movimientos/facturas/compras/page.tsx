@@ -220,7 +220,11 @@ function draftToJournalLines(
   return out;
 }
 
-function PurchaseEditor({
+/**
+ * Ficha de compra existente: siempre abre en vista; Editar pasa a modo edición.
+ * Alta nueva arranca directo en edición.
+ */
+function PurchaseDetail({
   companyId,
   parties,
   accounts,
@@ -233,6 +237,63 @@ function PurchaseEditor({
   parties: PartyOpt[];
   accounts: AccountOpt[];
   initial?: PurchaseRow | null;
+  onSaved: () => void;
+  onCancel: () => void;
+  onPartiesChanged?: () => void;
+}) {
+  const isNew = !initial?.id;
+  const [mode, setMode] = useState<"view" | "edit">(isNew ? "edit" : "view");
+  const [row, setRow] = useState<PurchaseRow | null>(initial ?? null);
+
+  async function reloadRow() {
+    if (!row?.id) return null;
+    const res = await fetch(`/api/purchases/${row.id}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.purchase) return null;
+    setRow(data.purchase as PurchaseRow);
+    return data.purchase as PurchaseRow;
+  }
+
+  return (
+    <PurchaseEditor
+      key={`${row?.id || "new"}-${mode}`}
+      companyId={companyId}
+      parties={parties}
+      accounts={accounts}
+      initial={row}
+      viewMode={!isNew && mode === "view"}
+      onRequestEdit={() => setMode("edit")}
+      onCancel={() => {
+        if (!isNew && mode === "edit") {
+          void reloadRow().then(() => setMode("view"));
+          return;
+        }
+        onCancel();
+      }}
+      onSaved={onSaved}
+      onPartiesChanged={onPartiesChanged}
+    />
+  );
+}
+
+function PurchaseEditor({
+  companyId,
+  parties,
+  accounts,
+  initial,
+  viewMode = false,
+  onRequestEdit,
+  onSaved,
+  onCancel,
+  onPartiesChanged,
+}: {
+  companyId: string;
+  parties: PartyOpt[];
+  accounts: AccountOpt[];
+  initial?: PurchaseRow | null;
+  /** Registro existente abierto en consulta (campos bloqueados). */
+  viewMode?: boolean;
+  onRequestEdit?: () => void;
   onSaved: () => void;
   onCancel: () => void;
   onPartiesChanged?: () => void;
@@ -280,15 +341,6 @@ function PurchaseEditor({
   const [exchangeRate, setExchangeRate] = useState(
     String(initial?.exchangeRate ?? 1),
   );
-  const cambioHint = useInvoiceExchangeRate({
-    companyId,
-    currency,
-    date,
-    kind: "PURCHASE",
-    readOnly: Boolean(initial?.id && initial.status !== "DRAFT"),
-    keepInitialRate: Boolean(initial?.id),
-    setExchangeRate,
-  });
   const [form120, setForm120] = useState(initial?.form120 || "DIRECTO");
   const [form145, setForm145] = useState(initial?.form145 || "ORIGINAL");
   // Grav. en pantalla = monto con IVA incluido (neto+IVA guardados en BD).
@@ -342,7 +394,17 @@ function PurchaseEditor({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(initial?.status || "DRAFT");
   const [journalNumber, setJournalNumber] = useState(initial?.journalNumber);
-  const readOnly = isExisting && status !== "DRAFT";
+  // Vista = consulta; edición solo con Editar (borrador) o alta nueva.
+  const readOnly = isExisting ? viewMode || status !== "DRAFT" : false;
+  const cambioHint = useInvoiceExchangeRate({
+    companyId,
+    currency,
+    date,
+    kind: "PURCHASE",
+    readOnly,
+    keepInitialRate: Boolean(initial?.id),
+    setExchangeRate,
+  });
 
   const selectedParty =
     suppliers.find((p) => p.id === partyId) ||
@@ -914,6 +976,11 @@ function PurchaseEditor({
         activeTab={tab}
         onTabChange={setTab}
         onBack={onCancel}
+        onEdit={
+          viewMode && status === "DRAFT" && onRequestEdit
+            ? () => onRequestEdit()
+            : undefined
+        }
         actions={
           <>
             {!readOnly && (
@@ -956,7 +1023,17 @@ function PurchaseEditor({
                 )}
               </>
             )}
-            {readOnly && status === "POSTED" && (
+            {viewMode && status === "DRAFT" && (
+              <Button
+                type="button"
+                disabled={busy}
+                className="bg-teal-800 text-white hover:bg-teal-700"
+                onClick={() => runAction("post")}
+              >
+                Contabilizar
+              </Button>
+            )}
+            {viewMode && status === "POSTED" && (
               <>
                 <Button
                   type="button"
@@ -1606,7 +1683,7 @@ function PurchasesWorkspace() {
       title: "Registrar Nueva Compra",
       kind: "form",
       content: (
-        <PurchaseEditor
+        <PurchaseDetail
           companyId={companyId!}
           parties={parties}
           accounts={accounts}
@@ -1623,13 +1700,13 @@ function PurchasesWorkspace() {
 
   function openRow(row: PurchaseRow, _edit = false) {
     const id = `compra-${row.id}`;
-    // Misma ficha (Encabezado / Asiento / Anexo F120) en vista y edición.
+    // Siempre abre en modo vista; Editar / Contabilizar / Anular según estado.
     openWindow({
       id,
       title: `Compra · ${row.number || "borrador"}`,
       kind: "form",
       content: (
-        <PurchaseEditor
+        <PurchaseDetail
           companyId={companyId!}
           parties={parties}
           accounts={accounts}

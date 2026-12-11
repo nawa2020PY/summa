@@ -317,7 +317,15 @@ function assertUiWiring() {
   assert.ok(page.includes("partyPresetRows"));
   assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
   assert.ok(!page.includes("function PurchaseView"), "vista usa el mismo editor con pestañas");
-  assert.ok(page.includes("Misma ficha") || page.includes("PurchaseEditor"));
+  assert.ok(page.includes("function PurchaseDetail"), "wrapper vista/edición");
+  assert.ok(page.includes("viewMode"));
+  assert.ok(page.includes("onRequestEdit"));
+  assert.ok(page.includes('mode: "view" | "edit"') || page.includes('"view"'));
+  assert.ok(
+    page.includes("viewMode && status === \"DRAFT\"") ||
+      page.includes("viewMode && status === 'DRAFT'"),
+  );
+  assert.ok(page.includes("PurchaseDetail") || page.includes("PurchaseEditor"));
   assert.ok(page.includes("Fecha Vencimiento"));
   assert.ok(page.includes(">Cuota<") || page.includes("Cuota"));
   assert.ok(page.includes("!cash") && page.includes("Fecha Vencimiento"));
