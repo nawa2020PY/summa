@@ -14,9 +14,11 @@ import { formatMoneyDisplay } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
   MARANGATU_DOC_TYPES,
+  MARANGATU_LOAD_TYPES,
   parseMarangatuPurchaseSheet,
   previewMarangatuPurchases,
   type MarangatuDocType,
+  type MarangatuLoadType,
   type MarangatuPreviewRow,
 } from "@/lib/marangatu-compras";
 
@@ -60,7 +62,7 @@ type ProcessResult = {
 
 const STATUS_LABEL: Record<string, string> = {
   ok: "Listo",
-  skip: "Fuera de periodo",
+  skip: "Omitido",
   error: "Error",
   created: "Creado",
   duplicate: "Duplicado",
@@ -80,7 +82,8 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   const bounds = useMemo(() => monthBounds(), []);
   const [from, setFrom] = useState(bounds.from);
   const [to, setTo] = useState(bounds.to);
-  const [docType, setDocType] = useState<MarangatuDocType>("COMPRA_ELECTRONICA");
+  const [docType, setDocType] = useState<MarangatuDocType>("FACTURA_COMPRA");
+  const [loadType, setLoadType] = useState<MarangatuLoadType>("TODOS");
   const [fileName, setFileName] = useState<string | null>(null);
   const [sheetRows, setSheetRows] = useState<Record<string, unknown>[] | null>(
     null,
@@ -123,11 +126,14 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
 
   const enabledType = MARANGATU_DOC_TYPES.find((t) => t.code === docType)?.enabled;
 
+  const showLoadType = docType === "FACTURA_COMPRA";
+
   const rebuildPreview = useCallback(
     (
       rows: Record<string, unknown>[] | null,
       period: { from: string; to: string },
       docs: Set<string>,
+      load: MarangatuLoadType,
     ) => {
       if (!rows) {
         setPreview([]);
@@ -135,7 +141,10 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       }
       const parsed = parseMarangatuPurchaseSheet(rows);
       setPreview(
-        previewMarangatuPurchases(parsed, period, { knownDocuments: docs }),
+        previewMarangatuPurchases(parsed, period, {
+          knownDocuments: docs,
+          loadType: load,
+        }),
       );
     },
     [],
@@ -145,14 +154,16 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     if (!sheetRows) return;
     setResults(null);
     setSummary(null);
-    rebuildPreview(sheetRows, { from, to }, knownDocs);
-  }, [from, to, knownDocs, sheetRows, rebuildPreview]);
+    rebuildPreview(sheetRows, { from, to }, knownDocs, loadType);
+  }, [from, to, loadType, knownDocs, sheetRows, rebuildPreview]);
 
   const counts = useMemo(() => {
     const ok = preview.filter((r) => r.status === "ok").length;
+    const skipPeriod = preview.filter((r) => r.outsidePeriod).length;
+    const skipLoad = preview.filter((r) => r.outsideLoadType).length;
     const skip = preview.filter((r) => r.status === "skip").length;
     const error = preview.filter((r) => r.status === "error").length;
-    return { ok, skip, error, total: preview.length };
+    return { ok, skip, skipPeriod, skipLoad, error, total: preview.length };
   }, [preview]);
 
   function clearSheet() {
@@ -189,7 +200,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       const next = previewMarangatuPurchases(
         parsed,
         { from, to },
-        { knownDocuments: knownDocs },
+        { knownDocuments: knownDocs, loadType },
       );
       setPreview(next);
       if (!next.length) {
@@ -302,12 +313,14 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         />
       </label>
       <label className="flex items-center gap-1.5 text-[12px] text-black/55">
-        <span className="whitespace-nowrap">Tipo de Registros</span>
+        <span className="whitespace-nowrap">Tipo de Documento</span>
         <select
-          className="h-8 max-w-[20rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
+          className="h-8 max-w-[16rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
           value={docType}
           onChange={(e) => {
-            setDocType(e.target.value as MarangatuDocType);
+            const next = e.target.value as MarangatuDocType;
+            setDocType(next);
+            if (next !== "FACTURA_COMPRA") setLoadType("TODOS");
             clearSheet();
           }}
         >
@@ -319,6 +332,22 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           ))}
         </select>
       </label>
+      {showLoadType ? (
+        <label className="flex items-center gap-1.5 text-[12px] text-black/55">
+          <span className="whitespace-nowrap">Tipo de carga</span>
+          <select
+            className="h-8 max-w-[12rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
+            value={loadType}
+            onChange={(e) => setLoadType(e.target.value as MarangatuLoadType)}
+          >
+            {MARANGATU_LOAD_TYPES.map((t) => (
+              <option key={t.code} value={t.code}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <input
         ref={inputRef}
         type="file"
@@ -370,9 +399,10 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       toolbar={toolbar}
     >
       <RecordsHint>
-        Definí los filtros (periodo y tipo), seleccioná la planilla y revisá la
-        vista previa. Procesar crea compras en borrador; si el proveedor no
-        existe, se da de alta.
+        Definí periodo, tipo de documento
+        {showLoadType ? " y tipo de carga" : ""}, seleccioná la planilla y
+        revisá la vista previa. Procesar crea compras en borrador; si el
+        proveedor no existe, se da de alta.
       </RecordsHint>
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -388,8 +418,14 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           </span>
           <span>
             Fuera de periodo{" "}
-            <strong className="text-amber-800">{counts.skip}</strong>
+            <strong className="text-amber-800">{counts.skipPeriod}</strong>
           </span>
+          {showLoadType ? (
+            <span>
+              Fuera de carga{" "}
+              <strong className="text-amber-800">{counts.skipLoad}</strong>
+            </span>
+          ) : null}
           <span>
             Error <strong className="text-red-700">{counts.error}</strong>
           </span>
@@ -449,15 +485,22 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
                 </td>
               </tr>
             )}
-            {preview.map((r) => {
-              const proc = results?.find((x) => x.rowNumber === r.rowNumber);
-              const status = proc?.status || r.status;
-              const message = proc?.message || r.message;
-              return (
-                <tr
-                  key={`${r.rowNumber}-${r.number}-${r.timbrado}`}
-                  className="border-t border-black/6 hover:bg-black/[0.015]"
-                >
+              {preview.map((r) => {
+                const proc = results?.find((x) => x.rowNumber === r.rowNumber);
+                const status = proc?.status || r.status;
+                const message = proc?.message || r.message;
+                const statusLabel = proc
+                  ? STATUS_LABEL[status] || status
+                  : r.outsidePeriod
+                    ? "Fuera de periodo"
+                    : r.outsideLoadType
+                      ? "Fuera de carga"
+                      : STATUS_LABEL[status] || status;
+                return (
+                  <tr
+                    key={`${r.rowNumber}-${r.number}-${r.timbrado}`}
+                    className="border-t border-black/6 hover:bg-black/[0.015]"
+                  >
                   <td className="px-2 py-1.5 font-mono tabular-nums">
                     {r.rowNumber}
                   </td>
@@ -501,7 +544,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
                         statusTone(status),
                       )}
                     >
-                      {STATUS_LABEL[status] || status}
+                      {statusLabel}
                     </span>
                   </td>
                   <td

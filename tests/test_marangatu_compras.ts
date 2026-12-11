@@ -10,10 +10,13 @@ import * as XLSX from "xlsx";
 import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
   MARANGATU_DOC_TYPES,
+  MARANGATU_LOAD_TYPES,
   formatSupplierRuc,
   isDateInPeriod,
+  matchesLoadType,
   normalizeHeader,
   parseMarangatuDate,
+  parseMarangatuOrigin,
   parseMarangatuPurchaseSheet,
   previewMarangatuPurchases,
 } from "../src/lib/marangatu-compras";
@@ -78,15 +81,16 @@ function assertUnit() {
   assert.equal(formatSupplierRuc("80074853").formatted, "80074853-0");
 
   assert.equal(MARANGATU_DOC_TYPES.length, 2);
-  assert.equal(MARANGATU_DOC_TYPES[0].code, "COMPRA_ELECTRONICA");
+  assert.equal(MARANGATU_DOC_TYPES[0].code, "FACTURA_COMPRA");
+  assert.equal(MARANGATU_DOC_TYPES[0].label, "Facturas de Compra");
   assert.equal(MARANGATU_DOC_TYPES[1].code, "RETENCION_RECIBIDA");
+  assert.equal(MARANGATU_DOC_TYPES[1].label, "Retenciones Recibidas");
   assert.ok(
     !MARANGATU_DOC_TYPES.some((t) => t.code === "NC_COMPRA_ELECTRONICA"),
   );
   const enabled = MARANGATU_DOC_TYPES.filter((t) => t.enabled);
   assert.equal(enabled.length, 1);
-  assert.equal(enabled[0].code, "COMPRA_ELECTRONICA");
-  assert.match(enabled[0].label, /Facturas de compras electrónicas/i);
+  assert.equal(enabled[0].code, "FACTURA_COMPRA");
 
   const rows = parseMarangatuPurchaseSheet([
     {
@@ -175,7 +179,35 @@ function assertUnit() {
     });
     assert.equal(inFeb.filter((r) => r.status === "skip").length, parsed.length);
     assert.ok(inFeb.every((r) => r.outsidePeriod));
-    console.log("OK unit: planilla Compras012026 RUC+DV + periodo");
+
+    assert.equal(parseMarangatuOrigin("ELECTRONICO", null), "ELECTRONICO");
+    assert.equal(parseMarangatuOrigin("MANUAL", null), "MANUAL");
+    assert.equal(matchesLoadType("ELECTRONICO", "ELECTRONICOS"), true);
+    assert.equal(matchesLoadType("MANUAL", "ELECTRONICOS"), false);
+    assert.equal(MARANGATU_LOAD_TYPES.length, 3);
+
+    const electronicos = previewMarangatuPurchases(
+      parsed,
+      { from: "2026-01-01", to: "2026-01-31" },
+      { loadType: "ELECTRONICOS" },
+    );
+    const manuales = previewMarangatuPurchases(
+      parsed,
+      { from: "2026-01-01", to: "2026-01-31" },
+      { loadType: "MANUAL" },
+    );
+    const okElec = electronicos.filter((r) => r.status === "ok");
+    const okMan = manuales.filter((r) => r.status === "ok");
+    assert.ok(okElec.length > 0);
+    assert.ok(okMan.length > 0);
+    assert.ok(okElec.every((r) => r.origin === "ELECTRONICO"));
+    assert.ok(okMan.every((r) => r.origin === "MANUAL"));
+    assert.equal(
+      okElec.length + okMan.length,
+      parsed.filter((r) => r.origin === "ELECTRONICO" || r.origin === "MANUAL")
+        .length,
+    );
+    console.log("OK unit: planilla Compras012026 RUC+DV + periodo + carga");
   }
 
   console.log("OK unit: parser / preview Marangatu compras");
@@ -189,9 +221,12 @@ function assertUiWiring() {
   assert.ok(page.includes("Seleccionar planilla"));
   assert.ok(page.includes("Procesar"));
   assert.ok(page.includes("Filtros"), "barra de filtros");
-  assert.ok(page.includes("Tipo de Registros"), "filtro Tipo de Registros");
+  assert.ok(page.includes("Tipo de Documento"), "filtro Tipo de Documento");
+  assert.ok(page.includes("Tipo de carga"), "filtro Tipo de carga");
+  assert.ok(page.includes("MARANGATU_LOAD_TYPES"));
   assert.ok(page.includes('type="date"'), "filtros de periodo");
   assert.ok(!page.includes("NC_COMPRA_ELECTRONICA"));
+  assert.ok(!page.includes("Tipo de Registros"));
   assert.ok(page.includes("MARANGATU_DOC_TYPES"));
   assert.ok(page.includes("/api/rutinas/marangatu/compras/process"));
   assert.ok(page.includes("periodFrom"));

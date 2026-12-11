@@ -7,21 +7,32 @@ import {
 } from "@/lib/purchases";
 import { normalizeRuc } from "@/lib/ruc";
 
-/** Tipos disponibles en el filtro «Tipo de Registros» (primer corte). */
+/** Filtro «Tipo de Documento». */
 export const MARANGATU_DOC_TYPES = [
   {
-    code: "COMPRA_ELECTRONICA",
-    label: "Facturas de compras electrónicas",
+    code: "FACTURA_COMPRA",
+    label: "Facturas de Compra",
     enabled: true,
   },
   {
     code: "RETENCION_RECIBIDA",
-    label: "Retenciones recibidas",
+    label: "Retenciones Recibidas",
     enabled: false,
   },
 ] as const;
 
 export type MarangatuDocType = (typeof MARANGATU_DOC_TYPES)[number]["code"];
+
+/** Filtro «Tipo de carga» (solo con Facturas de Compra). */
+export const MARANGATU_LOAD_TYPES = [
+  { code: "ELECTRONICOS", label: "Electrónicos" },
+  { code: "MANUAL", label: "Manual" },
+  { code: "TODOS", label: "Todos" },
+] as const;
+
+export type MarangatuLoadType = (typeof MARANGATU_LOAD_TYPES)[number]["code"];
+
+export type MarangatuOrigin = "ELECTRONICO" | "MANUAL" | "DESCONOCIDO";
 
 export type MarangatuPurchaseRow = {
   rowNumber: number;
@@ -31,6 +42,7 @@ export type MarangatuPurchaseRow = {
   timbrado: string;
   number: string;
   cdc: string | null;
+  origin: MarangatuOrigin;
   base10Inclusive: number;
   base5Inclusive: number;
   exempt: number;
@@ -43,6 +55,7 @@ export type MarangatuPreviewRow = MarangatuPurchaseRow & {
   status: "ok" | "skip" | "error";
   message: string | null;
   outsidePeriod?: boolean;
+  outsideLoadType?: boolean;
 };
 
 function stripAccents(value: string) {
@@ -157,6 +170,29 @@ function parseCash(raw: string): boolean {
   const s = normalizeHeader(raw);
   if (!s) return true;
   if (s === "2" || s.includes("CREDITO") || s.includes("CREDIT")) return false;
+  return true;
+}
+
+/** Origen de la Información: ELECTRONICO / MANUAL (columna planilla Marangatu). */
+export function parseMarangatuOrigin(
+  raw: string,
+  cdc: string | null,
+): MarangatuOrigin {
+  const s = normalizeHeader(raw);
+  if (s.includes("ELECTRONICO") || s === "E") return "ELECTRONICO";
+  if (s.includes("MANUAL") || s === "M") return "MANUAL";
+  if (cdc && cdc.replace(/\D/g, "").length === 44) return "ELECTRONICO";
+  if (raw.trim()) return "DESCONOCIDO";
+  return cdc ? "ELECTRONICO" : "MANUAL";
+}
+
+export function matchesLoadType(
+  origin: MarangatuOrigin,
+  loadType: MarangatuLoadType,
+): boolean {
+  if (loadType === "TODOS") return true;
+  if (loadType === "ELECTRONICOS") return origin === "ELECTRONICO";
+  if (loadType === "MANUAL") return origin === "MANUAL";
   return true;
 }
 
@@ -291,6 +327,12 @@ export function parseMarangatuPurchaseSheet(
         "CONDICION",
       ]),
     );
+    const originRaw = pick(row, [
+      "ORIGEN DE LA INFORMACION",
+      "ORIGEN INFORMACION",
+      "ORIGEN",
+    ]);
+    const origin = parseMarangatuOrigin(originRaw, cdc);
 
     // Fila vacía
     if (!supplierDocument && !number && !timbrado && !date) return;
@@ -312,6 +354,7 @@ export function parseMarangatuPurchaseSheet(
       timbrado,
       number,
       cdc,
+      origin,
       base10Inclusive,
       base5Inclusive,
       exempt,
@@ -337,8 +380,12 @@ export function isDateInPeriod(
 export function previewMarangatuPurchases(
   rows: MarangatuPurchaseRow[],
   period: { from: string; to: string },
-  options?: { knownDocuments?: Set<string> },
+  options?: {
+    knownDocuments?: Set<string>;
+    loadType?: MarangatuLoadType;
+  },
 ): MarangatuPreviewRow[] {
+  const loadType = options?.loadType ?? "TODOS";
   return rows.map((r) => {
     if (!r.date) {
       return { ...r, status: "error", message: "Sin fecha de emisión." };
@@ -349,6 +396,17 @@ export function previewMarangatuPurchases(
         status: "skip",
         message: `Fecha ${r.date} fuera del periodo ${period.from} a ${period.to}.`,
         outsidePeriod: true,
+      };
+    }
+    if (!matchesLoadType(r.origin, loadType)) {
+      const wanted =
+        MARANGATU_LOAD_TYPES.find((t) => t.code === loadType)?.label ||
+        loadType;
+      return {
+        ...r,
+        status: "skip",
+        message: `Origen ${r.origin}; filtro Tipo de carga: ${wanted}.`,
+        outsideLoadType: true,
       };
     }
     if (!r.supplierDocument) {
