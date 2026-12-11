@@ -58,30 +58,63 @@ export function normalizeHeader(value: string) {
     .replace(/\s+/g, " ");
 }
 
+function cellText(v: unknown): string {
+  if (v == null) return "";
+  return String(v).trim();
+}
+
+/**
+ * Busca una celda por alias de encabezado.
+ * 1) coincidencia exacta normalizada
+ * 2) encabezado que contiene el alias (sin match inverso corto→largo)
+ * Opcionalmente excluye encabezados (p. ej. INFORMANTE).
+ */
 function pick(
   row: Record<string, unknown>,
   aliases: string[],
+  opts?: { excludeHeaderIncludes?: string[] },
 ): string {
   const map = new Map<string, unknown>();
   for (const [k, v] of Object.entries(row)) {
     map.set(normalizeHeader(k), v);
   }
+  const excluded = (header: string) =>
+    (opts?.excludeHeaderIncludes || []).some((ex) =>
+      header.includes(normalizeHeader(ex)),
+    );
+
   for (const alias of aliases) {
     const key = normalizeHeader(alias);
-    if (map.has(key)) {
-      const v = map.get(key);
-      if (v == null) return "";
-      return String(v).trim();
-    }
-    // partial contains
-    for (const [k, v] of map) {
-      if (k.includes(key) || key.includes(k)) {
-        if (v == null) return "";
-        return String(v).trim();
-      }
+    if (map.has(key) && !excluded(key)) {
+      return cellText(map.get(key));
     }
   }
+
+  for (const alias of aliases) {
+    const key = normalizeHeader(alias);
+    if (!key) continue;
+    let bestKey: string | null = null;
+    let bestVal: unknown = null;
+    for (const [k, v] of map) {
+      if (excluded(k)) continue;
+      if (!k.includes(key)) continue;
+      if (bestKey == null || k.length > bestKey.length) {
+        bestKey = k;
+        bestVal = v;
+      }
+    }
+    if (bestKey != null) return cellText(bestVal);
+  }
   return "";
+}
+
+/** Completa RUC con dígito verificador (base → base-DV). */
+export function formatSupplierRuc(raw: string): {
+  ok: boolean;
+  formatted?: string;
+  message?: string;
+} {
+  return normalizeRuc(raw);
 }
 
 function parseMoneyPy(raw: string | number): number {
@@ -135,25 +168,45 @@ export function parseMarangatuPurchaseSheet(
 ): MarangatuPurchaseRow[] {
   const out: MarangatuPurchaseRow[] = [];
   rows.forEach((row, idx) => {
-    const supplierDocument = pick(row, [
-      "NUMERO DE IDENTIFICACION DEL PROVEEDOR VENDEDOR",
-      "NUMERO DE IDENTIFICACION DEL PROVEEDOR",
-      "RUC PROVEEDOR",
-      "RUC",
-      "DOCUMENTO PROVEEDOR",
-    ]);
-    const supplierName = pick(row, [
-      "NOMBRE O RAZON SOCIAL DEL PROVEEDOR VENDEDOR",
-      "NOMBRE O RAZON SOCIAL DEL PROVEEDOR",
-      "NOMBRE PROVEEDOR",
-      "RAZON SOCIAL",
-      "PROVEEDOR",
-    ]);
+    // Proveedor = Informado (no Informante / empresa que descarga la planilla).
+    const supplierDocumentRaw = pick(
+      row,
+      [
+        "RUC N DE IDENTIFICACION DEL INFORMADO",
+        "IDENTIFICACION DEL INFORMADO",
+        "RUC DEL INFORMADO",
+        "NUMERO DE IDENTIFICACION DEL PROVEEDOR VENDEDOR",
+        "NUMERO DE IDENTIFICACION DEL PROVEEDOR",
+        "RUC PROVEEDOR",
+        "DOCUMENTO PROVEEDOR",
+      ],
+      { excludeHeaderIncludes: ["INFORMANTE"] },
+    );
+    const rucNorm = supplierDocumentRaw
+      ? formatSupplierRuc(supplierDocumentRaw)
+      : { ok: false as const };
+    const supplierDocument =
+      rucNorm.ok && rucNorm.formatted
+        ? rucNorm.formatted
+        : supplierDocumentRaw;
+
+    const supplierName = pick(
+      row,
+      [
+        "NOMBRE O RAZON SOCIAL DEL INFORMADO",
+        "NOMBRE DEL INFORMADO",
+        "NOMBRE O RAZON SOCIAL DEL PROVEEDOR VENDEDOR",
+        "NOMBRE O RAZON SOCIAL DEL PROVEEDOR",
+        "NOMBRE PROVEEDOR",
+        "PROVEEDOR",
+      ],
+      { excludeHeaderIncludes: ["INFORMANTE"] },
+    );
     const dateRaw = pick(row, [
       "FECHA DE EMISION DEL COMPROBANTE",
       "FECHA DE EMISION",
       "FECHA",
-    ]);
+    ], { excludeHeaderIncludes: ["REGISTRO", "PERIODO"] });
     // Si vino como Date object en xlsx
     const dateCell = Object.values(row).find(
       (v) => v instanceof Date,
@@ -177,50 +230,66 @@ export function parseMarangatuPurchaseSheet(
     }
 
     const timbrado = pick(row, [
+      "TIMBRADO DEL COMPROBANTE",
       "NUMERO DE TIMBRADO",
       "TIMBRADO",
-    ]).replace(/\D/g, "");
-    let number = pick(row, [
-      "NUMERO DEL COMPROBANTE",
-      "NUMERO DE COMPROBANTE",
-      "NUMERO FACTURA",
-      "FACTURA",
-    ]);
+    ], { excludeHeaderIncludes: ["ASOCIADO"] }).replace(/\D/g, "");
+    let number = pick(
+      row,
+      [
+        "NUMERO DE COMPROBANTE",
+        "NUMERO DEL COMPROBANTE",
+        "NUMERO FACTURA",
+      ],
+      { excludeHeaderIncludes: ["ASOCIADO"] },
+    );
     const normalizedNumber = normalizeInvoiceNumber(number);
     if (normalizedNumber) number = normalizedNumber;
 
     const cdcRaw = pick(row, ["CDC", "CODIGO DE CONTROL", "CODIGO CDC"]);
-    const cdc = cdcRaw ? normalizeCdc(cdcRaw) || cdcRaw.replace(/\D/g, "") : null;
+    const cdcDigits = cdcRaw ? normalizeCdc(cdcRaw) : "";
+    const cdc = cdcDigits || null;
 
     const base10Inclusive = parseMoneyPy(
       pick(row, [
         "MONTO GRAVADO AL 10 IVA INCLUIDO",
+        "MONTO GRAVADO 10",
         "MONTO GRAVADO AL 10",
         "GRAVADO 10",
-        "GRAV 10",
       ]),
     );
     const base5Inclusive = parseMoneyPy(
       pick(row, [
         "MONTO GRAVADO AL 5 IVA INCLUIDO",
+        "MONTO GRAVADO 5",
         "MONTO GRAVADO AL 5",
         "GRAVADO 5",
-        "GRAV 5",
       ]),
     );
     const exempt = parseMoneyPy(
       pick(row, [
         "MONTO NO GRAVADO O EXENTO",
+        "MONTO NO GRAVADO EXENTO",
         "MONTO NO GRAVADO",
         "EXENTO",
         "EXENTAS",
       ]),
     );
     const totalCell = parseMoneyPy(
-      pick(row, ["MONTO TOTAL DEL COMPROBANTE", "MONTO TOTAL", "TOTAL"]),
+      pick(row, [
+        "TOTAL COMPROBANTE",
+        "MONTO TOTAL DEL COMPROBANTE",
+        "MONTO TOTAL",
+        "TOTAL",
+      ]),
     );
     const cash = parseCash(
-      pick(row, ["CONDICION DE COMPRA", "CONDICION", "CONDICION DE VENTA"]),
+      pick(row, [
+        "CONDICION DE LA OPERACION",
+        "CONDICION DE COMPRA",
+        "CONDICION DE VENTA",
+        "CONDICION",
+      ]),
     );
 
     // Fila vacía
@@ -237,11 +306,12 @@ export function parseMarangatuPurchaseSheet(
     out.push({
       rowNumber: idx + 2, // 1-based + header
       supplierDocument,
-      supplierName: supplierName || supplierDocument || "Proveedor Marangatu",
+      supplierName:
+        supplierName || supplierDocument || "Proveedor Marangatu",
       date: date || "",
       timbrado,
       number,
-      cdc: cdc || null,
+      cdc,
       base10Inclusive,
       base5Inclusive,
       exempt,

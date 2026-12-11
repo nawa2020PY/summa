@@ -3,13 +3,14 @@
  * Uso: npx tsx --env-file=.env tests/test_marangatu_compras.ts
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
   MARANGATU_DOC_TYPES,
+  formatSupplierRuc,
   normalizeHeader,
   parseMarangatuDate,
   parseMarangatuPurchaseSheet,
@@ -69,6 +70,11 @@ function assertUnit() {
   assert.equal(parseMarangatuDate("15/03/2026"), "2026-03-15");
   assert.equal(parseMarangatuDate("2026-03-15"), "2026-03-15");
   assert.equal(parseMarangatuDate(46096), "2026-03-15"); // Excel serial
+
+  // RUC sin DV → se calcula dígito verificador
+  assert.equal(formatSupplierRuc("3492063").formatted, "3492063-3");
+  assert.equal(formatSupplierRuc("6112196").formatted, "6112196-7");
+  assert.equal(formatSupplierRuc("80074853").formatted, "80074853-0");
 
   assert.equal(MARANGATU_DOC_TYPES.length, 2);
   assert.equal(MARANGATU_DOC_TYPES[0].code, "COMPRA_ELECTRONICA");
@@ -131,6 +137,29 @@ function assertUnit() {
     { knownDocuments: new Set() },
   );
   assert.match(String(withKnown[0].message), /creará el proveedor/i);
+
+  // Planilla real Marangatu (Informado sin DV)
+  const samplePath =
+    "/home/ubuntu/.cursor/projects/agent-repos-tmp-1efabb5eb108ecbe/uploads/Compras012026_893e.xlsx";
+  if (existsSync(samplePath)) {
+    const buf = readFileSync(samplePath);
+    const wb = XLSX.read(buf, { type: "buffer", cellDates: true });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const objs = XLSX.utils.sheet_to_json(sheet, {
+      defval: "",
+      raw: true,
+    }) as Record<string, unknown>[];
+    const parsed = parseMarangatuPurchaseSheet(objs);
+    assert.ok(parsed.length >= 20);
+    const first = parsed[0];
+    assert.equal(first.supplierDocument, "3492063-3");
+    assert.equal(first.supplierName, "ANA LAURA TORRES HERMOSA");
+    assert.notEqual(first.supplierDocument.startsWith("80133589"), true);
+    const second = parsed[1];
+    assert.equal(second.supplierDocument, "6112196-7");
+    assert.match(second.supplierDocument, /^\d+-\d$/);
+    console.log("OK unit: planilla Compras012026 RUC+DV Informado");
+  }
 
   console.log("OK unit: parser / preview Marangatu compras");
 }
