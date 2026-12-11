@@ -318,6 +318,28 @@ function assertUnit() {
     assert.equal(parsedAc[0].journalFamily, "GASTO");
   }
 
+  // Planilla con columna AC (S = servicio); encabezado AC puede ir vacío
+  const sampleWithAc =
+    "/home/ubuntu/.cursor/projects/agent-repos-tmp-1efabb5eb108ecbe/uploads/Compras012026_d778.xlsx";
+  if (existsSync(sampleWithAc)) {
+    const buf = readFileSync(sampleWithAc);
+    const objs = rowsFromWorkbookBuffer(buf);
+    assert.ok(objs.length >= 20);
+    assert.equal(objs[0].__COL_AC, "S");
+    const parsedAcFile = parseMarangatuPurchaseSheet(objs);
+    assert.ok(parsedAcFile.length >= 20);
+    assert.ok(parsedAcFile.every((r) => !r.journalFamilyError));
+    assert.ok(
+      parsedAcFile.filter((r) => r.journalFamily === "GASTO").length >= 19,
+    );
+    const prevAc = previewMarangatuPurchases(parsedAcFile, {
+      from: "2026-01-01",
+      to: "2026-01-31",
+    });
+    assert.equal(prevAc.filter((r) => r.status === "ok").length, parsedAcFile.length);
+    console.log("OK unit: planilla Compras012026 con AC=S (servicio)");
+  }
+
   // Planilla real Marangatu (Informado sin DV)
   const samplePath =
     "/home/ubuntu/.cursor/projects/agent-repos-tmp-1efabb5eb108ecbe/uploads/Compras012026_893e.xlsx";

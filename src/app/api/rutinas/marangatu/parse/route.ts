@@ -50,6 +50,12 @@ export async function POST(request: NextRequest) {
 
   try {
     const buf = Buffer.from(await file.arrayBuffer());
+    if (!buf.length) {
+      return NextResponse.json(
+        { error: "El archivo está vacío o no se pudo leer." },
+        { status: 400 },
+      );
+    }
     const rows = rowsFromWorkbookBuffer(buf);
     return NextResponse.json({
       fileName: name,
@@ -57,14 +63,11 @@ export async function POST(request: NextRequest) {
       rows,
     });
   } catch (e) {
-    return NextResponse.json(
-      {
-        error:
-          e instanceof Error
-            ? e.message
-            : "No se pudo leer la planilla.",
-      },
-      { status: 400 },
-    );
+    const message =
+      e instanceof Error && e.message.trim()
+        ? e.message
+        : "No se pudo leer la planilla.";
+    console.error("[marangatu/parse]", message, e);
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }

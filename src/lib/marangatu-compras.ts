@@ -385,7 +385,11 @@ export function parseMarangatuPurchaseSheet(
     const journalFamilyCell =
       journalFamilyRawFromHeader ||
       cellText(row.__COL_AC) ||
-      cellText(row["__COL_AC"]);
+      cellText(row["__COL_AC"]) ||
+      // SheetJS: columna AC sin título → __EMPTY
+      cellText(row.__EMPTY) ||
+      cellText(row["__EMPTY"]) ||
+      cellText(row[""]);
     const journalFamilyParsed = parseMarangatuJournalFamily(journalFamilyCell);
 
     // Fila vacía

@@ -40,13 +40,24 @@ async function rowsFromFile(file: File): Promise<{
 }> {
   const body = new FormData();
   body.append("file", file);
-  const res = await fetch("/api/rutinas/marangatu/parse", {
-    method: "POST",
-    body,
-  });
-  const data = await res.json().catch(() => ({}));
+  let res: Response;
+  try {
+    res = await fetch("/api/rutinas/marangatu/parse", {
+      method: "POST",
+      body,
+    });
+  } catch {
+    throw new Error(
+      "No se pudo conectar con el servidor para leer la planilla. ¿Está corriendo npm run dev?",
+    );
+  }
+  const data = await res.json().catch(() => ({} as { error?: string }));
   if (!res.ok) {
-    throw new Error(data.error || "No se pudo leer la planilla.");
+    throw new Error(
+      typeof data.error === "string" && data.error.trim()
+        ? data.error
+        : `No se pudo leer la planilla (HTTP ${res.status}).`,
+    );
   }
   return {
     fileName: String(data.fileName || file.name),
