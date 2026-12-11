@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Lock, Pencil } from "lucide-react";
+import { Lock, Pencil, Trash2 } from "lucide-react";
 import { RecordFinderModal } from "@/components/summa/record-finder-modal";
 import { formatPyg } from "@/lib/money";
 import {
-  roleLabel,
-  type PartyPresetModeValue,
+  presetLineKey,
   type ResolvedPresetLine,
 } from "@/lib/party-presets";
 import { cn } from "@/lib/utils";
@@ -16,24 +15,25 @@ type AccountOpt = { id: string; code: string; name: string };
 export function PartyPresetGrid({
   title,
   description,
-  mode,
+  mode: _mode,
   lines,
   accounts,
   editable,
   onChangeAccount,
+  onRemoveLine,
 }: {
   title: string;
   description: string;
-  mode: PartyPresetModeValue;
+  mode: ResolvedPresetLine["mode"];
   lines: ResolvedPresetLine[];
   accounts: AccountOpt[];
   editable: boolean;
-  onChangeAccount: (role: ResolvedPresetLine["role"], accountId: string) => void;
+  onChangeAccount: (lineKey: string, accountId: string) => void;
+  onRemoveLine?: (lineKey: string) => void;
 }) {
-  const [editRole, setEditRole] = useState<ResolvedPresetLine["role"] | null>(
-    null,
-  );
-  const editing = lines.find((l) => l.role === editRole);
+  void _mode;
+  const [editKey, setEditKey] = useState<string | null>(null);
+  const editing = lines.find((l) => presetLineKey(l) === editKey);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -50,71 +50,87 @@ export function PartyPresetGrid({
               <th className="px-2 py-1.5 font-medium">Cuenta</th>
               <th className="px-2 py-1.5 text-right font-medium">Debe</th>
               <th className="px-2 py-1.5 text-right font-medium">Haber</th>
-              <th className="w-12 px-2 py-1.5 text-center font-medium" />
+              <th className="w-20 px-2 py-1.5 text-center font-medium" />
             </tr>
           </thead>
           <tbody>
-            {lines.map((line, i) => (
-              <tr
-                key={`${line.mode}-${line.role}`}
-                className={cn(
-                  "border-t border-black/5",
-                  i % 2 === 1 && "bg-[oklch(0.97_0.01_230)]",
-                )}
-              >
-                <td className="px-2 py-1.5 font-medium">
-                  {roleLabel(line.role, mode)}
-                </td>
-                <td className="px-2 py-1.5">
-                  {line.account ? (
-                    <span className="font-mono text-[11px]">
-                      {line.account.code} — {line.account.name}
-                    </span>
-                  ) : (
-                    <span className="text-amber-700">Sin cuenta en el plan</span>
+            {lines.map((line, i) => {
+              const key = presetLineKey(line);
+              return (
+                <tr
+                  key={key}
+                  className={cn(
+                    "border-t border-black/5",
+                    i % 2 === 1 && "bg-[oklch(0.97_0.01_230)]",
                   )}
-                </td>
-                <td className="px-2 py-1.5 text-right font-mono text-[11px]">
-                  {line.sampleDebit > 0 ? formatPyg(line.sampleDebit) : ""}
-                </td>
-                <td className="px-2 py-1.5 text-right font-mono text-[11px]">
-                  {line.sampleCredit > 0 ? formatPyg(line.sampleCredit) : ""}
-                </td>
-                <td className="px-2 py-1.5 text-center">
-                  {line.locked || !editable ? (
-                    <Lock
-                      className="mx-auto size-3.5 text-black/35"
-                      aria-label="Fija"
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="inline-flex size-7 items-center justify-center rounded-md border border-black/10 bg-white text-teal-800 hover:bg-teal-50"
-                      title="Cambiar cuenta"
-                      aria-label="Cambiar cuenta"
-                      onClick={() => setEditRole(line.role)}
-                    >
-                      <Pencil className="size-3.5" />
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+                >
+                  <td className="px-2 py-1.5 font-medium">{line.label}</td>
+                  <td className="px-2 py-1.5">
+                    {line.account ? (
+                      <span className="font-mono text-[11px]">
+                        {line.account.code} — {line.account.name}
+                      </span>
+                    ) : (
+                      <span className="text-amber-700">
+                        Sin cuenta en el plan
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-2 py-1.5 text-right font-mono text-[11px]">
+                    {line.sampleDebit > 0 ? formatPyg(line.sampleDebit) : ""}
+                  </td>
+                  <td className="px-2 py-1.5 text-right font-mono text-[11px]">
+                    {line.sampleCredit > 0 ? formatPyg(line.sampleCredit) : ""}
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <div className="inline-flex items-center justify-center gap-1">
+                      {line.locked || !editable ? (
+                        <Lock
+                          className="size-3.5 text-black/35"
+                          aria-label="Cuenta fija"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className="inline-flex size-7 items-center justify-center rounded-md border border-black/10 bg-white text-teal-800 hover:bg-teal-50"
+                          title="Cambiar cuenta"
+                          aria-label="Cambiar cuenta"
+                          onClick={() => setEditKey(key)}
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                      )}
+                      {editable && line.removable && onRemoveLine ? (
+                        <button
+                          type="button"
+                          className="inline-flex size-7 items-center justify-center rounded-md border border-black/10 bg-white text-rose-700 hover:bg-rose-50"
+                          title="Quitar fila"
+                          aria-label="Quitar fila"
+                          onClick={() => onRemoveLine(key)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       <RecordFinderModal
-        open={Boolean(editRole)}
+        open={Boolean(editKey)}
         onOpenChange={(open) => {
-          if (!open) setEditRole(null);
+          if (!open) setEditKey(null);
         }}
         rows={accounts}
         getRowId={(a) => a.id}
         initialSelectedId={editing?.accountId}
         onSelect={(a) => {
-          if (editRole) onChangeAccount(editRole, a.id);
-          setEditRole(null);
+          if (editKey) onChangeAccount(editKey, a.id);
+          setEditKey(null);
         }}
         columns={[
           {

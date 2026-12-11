@@ -7,6 +7,7 @@ import { guardMutation } from "@/lib/security";
 import { normalizeRuc } from "@/lib/ruc";
 import { validateJournalLines } from "@/lib/journals";
 import {
+  PURCHASE_MERCHANDISE_TEMPLATES,
   presetsForMode,
   presetLinesForCreate,
   resolvePresetTemplates,
@@ -80,7 +81,10 @@ async function resolvePresetsForParty(
     where: { companyId, active: true },
     select: { id: true, code: true, name: true, requiresAuxiliary: true },
   });
-  return presetsForMode(resolvePresetTemplates(accounts), mode)
+  return presetsForMode(
+    resolvePresetTemplates(accounts, PURCHASE_MERCHANDISE_TEMPLATES),
+    mode,
+  )
     .filter((l) => l.accountId)
     .map((l) => ({
       role: l.role,

@@ -5,7 +5,10 @@ import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
-import { ALL_PURCHASE_PRESET_TEMPLATES } from "@/lib/party-presets";
+import {
+  templateMatch,
+  validatePresetRolesUnique,
+} from "@/lib/party-presets";
 
 const partyInclude = {
   presetLines: {
@@ -106,6 +109,10 @@ export async function PATCH(
   }
 
   if (body.data.presets) {
+    const dup = validatePresetRolesUnique(body.data.presets);
+    if (dup) {
+      return NextResponse.json({ error: dup }, { status: 400 });
+    }
     const accountIds = [...new Set(body.data.presets.map((p) => p.accountId))];
     const accounts = await prisma.account.findMany({
       where: {
@@ -121,9 +128,7 @@ export async function PATCH(
       );
     }
     for (const line of body.data.presets) {
-      const tpl = ALL_PURCHASE_PRESET_TEMPLATES.find(
-        (t) => t.mode === line.mode && t.role === line.role,
-      );
+      const tpl = templateMatch(line.mode, line.role);
       if (tpl?.locked && line.accountId) {
         const acc = accounts.find((a) => a.id === line.accountId);
         if (acc && acc.code !== tpl.defaultCode) {
@@ -160,9 +165,7 @@ export async function PATCH(
       if (body.data.presets.length) {
         await tx.partyPresetLine.createMany({
           data: body.data.presets.map((p) => {
-            const tpl = ALL_PURCHASE_PRESET_TEMPLATES.find(
-              (t) => t.mode === p.mode && t.role === p.role,
-            );
+            const tpl = templateMatch(p.mode, p.role);
             return {
               partyId: id,
               mode: p.mode,

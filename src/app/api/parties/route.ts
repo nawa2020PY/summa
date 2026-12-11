@@ -6,9 +6,10 @@ import { hasPermission } from "@/lib/permissions";
 import { normalizeRuc } from "@/lib/ruc";
 import { guardMutation } from "@/lib/security";
 import {
-  ALL_PURCHASE_PRESET_TEMPLATES,
   presetLinesForCreate,
   resolvePresetTemplates,
+  templateMatch,
+  validatePresetRolesUnique,
 } from "@/lib/party-presets";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
@@ -109,6 +110,10 @@ export async function POST(request: NextRequest) {
     });
     presets = presetLinesForCreate(accounts);
   } else if (presets.length) {
+    const dup = validatePresetRolesUnique(presets);
+    if (dup) {
+      return NextResponse.json({ error: dup }, { status: 400 });
+    }
     const accountIds = [...new Set(presets.map((p) => p.accountId))];
     const accounts = await prisma.account.findMany({
       where: {
@@ -141,9 +146,7 @@ export async function POST(request: NextRequest) {
     if (presets?.length) {
       await tx.partyPresetLine.createMany({
         data: presets.map((p) => {
-          const tpl = ALL_PURCHASE_PRESET_TEMPLATES.find(
-            (t) => t.mode === p.mode && t.role === p.role,
-          );
+          const tpl = templateMatch(p.mode, p.role);
           return {
             partyId: created.id,
             mode: p.mode,

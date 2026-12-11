@@ -7,8 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  presetLineKey,
   presetsForMode,
   resolvePresetTemplates,
+  resolvedFromSavedPresetLine,
+  validatePresetRolesUnique,
   type PartyPresetModeValue,
   type PartyPresetRoleValue,
   type ResolvedPresetLine,
@@ -38,17 +41,7 @@ export type PartyEditorParty = {
 
 function partyPresetsToResolved(party: PartyEditorParty): ResolvedPresetLine[] {
   if (!party.presetLines?.length) return [];
-  return party.presetLines.map((l) => ({
-    mode: l.mode,
-    role: l.role,
-    label: l.role,
-    accountId: l.accountId,
-    account: l.account,
-    locked: l.locked,
-    sortOrder: l.sortOrder,
-    sampleDebit: Number(l.sampleDebit) || 0,
-    sampleCredit: Number(l.sampleCredit) || 0,
-  }));
+  return party.presetLines.map((l) => resolvedFromSavedPresetLine(l));
 }
 
 function presetsPayload(lines: ResolvedPresetLine[]) {
@@ -109,24 +102,32 @@ export function PartyEditor({
     [presets],
   );
 
-  function changeAccount(
-    mode: PartyPresetModeValue,
-    role: PartyPresetRoleValue,
-    accountId: string,
-  ) {
+  function changeAccount(lineKey: string, accountId: string) {
     const acc = accounts.find((a) => a.id === accountId) || null;
     setPresets((prev) =>
       prev.map((l) =>
-        l.mode === mode && l.role === role
+        presetLineKey(l) === lineKey
           ? { ...l, accountId, account: acc }
           : l,
       ),
     );
   }
 
+  function removeLine(lineKey: string) {
+    setPresets((prev) => prev.filter((l) => presetLineKey(l) !== lineKey));
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
+    const payloadLines = presetsPayload(presets);
+    const dup = validatePresetRolesUnique(payloadLines);
+    if (dup) {
+      setError(dup);
+      setSaving(false);
+      setTab("contado");
+      return;
+    }
     const payload = {
       kind,
       docType: "RUC",
@@ -134,7 +135,7 @@ export function PartyEditor({
       name,
       address: address || undefined,
       phone: phone || undefined,
-      presets: presetsPayload(presets),
+      presets: payloadLines,
     };
     const res = await fetch(
       isExisting ? `/api/parties/${initial!.id}` : "/api/parties",
@@ -227,8 +228,9 @@ export function PartyEditor({
                 </div>
               </div>
               <p className="text-[11px] text-black/45">
-                Al elegir el tipo se proponen los asientos de compra Contado y
-                Crédito (editables).
+                Se proponen mercaderías y gastos (cada neto con su IVA). Borrá
+                las filas que no correspondan; el asiento de compra usa siempre
+                el modelo de esta Persona.
               </p>
             </div>
             <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
@@ -255,28 +257,26 @@ export function PartyEditor({
         {tab === "contado" && (
           <PartyPresetGrid
             title="Asientos Predefinidos para Compras al Contado"
-            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos."
+            description="Mercaderías y gastos con su IVA debajo. Borrá las filas que no correspondan al proveedor."
             mode="PURCHASE_CASH"
             lines={cashLines}
             accounts={accounts}
             editable
-            onChangeAccount={(role, accountId) =>
-              changeAccount("PURCHASE_CASH", role, accountId)
-            }
+            onChangeAccount={changeAccount}
+            onRemoveLine={removeLine}
           />
         )}
 
         {tab === "credito" && (
           <PartyPresetGrid
             title="Asientos Predefinidos para Compras a Crédito"
-            description="Configura las cuentas predefinidas para agilizar el proceso de carga de documentos."
+            description="Mercaderías y gastos con su IVA debajo. Borrá las filas que no correspondan al proveedor."
             mode="PURCHASE_CREDIT"
             lines={creditLines}
             accounts={accounts}
             editable
-            onChangeAccount={(role, accountId) =>
-              changeAccount("PURCHASE_CREDIT", role, accountId)
-            }
+            onChangeAccount={changeAccount}
+            onRemoveLine={removeLine}
           />
         )}
       </div>

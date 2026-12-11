@@ -46,6 +46,7 @@ import {
   type AnnexF120Line,
 } from "@/lib/purchases";
 import {
+  PURCHASE_MERCHANDISE_TEMPLATES,
   presetsForMode,
   resolvePresetTemplates,
   type PartyPresetRoleValue,
@@ -453,7 +454,7 @@ function PurchaseEditor({
 
     if (!presets.length) {
       presets = presetsForMode(
-        resolvePresetTemplates(imputable),
+        resolvePresetTemplates(imputable, PURCHASE_MERCHANDISE_TEMPLATES),
         mode,
       )
         .filter((l) => l.accountId)

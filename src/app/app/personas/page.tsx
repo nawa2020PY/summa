@@ -23,6 +23,7 @@ import {
 import { useActiveCompany } from "@/hooks/use-active-company";
 import {
   presetsForMode,
+  resolvedFromSavedPresetLine,
   type ResolvedPresetLine,
 } from "@/lib/party-presets";
 
@@ -69,17 +70,7 @@ const columns: ColumnDef<Party>[] = [
 
 function partyPresetsToResolved(party: Party): ResolvedPresetLine[] {
   if (!party.presetLines?.length) return [];
-  return party.presetLines.map((l) => ({
-    mode: l.mode,
-    role: l.role,
-    label: l.role,
-    accountId: l.accountId,
-    account: l.account,
-    locked: l.locked,
-    sortOrder: l.sortOrder,
-    sampleDebit: Number(l.sampleDebit) || 0,
-    sampleCredit: Number(l.sampleCredit) || 0,
-  }));
+  return party.presetLines.map((l) => resolvedFromSavedPresetLine(l));
 }
 
 function PartyFormView({
