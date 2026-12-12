@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { BackHomeLink } from "@/components/summa/back-home-link";
+import { PublicPageShell } from "@/components/summa/public-page-shell";
 
 function ConfirmInner() {
   const params = useSearchParams();
@@ -32,7 +33,7 @@ function ConfirmInner() {
   }, [params, router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[oklch(0.14_0.02_250)] text-white">
+    <PublicPageShell>
       <div className="rounded-xl border border-white/10 bg-white/5 px-6 py-4 text-center">
         <p>{message}</p>
         <p className="mt-3">
@@ -44,7 +45,7 @@ function ConfirmInner() {
           </Link>
         </p>
       </div>
-    </div>
+    </PublicPageShell>
   );
 }
 

@@ -44,12 +44,21 @@ async function main() {
   ]) {
     assert.ok(read(file).includes("BackHomeLink"), `${file} vuelve a la página principal`);
   }
-  const shell = read("src/components/summa/app-shell.tsx");
-  assert.ok(shell.includes("Página principal"));
-  assert.ok(shell.includes('href="/"'));
+  const appShell = read("src/components/summa/app-shell.tsx");
+  assert.ok(appShell.includes("Página principal"));
+  assert.ok(appShell.includes('href="/"'));
   assert.ok(read("src/components/summa/back-home-link.tsx").includes("Volver a la página principal"));
-  assert.ok(read("src/app/registro/page.tsx").includes("/api/plans"));
-  assert.ok(read("src/app/registro/page.tsx").includes("planCode"));
+  const registerPage = read("src/app/registro/page.tsx");
+  assert.ok(registerPage.includes("/api/plans"));
+  assert.ok(registerPage.includes("planCode"));
+  assert.ok(registerPage.includes("PublicPageShell"));
+  assert.equal(registerPage.split("<BackHomeLink").length - 1, 2);
+  assert.ok(registerPage.indexOf("<BackHomeLink") < registerPage.indexOf("<BrandLogo"));
+  const shell = read("src/components/summa/public-page-shell.tsx");
+  assert.ok(shell.includes("h-dvh overflow-y-auto"));
+  assert.ok(shell.includes("data-public-scroll"));
+  assert.ok(read("src/app/ingresar/page.tsx").includes("PublicPageShell"));
+  assert.ok(read("src/app/page.tsx").includes("h-dvh overflow-y-auto"));
 
   const plansRes = await fetch(`${BASE}/api/plans`);
   assert.equal(plansRes.status, 200);

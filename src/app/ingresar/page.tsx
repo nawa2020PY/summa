@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandLogo } from "@/components/summa/brand-logo";
 import { BackHomeLink } from "@/components/summa/back-home-link";
+import { PublicPageShell } from "@/components/summa/public-page-shell";
 import { readRecentEmails, rememberRecentEmail } from "@/lib/recent-emails";
 import { cn } from "@/lib/utils";
 
@@ -78,13 +79,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[oklch(0.14_0.02_250)] px-4 text-white">
+    <PublicPageShell>
       <form
         onSubmit={onSubmit}
         className="w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur"
         autoComplete="on"
         method="post"
       >
+        <p className="mb-4">
+          <BackHomeLink />
+        </p>
         <Link href="/" title="Volver a la página principal">
           <BrandLogo priority className="mb-6 h-16 w-auto max-w-full object-contain object-left" />
         </Link>
@@ -203,6 +207,6 @@ export default function LoginPage() {
           <BackHomeLink />
         </p>
       </form>
-    </div>
+    </PublicPageShell>
   );
 }

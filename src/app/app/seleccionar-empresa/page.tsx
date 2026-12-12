@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { BrandLogo } from "@/components/summa/brand-logo";
 import { BackHomeLink } from "@/components/summa/back-home-link";
+import { PublicPageShell } from "@/components/summa/public-page-shell";
 
 type Company = {
   id: string;
@@ -52,8 +53,11 @@ export default function SeleccionarEmpresaPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[oklch(0.14_0.02_250)] px-4 text-white">
+    <PublicPageShell>
       <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur">
+        <p className="mb-4">
+          <BackHomeLink />
+        </p>
         <Link href="/" title="Volver a la página principal">
           <BrandLogo priority className="mb-4 h-16 w-auto max-w-full object-contain object-left" />
         </Link>
@@ -105,6 +109,6 @@ export default function SeleccionarEmpresaPage() {
           <BackHomeLink />
         </p>
       </div>
-    </div>
+    </PublicPageShell>
   );
 }

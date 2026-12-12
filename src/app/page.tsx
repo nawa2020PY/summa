@@ -3,7 +3,7 @@ import { BrandLogo } from "@/components/summa/brand-logo";
 
 export default function HomePage() {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[oklch(0.12_0.025_250)] text-white">
+    <div className="relative h-dvh overflow-y-auto bg-[oklch(0.12_0.025_250)] text-white">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,oklch(0.4_0.1_210_/0.45),transparent_42%),radial-gradient(circle_at_80%_70%,oklch(0.35_0.08_70_/0.35),transparent_45%),linear-gradient(160deg,oklch(0.14_0.03_250),oklch(0.1_0.02_250))]" />
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.12]"

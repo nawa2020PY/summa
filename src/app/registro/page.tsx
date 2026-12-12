@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandLogo } from "@/components/summa/brand-logo";
 import { BackHomeLink } from "@/components/summa/back-home-link";
+import { PublicPageShell } from "@/components/summa/public-page-shell";
 import { cn } from "@/lib/utils";
 
 type PlanOption = {
@@ -91,11 +92,14 @@ function RegisterForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[oklch(0.14_0.02_250)] px-4 py-8 text-white">
+    <PublicPageShell>
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur"
+        className="w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-6 shadow-2xl backdrop-blur sm:p-8"
       >
+        <p className="mb-4">
+          <BackHomeLink />
+        </p>
         <Link href="/" title="Volver a la página principal">
           <BrandLogo priority className="mb-6 h-16 w-auto max-w-full object-contain object-left" />
         </Link>
@@ -189,7 +193,7 @@ function RegisterForm() {
             >
               {loading
                 ? "Creando…"
-                : trialOnly
+                : planCode === "trial"
                   ? "Crear cuenta Trial"
                   : "Crear cuenta"}
             </Button>
@@ -205,7 +209,7 @@ function RegisterForm() {
           <BackHomeLink />
         </p>
       </form>
-    </div>
+    </PublicPageShell>
   );
 }
 
@@ -213,9 +217,9 @@ export default function RegisterPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[oklch(0.14_0.02_250)] text-white/60">
-          Cargando registro…
-        </div>
+        <PublicPageShell>
+          <p className="text-white/60">Cargando registro…</p>
+        </PublicPageShell>
       }
     >
       <RegisterForm />
