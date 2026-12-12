@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { Minus, Pencil, Plus, QrCode } from "lucide-react";
 import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
@@ -44,6 +44,7 @@ import {
   isElectronicStamp,
   normalizeCdc,
   normalizeInvoiceNumber,
+  purchaseAmountsInGuaranies,
   purchaseGross,
   purchaseMode,
   purchaseTotal,
@@ -353,6 +354,13 @@ function PurchaseEditor({
   const [exchangeRate, setExchangeRate] = useState(
     String(initial?.exchangeRate ?? 1),
   );
+  const [rateTouched, setRateTouched] = useState(false);
+  const openedCurrency = useRef(initial?.currency || "PYG");
+  const openedDate = useRef(initial?.date || "");
+  const keepSavedRate =
+    Boolean(initial?.id) &&
+    currency === openedCurrency.current &&
+    date === openedDate.current;
   const [form120, setForm120] = useState(initial?.form120 || "DIRECTO");
   const [form145, setForm145] = useState(initial?.form145 || "ORIGINAL");
   // Grav. en pantalla = monto con IVA incluido (neto+IVA guardados en BD).
@@ -423,6 +431,7 @@ function PurchaseEditor({
     kind: "PURCHASE",
     readOnly,
     keepInitialRate: Boolean(initial?.id),
+    skipLookup: rateTouched || keepSavedRate,
     setExchangeRate,
   });
   const amountDec = moneyDecimalsForCurrency(currency);
@@ -565,9 +574,15 @@ function PurchaseEditor({
         }));
     }
 
+    const rate =
+      currency === "PYG"
+        ? 1
+        : parseMoneyInput(exchangeRate) ??
+          Number(String(exchangeRate).replace(",", ".")) ??
+          0;
     const built = buildPurchaseJournalLines({
       presets,
-      amounts,
+      amounts: purchaseAmountsInGuaranies(amounts, currency, rate || 1),
       partyId,
     });
     if ("error" in built) {
@@ -645,14 +660,40 @@ function PurchaseEditor({
     };
   }, [partyId]);
 
+  const journalBoot = useRef(
+    Boolean(initial?.lines?.length) && (initial?.currency || "PYG") === "PYG",
+  );
   useEffect(() => {
+    if (journalBoot.current) {
+      journalBoot.current = false;
+      return;
+    }
+    if (currency !== "PYG") {
+      proposeAsientoFromParty(true);
+      return;
+    }
     proposeAsientoFromParty(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partyId, cash, amounts, partyPresetRows, asientoTouched, imputable]);
+  }, [
+    partyId,
+    cash,
+    amounts,
+    partyPresetRows,
+    asientoTouched,
+    imputable,
+    exchangeRate,
+    currency,
+  ]);
 
   const gross = purchaseGross(amounts);
   const total = purchaseTotal(amounts);
-  const totalGs = purchaseTotalGs(amounts, Number(exchangeRate || 1));
+  const rateForTotal =
+    currency === "PYG"
+      ? 1
+      : parseMoneyInput(exchangeRate) ??
+        Number(String(exchangeRate).replace(",", ".")) ??
+        1;
+  const totalGs = purchaseTotalGs(amounts, rateForTotal || 1);
   const totalIva = amounts.vat10 + amounts.vat5;
 
   const debeSum = journalDraft.reduce((s, l) => s + (l.debit || 0), 0);
@@ -730,7 +771,12 @@ function PurchaseEditor({
       series: series.trim() || null,
       cdc: normalizeCdc(cdc) || null,
       currency: currency.trim().toUpperCase() || "PYG",
-      exchangeRate: Number(exchangeRate || 1),
+      exchangeRate:
+        currency.trim().toUpperCase() === "PYG"
+          ? 1
+          : parseMoneyInput(exchangeRate) ??
+            Number(String(exchangeRate).replace(",", ".")) ??
+            1,
       form120,
       form145,
       base10: amounts.base10,
@@ -1422,6 +1468,7 @@ function PurchaseEditor({
                     disabled={readOnly}
                     value={date}
                     onChange={(e) => {
+                      setRateTouched(false);
                       setDate(e.target.value);
                       if (!cash && !dueDate) setDueDate(e.target.value);
                     }}
@@ -1497,7 +1544,10 @@ function PurchaseEditor({
                     className="mt-1 w-32 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
                     disabled={readOnly}
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
+                    onChange={(e) => {
+                      setRateTouched(false);
+                      setCurrency(e.target.value);
+                    }}
                   >
                     <option value="PYG">GUARANÍ</option>
                     <option value="USD">DÓLAR</option>
@@ -1513,7 +1563,10 @@ function PurchaseEditor({
                     disabled={readOnly || currency === "PYG"}
                     inputMode="decimal"
                     value={exchangeRate}
-                    onChange={(e) => setExchangeRate(e.target.value)}
+                    onChange={(e) => {
+                      setRateTouched(true);
+                      setExchangeRate(e.target.value);
+                    }}
                     title={
                       currency === "PYG"
                         ? undefined

@@ -23,6 +23,7 @@ import {
   derivePurchaseAmounts,
   normalizeCdc,
   normalizeInvoiceNumber,
+  purchaseAmountsInGuaranies,
   purchaseMode,
   purchaseTotal,
   validatePurchaseInput,
@@ -346,7 +347,7 @@ export async function PATCH(
     memo: l.memo || "",
   }));
 
-  if (!journalLines) {
+  if (!journalLines || input.currency !== "PYG") {
     const presets = await resolvePresetsForParty(
       party.id,
       existing.companyId,
@@ -354,7 +355,11 @@ export async function PATCH(
     );
     const built = buildPurchaseJournalLines({
       presets,
-      amounts: input,
+      amounts: purchaseAmountsInGuaranies(
+        input,
+        input.currency,
+        input.exchangeRate,
+      ),
       partyId: party.id,
     });
     if ("error" in built) {

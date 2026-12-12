@@ -13,6 +13,7 @@ import {
   buildPurchaseJournalLines,
   calcVatFromInclusive,
   derivePurchaseAmounts,
+  purchaseAmountsInGuaranies,
   formatInvoiceNumberTyping,
   normalizeInvoiceNumber,
   purchaseTotal,
@@ -281,6 +282,59 @@ function assertUnit() {
     /CDC/,
   );
   assert.ok(ANNUL_ONLY_APPROVED_MSG.includes("aprobado"));
+
+  const pygSame = purchaseAmountsInGuaranies(
+    { base10: 3000, vat10: 300, base5: 0, vat5: 0, exempt: 100, rounding: 0 },
+    "PYG",
+    6267.43,
+  );
+  assert.equal(pygSame.base10, 3000);
+  assert.equal(pygSame.exempt, 100);
+
+  const usd = purchaseAmountsInGuaranies(
+    { base10: 3000, vat10: 300, base5: 0, vat5: 0, exempt: 100, rounding: 0 },
+    "USD",
+    6267.43,
+  );
+  assert.equal(usd.base10, Math.round(3000 * 6267.43));
+  assert.equal(usd.vat10, Math.round(300 * 6267.43));
+  assert.equal(usd.exempt, Math.round(100 * 6267.43));
+  const usdJournal = buildPurchaseJournalLines({
+    partyId: "prov-1",
+    amounts: usd,
+    presets: [
+      { role: "IVA_10", accountId: "a-iva10" },
+      { role: "GRAVADAS_10", accountId: "a-g10" },
+      { role: "EXENTAS", accountId: "a-ex" },
+      { role: "CONTRAPARTIDA", accountId: "a-c" },
+    ],
+  });
+  assert.ok(!("error" in usdJournal), JSON.stringify(usdJournal));
+  if (!("error" in usdJournal)) {
+    const debit = usdJournal.lines.reduce((s, l) => s + l.debit, 0);
+    const credit = usdJournal.lines.reduce((s, l) => s + l.credit, 0);
+    assert.equal(debit, credit);
+    assert.equal(
+      usdJournal.lines.find((l) => l.memo === "GRAVADAS_10")?.debit,
+      Math.round(3000 * 6267.43),
+    );
+    assert.equal(
+      usdJournal.lines.find((l) => l.memo === "EXENTAS")?.debit,
+      Math.round(100 * 6267.43),
+    );
+    assert.equal(
+      debit,
+      Math.round(3300 * 6267.43) + Math.round(100 * 6267.43),
+    );
+  }
+  const customRate = purchaseAmountsInGuaranies(
+    { base10: 3000, vat10: 300, base5: 0, vat5: 0, exempt: 0, rounding: 0 },
+    "USD",
+    6500.5,
+  );
+  assert.equal(customRate.base10, Math.round(3000 * 6500.5));
+  assert.notEqual(customRate.base10, Math.round(3000 * 6267.43));
+
   console.log("OK unit: número, timbrado, CDC, IVA, asiento desde presets");
 }
 
@@ -306,6 +360,20 @@ function assertUiWiring() {
   assert.ok(page.includes("JournalStatusChecks"));
   assert.ok(page.includes('tabExtras={<JournalStatusChecks status={status} />}'));
   assert.ok(page.includes("/api/purchases"));
+  assert.ok(page.includes("purchaseAmountsInGuaranies"));
+  assert.ok(page.includes("setRateTouched(true)"));
+  assert.ok(page.includes("skipLookup: rateTouched || keepSavedRate"));
+  assert.ok(page.includes("parseMoneyInput(exchangeRate)"));
+  assert.ok(
+    page.includes('(initial?.currency || "PYG") === "PYG"'),
+    "al abrir una compra en otra moneda se rearma el asiento en guaraníes",
+  );
+  const purchaseApi = readFileSync(
+    join(root, "src/app/api/purchases/route.ts"),
+    "utf8",
+  );
+  assert.ok(purchaseApi.includes("purchaseAmountsInGuaranies"));
+  assert.ok(purchaseApi.includes('input.currency !== "PYG"'));
 
   const api = readFileSync(
     join(root, "src/app/api/purchases/[id]/route.ts"),
@@ -533,6 +601,184 @@ async function assertHttp() {
   assert.ok(Array.isArray(draftVoucher!.proposedJournal));
   assert.ok((draftVoucher!.proposedJournal as unknown[]).length >= 2);
   const id = created.data.purchase.id as string;
+
+  const usdPurchase = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: supplier!.id,
+      stampType: "MANUAL",
+      documentType: "FACTURA",
+      timbrado: "19253888",
+      number: "001-009-0000088",
+      form120: "DIRECTO",
+      form145: "ORIGINAL",
+      cash: true,
+      currency: "USD",
+      exchangeRate: 6267.43,
+      base10: 3300,
+      base5: 0,
+      exempt: 100,
+    },
+  });
+  assert.equal(usdPurchase.res.status, 200, JSON.stringify(usdPurchase.data));
+  assert.equal(usdPurchase.data.purchase.currency, "USD");
+  assert.equal(usdPurchase.data.purchase.exchangeRate, 6267.43);
+  assert.equal(usdPurchase.data.purchase.base10, 3000);
+  assert.equal(usdPurchase.data.purchase.vat10, 300);
+  const usdLines = usdPurchase.data.purchase.lines as Array<{
+    accountId: string;
+    partyId: string | null;
+    debit: number;
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(
+    usdLines.find((l) => l.memo === "GRAVADAS_10")?.debit,
+    Math.round(3000 * 6267.43),
+  );
+  assert.equal(
+    usdLines.find((l) => l.memo === "IVA_10")?.debit,
+    Math.round(300 * 6267.43),
+  );
+  assert.equal(
+    usdLines.find((l) => l.memo === "EXENTAS")?.debit,
+    Math.round(100 * 6267.43),
+  );
+  assert.equal(
+    usdLines.reduce((s, l) => s + l.credit, 0),
+    Math.round(3300 * 6267.43) + Math.round(100 * 6267.43),
+  );
+
+  const usdWithDollarLines = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: supplier!.id,
+      stampType: "MANUAL",
+      documentType: "FACTURA",
+      timbrado: "19253888",
+      number: "001-009-0000089",
+      form120: "DIRECTO",
+      form145: "ORIGINAL",
+      cash: true,
+      currency: "USD",
+      exchangeRate: 6267.43,
+      base10: 3000,
+      vat10: 300,
+      base5: 0,
+      vat5: 0,
+      exempt: 100,
+      lines: usdLines.map((l) => ({
+        accountId: l.accountId,
+        partyId: l.partyId,
+        debit: l.debit > 0 ? (l.memo === "EXENTAS" ? 100 : l.memo === "IVA_10" ? 300 : 3000) : 0,
+        credit: l.credit > 0 ? 3400 : 0,
+        memo: l.memo || "",
+      })),
+    },
+  });
+  assert.equal(
+    usdWithDollarLines.res.status,
+    200,
+    JSON.stringify(usdWithDollarLines.data),
+  );
+  assert.equal(usdWithDollarLines.data.purchase.exchangeRate, 6267.43);
+  const rebuilt = usdWithDollarLines.data.purchase.lines as Array<{
+    debit: number;
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(
+    rebuilt.find((l) => l.memo === "GRAVADAS_10")?.debit,
+    Math.round(3000 * 6267.43),
+  );
+  assert.equal(
+    rebuilt.find((l) => l.memo === "EXENTAS")?.debit,
+    Math.round(100 * 6267.43),
+    "el exento ingresado se multiplica por la tasa",
+  );
+  assert.equal(
+    rebuilt.reduce((s, l) => s + l.credit, 0),
+    Math.round(3300 * 6267.43) + Math.round(100 * 6267.43),
+    "aunque lleguen líneas en dólares, el asiento queda en guaraníes",
+  );
+
+  const keptRate = await jsonFetch(
+    `/api/purchases/${usdWithDollarLines.data.purchase.id}`,
+    {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: {
+        exchangeRate: 6267.43,
+        currency: "USD",
+        lines: rebuilt.map((l, idx) => ({
+          accountId: (
+            usdWithDollarLines.data.purchase.lines as Array<{
+              accountId: string;
+            }>
+          )[idx]?.accountId,
+          debit: l.debit,
+          credit: l.credit,
+          memo: l.memo || "",
+        })),
+      },
+    },
+  );
+  assert.equal(keptRate.res.status, 200, JSON.stringify(keptRate.data));
+  assert.equal(keptRate.data.purchase.exchangeRate, 6267.43);
+  assert.equal(
+    (
+      keptRate.data.purchase.lines as Array<{
+        memo: string | null;
+        debit: number;
+      }>
+    ).find((l) => l.memo === "GRAVADAS_10")?.debit,
+    Math.round(3000 * 6267.43),
+  );
+
+  const usdCustom = await jsonFetch(
+    `/api/purchases/${usdPurchase.data.purchase.id}`,
+    {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: {
+        exchangeRate: 6500.5,
+        currency: "USD",
+        lines: usdLines.map((l) => ({
+          accountId: l.accountId,
+          partyId: l.partyId,
+          debit: l.debit,
+          credit: l.credit,
+          memo: l.memo || "",
+        })),
+      },
+    },
+  );
+  assert.equal(usdCustom.res.status, 200, JSON.stringify(usdCustom.data));
+  assert.equal(usdCustom.data.purchase.exchangeRate, 6500.5);
+  const customLines = usdCustom.data.purchase.lines as Array<{
+    debit: number;
+    memo: string | null;
+  }>;
+  assert.equal(
+    customLines.find((l) => l.memo === "GRAVADAS_10")?.debit,
+    Math.round(3000 * 6500.5),
+  );
+  assert.notEqual(
+    customLines.find((l) => l.memo === "GRAVADAS_10")?.debit,
+    Math.round(3000 * 6267.43),
+  );
+  await prisma.fiscalVoucher.delete({
+    where: { id: usdWithDollarLines.data.purchase.id },
+  });
+  await prisma.fiscalVoucher.delete({
+    where: { id: usdPurchase.data.purchase.id },
+  });
 
   const electronicOk = await jsonFetch("/api/purchases", {
     method: "POST",

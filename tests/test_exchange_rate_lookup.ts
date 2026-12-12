@@ -206,6 +206,8 @@ function assertUiWiring() {
   );
   assert.ok(compras.includes("useInvoiceExchangeRate"));
   assert.ok(compras.includes('kind: "PURCHASE"'));
+  assert.ok(compras.includes("skipLookup: rateTouched || keepSavedRate"));
+  assert.ok(compras.includes("purchaseAmountsInGuaranies"));
   assert.ok(ventas.includes("useInvoiceExchangeRate"));
   assert.ok(ventas.includes('kind: "SALE"'));
   assert.ok(compras.includes("/api/exchange-rates/lookup") || true);

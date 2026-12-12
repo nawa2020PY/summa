@@ -1,4 +1,4 @@
-import { money } from "@/lib/money";
+import { money, roundPyg } from "@/lib/money";
 import type { PartyPresetModeValue, PartyPresetRoleValue } from "@/lib/party-presets";
 
 /** Tipos de timbrado del comprobante del proveedor (UI captura). */
@@ -217,6 +217,35 @@ export function purchaseTotalGs(
   return money(purchaseTotal(a) * money(exchangeRate || 1));
 }
 
+/** Pasa importes de la compra a guaraníes con la tasa indicada. PYG queda igual. */
+export function purchaseAmountsInGuaranies(
+  amounts: PurchaseAmounts,
+  currency: string,
+  exchangeRate: number,
+): PurchaseAmounts {
+  const code = currency.trim().toUpperCase() || "PYG";
+  if (code === "PYG") {
+    return {
+      base10: money(amounts.base10),
+      vat10: money(amounts.vat10),
+      base5: money(amounts.base5),
+      vat5: money(amounts.vat5),
+      exempt: money(amounts.exempt),
+      rounding: money(amounts.rounding ?? 0),
+    };
+  }
+  const rate = money(exchangeRate || 0);
+  const conv = (n: number) => roundPyg(money(n) * rate);
+  return {
+    base10: conv(amounts.base10),
+    vat10: conv(amounts.vat10),
+    base5: conv(amounts.base5),
+    vat5: conv(amounts.vat5),
+    exempt: conv(amounts.exempt),
+    rounding: conv(amounts.rounding ?? 0),
+  };
+}
+
 export function purchaseMode(cash: boolean): PartyPresetModeValue {
   return cash ? "PURCHASE_CASH" : "PURCHASE_CREDIT";
 }
@@ -333,7 +362,16 @@ export function buildPurchaseJournalLines(args: {
   }
 
   const debit = lines.reduce((s, l) => s + l.debit, 0);
-  const credit = lines.reduce((s, l) => s + l.credit, 0);
+  let credit = lines.reduce((s, l) => s + l.credit, 0);
+  const gap = Math.abs(debit - credit);
+  // El redondeo a guaraníes de cada importe puede diferir en pocos enteros.
+  if (gap > 0.009 && gap <= lines.length) {
+    const counter = lines.find((l) => l.memo === "CONTRAPARTIDA");
+    if (counter) {
+      counter.credit = debit;
+      credit = debit;
+    }
+  }
   if (Math.abs(debit - credit) > 0.009) {
     return { error: `Asiento descuadrado. Debe ${debit} ≠ Haber ${credit}` };
   }

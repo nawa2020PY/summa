@@ -21,6 +21,7 @@ import {
   derivePurchaseAmounts,
   normalizeCdc,
   normalizeInvoiceNumber,
+  purchaseAmountsInGuaranies,
   purchaseMode,
   purchaseTotal,
   validatePurchaseInput,
@@ -348,11 +349,17 @@ export async function POST(request: NextRequest) {
     memo: l.memo || "",
   }));
 
-  if (!journalLines) {
+  // En moneda extranjera el asiento se arma siempre en guaraníes
+  // con la tasa enviada (la del usuario, no la cotización recuperada).
+  if (!journalLines || input.currency !== "PYG") {
     const presets = await resolvePresetsForParty(party.id, company.id, input.cash);
     const built = buildPurchaseJournalLines({
       presets,
-      amounts: input,
+      amounts: purchaseAmountsInGuaranies(
+        input,
+        input.currency,
+        input.exchangeRate,
+      ),
       partyId: party.id,
     });
     if ("error" in built) {
