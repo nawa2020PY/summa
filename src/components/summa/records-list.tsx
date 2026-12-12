@@ -237,7 +237,9 @@ export function RecordsChrome({
             </div>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto px-4 pb-4 [&>*:first-child]:mt-4">
+          {children}
+        </div>
       </div>
     </RecordsPaginationContext.Provider>
   );
@@ -329,14 +331,17 @@ export function RecordsTable<T extends { id: string }>({
   const actionCols = onView || onDelete ? 1 : 0;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-black/10 bg-white shadow-sm">
+    <div className="overflow-visible rounded-xl border border-black/10 bg-white shadow-sm">
       <table className="w-full text-left text-[13px] leading-snug">
-        <thead className="sticky top-0 z-[1] bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
+        <thead className="bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
           <tr>
             {columns.map((col) => (
               <th
                 key={col.key}
-                className={cn("px-2.5 py-2 font-semibold tracking-wide", col.className)}
+                className={cn(
+                  "sticky top-0 z-[2] bg-[oklch(0.90_0.025_210)] px-2.5 py-2 font-semibold tracking-wide shadow-[0_1px_0_rgba(0,0,0,0.08)]",
+                  col.className,
+                )}
               >
                 <div className="flex items-center gap-0.5">
                   <span>{col.header}</span>
@@ -388,7 +393,9 @@ export function RecordsTable<T extends { id: string }>({
               </th>
             ))}
             {actionCols > 0 && (
-              <th className="px-2.5 py-2 font-semibold tracking-wide">Acciones</th>
+              <th className="sticky top-0 z-[2] bg-[oklch(0.90_0.025_210)] px-2.5 py-2 font-semibold tracking-wide shadow-[0_1px_0_rgba(0,0,0,0.08)]">
+                Acciones
+              </th>
             )}
           </tr>
         </thead>
@@ -468,12 +475,15 @@ export function DataTable({
   const paged = usePagedRows(rows);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-black/10 bg-white shadow-sm">
+    <div className="overflow-visible rounded-xl border border-black/10 bg-white shadow-sm">
       <table className="w-full text-left text-[13px] leading-snug">
-        <thead className="sticky top-0 z-[1] bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
+        <thead className="bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
           <tr>
             {headers.map((h) => (
-              <th key={h} className="px-2.5 py-2 font-semibold tracking-wide">
+              <th
+                key={h}
+                className="sticky top-0 z-[2] bg-[oklch(0.90_0.025_210)] px-2.5 py-2 font-semibold tracking-wide shadow-[0_1px_0_rgba(0,0,0,0.08)]"
+              >
                 {h}
               </th>
             ))}
@@ -530,7 +540,7 @@ export function FilterInput(props: React.ComponentProps<typeof Input>) {
 /** Texto de ayuda bajo el toolbar de listas (más legible que text-black/50). */
 export function RecordsHint({ children }: { children: ReactNode }) {
   return (
-    <p className="mb-3 text-[13px] font-medium leading-snug text-[oklch(0.32_0.02_250)]">
+    <p className="mb-3 shrink-0 text-[13px] font-medium leading-snug text-[oklch(0.32_0.02_250)]">
       {children}
     </p>
   );

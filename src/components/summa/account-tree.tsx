@@ -104,11 +104,11 @@ export function AccountTreeView({
 
       <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-black/10 bg-white shadow-sm">
         <table className="w-full text-left text-[13px] leading-snug">
-          <thead className="sticky top-0 z-[1] bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
+          <thead className="bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
             <tr>
-              <th className="px-2.5 py-2 font-semibold tracking-wide">Código</th>
-              <th className="px-2.5 py-2 font-semibold tracking-wide">Nombre</th>
-              <th className="w-16 px-2.5 py-2 font-semibold tracking-wide">Nivel</th>
+              <th className="sticky top-0 z-[2] bg-[oklch(0.90_0.025_210)] px-2.5 py-2 font-semibold tracking-wide">Código</th>
+              <th className="sticky top-0 z-[2] bg-[oklch(0.90_0.025_210)] px-2.5 py-2 font-semibold tracking-wide">Nombre</th>
+              <th className="sticky top-0 z-[2] w-16 bg-[oklch(0.90_0.025_210)] px-2.5 py-2 font-semibold tracking-wide">Nivel</th>
             </tr>
           </thead>
           <tbody>
