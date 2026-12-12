@@ -9,13 +9,20 @@ import {
 import { purchaseMode, type AnnexF120Line } from "@/lib/purchases";
 import { serializeVoucherLines, voucherAccountingStatus } from "@/lib/voucher-journal";
 import {
+  applyCreditNoteExchangeDifference,
   buildDiscountCreditNoteJournalLines,
   buildReturnCreditNoteJournalLines,
   creditNoteExceedsInvoice,
+  purchaseCreditNoteAmountsInGuaranies,
+  purchaseCreditNoteTotalInGuaranies,
   type CreditAmountSlice,
   type SourceJournalLine,
 } from "@/lib/purchase-credit-notes";
-import { purchaseAmountsInGuaranies, type PurchaseAmounts } from "@/lib/purchases";
+import {
+  purchaseAmountsInGuaranies,
+  purchaseTotal,
+  type PurchaseAmounts,
+} from "@/lib/purchases";
 import { findDefaultPurchaseCreditDiscountAccount } from "@/lib/purchase-credit-discount-account";
 import { money as moneyValue } from "@/lib/money";
 import { PURCHASE_HAS_CREDIT_NOTES_MSG } from "@/lib/purchase-credit-notes";
@@ -364,11 +371,74 @@ export async function buildCreditNoteJournalForCause(args: {
     accountName: line.account.name,
     requiresAuxiliary: line.account.requiresAuxiliary,
   }));
-  const amounts = purchaseAmountsInGuaranies(
+  const noteCurrency = (args.currency || "PYG").trim().toUpperCase() || "PYG";
+  const invoiceCurrency = (invoice?.currency || "PYG").trim().toUpperCase() || "PYG";
+  const foreignPair = noteCurrency !== "PYG" && invoiceCurrency !== "PYG";
+  const amounts = foreignPair
+    ? purchaseCreditNoteAmountsInGuaranies(args.amounts, args.exchangeRate)
+    : purchaseAmountsInGuaranies(
+        args.amounts,
+        args.currency,
+        args.exchangeRate,
+      );
+  const built = await buildCauseJournal({
+    companyId: args.companyId,
+    creditNoteType: args.creditNoteType,
+    invoiceLines,
+    amounts,
+    partyId: args.partyId,
+  });
+  if ("error" in built || !foreignPair) return built;
+  const invoiceTotalGs = purchaseCreditNoteTotalInGuaranies(
     args.amounts,
-    args.currency,
-    args.exchangeRate,
+    moneyValue(invoice?.exchangeRate ?? 1),
   );
+  const noteTotalGs = purchaseTotal(amounts);
+  if (Math.abs(noteTotalGs - invoiceTotalGs) < 0.009) return built;
+  const needsLoss = noteTotalGs > invoiceTotalGs;
+  const fxAccount = await prisma.account.findFirst({
+    where: {
+      companyId: args.companyId,
+      active: true,
+      OR: needsLoss
+        ? [
+            { code: "13.04" },
+            { name: { equals: "PÉRDIDAS POR DIFERENCIA DE CAMBIO", mode: "insensitive" } },
+          ]
+        : [
+            { code: "08.05" },
+            { name: { equals: "GANANCIAS POR DIFERENCIA DE CAMBIO", mode: "insensitive" } },
+          ],
+    },
+    select: { id: true, code: true, requiresAuxiliary: true },
+    orderBy: { code: "asc" },
+  });
+  const preferredCode = needsLoss ? "13.04" : "08.05";
+  const account =
+    fxAccount?.code === preferredCode
+      ? fxAccount
+      : (await prisma.account.findFirst({
+          where: { companyId: args.companyId, active: true, code: preferredCode },
+          select: { id: true, code: true, requiresAuxiliary: true },
+        })) || fxAccount;
+  return applyCreditNoteExchangeDifference({
+    lines: built.lines,
+    invoiceTotalGs,
+    gainAccountId: needsLoss ? null : account?.id || null,
+    lossAccountId: needsLoss ? account?.id || null : null,
+    partyId: args.partyId,
+    gainRequiresAuxiliary: account?.requiresAuxiliary,
+    lossRequiresAuxiliary: account?.requiresAuxiliary,
+  });
+}
+
+async function buildCauseJournal(args: {
+  companyId: string;
+  creditNoteType: string;
+  invoiceLines: SourceJournalLine[];
+  amounts: PurchaseAmounts;
+  partyId: string;
+}) {
   if (args.creditNoteType === "DESCUENTO") {
     const company = await prisma.company.findFirst({
       where: { id: args.companyId },
@@ -395,16 +465,16 @@ export async function buildCreditNoteJournalForCause(args: {
       };
     }
     return buildDiscountCreditNoteJournalLines({
-      invoiceLines,
-      amounts,
+      invoiceLines: args.invoiceLines,
+      amounts: args.amounts,
       partyId: args.partyId,
       discountAccountId: account.id,
       discountRequiresAuxiliary: account.requiresAuxiliary,
     });
   }
   return buildReturnCreditNoteJournalLines({
-    invoiceLines,
-    amounts,
+    invoiceLines: args.invoiceLines,
+    amounts: args.amounts,
     partyId: args.partyId,
   });
 }
