@@ -188,6 +188,7 @@ function CompanyEditor({
     auditorName: initial?.auditorName || "",
     dnitCotizacionesUrl: initial?.dnitCotizacionesUrl || "",
     fixedAssetsBranchCode: initial?.fixedAssetsBranchCode || "01.02.04",
+    purchaseCreditDiscountAccountId: initial?.purchaseCreditDiscountAccountId || "",
   });
 
   const [presets, setPresets] = useState<CompanyResolvedPresetLine[]>(() =>
@@ -309,6 +310,7 @@ function CompanyEditor({
       logoDataUrl: form.logoDataUrl || null,
       dnitCotizacionesUrl: form.dnitCotizacionesUrl.trim() || null,
       fixedAssetsBranchCode: form.fixedAssetsBranchCode.trim() || "01.02.04",
+      purchaseCreditDiscountAccountId: form.purchaseCreditDiscountAccountId || null,
       presets: presets
         .filter((p) => p.accountId)
         .map((p) => ({
@@ -585,6 +587,32 @@ function CompanyEditor({
                   <p className="mt-1 max-w-md text-[11px] text-black/45">
                     Mayorizador RG 49/14: 01.02.04 PROPIEDAD, PLANTA Y EQUIPO. Filtra las
                     cuentas del maestro Grupos de bienes.
+                  </p>
+                </div>
+                <div>
+                  <Label>Cuenta descuento N.C. compras</Label>
+                  <select
+                    className="mt-1 h-8 w-full max-w-md rounded-lg border border-black/10 bg-white px-2 text-sm"
+                    value={form.purchaseCreditDiscountAccountId}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        purchaseCreditDiscountAccountId: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">Sin cuenta</option>
+                    {accounts
+                      .filter((a) => !a.type || a.type === "IMPUTABLE")
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.code} · {a.name}
+                        </option>
+                      ))}
+                  </select>
+                  <p className="mt-1 max-w-md text-[11px] text-black/45">
+                    Cuenta de ganancia, por ejemplo DESCUENTOS OBTENIDOS. La nota de
+                    crédito por descuento la acredita en lugar de la cuenta de mercadería.
                   </p>
                 </div>
               </div>
@@ -1149,6 +1177,11 @@ function CompanyFormView({
                 </FormField>
                 <FormField label="Rama activos fijos" width="sm">
                   {company.fixedAssetsBranchCode || "01.02.04"}
+                </FormField>
+                <FormField label="Cuenta descuento N.C. compras" width="xl">
+                  {company.purchaseCreditDiscountAccount
+                    ? `${company.purchaseCreditDiscountAccount.code} · ${company.purchaseCreditDiscountAccount.name}`
+                    : "—"}
                 </FormField>
                 <FormField label="Representante" width="xl">
                   {company.representativeName
