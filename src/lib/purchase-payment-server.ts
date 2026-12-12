@@ -136,25 +136,60 @@ export async function resolvePaymentApplications(args: {
         error: `El importe aplicado a la factura ${label} supera su saldo (${balance}).`,
       };
     }
-    const posted = invoice.journals.find((j) => j.status === "POSTED");
-    const counter =
-      posted?.lines.find((l) => l.memo === "CONTRAPARTIDA" && money(l.credit) > 0) ||
-      posted?.lines.find((l) => money(l.credit) > 0);
-    if (!counter) {
-      return {
-        error: `La factura ${label} no tiene una cuenta de proveedores en su asiento.`,
-      };
+    // El pago siempre descarga Proveedores contra Caja, como la NC de compras
+    // descarga la contrapartida: en facturas a crédito es la cuenta acreditada
+    // en la factura; en facturas al contado (acreditadas a Caja) es la cuenta
+    // de proveedores del modo crédito del proveedor.
+    let accountId: string;
+    let requiresAuxiliary: boolean;
+    if (invoice.cash) {
+      const supplierAccount = await supplierCreditAccount(args.companyId, args.partyId);
+      if (!supplierAccount) {
+        return {
+          error: `No se encontró la cuenta de proveedores para la factura ${label}. Configurala en Personas.`,
+        };
+      }
+      accountId = supplierAccount.id;
+      requiresAuxiliary = supplierAccount.requiresAuxiliary;
+    } else {
+      const posted = invoice.journals.find((j) => j.status === "POSTED");
+      const counter =
+        posted?.lines.find((l) => l.memo === "CONTRAPARTIDA" && money(l.credit) > 0) ||
+        posted?.lines.find((l) => money(l.credit) > 0);
+      if (!counter) {
+        return {
+          error: `La factura ${label} no tiene una cuenta de proveedores en su asiento.`,
+        };
+      }
+      accountId = counter.accountId;
+      requiresAuxiliary = counter.account.requiresAuxiliary;
     }
     out.push({
       invoiceId: invoice.id,
       amount: money(app.amount),
       invoiceRate: money(invoice.exchangeRate) || 1,
       invoiceCurrency: invoice.currency,
-      accountId: counter.accountId,
-      requiresAuxiliary: counter.account.requiresAuxiliary,
+      accountId,
+      requiresAuxiliary,
     });
   }
   return { applications: out };
+}
+
+/** Cuenta de proveedores del asiento de compra a crédito del proveedor. */
+async function supplierCreditAccount(companyId: string, partyId: string) {
+  const { resolvePresetsForParty } = await import("@/lib/purchase-credit-note-server");
+  const presets = await resolvePresetsForParty(partyId, companyId, false);
+  const counter = presets.find((l) => l.role === "CONTRAPARTIDA");
+  if (counter?.accountId) {
+    const acc = await prisma.account.findUnique({
+      where: { id: counter.accountId },
+      select: { id: true, requiresAuxiliary: true },
+    });
+    if (acc) return acc;
+  }
+  const fallback = await findDefaultSuppliersAccount(companyId);
+  return fallback ? { id: fallback.id, requiresAuxiliary: fallback.requiresAuxiliary } : null;
 }
 
 async function findDefaultSuppliersAccount(companyId: string) {

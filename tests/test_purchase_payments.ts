@@ -469,6 +469,26 @@ async function assertHttp() {
   assert.equal(proposal.res.status, 200, JSON.stringify(proposal.data));
   assert.equal(sum(proposal.data.lines as Line[], "credit"), 1000);
 
+  // Factura al contado: el pago igual descarga Proveedores contra Caja.
+  const buyCash = await makePurchase(6, { cash: true, base10: 53000 });
+  const cashDraft = await create(
+    payload({
+      number: "1-89-20",
+      total: 53000,
+      applications: [{ invoiceId: buyCash, amount: 53000 }],
+    }),
+  );
+  assert.equal(cashDraft.res.status, 200, JSON.stringify(cashDraft.data));
+  const cl = cashDraft.data.receipt.lines as Line[];
+  assert.ok(cl.find((l) => l.debit > 0)?.account?.code.startsWith("02."), "proveedores al debe en factura al contado");
+  assert.equal(cl.find((l) => l.credit > 0)?.account?.code, "01.01.01.02.01");
+  const cashId = cashDraft.data.receipt.id as string;
+  assert.equal((await api(`/api/purchase-payments/${cashId}`, "POST", { action: "post" })).res.status, 200);
+  assert.deepEqual(await balanceOf(buyCash), { balance: 0, settled: 53000 });
+  assert.equal((await api(`/api/purchase-payments/${cashId}`, "POST", { action: "unpost" })).res.status, 200);
+  assert.deepEqual(await balanceOf(buyCash), { balance: 53000, settled: 0 });
+  assert.equal(await prisma.journalEntry.count({ where: { voucherId: cashId } }), 0);
+
   // Moneda extranjera: ganancia (tasa menor) y pérdida (tasa mayor).
   const usd = (n: number, total: number, rate: number) =>
     create(
