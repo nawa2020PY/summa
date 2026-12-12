@@ -16,6 +16,28 @@ export function formatPyg(n: number) {
   }).format(n);
 }
 
+/** Importe de lista según la moneda del comprobante. PYG usa Gs.; el resto, el código de moneda. */
+export function formatInvoiceListAmount(
+  n: number,
+  currency: string | null | undefined,
+) {
+  const code = String(currency || "PYG").trim().toUpperCase() || "PYG";
+  if (code === "PYG") return formatPyg(n);
+  try {
+    return new Intl.NumberFormat("es-PY", {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "code",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: moneyDecimalsForCurrency(code),
+    }).format(n);
+  } catch {
+    return `${code} ${formatMoneyDisplay(n, {
+      decimals: moneyDecimalsForCurrency(code),
+    })}`;
+  }
+}
+
 /** Guaraníes: sin decimales. Otras monedas: hasta 4 decimales (coma). */
 export function moneyDecimalsForCurrency(currency: string | null | undefined): number {
   const code = String(currency || "PYG").trim().toUpperCase();

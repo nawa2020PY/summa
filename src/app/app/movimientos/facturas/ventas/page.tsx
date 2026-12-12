@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  formatInvoiceListAmount,
   formatMoneyDisplay,
   formatPyg,
   moneyDecimalsForCurrency,
@@ -165,9 +166,10 @@ const columns: ColumnDef<SaleRow>[] = [
   {
     key: "total",
     header: "Total",
-    cell: (r) => formatPyg(r.total),
+    cell: (r) => formatInvoiceListAmount(r.total, r.currency),
     sortValue: (r) => r.total,
-    filterValue: (r) => String(r.total),
+    filterValue: (r) =>
+      `${formatInvoiceListAmount(r.total, r.currency)} ${r.currency || "PYG"}`,
   },
   {
     key: "cash",
