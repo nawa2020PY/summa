@@ -244,7 +244,11 @@ type StampOpt = {
   decommissioned: boolean;
 };
 
-function SaleEditor({
+/**
+ * Ficha de venta existente: siempre abre en vista; Editar pasa a modo edición.
+ * Alta nueva arranca directo en edición.
+ */
+function SaleDetail({
   companyId,
   parties,
   accounts,
@@ -259,6 +263,66 @@ function SaleEditor({
   accounts: AccountOpt[];
   stamps: StampOpt[];
   initial?: SaleRow | null;
+  onSaved: () => void;
+  onCancel: () => void;
+  onPartiesChanged?: () => void;
+}) {
+  const isNew = !initial?.id;
+  const [mode, setMode] = useState<"view" | "edit">(isNew ? "edit" : "view");
+  const [row, setRow] = useState<SaleRow | null>(initial ?? null);
+
+  async function reloadRow() {
+    if (!row?.id) return null;
+    const res = await fetch(`/api/sales/${row.id}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.sale) return null;
+    setRow(data.sale as SaleRow);
+    return data.sale as SaleRow;
+  }
+
+  return (
+    <SaleEditor
+      key={`${row?.id || "new"}-${mode}`}
+      companyId={companyId}
+      parties={parties}
+      accounts={accounts}
+      stamps={stamps}
+      initial={row}
+      viewMode={!isNew && mode === "view"}
+      onRequestEdit={() => setMode("edit")}
+      onCancel={() => {
+        if (!isNew && mode === "edit") {
+          void reloadRow().then(() => setMode("view"));
+          return;
+        }
+        onCancel();
+      }}
+      onSaved={onSaved}
+      onPartiesChanged={onPartiesChanged}
+    />
+  );
+}
+
+function SaleEditor({
+  companyId,
+  parties,
+  accounts,
+  stamps,
+  initial,
+  viewMode = false,
+  onRequestEdit,
+  onSaved,
+  onCancel,
+  onPartiesChanged,
+}: {
+  companyId: string;
+  parties: PartyOpt[];
+  accounts: AccountOpt[];
+  stamps: StampOpt[];
+  initial?: SaleRow | null;
+  /** Registro existente abierto en consulta (campos bloqueados). */
+  viewMode?: boolean;
+  onRequestEdit?: () => void;
   onSaved: () => void;
   onCancel: () => void;
   onPartiesChanged?: () => void;
@@ -327,7 +391,8 @@ function SaleEditor({
     currency,
     date,
     kind: "SALE",
-    readOnly: Boolean(initial?.id && initial.status !== "DRAFT"),
+    readOnly:
+      Boolean(initial?.id && initial.status !== "DRAFT") || viewMode,
     keepInitialRate: Boolean(initial?.id),
     skipLookup: rateTouched || keepSavedRate,
     setExchangeRate,
@@ -408,7 +473,8 @@ function SaleEditor({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(initial?.status || "DRAFT");
   const [journalNumber, setJournalNumber] = useState(initial?.journalNumber);
-  const readOnly = isExisting && status !== "DRAFT";
+  // Vista = consulta; edición solo con Editar (borrador) o alta nueva.
+  const readOnly = isExisting ? viewMode || status !== "DRAFT" : false;
 
   const selectedParty =
     customers.find((p) => p.id === partyId) ||
@@ -1155,6 +1221,11 @@ function SaleEditor({
         activeTab={tab}
         onTabChange={setTab}
         onBack={onCancel}
+        onEdit={
+          viewMode && status === "DRAFT" && onRequestEdit
+            ? () => onRequestEdit()
+            : undefined
+        }
         actions={
           <>
             {!readOnly && (
@@ -1197,7 +1268,17 @@ function SaleEditor({
                 )}
               </>
             )}
-            {readOnly && status === "POSTED" && (
+            {viewMode && status === "DRAFT" && (
+              <Button
+                type="button"
+                disabled={busy}
+                className="bg-teal-800 text-white hover:bg-teal-700"
+                onClick={() => runAction("post")}
+              >
+                Contabilizar
+              </Button>
+            )}
+            {viewMode && status === "POSTED" && (
               <>
                 <Button
                   type="button"
@@ -1765,7 +1846,7 @@ function SalesWorkspace() {
       title: "Registrar Nueva Venta",
       kind: "form",
       content: (
-        <SaleEditor
+        <SaleDetail
           companyId={companyId!}
           parties={parties}
           accounts={accounts}
@@ -1783,13 +1864,13 @@ function SalesWorkspace() {
 
   function openRow(row: SaleRow, _edit = false) {
     const id = `venta-${row.id}`;
-    // Misma ficha (Encabezado / Asiento) en vista y edición.
+    // Siempre abre en modo vista; Editar / Contabilizar / Anular según estado.
     openWindow({
       id,
       title: `Venta · ${row.number || "borrador"}`,
       kind: "form",
       content: (
-        <SaleEditor
+        <SaleDetail
           companyId={companyId!}
           parties={parties}
           accounts={accounts}

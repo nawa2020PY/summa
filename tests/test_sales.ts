@@ -397,8 +397,20 @@ function assertUiWiring() {
   assert.ok(page.includes("SALE_TYPES"));
   assert.ok(page.includes("merchandiseCost"));
   assert.ok(page.includes("IVA incluido") || page.includes("con IVA incluido"));
-  assert.ok(!page.includes("function SaleView"));
+  assert.ok(!page.includes("function SaleView"), "vista usa el mismo editor con pestañas");
+  assert.ok(page.includes("function SaleDetail"), "wrapper vista/edición");
+  assert.ok(page.includes("viewMode"));
+  assert.ok(page.includes("onRequestEdit"));
+  assert.ok(page.includes('mode: "view" | "edit"') || page.includes('"view"'));
+  assert.ok(
+    page.includes('viewMode && status === "DRAFT"') ||
+      page.includes("viewMode && status === 'DRAFT'"),
+  );
   assert.ok(page.includes("SaleEditor"));
+  assert.ok(
+    page.includes("Siempre abre en modo vista"),
+    "al abrir desde la lista la venta queda en consulta hasta Editar",
+  );
   assert.ok(page.includes("AddRecordButton"));
   assert.ok(page.includes('title="Nueva persona"'));
   assert.ok(page.includes("openNewParty"));
