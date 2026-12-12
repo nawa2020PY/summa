@@ -1334,7 +1334,7 @@ function PurchaseEditor({
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-9"
+                        className="h-8"
                         onClick={verifyCdc}
                       >
                         Verificar
@@ -1342,7 +1342,7 @@ function PurchaseEditor({
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-9"
+                        className="h-8"
                         title="Lectura QR (próximamente)"
                         onClick={() =>
                           setCdcMsg(
@@ -1378,7 +1378,7 @@ function PurchaseEditor({
                 <div>
                   <Label>Tipo timb.</Label>
                   <select
-                    className="mt-1 w-48 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    className="mt-1 w-48 h-8 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
                     disabled={readOnly}
                     value={stampType}
                     onChange={(e) => {
@@ -1421,7 +1421,7 @@ function PurchaseEditor({
                 <div>
                   <Label>Causa N.C.</Label>
                   <select
-                    className="mt-1 w-40 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    className="mt-1 w-40 h-8 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
                     disabled={readOnly}
                     value={creditNoteType}
                     onChange={(e) => setCreditNoteType(e.target.value)}
@@ -1544,7 +1544,7 @@ function PurchaseEditor({
                 <div>
                   <Label>Formulario 120</Label>
                   <select
-                    className="mt-1 w-36 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    className="mt-1 w-36 h-8 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
                     disabled={readOnly}
                     value={form120}
                     onChange={(e) => setForm120(e.target.value)}
@@ -1559,7 +1559,7 @@ function PurchaseEditor({
                 <div>
                   <Label>Formulario 145</Label>
                   <select
-                    className="mt-1 w-36 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    className="mt-1 w-36 h-8 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
                     disabled={readOnly}
                     value={form145}
                     onChange={(e) => setForm145(e.target.value)}
@@ -1574,7 +1574,7 @@ function PurchaseEditor({
                 <div>
                   <Label>Moneda</Label>
                   <select
-                    className="mt-1 w-32 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
+                    className="mt-1 w-32 h-8 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
                     disabled={readOnly}
                     value={currency}
                     onChange={(e) => {
@@ -1609,13 +1609,13 @@ function PurchaseEditor({
                 </div>
                 <div>
                   <Label>Total GS</Label>
-                  <div className="mt-1 flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                  <div className="mt-1 flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
                     {formatPyg(totalGs)}
                   </div>
                 </div>
               </div>
 
-              <div className="grid max-w-3xl grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
+              <div className="grid max-w-3xl grid-cols-1 justify-start gap-x-3 gap-y-2 sm:grid-cols-[auto_auto]">
                 <div className="space-y-2">
                   {(
                     [
@@ -1643,7 +1643,7 @@ function PurchaseEditor({
                   </p>
                   <div className="flex items-center gap-2">
                     <Label className="w-24 shrink-0">Valor Bruto</Label>
-                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
                       {formatAmt(gross)}
                     </div>
                   </div>
@@ -1651,25 +1651,25 @@ function PurchaseEditor({
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <Label className="w-28 shrink-0">I.V.A. 10%</Label>
-                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
                       {formatAmt(amounts.vat10)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Label className="w-28 shrink-0">I.V.A. 05%</Label>
-                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
                       {formatAmt(amounts.vat5)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Label className="w-28 shrink-0">Total I.V.A.</Label>
-                    <div className="flex h-9 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
                       {formatAmt(totalIva)}
                     </div>
                   </div>
                   <div className="flex flex-nowrap items-center gap-2">
                     <Label className="w-28 shrink-0">Valor Total</Label>
-                    <div className="flex h-9 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
+                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
                       {formatAmt(total)}
                     </div>
                     <Label className="ml-2 shrink-0">Redondeo</Label>
@@ -1722,7 +1722,7 @@ function PurchaseEditor({
               currency,
             });
             const moneyBox = (value: number) => (
-              <div className="flex h-9 w-32 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+              <div className="flex h-8 w-32 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
                 {formatAmt(value)}
               </div>
             );
