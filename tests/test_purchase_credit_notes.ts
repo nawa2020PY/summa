@@ -420,6 +420,11 @@ function assertUnit() {
   assert.ok(!page.includes("<Label>Cuota</Label>"));
   assert.ok(page.includes("stampRequiresDueDate(stampType)"));
   assert.ok(page.indexOf("<Label>Serie</Label>") < page.indexOf("<Label>Fecha</Label>"));
+  assert.ok(page.indexOf("<Label>Timbrado</Label>") < page.indexOf("<Label>Vencimiento</Label>"));
+  assert.ok(page.indexOf("<Label>Vencimiento</Label>") < page.indexOf("<Label>Causa N.C.</Label>"));
+  assert.ok(page.includes('className="mt-1 w-24 font-mono text-[12px]"'));
+  assert.ok(page.includes('className="w-40"'));
+  assert.ok(page.includes('className="mt-1 w-32"'));
   assert.equal(page.split("<Label>Fecha</Label>").length - 1, 1);
   assert.ok(page.includes("appliedNoteIds"));
   assert.ok(page.includes("inv.currency === currency"));
