@@ -130,8 +130,8 @@ function assertUnit() {
   );
   assert.ok(purchases.includes('header: "Pagado"'));
   assert.ok(purchases.includes('header: "Saldo"'));
-  assert.ok(purchases.includes(">Pagado<"));
-  assert.ok(purchases.includes(">Saldo<"));
+  assert.ok(purchases.includes('label: "Pagado"'));
+  assert.ok(purchases.includes('label: "Saldo"'));
   assert.ok(purchases.includes("invoiceSettlement"));
 
   const sales = readFileSync(
@@ -140,8 +140,8 @@ function assertUnit() {
   );
   assert.ok(sales.includes('header: "Cobrado"'));
   assert.ok(sales.includes('header: "Saldo"'));
-  assert.ok(sales.includes(">Cobrado<"));
-  assert.ok(sales.includes(">Saldo<"));
+  assert.ok(sales.includes('label: "Cobrado"'));
+  assert.ok(sales.includes('label: "Saldo"'));
   assert.ok(sales.includes("invoiceSettlement"));
   console.log("OK unidad: saldo contado, crédito, parcial y notas");
 }

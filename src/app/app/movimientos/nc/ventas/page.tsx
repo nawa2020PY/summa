@@ -23,6 +23,7 @@ import {
 } from "@/components/summa/record-finder-modal";
 import { PartyEditor } from "@/components/summa/party-editor";
 import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
+import { InvoiceAmountsGrid } from "@/components/summa/invoice-amounts-grid";
 import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1618,79 +1619,28 @@ function CreditNoteEditor({
                 </div>
               </div>
 
-              <div className="flex flex-nowrap items-start gap-x-3">
-                <div className="space-y-2">
-                  {(
-                    [
-                      ["Grav. 10%", base10, setBase10],
-                      ["Grav. 05%", base5, setBase5],
-                      ["Exentas", exempt, setExempt],
-                    ] as const
-                  ).map(([label, value, setter]) => (
-                    <div key={label} className="flex items-center gap-2">
-                      <Label className="w-16 shrink-0 whitespace-nowrap">{label}</Label>
-                      <MoneyInput
-                        className="w-32 shrink-0"
-                        disabled
-                        decimals={amountDec}
-                        value={value}
-                        onChange={setter}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Label className="w-20 shrink-0 whitespace-nowrap">I.V.A. 10%</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(amounts.vat10)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-20 shrink-0 whitespace-nowrap">I.V.A. 05%</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(amounts.vat5)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-20 shrink-0 whitespace-nowrap">Total I.V.A.</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(totalIva)}
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Label className="w-20 shrink-0 whitespace-nowrap">Valor Bruto</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(gross)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-20 shrink-0 whitespace-nowrap">Valor Total</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
-                      {formatAmt(total)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-20 shrink-0 whitespace-nowrap">Redondeo</Label>
-                    <MoneyInput
-                      className="w-32 shrink-0"
-                      disabled={readOnly}
-                      allowNegative
-                      decimals={amountDec}
-                      value={rounding}
-                      onChange={setRounding}
-                    />
-                  </div>
-                </div>
-              </div>
-              <p className="text-[11px] text-black/45">
-                Gravadas con IVA incluido; el asiento separa neto e IVA.
-                {currency !== "PYG"
-                  ? " En moneda extranjera podés cargar decimales (coma)."
-                  : ""}
-              </p>
+              <InvoiceAmountsGrid
+                decimals={amountDec}
+                readOnly={readOnly} basesDisabled
+                base10={base10}
+                onBase10={setBase10}
+                base5={base5}
+                onBase5={setBase5}
+                exempt={exempt}
+                onExempt={setExempt}
+                vat10={formatAmt(amounts.vat10)}
+                vat5={formatAmt(amounts.vat5)}
+                totalIva={formatAmt(totalIva)}
+                gross={formatAmt(gross)}
+                total={formatAmt(total)}
+                rounding={rounding}
+                onRounding={setRounding}
+                hint={`Gravadas con IVA incluido; el asiento separa neto e IVA.${
+                  currency !== "PYG"
+                    ? " En moneda extranjera podés cargar decimales (coma)."
+                    : ""
+                }`}
+              />
 
               <div>
                 <Label>Observación</Label>

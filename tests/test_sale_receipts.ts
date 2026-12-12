@@ -132,8 +132,13 @@ function assertUnit() {
   assert.ok(!page.includes("ComingSoonPage"));
   assert.ok(page.includes("/api/sale-receipts"));
   assert.ok(page.includes("Agregar Facturas"));
-  assert.ok(page.includes("Asiento Debe"));
-  assert.ok(page.includes("Asiento Haber"));
+  assert.ok(!page.includes("Asiento Debe"));
+  assert.ok(!page.includes("Asiento Haber"));
+  assert.ok(page.includes('{ id: "asiento", label: "Asiento" }'), "una sola pestaña de asiento");
+  const tasaIdx = page.indexOf("<Label>Tasa de Cambio</Label>");
+  const totalIdx = page.indexOf("<Label>Valor Total</Label>");
+  const obsIdx = page.indexOf("<Label>Observación</Label>");
+  assert.ok(tasaIdx > 0 && tasaIdx < totalIdx && totalIdx < obsIdx, "Valor Total junto a Tasa de Cambio");
   assert.ok(page.includes("Valor Otras Facturas"));
   assert.ok(page.includes("notifyInvoicesChanged"));
   console.log("OK unit: recibos de cobro");
@@ -501,6 +506,11 @@ async function assertHttp() {
   assert.equal(unposted.res.status, 200, JSON.stringify(unposted.data));
   assert.equal(unposted.data.receipt.status, "DRAFT");
   assert.deepEqual(await balanceOf(saleB), { balance: 1350000, settled: 1000000 });
+  assert.equal(
+    await prisma.journalEntry.count({ where: { voucherId: rest.data.receipt.id } }),
+    0,
+    "al descontabilizar se elimina el asiento de la tabla de asientos",
+  );
   await api(`/api/sale-receipts/${rest.data.receipt.id}`, "POST", { action: "post" });
   const voided = await api(`/api/sale-receipts/${rest.data.receipt.id}`, "POST", {
     action: "void",

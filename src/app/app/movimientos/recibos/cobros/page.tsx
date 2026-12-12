@@ -380,11 +380,10 @@ function ReceiptEditor({
   );
   const [debitTouched, setDebitTouched] = useState(false);
   const [proposeInfo, setProposeInfo] = useState<string | null>(null);
-  const [accountFinderSide, setAccountFinderSide] = useState<
-    "debit" | "credit" | null
-  >(null);
+  const [accountFinder, setAccountFinder] = useState(false);
   const [draftAccountId, setDraftAccountId] = useState("");
-  const [draftAmount, setDraftAmount] = useState("");
+  const [draftDebit, setDraftDebit] = useState("");
+  const [draftCredit, setDraftCredit] = useState("");
   const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
@@ -731,9 +730,11 @@ function ReceiptEditor({
   const haberSum = journalDraft.reduce((s, l) => s + (l.credit || 0), 0);
   const journalDiff = Math.round((debeSum - haberSum) * 100) / 100;
 
-  function addJournalLine(side: "debit" | "credit") {
-    const amount = parseMoneyInput(draftAmount) ?? 0;
-    if (!draftAccountId || !(amount > 0)) return;
+  function addJournalLine() {
+    const debit = parseMoneyInput(draftDebit) ?? 0;
+    const credit = parseMoneyInput(draftCredit) ?? 0;
+    if (!draftAccountId || (!(debit > 0) && !(credit > 0))) return;
+    const side = debit > 0 ? "debit" : "credit";
     if (side === "debit") setDebitTouched(true);
     else setAsientoTouched(true);
     setJournalDraft((xs) => [
@@ -741,19 +742,24 @@ function ReceiptEditor({
       {
         key: newKey(),
         accountId: draftAccountId,
-        debit: side === "debit" ? amount : 0,
-        credit: side === "credit" ? amount : 0,
+        debit: side === "debit" ? debit : 0,
+        credit: side === "credit" ? credit : 0,
         memo: side === "debit" ? "COBRO" : "CONTRAPARTIDA",
       },
     ]);
     setDraftAccountId("");
-    setDraftAmount("");
+    setDraftDebit("");
+    setDraftCredit("");
   }
 
-  function removeSelectedLine(side: "debit" | "credit") {
+  function removeSelectedLine() {
     if (!selectedLineKey) return;
-    if (side === "debit") setDebitTouched(true);
-    else setAsientoTouched(true);
+    const line = journalDraft.find((l) => l.key === selectedLineKey);
+    if (line && line.debit > 0 && line.memo !== RECEIPT_EXCHANGE_MEMO) {
+      setDebitTouched(true);
+    } else {
+      setAsientoTouched(true);
+    }
     setJournalDraft((xs) => xs.filter((l) => l.key !== selectedLineKey));
     setSelectedLineKey(null);
   }
@@ -908,11 +914,7 @@ function ReceiptEditor({
     onSaved();
   }
 
-  function renderSideTab(side: "debit" | "credit") {
-    const lines = journalDraft.filter((l) =>
-      side === "debit" ? l.debit > 0 : l.credit > 0,
-    );
-    const sideSum = side === "debit" ? debeSum : haberSum;
+  function renderAsientoTab() {
     return (
       <div className="space-y-3">
         {!readOnly && (
@@ -921,11 +923,12 @@ function ReceiptEditor({
               <Label>Cuenta Contable</Label>
               <div className="mt-1 flex gap-2">
                 <Input
-                  className="w-32 shrink-0 font-mono text-[12px]"
+                  className="w-28 shrink-0 font-mono text-[12px]"
                   readOnly
                   value={
                     accounts.find((a) => a.id === draftAccountId)?.code || ""
                   }
+                  placeholder="Código"
                 />
                 <Input
                   className="min-w-[12rem] flex-1"
@@ -933,20 +936,36 @@ function ReceiptEditor({
                   value={
                     accounts.find((a) => a.id === draftAccountId)?.name || ""
                   }
+                  placeholder="Cuenta"
                 />
                 <LookupButton
                   title="Buscar cuenta"
-                  onClick={() => setAccountFinderSide(side)}
+                  onClick={() => setAccountFinder(true)}
                 />
               </div>
             </div>
             <div>
-              <Label>Valor (Gs)</Label>
+              <Label>Debe</Label>
               <MoneyInput
-                className="mt-1 w-36"
+                className="mt-1 w-28"
                 decimals={0}
-                value={draftAmount}
-                onChange={setDraftAmount}
+                value={draftDebit}
+                onChange={(v) => {
+                  setDraftDebit(v);
+                  if (v) setDraftCredit("");
+                }}
+              />
+            </div>
+            <div>
+              <Label>Haber</Label>
+              <MoneyInput
+                className="mt-1 w-28"
+                decimals={0}
+                value={draftCredit}
+                onChange={(v) => {
+                  setDraftCredit(v);
+                  if (v) setDraftDebit("");
+                }}
               />
             </div>
             <div className="flex gap-1 pb-0.5">
@@ -954,7 +973,7 @@ function ReceiptEditor({
                 type="button"
                 className="h-9 w-9 bg-sky-600 p-0 text-white hover:bg-sky-500"
                 title="Agregar"
-                onClick={() => addJournalLine(side)}
+                onClick={addJournalLine}
               >
                 <Plus className="h-4 w-4" />
               </Button>
@@ -962,7 +981,7 @@ function ReceiptEditor({
                 type="button"
                 className="h-9 w-9 bg-rose-600 p-0 text-white hover:bg-rose-500"
                 title="Quitar"
-                onClick={() => removeSelectedLine(side)}
+                onClick={removeSelectedLine}
               >
                 <Minus className="h-4 w-4" />
               </Button>
@@ -970,17 +989,17 @@ function ReceiptEditor({
           </div>
         )}
         <div className="overflow-auto rounded-md border border-black/10">
-          <table className="w-full min-w-[32rem] text-left text-[12px]">
+          <table className="w-full min-w-[36rem] text-left text-[12px]">
             <thead className="bg-[oklch(0.93_0.02_230)] text-black/55">
               <tr>
                 <th className="px-2 py-1.5 font-medium">Código</th>
                 <th className="px-2 py-1.5 font-medium">Cuenta</th>
-                <th className="px-2 py-1.5 text-right font-medium">Valor</th>
-                <th className="px-2 py-1.5 font-medium">Nº Transacción</th>
+                <th className="px-2 py-1.5 text-right font-medium">Debe</th>
+                <th className="px-2 py-1.5 text-right font-medium">Haber</th>
               </tr>
             </thead>
             <tbody>
-              {lines.length === 0 ? (
+              {journalDraft.length === 0 ? (
                 <tr>
                   <td
                     colSpan={4}
@@ -990,7 +1009,7 @@ function ReceiptEditor({
                   </td>
                 </tr>
               ) : (
-                lines.map((l) => {
+                journalDraft.map((l) => {
                   const acc = accounts.find((a) => a.id === l.accountId);
                   return (
                     <tr
@@ -1012,9 +1031,11 @@ function ReceiptEditor({
                         )}
                       </td>
                       <td className="px-2 py-1.5 text-right font-mono">
-                        {formatPyg(side === "debit" ? l.debit : l.credit)}
+                        {l.debit ? formatPyg(l.debit) : ""}
                       </td>
-                      <td className="px-2 py-1.5 font-mono">—</td>
+                      <td className="px-2 py-1.5 text-right font-mono">
+                        {l.credit ? formatPyg(l.credit) : ""}
+                      </td>
                     </tr>
                   );
                 })
@@ -1023,12 +1044,6 @@ function ReceiptEditor({
           </table>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-[12px]">
-          <div>
-            <span className="text-black/45">
-              {side === "debit" ? "Debe" : "Haber"}:{" "}
-            </span>
-            <span className="font-mono">{formatPyg(sideSum)}</span>
-          </div>
           <div>
             <span className="text-black/45">Debe: </span>
             <span className="font-mono">{formatPyg(debeSum)}</span>
@@ -1072,8 +1087,7 @@ function ReceiptEditor({
         tabs={[
           { id: "encabezado", label: "Encabezado" },
           { id: "facturas", label: "Facturas" },
-          { id: "debe", label: "Asiento Debe" },
-          { id: "haber", label: "Asiento Haber" },
+          { id: "asiento", label: "Asiento" },
         ]}
         activeTab={tab}
         onTabChange={setTab}
@@ -1383,20 +1397,19 @@ function ReceiptEditor({
                     }
                   />
                 </div>
-              </div>
-
-              <div>
-                <Label>Valor Total</Label>
-                <MoneyInput
-                  className="mt-1 w-48"
-                  disabled={readOnly}
-                  decimals={amountDec}
-                  value={totalText}
-                  onChange={(v) => {
-                    setTotalText(v);
-                    setAsientoTouched(false);
-                  }}
-                />
+                <div>
+                  <Label>Valor Total</Label>
+                  <MoneyInput
+                    className="mt-1 w-40"
+                    disabled={readOnly}
+                    decimals={amountDec}
+                    value={totalText}
+                    onChange={(v) => {
+                      setTotalText(v);
+                      setAsientoTouched(false);
+                    }}
+                  />
+                </div>
               </div>
 
               <div>
@@ -1555,8 +1568,7 @@ function ReceiptEditor({
             </div>
           )}
 
-          {tab === "debe" && renderSideTab("debit")}
-          {tab === "haber" && renderSideTab("credit")}
+          {tab === "asiento" && renderAsientoTab()}
         </div>
       </RecordFormShell>
 
@@ -1622,10 +1634,8 @@ function ReceiptEditor({
       />
 
       <RecordFinderModal
-        open={accountFinderSide !== null}
-        onOpenChange={(open) => {
-          if (!open) setAccountFinderSide(null);
-        }}
+        open={accountFinder}
+        onOpenChange={setAccountFinder}
         title="Buscar cuenta contable"
         filterPlaceholder="Código o nombre…"
         rows={accounts}
@@ -1647,7 +1657,7 @@ function ReceiptEditor({
         ]}
         onSelect={(r) => {
           setDraftAccountId(r.id);
-          setAccountFinderSide(null);
+          setAccountFinder(false);
         }}
       />
     </>
