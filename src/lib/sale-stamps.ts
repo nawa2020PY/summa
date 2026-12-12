@@ -5,6 +5,7 @@ import {
   documentCodesForSaleStampType,
   isSaleCreditNoteStamp,
   isSaleInvoiceStamp,
+  isCreditNoteStampActiveOn,
   isStampActiveOn,
   padStampPart,
 } from "@/lib/stamps";
@@ -67,7 +68,7 @@ export async function saleCreditNoteStampError(args: {
   const match = stamps.find(
     (s) =>
       isSaleCreditNoteStamp(s.documentTypeCode) &&
-      isStampActiveOn(s, args.date) &&
+      isCreditNoteStampActiveOn(s, args.date) &&
       padStampPart(s.establishmentNumber) === est &&
       padStampPart(s.expeditionPointCode) === point,
   );

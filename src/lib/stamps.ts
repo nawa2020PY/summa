@@ -245,6 +245,18 @@ export function isStampActiveOn(
   return true;
 }
 
+/** Timbrado usable en nota de crédito: no dado de baja y vigente (no exige "De facturación"). */
+export function isCreditNoteStampActiveOn(
+  stamp: {
+    decommissioned: boolean;
+    validFrom: string | Date;
+    validTo: string | Date | null;
+  },
+  dateIso: string,
+): boolean {
+  return isStampActiveOn({ ...stamp, forInvoicing: true }, dateIso);
+}
+
 /** Tipos de documento de factura de venta (manual, virtual, electrónica). */
 export const SALE_INVOICE_STAMP_DOC_CODES = new Set(["1", "15", "60"]);
 

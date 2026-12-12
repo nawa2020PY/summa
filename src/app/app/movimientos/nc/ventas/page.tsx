@@ -55,7 +55,7 @@ import {
 import {
   documentCodesForSaleCreditNoteStampType,
   formatStampChoice,
-  isStampActiveOn,
+  isCreditNoteStampActiveOn,
   padStampPart,
 } from "@/lib/stamps";
 import { useActiveCompany } from "@/hooks/use-active-company";
@@ -736,7 +736,7 @@ function CreditNoteEditor({
   const activeStamps = useMemo(() => {
     const codes = documentCodesForSaleCreditNoteStampType(stampType);
     return stamps.filter(
-      (s) => codes.includes(s.documentTypeCode) && isStampActiveOn(s, date),
+      (s) => codes.includes(s.documentTypeCode) && isCreditNoteStampActiveOn(s, date),
     );
   }, [stamps, stampType, date]);
 

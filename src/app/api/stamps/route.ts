@@ -102,7 +102,7 @@ export async function GET(request: NextRequest) {
       ? {
           companyId,
           decommissioned: false,
-          forInvoicing: true,
+          ...(forSaleCreditNote ? {} : { forInvoicing: true }),
           documentTypeCode: {
             in: forSaleCreditNote ? ["6", "5020"] : ["1", "15", "60"],
           },

@@ -385,6 +385,7 @@ async function assertHttp() {
     point: string;
     validFrom?: string;
     validTo?: string | null;
+    forInvoicing?: boolean;
   }) {
     const key = {
       companyId: company!.id,
@@ -406,7 +407,7 @@ async function assertHttp() {
       initialNumber: 1,
       finalNumber: row.generationMedium === "7" ? null : 9999999,
       decommissioned: false,
-      forInvoicing: true,
+      forInvoicing: row.forInvoicing ?? true,
     };
     await prisma.stamp.upsert({
       where: {
@@ -438,6 +439,7 @@ async function assertHttp() {
     generationMedium: "7",
     point: "088",
     validTo: null,
+    forInvoicing: false,
   });
   await ensureStamp({
     number: "19253892",
