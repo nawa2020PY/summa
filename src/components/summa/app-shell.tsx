@@ -240,8 +240,8 @@ export function AppShell({
               <Image
                 src="/brand/summa-logo.png"
                 alt="SUMMA — Cloud Accounting & Tax"
-                width={640}
-                height={240}
+                width={2046}
+                height={768}
                 priority
                 className="h-auto w-full"
               />

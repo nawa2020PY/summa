@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BrandLogo } from "@/components/summa/brand-logo";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
@@ -38,7 +39,7 @@ export default function RegisterPage() {
         onSubmit={onSubmit}
         className="w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur"
       >
-        <div className="mb-6 font-[family-name:var(--font-display)] text-3xl">SUMMA</div>
+        <BrandLogo priority className="mb-6 h-16 w-auto max-w-full object-contain object-left" />
         <h1 className="mb-1 text-xl font-semibold">Crear cuenta Trial</h1>
         <p className="mb-6 text-sm text-white/60">
           Autoregistro solo en plan Trial. Los planes pagos los asigna el

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/summa/brand-logo";
 
 type Company = {
   id: string;
@@ -51,7 +52,7 @@ export default function SeleccionarEmpresaPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[oklch(0.14_0.02_250)] px-4 text-white">
       <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur">
-        <div className="mb-2 font-[family-name:var(--font-display)] text-3xl">SUMMA</div>
+        <BrandLogo priority className="mb-4 h-16 w-auto max-w-full object-contain object-left" />
         <h1 className="text-xl font-semibold">Elegí la empresa de trabajo</h1>
         <p className="mt-2 text-sm text-white/55">
           Suscriptor y Operador deben seleccionar una empresa al ingresar. Todo el

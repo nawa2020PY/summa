@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/summa/brand-logo";
 
 export default function HomePage() {
   return (
@@ -12,9 +13,7 @@ export default function HomePage() {
         }}
       />
       <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
-        <div className="font-[family-name:var(--font-display)] text-3xl tracking-tight">
-          SUMMA
-        </div>
+        <BrandLogo priority className="h-12 w-auto max-w-[220px] object-contain object-left" />
         <div className="flex gap-3">
           <Link
             href="/ingresar"
@@ -34,8 +33,8 @@ export default function HomePage() {
         <p className="max-w-xl text-sm uppercase tracking-[0.2em] text-teal-200/80">
           Contabilidad · Paraguay · SaaS
         </p>
-        <h1 className="max-w-3xl font-[family-name:var(--font-display)] text-5xl leading-[1.05] tracking-tight md:text-7xl">
-          SUMMA
+        <h1 className="max-w-3xl">
+          <BrandLogo priority className="h-auto w-full max-w-xl object-contain object-left" />
         </h1>
         <p className="max-w-xl text-lg text-white/70 md:text-xl">
           Plan de cuentas RG 49/14, asientos, comprobantes y libros IVA — para

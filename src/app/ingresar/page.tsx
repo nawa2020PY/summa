@@ -7,6 +7,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BrandLogo } from "@/components/summa/brand-logo";
 import { readRecentEmails, rememberRecentEmail } from "@/lib/recent-emails";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +84,7 @@ export default function LoginPage() {
         autoComplete="on"
         method="post"
       >
-        <div className="mb-6 font-[family-name:var(--font-display)] text-3xl">SUMMA</div>
+        <BrandLogo priority className="mb-6 h-16 w-auto max-w-full object-contain object-left" />
         <h1 className="mb-6 text-xl font-semibold">Ingresar</h1>
         <div className="space-y-4">
           <div ref={emailWrapRef} className="relative">
