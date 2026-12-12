@@ -370,7 +370,8 @@ function assertUnit() {
   assert.ok(!page.includes("<Label>Condición</Label>"));
   assert.ok(!page.includes("<Label>Cuota</Label>"));
   assert.ok(page.includes("stampRequiresDueDate(stampType)"));
-  assert.ok(page.includes("disabled\n                    value={currency}"));
+  assert.ok(page.includes("disabled={readOnly}\n                    value={currency}"));
+  assert.ok(!page.includes("disabled\n                    value={currency}"));
   assert.ok(page.includes('header: "Estado"'));
   assert.ok(page.includes("formatInvoiceListAmount(r.total, r.currency)"));
   assert.ok(page.includes("onView"));
@@ -686,8 +687,8 @@ async function assertHttp() {
     }),
   });
   assert.equal(wrongCurrency.res.status, 200, JSON.stringify(wrongCurrency.data));
-  assert.equal(wrongCurrency.data.creditNote.currency, "PYG");
-  assert.equal(wrongCurrency.data.creditNote.exchangeRate, 1);
+  assert.equal(wrongCurrency.data.creditNote.currency, "USD");
+  assert.equal(wrongCurrency.data.creditNote.exchangeRate, 7000);
   const removedCurrency = await jsonFetch(
     `/api/purchase-credit-notes/${wrongCurrency.data.creditNote.id}`,
     { method: "DELETE", cookie: jar.header() },
@@ -847,8 +848,19 @@ async function assertHttp() {
     },
   );
   assert.equal(editedCurrency.res.status, 200, JSON.stringify(editedCurrency.data));
-  assert.equal(editedCurrency.data.creditNote.currency, "PYG");
-  assert.equal(editedCurrency.data.creditNote.exchangeRate, 1);
+  assert.equal(editedCurrency.data.creditNote.currency, "USD");
+  assert.equal(editedCurrency.data.creditNote.exchangeRate, 7100);
+
+  const restoredCurrency = await jsonFetch(
+    `/api/purchase-credit-notes/${created.data.creditNote.id}`,
+    {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: { currency: "PYG", exchangeRate: 1 },
+    },
+  );
+  assert.equal(restoredCurrency.res.status, 200, JSON.stringify(restoredCurrency.data));
+  assert.equal(restoredCurrency.data.creditNote.currency, "PYG");
 
   const typed = await jsonFetch(
     `/api/purchase-credit-notes/${created.data.creditNote.id}`,

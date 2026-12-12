@@ -1564,7 +1564,7 @@ function PurchaseEditor({
                   <Label>Moneda</Label>
                   <select
                     className="mt-1 w-32 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
-                    disabled
+                    disabled={readOnly}
                     value={currency}
                     onChange={(e) => {
                       setRateTouched(false);

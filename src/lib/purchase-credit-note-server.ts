@@ -279,9 +279,6 @@ export async function validateRelatedPurchase(args: {
   if (invoice.partyId !== args.partyId) {
     return { error: "La factura de compra pertenece a otro proveedor." };
   }
-  if (invoice.currency !== args.currency) {
-    return { error: "La moneda de la nota de crédito debe coincidir con la de la factura." };
-  }
   const invoiceDate = invoice.date.toISOString().slice(0, 10);
   if (args.date < invoiceDate) {
     return { error: "La fecha de la nota de crédito no puede ser anterior a la de la factura." };

@@ -226,11 +226,6 @@ export async function POST(request: NextRequest) {
 
   const invoiceMoney = await invoiceMoneyForNote(company.id, input.relatedVoucherId);
   if (invoiceMoney) {
-    if (input.currency !== invoiceMoney.currency) {
-      input.exchangeRate =
-        invoiceMoney.currency === "PYG" ? 1 : invoiceMoney.exchangeRate;
-    }
-    input.currency = invoiceMoney.currency;
     input.cash = invoiceMoney.cash;
   }
 
