@@ -101,7 +101,7 @@ type JournalLike = {
  * - DRAFT si no hay asiento (o solo quedó un DRAFT legado)
  */
 export function voucherAccountingStatus(
-  journals: JournalLike[],
+  journals: Array<{ status: string }>,
 ): "DRAFT" | "POSTED" | "VOID" {
   const accounting = journals.find(
     (j) => j.status === "POSTED" || j.status === "VOID",

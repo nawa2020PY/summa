@@ -19,6 +19,7 @@
     "test:presets": "tsx tests/test_party_presets.ts",
     "test:sales": "tsx --env-file=.env tests/test_sales.ts",
     "test:nc-ventas": "tsx --env-file=.env tests/test_sale_credit_notes.ts",
+    "test:recibos-cobros": "tsx --env-file=.env tests/test_sale_receipts.ts",
     "test:cambio": "tsx --env-file=.env tests/test_exchange_rate_lookup.ts",
     "postinstall": "prisma generate"
   },

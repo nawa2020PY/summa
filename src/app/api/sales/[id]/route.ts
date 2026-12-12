@@ -39,6 +39,8 @@ import {
   SALE_HAS_CREDIT_NOTES_MSG,
   saleHasActiveCreditNotes,
 } from "@/lib/sale-credit-note-server";
+import { SALE_HAS_RECEIPTS_MSG } from "@/lib/sale-receipts";
+import { saleHasPostedReceipts } from "@/lib/sale-receipt-server";
 import {
   invoiceCreditNotesInclude,
   refreshInvoiceBalance,
@@ -538,6 +540,9 @@ export async function POST(
     if (await saleHasActiveCreditNotes(existing.id)) {
       return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
     }
+    if (await saleHasPostedReceipts(existing.id)) {
+      return NextResponse.json({ error: SALE_HAS_RECEIPTS_MSG }, { status: 400 });
+    }
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
         {
@@ -572,6 +577,9 @@ export async function POST(
   }
   if (await saleHasActiveCreditNotes(existing.id)) {
     return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
+  }
+  if (await saleHasPostedReceipts(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_RECEIPTS_MSG }, { status: 400 });
   }
   await prisma.journalEntry.update({
     where: { id: journal.id },

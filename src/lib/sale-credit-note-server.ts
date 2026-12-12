@@ -131,7 +131,7 @@ export async function validateRelatedSale(args: {
   return { invoiceId: invoice.id };
 }
 
-async function findExchangeAccount(companyId: string, loss: boolean) {
+export async function findExchangeAccount(companyId: string, loss: boolean) {
   const preferredCode = loss ? "13.04" : "08.05";
   const select = { id: true, code: true, requiresAuxiliary: true } as const;
   const byCode = await prisma.account.findFirst({
