@@ -50,6 +50,7 @@ enum VoucherKind {
   PURCHASE_CREDIT_NOTE
   SALE_CREDIT_NOTE
   SALE_RECEIPT
+  PURCHASE_PAYMENT
 }
 
 enum PartyKind {
