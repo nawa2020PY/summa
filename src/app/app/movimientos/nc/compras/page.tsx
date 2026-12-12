@@ -1397,7 +1397,7 @@ function PurchaseEditor({
                 <div>
                   <Label>Timbrado</Label>
                   <Input
-                    className="mt-1 w-28 font-mono text-[12px]"
+                    className="mt-1 w-24 font-mono text-[12px]"
                     disabled={readOnly}
                     inputMode="numeric"
                     maxLength={8}
@@ -1405,6 +1405,19 @@ function PurchaseEditor({
                     onChange={(e) => setTimbrado(e.target.value)}
                   />
                 </div>
+                {stampRequiresDueDate(stampType) && (
+                  <div className="shrink-0">
+                    <Label>Vencimiento</Label>
+                    <Input
+                      className="mt-1 w-32"
+                      type="date"
+                      required
+                      disabled={readOnly}
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                    />
+                  </div>
+                )}
                 <div>
                   <Label>Causa N.C.</Label>
                   <select
@@ -1423,6 +1436,7 @@ function PurchaseEditor({
                 <div>
                   <Label>Nro. de N.C.</Label>
                   <InvoiceNumberInput
+                    className="w-40"
                     disabled={readOnly}
                     value={number}
                     onChange={setNumber}
@@ -1440,7 +1454,7 @@ function PurchaseEditor({
                 <div className="shrink-0">
                   <Label>Fecha</Label>
                   <Input
-                    className="mt-1 w-36"
+                    className="mt-1 w-32"
                     type="date"
                     disabled={readOnly}
                     value={date}
@@ -1524,19 +1538,6 @@ function PurchaseEditor({
                     </div>
                   )}
                 </div>
-                {stampRequiresDueDate(stampType) && (
-                  <div className="shrink-0">
-                    <Label>Vencimiento</Label>
-                    <Input
-                      className="mt-1 w-36"
-                      type="date"
-                      required
-                      disabled={readOnly}
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                    />
-                  </div>
-                )}
               </div>
 
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
