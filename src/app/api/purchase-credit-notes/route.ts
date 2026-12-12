@@ -148,9 +148,12 @@ export async function GET(request: NextRequest) {
           exempt: money(row.exempt),
           total: money(row.total),
           remaining: money(money(row.total) - used),
+          appliedNoteIds: row.creditNotes
+            .filter((note) => voucherAccountingStatus(note.journals) !== "VOID")
+            .map((note) => note.id),
         };
       })
-      .filter((row) => row.remaining > 0.009);
+      .filter((row) => row.remaining > 0.009 || row.appliedNoteIds.length > 0);
     return NextResponse.json({ invoices });
   }
 

@@ -293,6 +293,15 @@ export async function validateRelatedPurchase(args: {
     },
     include: { journals: { include: { lines: true } } },
   });
+  if (
+    siblings.some(
+      (row) => voucherAccountingStatus(row.journals) !== "VOID",
+    )
+  ) {
+    return {
+      error: "Esta factura de compra ya fue aplicada a otra nota de crédito.",
+    };
+  }
   const previous = siblings
     .filter((row) => voucherAccountingStatus(row.journals) !== "VOID")
     .map(sliceOf);
