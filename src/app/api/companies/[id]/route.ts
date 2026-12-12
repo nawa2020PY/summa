@@ -21,6 +21,9 @@ const companyInclude = {
     include: { account: { select: { id: true, code: true, name: true } } },
     orderBy: [{ mode: "asc" as const }, { sortOrder: "asc" as const }],
   },
+  purchaseCreditDiscountAccount: {
+    select: { id: true, code: true, name: true },
+  },
 };
 
 async function loadOwned(id: string, subscriptionId: string) {
@@ -91,6 +94,7 @@ const updateSchema = z.object({
   auditorName: z.string().optional().nullable(),
   dnitCotizacionesUrl: z.union([z.string().url(), z.literal("")]).optional().nullable(),
   fixedAssetsBranchCode: z.string().max(64).optional().nullable(),
+  purchaseCreditDiscountAccountId: z.string().optional().nullable(),
   presets: z.array(presetSchema).optional(),
   establishments: z.array(establishmentSchema).optional(),
 });
@@ -180,6 +184,34 @@ export async function PATCH(
     }
   }
 
+  let discountAccountId: string | null | undefined = undefined;
+  if (body.data.purchaseCreditDiscountAccountId !== undefined) {
+    const raw = (body.data.purchaseCreditDiscountAccountId || "").trim();
+    if (!raw) {
+      discountAccountId = null;
+    } else {
+      const account = await prisma.account.findFirst({
+        where: {
+          id: raw,
+          companyId: id,
+          active: true,
+          type: "IMPUTABLE",
+        },
+        select: { id: true },
+      });
+      if (!account) {
+        return NextResponse.json(
+          {
+            error:
+              "La cuenta de descuento de notas de crédito debe ser una cuenta imputable de esta empresa.",
+          },
+          { status: 400 },
+        );
+      }
+      discountAccountId = account.id;
+    }
+  }
+
   let company;
   try {
     company = await prisma.$transaction(async (tx) => {
@@ -245,6 +277,7 @@ export async function PATCH(
             ? undefined
             : body.data.fixedAssetsBranchCode?.trim() ||
               resolveFixedAssetsBranchCode(null),
+        purchaseCreditDiscountAccountId: discountAccountId,
       },
     });
 

@@ -187,6 +187,9 @@ model Company {
    * Default RG 49/14: 01.02.04 PROPIEDAD, PLANTA Y EQUIPO.
    */
   fixedAssetsBranchCode  String?
+  /** Cuenta de descuento para notas de crédito de compras con causa Descuento. */
+  purchaseCreditDiscountAccountId String?
+  purchaseCreditDiscountAccount   Account? @relation("CompanyPurchaseCreditDiscount", fields: [purchaseCreditDiscountAccountId], references: [id], onDelete: SetNull)
   fiscalYearStart Int            @default(1)
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now())
@@ -407,6 +410,7 @@ model Account {
   lines              JournalLine[]
   partyPresets       PartyPresetLine[]
   companyPresets     CompanyPresetLine[]
+  purchaseCreditDiscountCompanies Company[] @relation("CompanyPurchaseCreditDiscount")
   assetGroups        AssetGroup[]
 
   @@unique([companyId, code])
@@ -535,8 +539,15 @@ model FiscalVoucher {
    * El JournalEntry contable se crea recién al contabilizar.
    */
   proposedJournal Json?
+  /** Causa de la nota de crédito: DEVOLUCION | DESCUENTO. */
+  creditNoteType  String?
+  /** Factura de compra que corrige esta nota de crédito. */
+  relatedVoucherId String?
+  relatedVoucher   FiscalVoucher?  @relation("PurchaseCreditSource", fields: [relatedVoucherId], references: [id], onDelete: SetNull)
+  creditNotes      FiscalVoucher[] @relation("PurchaseCreditSource")
   createdAt       DateTime     @default(now())
   journals        JournalEntry[]
 
   @@index([companyId, kind, date])
+  @@index([relatedVoucherId])
 }

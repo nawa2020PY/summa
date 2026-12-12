@@ -37,6 +37,10 @@ import {
   serializeVoucherLines,
   voucherAccountingStatus,
 } from "@/lib/voucher-journal";
+import {
+  PURCHASE_HAS_CREDIT_NOTES_MSG,
+  purchaseHasActiveCreditNotes,
+} from "@/lib/purchase-credit-note-server";
 
 const stampCodes = PURCHASE_STAMP_TYPES.map((t) => t.code) as [string, ...string[]];
 const docCodes = PURCHASE_DOCUMENT_TYPES.map((t) => t.code) as [string, ...string[]];
@@ -536,6 +540,9 @@ export async function POST(
   }
 
   if (body.data.action === "unpost") {
+    if (await purchaseHasActiveCreditNotes(existing.id)) {
+      return NextResponse.json({ error: PURCHASE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
+    }
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
         {
@@ -567,6 +574,9 @@ export async function POST(
 
   if (!journal || journal.status !== "POSTED") {
     return NextResponse.json({ error: ANNUL_ONLY_APPROVED_MSG }, { status: 400 });
+  }
+  if (await purchaseHasActiveCreditNotes(existing.id)) {
+    return NextResponse.json({ error: PURCHASE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
   }
   await prisma.journalEntry.update({
     where: { id: journal.id },
@@ -601,6 +611,9 @@ export async function DELETE(
       },
       { status: 400 },
     );
+  }
+  if (await purchaseHasActiveCreditNotes(existing.id)) {
+    return NextResponse.json({ error: PURCHASE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
   }
 
   await prisma.$transaction(async (tx) => {
