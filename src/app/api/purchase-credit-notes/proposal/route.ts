@@ -57,14 +57,31 @@ export async function POST(request: NextRequest) {
     vat5: body.data.vat5,
   });
 
+  const requestedCurrency = body.data.currency.trim().toUpperCase() || "PYG";
+  const invoice = await prisma.fiscalVoucher.findFirst({
+    where: {
+      id: body.data.relatedVoucherId,
+      companyId: company.id,
+      kind: "PURCHASE",
+    },
+    select: { currency: true, exchangeRate: true },
+  });
+  const currency = invoice?.currency || requestedCurrency;
+  const exchangeRate =
+    invoice && requestedCurrency !== invoice.currency
+      ? invoice.currency === "PYG"
+        ? 1
+        : Number(invoice.exchangeRate)
+      : body.data.exchangeRate;
+
   const built = await buildCreditNoteJournalForCause({
     companyId: company.id,
     relatedVoucherId: body.data.relatedVoucherId,
     creditNoteType: body.data.creditNoteType,
     partyId: body.data.partyId,
     amounts,
-    currency: body.data.currency.trim().toUpperCase() || "PYG",
-    exchangeRate: body.data.exchangeRate,
+    currency,
+    exchangeRate,
   });
   if ("error" in built) {
     return NextResponse.json({ error: built.error }, { status: 400 });

@@ -18,12 +18,14 @@ import {
 import {
   PURCHASE_CREDIT_NOTE_TYPES,
   buildPurchaseCreditNoteJournalLines,
+  stampRequiresDueDate,
   validatePurchaseCreditNoteInput,
   type AnnexF120Line,
 } from "@/lib/purchase-credit-notes";
 import {
   creditNoteInclude,
   buildCreditNoteJournalForCause,
+  invoiceMoneyForNote,
   serializeCreditNote,
   validateRelatedPurchase,
 } from "@/lib/purchase-credit-note-server";
@@ -200,9 +202,9 @@ export async function POST(request: NextRequest) {
     form145: body.data.form145,
     creditNoteType: body.data.creditNoteType,
     cash: body.data.cash,
-    dueDate: body.data.cash
+    dueDate: stampRequiresDueDate(body.data.stampType)
       ? body.data.dueDate || null
-      : body.data.dueDate || null,
+      : null,
     installments: body.data.cash
       ? null
       : body.data.installments != null
@@ -221,6 +223,16 @@ export async function POST(request: NextRequest) {
 
   const company = await companyOfUser(body.data.companyId, user.subscriptionId);
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+
+  const invoiceMoney = await invoiceMoneyForNote(company.id, input.relatedVoucherId);
+  if (invoiceMoney) {
+    if (input.currency !== invoiceMoney.currency) {
+      input.exchangeRate =
+        invoiceMoney.currency === "PYG" ? 1 : invoiceMoney.exchangeRate;
+    }
+    input.currency = invoiceMoney.currency;
+    input.cash = invoiceMoney.cash;
+  }
 
   const party = await prisma.party.findFirst({
     where: {

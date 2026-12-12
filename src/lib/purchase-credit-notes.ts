@@ -32,6 +32,11 @@ export type PurchaseCreditNoteInput = PurchaseInput & {
   creditNoteType?: string | null;
 };
 
+/** El vencimiento del timbrado aplica a Manual y Virtual. */
+export function stampRequiresDueDate(stampType: string | null | undefined) {
+  return stampType === "MANUAL" || stampType === "VIRTUAL";
+}
+
 /** Diferencia entre valorar el total de la nota a su tasa y a la tasa de la factura. */
 export function creditNoteExchangeDifference(args: {
   total: number;
@@ -308,7 +313,11 @@ export function validatePurchaseCreditNoteInput(
   if (!PURCHASE_CREDIT_NOTE_TYPES.some((t) => t.code === creditNoteType)) {
     return "Seleccioná la causa de la nota de crédito.";
   }
-  if (data.dueDate && Number.isNaN(Date.parse(data.dueDate))) {
+  if (stampRequiresDueDate(data.stampType)) {
+    if (!data.dueDate || Number.isNaN(Date.parse(data.dueDate))) {
+      return "Indicá la fecha de vencimiento del timbrado.";
+    }
+  } else if (data.dueDate && Number.isNaN(Date.parse(data.dueDate))) {
     return "La fecha de vencimiento no es válida.";
   }
   if (!PURCHASE_STAMP_TYPES.some((t) => t.code === data.stampType)) {
@@ -334,15 +343,6 @@ export function validatePurchaseCreditNoteInput(
   }
   if (!data.currency?.trim()) return "Indicá la moneda.";
   if (!(data.exchangeRate > 0)) return "El tipo de cambio debe ser mayor a cero.";
-  if (!data.cash) {
-    if (!data.dueDate || Number.isNaN(Date.parse(data.dueDate))) {
-      return "En crédito indicá la fecha de vencimiento.";
-    }
-    const installments = Number(data.installments ?? 0);
-    if (!Number.isInteger(installments) || installments < 1) {
-      return "En crédito la cuota debe ser un entero mayor o igual a 1.";
-    }
-  }
   for (const key of ["base10", "vat10", "base5", "vat5", "exempt"] as const) {
     if (data[key] < 0 || Number.isNaN(data[key])) {
       return "Los importes no pueden ser negativos.";

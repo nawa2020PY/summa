@@ -38,13 +38,13 @@ import { journalStatusLabel } from "@/lib/journal-kinds";
 import {
   FORM_120_OPTIONS,
   FORM_145_OPTIONS,
-  PURCHASE_DOCUMENT_TYPES,
   PURCHASE_STAMP_TYPES,
   buildPurchaseJournalLines,
 } from "@/lib/purchases";
 import {
   PURCHASE_CREDIT_NOTE_TYPES,
   creditNoteExchangeDifference,
+  stampRequiresDueDate,
 } from "@/lib/purchase-credit-notes";
 import {
   derivePurchaseAmounts,
@@ -387,7 +387,6 @@ function PurchaseEditor({
   const [stampType, setStampType] = useState(
     initial?.stampType || "ELECTRONICO",
   );
-  const [documentType] = useState("NOTA_CREDITO");
   const [relatedVoucherId, setRelatedVoucherId] = useState(
     initial?.relatedVoucherId || "",
   );
@@ -843,7 +842,7 @@ function PurchaseEditor({
       exempt: amounts.exempt,
       rounding: amounts.rounding,
       cash,
-      dueDate: cash ? dueDate || null : dueDate || null,
+      dueDate: stampRequiresDueDate(stampType) ? dueDate || null : null,
       installments: cash
         ? null
         : Math.max(1, Number.parseInt(installments || "1", 10) || 1),
@@ -857,6 +856,13 @@ function PurchaseEditor({
   }
 
   async function save(andPost = false) {
+    if (stampRequiresDueDate(stampType) && !dueDate) {
+      await showAlert("Indicá la fecha de vencimiento del timbrado.", {
+        title: "Falta el vencimiento",
+        tone: "error",
+      });
+      return;
+    }
     setSaving(true);
     const body = {
       ...payload(),
@@ -1365,7 +1371,11 @@ function PurchaseEditor({
                     className="mt-1 w-48 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
                     disabled={readOnly}
                     value={stampType}
-                    onChange={(e) => setStampType(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setStampType(next);
+                      if (stampRequiresDueDate(next) && !dueDate) setDueDate(date);
+                    }}
                   >
                     {PURCHASE_STAMP_TYPES.map((t) => (
                       <option key={t.code} value={t.code}>
@@ -1383,14 +1393,6 @@ function PurchaseEditor({
                     maxLength={8}
                     value={timbrado}
                     onChange={(e) => setTimbrado(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label>Tipo de Doc.</Label>
-                  <Input
-                    className="mt-1 w-40"
-                    readOnly
-                    value="Nota de crédito"
                   />
                 </div>
                 <div>
@@ -1424,40 +1426,6 @@ function PurchaseEditor({
                     value={series}
                     onChange={(e) => setSeries(e.target.value)}
                   />
-                </div>
-                <div className="pb-1">
-                  <Label>Condición</Label>
-                  <div className="mt-2 flex gap-3 text-sm">
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        disabled={readOnly}
-                        checked={cash}
-                        onChange={() => {
-                          setCash(true);
-                          setInstallments("");
-                          setAsientoTouched(false);
-                        }}
-                      />
-                      Contado
-                    </label>
-                    <label className="flex items-center gap-1.5">
-                      <input
-                        type="radio"
-                        disabled={readOnly}
-                        checked={!cash}
-                        onChange={() => {
-                          setCash(false);
-                          setInstallments((prev) =>
-                            prev && Number(prev) >= 1 ? prev : "1",
-                          );
-                          setDueDate((prev) => prev || date);
-                          setAsientoTouched(false);
-                        }}
-                      />
-                      Crédito
-                    </label>
-                  </div>
                 </div>
               </div>
 
@@ -1540,40 +1508,24 @@ function PurchaseEditor({
                     onChange={(e) => {
                       setRateTouched(false);
                       setDate(e.target.value);
-                      if (!cash && !dueDate) setDueDate(e.target.value);
+                      if (stampRequiresDueDate(stampType) && !dueDate) {
+                        setDueDate(e.target.value);
+                      }
                     }}
                   />
                 </div>
-                <div className="shrink-0">
-                  <Label>Vencimiento</Label>
-                  <Input
-                    className="mt-1 w-36"
-                    type="date"
-                    disabled={readOnly}
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                  />
-                </div>
-                {!cash && (
-                  <>
-                    <div className="shrink-0">
-                      <Label>Cuota</Label>
-                      <Input
-                        className="mt-1 w-16 text-right font-mono text-[12px]"
-                        disabled={readOnly}
-                        inputMode="numeric"
-                        value={installments}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/\D/g, "");
-                          setInstallments(digits);
-                        }}
-                        onBlur={() => {
-                          const n = Number.parseInt(installments || "0", 10);
-                          setInstallments(String(n >= 1 ? n : 1));
-                        }}
-                      />
-                    </div>
-                  </>
+                {stampRequiresDueDate(stampType) && (
+                  <div className="shrink-0">
+                    <Label>Vencimiento</Label>
+                    <Input
+                      className="mt-1 w-36"
+                      type="date"
+                      required
+                      disabled={readOnly}
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                    />
+                  </div>
                 )}
               </div>
 
@@ -1612,7 +1564,7 @@ function PurchaseEditor({
                   <Label>Moneda</Label>
                   <select
                     className="mt-1 w-32 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
-                    disabled={readOnly}
+                    disabled
                     value={currency}
                     onChange={(e) => {
                       setRateTouched(false);
@@ -2036,7 +1988,6 @@ function PurchaseEditor({
           setRateTouched(true);
           setCash(inv.cash);
           if (!inv.cash) {
-            setDueDate(inv.dueDate || date);
             setInstallments(String(inv.installments ?? 1));
           }
           if (inv.form120) setForm120(inv.form120);

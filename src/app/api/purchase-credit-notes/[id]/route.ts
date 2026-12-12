@@ -21,12 +21,14 @@ import {
   ANNUL_ONLY_APPROVED_MSG,
   PURCHASE_CREDIT_NOTE_TYPES,
   buildPurchaseCreditNoteJournalLines,
+  stampRequiresDueDate,
   validatePurchaseCreditNoteInput,
   type AnnexF120Line,
 } from "@/lib/purchase-credit-notes";
 import {
   creditNoteInclude,
   buildCreditNoteJournalForCause,
+  invoiceMoneyForNote,
   serializeCreditNote,
   validateRelatedPurchase,
 } from "@/lib/purchase-credit-note-server";
@@ -204,9 +206,8 @@ export async function PATCH(
     form145: body.data.form145 ?? existing.form145 ?? "ORIGINAL",
     cash: body.data.cash ?? existing.cash,
     dueDate: (() => {
-      const cash = body.data.cash ?? existing.cash;
+      if (!stampRequiresDueDate(stampType)) return null;
       if (body.data.dueDate !== undefined) return body.data.dueDate || null;
-      if (cash && !existing.dueDate) return null;
       return existing.dueDate ? existing.dueDate.toISOString().slice(0, 10) : null;
     })(),
     installments: (() => {
@@ -231,6 +232,19 @@ export async function PATCH(
   const validationError = validatePurchaseCreditNoteInput(input);
   if (validationError) {
     return NextResponse.json({ error: validationError }, { status: 400 });
+  }
+
+  const invoiceMoney = await invoiceMoneyForNote(
+    existing.companyId,
+    input.relatedVoucherId,
+  );
+  if (invoiceMoney) {
+    if (input.currency !== invoiceMoney.currency) {
+      input.exchangeRate =
+        invoiceMoney.currency === "PYG" ? 1 : invoiceMoney.exchangeRate;
+    }
+    input.currency = invoiceMoney.currency;
+    input.cash = invoiceMoney.cash;
   }
 
   const party = await prisma.party.findFirst({
