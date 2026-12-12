@@ -390,17 +390,21 @@ function assertUiWiring() {
   assert.ok(page.includes("InvoiceNumberInput"));
   assert.ok(page.includes("MoneyInput"));
   assert.ok(page.includes("LookupButton"));
-  // Redondeo al lado de Valor Total (misma fila, sin wrap)
-  const valorIdx = page.indexOf("Valor Total");
-  const redondeoIdx = page.indexOf(">Redondeo<") >= 0
-    ? page.indexOf(">Redondeo<")
-    : page.indexOf("Redondeo");
-  assert.ok(valorIdx > 0 && redondeoIdx > valorIdx, "Redondeo junto a Valor Total");
-  const totalBlock = page.slice(valorIdx, redondeoIdx + 80);
+  // Montos en cuatro columnas compactas, sin scroll horizontal.
+  const gravIdx = page.indexOf('["Grav. 10%", base10, setBase10]');
+  const ivaIdx = page.indexOf(">I.V.A. 10%<");
+  const totalIdx = page.indexOf(">Valor Total<");
+  const brutoIdx = page.indexOf(">Valor Bruto<");
+  const redondeoIdx = page.indexOf(">Redondeo<");
   assert.ok(
-    totalBlock.includes("flex-nowrap") || page.includes('flex flex-nowrap items-center gap-2'),
-    "Valor Total y Redondeo en una sola fila",
+    gravIdx > 0 && gravIdx < ivaIdx && ivaIdx < totalIdx && totalIdx < brutoIdx && brutoIdx < redondeoIdx,
+    "columnas: Grav., I.V.A., Valor Total, Valor Bruto y Redondeo",
   );
+  assert.ok(
+    page.includes('className="flex flex-nowrap items-start gap-x-3"'),
+    "montos en una sola fila de columnas sin wrap",
+  );
+  assert.ok(!page.includes("max-w-3xl grid-cols-1"), "sin grilla angosta de montos");
   assert.ok(page.includes("formatMoneyTyping") || page.includes("MoneyInput"));
   assert.ok(page.includes("onPartyDocChange") || page.includes("partyDoc"));
   assert.ok(page.includes('title="Buscar proveedor"'));
