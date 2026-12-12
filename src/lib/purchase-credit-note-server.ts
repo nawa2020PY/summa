@@ -16,6 +16,7 @@ import {
   type SourceJournalLine,
 } from "@/lib/purchase-credit-notes";
 import { purchaseAmountsInGuaranies, type PurchaseAmounts } from "@/lib/purchases";
+import { findDefaultPurchaseCreditDiscountAccount } from "@/lib/purchase-credit-discount-account";
 import { money as moneyValue } from "@/lib/money";
 import { PURCHASE_HAS_CREDIT_NOTES_MSG } from "@/lib/purchase-credit-notes";
 
@@ -378,13 +379,16 @@ export async function buildCreditNoteJournalForCause(args: {
         },
       },
     });
-    const account = company?.purchaseCreditDiscountAccount;
-    if (
-      !company?.purchaseCreditDiscountAccountId ||
-      !account ||
-      !account.active ||
-      account.companyId !== args.companyId
-    ) {
+    const configured = company?.purchaseCreditDiscountAccount;
+    const configuredOk =
+      Boolean(company?.purchaseCreditDiscountAccountId) &&
+      Boolean(configured) &&
+      Boolean(configured?.active) &&
+      configured?.companyId === args.companyId;
+    const account = configuredOk
+      ? configured
+      : await findDefaultPurchaseCreditDiscountAccount(prisma, args.companyId);
+    if (!account) {
       return {
         error:
           "Configurá en Empresa la cuenta de descuento de las notas de crédito de compras.",

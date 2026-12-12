@@ -17,6 +17,12 @@ import {
   validatePurchaseCreditNoteInput,
 } from "../src/lib/purchase-credit-notes";
 import { derivePurchaseAmounts } from "../src/lib/purchases";
+import {
+  DEFAULT_PURCHASE_CREDIT_DISCOUNT_CODE,
+  DEFAULT_PURCHASE_CREDIT_DISCOUNT_NAME,
+  assignDefaultPurchaseCreditDiscountAccount,
+} from "../src/lib/purchase-credit-discount-account";
+import { importMasterPlan } from "../src/lib/accounting";
 
 const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
 const prisma = new PrismaClient();
@@ -450,6 +456,17 @@ function assertUnit() {
   );
   assert.ok(companyPage.includes("Cuenta descuento N.C. compras"));
   assert.ok(companyPage.includes("DESCUENTOS OBTENIDOS"));
+  assert.equal(DEFAULT_PURCHASE_CREDIT_DISCOUNT_CODE, "08.03");
+  assert.equal(DEFAULT_PURCHASE_CREDIT_DISCOUNT_NAME, "DESCUENTOS OBTENIDOS");
+  const companiesRoute = readFileSync(
+    join(root, "src/app/api/companies/route.ts"),
+    "utf8",
+  );
+  assert.ok(companiesRoute.includes("assignDefaultPurchaseCreditDiscountAccount"));
+  assert.ok(
+    companiesRoute.indexOf("importMasterPlan") <
+      companiesRoute.indexOf("assignDefaultPurchaseCreditDiscountAccount"),
+  );
   assert.ok(page.includes("PURCHASE_CREDIT_NOTE_TYPES"));
   assert.ok(!page.includes("Tipo de N.C."));
   const causes = readFileSync(
@@ -604,6 +621,15 @@ async function assertHttp() {
     where: { id: company.id },
     data: { purchaseCreditDiscountAccountId: null },
   });
+  const defaultGain = await prisma.account.findFirst({
+    where: { companyId: company.id, code: "08.03", active: true },
+  });
+  assert.ok(defaultGain, "la empresa debe tener 08.03 DESCUENTOS OBTENIDOS");
+  assert.equal(defaultGain!.name, "DESCUENTOS OBTENIDOS");
+  await prisma.account.update({
+    where: { id: defaultGain!.id },
+    data: { active: false },
+  });
   const discountWithoutAccount = await jsonFetch("/api/purchase-credit-notes", {
     method: "POST",
     cookie: jar.header(),
@@ -614,8 +640,37 @@ async function assertHttp() {
       vat10: 1000,
     }),
   });
+  await prisma.account.update({
+    where: { id: defaultGain!.id },
+    data: { active: true },
+  });
   assert.equal(discountWithoutAccount.res.status, 400);
   assert.match(String(discountWithoutAccount.data.error), /Empresa/);
+
+  const discountWithDefault = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      number: "1-88-22",
+      creditNoteType: "DESCUENTO",
+      base10: 11000,
+      vat10: 1000,
+    }),
+  });
+  assert.equal(discountWithDefault.res.status, 200, JSON.stringify(discountWithDefault.data));
+  const defaultDiscountLine = discountWithDefault.data.creditNote.lines.find(
+    (l: { accountId: string }) => l.accountId === defaultGain!.id,
+  );
+  assert.ok(defaultDiscountLine?.credit > 0);
+  const removedDefaultDiscount = await jsonFetch(
+    `/api/purchase-credit-notes/${discountWithDefault.data.creditNote.id}`,
+    { method: "DELETE", cookie: jar.header() },
+  );
+  assert.equal(
+    removedDefaultDiscount.res.status,
+    200,
+    JSON.stringify(removedDefaultDiscount.data),
+  );
 
   const gainAccount =
     (await prisma.account.findFirst({
@@ -1136,6 +1191,44 @@ async function assertHttp() {
     cookie: jar.header(),
   });
   assert.equal(missing.res.status, 404);
+
+  const scratch = await prisma.company.create({
+    data: {
+      subscriptionId: company.subscriptionId,
+      legalName: "Empresa descuento NC",
+      ruc: "80077777-1",
+    },
+  });
+  try {
+    await importMasterPlan(scratch.id);
+    const assigned = await assignDefaultPurchaseCreditDiscountAccount(
+      prisma,
+      scratch.id,
+    );
+    assert.equal(assigned?.code, "08.03");
+    assert.equal(assigned?.name, "DESCUENTOS OBTENIDOS");
+    const stored = await prisma.company.findUnique({
+      where: { id: scratch.id },
+      select: { purchaseCreditDiscountAccountId: true },
+    });
+    assert.equal(stored?.purchaseCreditDiscountAccountId, assigned?.id);
+  } finally {
+    await prisma.company.delete({ where: { id: scratch.id } });
+  }
+
+  await prisma.company.update({
+    where: { id: company.id },
+    data: { purchaseCreditDiscountAccountId: null },
+  });
+  const opened = await jsonFetch(`/api/companies/${company.id}`, {
+    cookie: jar.header(),
+  });
+  assert.equal(opened.res.status, 200, JSON.stringify(opened.data));
+  assert.equal(opened.data.company.purchaseCreditDiscountAccount?.code, "08.03");
+  assert.equal(
+    opened.data.company.purchaseCreditDiscountAccount?.name,
+    "DESCUENTOS OBTENIDOS",
+  );
 
   await cleanupCompany(company.id);
   await prisma.company.update({

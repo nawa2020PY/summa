@@ -4,6 +4,7 @@ import { config as loadEnv } from "dotenv";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { resolveCompanyPresetTemplates } from "../src/lib/company-presets";
+import { assignDefaultPurchaseCreditDiscountAccount } from "../src/lib/purchase-credit-discount-account";
 
 loadEnv();
 
@@ -179,6 +180,7 @@ async function main() {
         })),
       });
     }
+    await assignDefaultPurchaseCreditDiscountAccount(prisma, company.id);
 
     await prisma.party.createMany({
       data: [
