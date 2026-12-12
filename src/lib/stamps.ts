@@ -259,4 +259,20 @@ export function documentCodesForSaleStampType(stampType: string): string[] {
   return ["60"];
 }
 
+/** Tipos de documento de nota de crédito de venta (manual y electrónica). */
+export const SALE_CREDIT_NOTE_STAMP_DOC_CODES = new Set(["6", "5020"]);
+
+export function isSaleCreditNoteStamp(documentTypeCode: string): boolean {
+  return SALE_CREDIT_NOTE_STAMP_DOC_CODES.has(String(documentTypeCode));
+}
+
+/** Tipos de documento de timbrado compatibles con el tipo de timbrado de la nota de crédito. */
+export function documentCodesForSaleCreditNoteStampType(
+  stampType: string,
+): string[] {
+  if (stampType === "MANUAL") return ["6"];
+  if (stampType === "ELECTRONICO") return ["5020"];
+  return [];
+}
+
 export { parseDateOnly };

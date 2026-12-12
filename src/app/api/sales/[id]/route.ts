@@ -36,6 +36,10 @@ import {
 } from "@/lib/voucher-journal";
 import { saleStampError } from "@/lib/sale-stamps";
 import {
+  SALE_HAS_CREDIT_NOTES_MSG,
+  saleHasActiveCreditNotes,
+} from "@/lib/sale-credit-note-server";
+import {
   invoiceCreditNotesInclude,
   refreshInvoiceBalance,
   settlementOf,
@@ -531,6 +535,9 @@ export async function POST(
   }
 
   if (body.data.action === "unpost") {
+    if (await saleHasActiveCreditNotes(existing.id)) {
+      return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
+    }
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
         {
@@ -562,6 +569,9 @@ export async function POST(
 
   if (!journal || journal.status !== "POSTED") {
     return NextResponse.json({ error: ANNUL_ONLY_APPROVED_MSG }, { status: 400 });
+  }
+  if (await saleHasActiveCreditNotes(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
   }
   await prisma.journalEntry.update({
     where: { id: journal.id },
@@ -596,6 +606,9 @@ export async function DELETE(
       },
       { status: 400 },
     );
+  }
+  if (await saleHasActiveCreditNotes(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
   }
 
   await prisma.$transaction(async (tx) => {

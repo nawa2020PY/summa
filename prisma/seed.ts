@@ -5,6 +5,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { resolveCompanyPresetTemplates } from "../src/lib/company-presets";
 import { assignDefaultPurchaseCreditDiscountAccount } from "../src/lib/purchase-credit-discount-account";
+import { assignDefaultSaleCreditDiscountAccount } from "../src/lib/sale-credit-discount-account";
 
 loadEnv();
 
@@ -181,6 +182,7 @@ async function main() {
       });
     }
     await assignDefaultPurchaseCreditDiscountAccount(prisma, company.id);
+    await assignDefaultSaleCreditDiscountAccount(prisma, company.id);
 
     await prisma.party.createMany({
       data: [
