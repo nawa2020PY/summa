@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { guardMutation } from "@/lib/security";
 import { money } from "@/lib/money";
+import { refreshInvoiceBalance } from "@/lib/invoice-balance";
 import { nextJournalNumber, validateJournalLines } from "@/lib/journals";
 import {
   FORM_120_OPTIONS,
@@ -368,6 +369,13 @@ export async function PATCH(
     });
   });
 
+  if (existing.relatedVoucherId) {
+    await refreshInvoiceBalance(prisma, existing.relatedVoucherId);
+  }
+  if (related.invoiceId && related.invoiceId !== existing.relatedVoucherId) {
+    await refreshInvoiceBalance(prisma, related.invoiceId);
+  }
+
   return NextResponse.json({ creditNote: serializeCreditNote(result) });
 }
 
@@ -492,6 +500,9 @@ export async function POST(
       });
     });
 
+    if (existing.relatedVoucherId) {
+      await refreshInvoiceBalance(prisma, existing.relatedVoucherId);
+    }
     const note = await loadOwned(id, user.subscriptionId);
     return NextResponse.json({ creditNote: serializeCreditNote(note!) });
   }
@@ -522,6 +533,9 @@ export async function POST(
         data: { proposedJournal: proposedWithAcc },
       });
     });
+    if (existing.relatedVoucherId) {
+      await refreshInvoiceBalance(prisma, existing.relatedVoucherId);
+    }
     const note = await loadOwned(id, user.subscriptionId);
     return NextResponse.json({ creditNote: serializeCreditNote(note!) });
   }
@@ -533,6 +547,9 @@ export async function POST(
     where: { id: journal.id },
     data: { status: "VOID" },
   });
+  if (existing.relatedVoucherId) {
+    await refreshInvoiceBalance(prisma, existing.relatedVoucherId);
+  }
   const note = await loadOwned(id, user.subscriptionId);
   return NextResponse.json({ creditNote: serializeCreditNote(note!) });
 }
@@ -570,6 +587,9 @@ export async function DELETE(
       await tx.journalEntry.delete({ where: { id: journal.id } });
     }
     await tx.fiscalVoucher.delete({ where: { id } });
+    if (existing.relatedVoucherId) {
+      await refreshInvoiceBalance(tx, existing.relatedVoucherId);
+    }
   });
 
   return NextResponse.json({ ok: true });

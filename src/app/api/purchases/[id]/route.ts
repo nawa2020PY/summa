@@ -41,6 +41,11 @@ import {
   PURCHASE_HAS_CREDIT_NOTES_MSG,
   purchaseHasActiveCreditNotes,
 } from "@/lib/purchase-credit-note-server";
+import {
+  invoiceCreditNotesInclude,
+  refreshInvoiceBalance,
+  settlementOf,
+} from "@/lib/invoice-balance";
 
 const stampCodes = PURCHASE_STAMP_TYPES.map((t) => t.code) as [string, ...string[]];
 const docCodes = PURCHASE_DOCUMENT_TYPES.map((t) => t.code) as [string, ...string[]];
@@ -66,6 +71,7 @@ const journalLinesInclude = {
 
 const purchaseInclude = {
   party: true,
+  ...invoiceCreditNotesInclude,
   journals: {
     orderBy: { createdAt: "desc" as const },
     include: journalLinesInclude,
@@ -103,6 +109,10 @@ function serializePurchase(
     exempt: money(row.exempt),
     rounding: money(row.rounding),
     total: money(row.total),
+    settledAmount: settlementOf(row).settledAmount,
+    balance: settlementOf(row).balance,
+    balanceAmount: settlementOf(row).balance,
+    creditTotal: settlementOf(row).creditTotal,
     cash: row.cash,
     dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
     installments: row.installments,
@@ -396,7 +406,7 @@ export async function PATCH(
       });
       await tx.journalEntry.delete({ where: { id: legacyDraftJournal.id } });
     }
-    return tx.fiscalVoucher.update({
+    await tx.fiscalVoucher.update({
       where: { id },
       data: {
         date: new Date(input.date),
@@ -425,6 +435,10 @@ export async function PATCH(
         annexF120: input.annexF120 ?? undefined,
         proposedJournal: proposed,
       },
+    });
+    await refreshInvoiceBalance(tx, id);
+    return tx.fiscalVoucher.findUniqueOrThrow({
+      where: { id },
       include: purchaseInclude,
     });
   });
@@ -535,6 +549,7 @@ export async function POST(
       });
     });
 
+    await refreshInvoiceBalance(prisma, id);
     const purchase = await loadOwned(id, user.subscriptionId);
     return NextResponse.json({ purchase: serializePurchase(purchase!) });
   }

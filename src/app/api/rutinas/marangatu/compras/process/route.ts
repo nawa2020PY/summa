@@ -35,6 +35,7 @@ import {
   type MarangatuOrigin,
 } from "@/lib/marangatu-compras";
 import { roundPyg } from "@/lib/money";
+import { refreshInvoiceBalance } from "@/lib/invoice-balance";
 import {
   attachAccountsToProposed,
   normalizeProposedJournal,
@@ -563,6 +564,7 @@ export async function POST(request: NextRequest) {
           });
         }
 
+        await refreshInvoiceBalance(tx, created.id);
         return created;
       });
 

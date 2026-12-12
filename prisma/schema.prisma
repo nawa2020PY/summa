@@ -526,6 +526,10 @@ model FiscalVoucher {
   /** Costo de mercadería (ventas). */
   merchandiseCost Decimal      @default(0) @db.Decimal(18, 4)
   total           Decimal      @default(0) @db.Decimal(18, 4)
+  /** Monto pagado en compras o cobrado en ventas, aplicado a la factura. */
+  settledAmount   Decimal      @default(0) @db.Decimal(18, 4)
+  /** Saldo pendiente de pago o cobro. */
+  balanceAmount   Decimal      @default(0) @db.Decimal(18, 4)
   cash            Boolean      @default(true)
   /** Fecha de vencimiento (solo crédito). */
   dueDate         DateTime?    @db.Date

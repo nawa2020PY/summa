@@ -35,6 +35,11 @@ import {
   voucherAccountingStatus,
 } from "@/lib/voucher-journal";
 import { saleStampError } from "@/lib/sale-stamps";
+import {
+  invoiceCreditNotesInclude,
+  refreshInvoiceBalance,
+  settlementOf,
+} from "@/lib/invoice-balance";
 
 const stampCodes = SALE_STAMP_TYPES.map((t) => t.code) as [string, ...string[]];
 const saleTypeCodes = SALE_TYPES.map((t) => t.code) as [string, ...string[]];
@@ -59,6 +64,7 @@ const journalLinesInclude = {
 
 const saleInclude = {
   party: true,
+  ...invoiceCreditNotesInclude,
   journals: {
     orderBy: { createdAt: "desc" as const },
     include: journalLinesInclude,
@@ -97,6 +103,10 @@ function serializeSale(
     rounding: money(row.rounding),
     merchandiseCost: money(row.merchandiseCost),
     total: money(row.total),
+    settledAmount: settlementOf(row).settledAmount,
+    balance: settlementOf(row).balance,
+    balanceAmount: settlementOf(row).balance,
+    creditTotal: settlementOf(row).creditTotal,
     cash: row.cash,
     dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
     installments: row.installments,
@@ -406,6 +416,7 @@ export async function PATCH(
         proposedJournal: proposed,
       },
     });
+    await refreshInvoiceBalance(tx, id);
   });
 
   const sale = await loadOwned(id, user.subscriptionId);
@@ -514,6 +525,7 @@ export async function POST(
       });
     });
 
+    await refreshInvoiceBalance(prisma, id);
     const sale = await loadOwned(id, user.subscriptionId);
     return NextResponse.json({ sale: serializeSale(sale!) });
   }
