@@ -35,6 +35,7 @@ import {
   parseMoneyInput,
 } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
+import { invoiceSettlement } from "@/lib/invoice-settlement";
 import {
   FORM_120_OPTIONS,
   FORM_145_OPTIONS,
@@ -119,6 +120,9 @@ type PurchaseRow = {
   exempt: number;
   rounding: number;
   total: number;
+  settledAmount?: number;
+  balance?: number;
+  creditTotal?: number;
   cash: boolean;
   dueDate: string | null;
   installments: number | null;
@@ -167,6 +171,22 @@ const columns: ColumnDef<PurchaseRow>[] = [
     sortValue: (r) => r.total,
     filterValue: (r) =>
       `${formatInvoiceListAmount(r.total, r.currency)} ${r.currency || "PYG"}`,
+  },
+  {
+    key: "settledAmount",
+    header: "Pagado",
+    cell: (r) => formatInvoiceListAmount(r.settledAmount ?? 0, r.currency),
+    sortValue: (r) => r.settledAmount ?? 0,
+    filterValue: (r) =>
+      `${formatInvoiceListAmount(r.settledAmount ?? 0, r.currency)} ${r.currency || "PYG"}`,
+  },
+  {
+    key: "balance",
+    header: "Saldo",
+    cell: (r) => formatInvoiceListAmount(r.balance ?? 0, r.currency),
+    sortValue: (r) => r.balance ?? 0,
+    filterValue: (r) =>
+      `${formatInvoiceListAmount(r.balance ?? 0, r.currency)} ${r.currency || "PYG"}`,
   },
   {
     key: "cash",
@@ -689,6 +709,12 @@ function PurchaseEditor({
 
   const gross = purchaseGross(amounts);
   const total = purchaseTotal(amounts);
+  const settlement = invoiceSettlement({
+    total,
+    cash,
+    settledAmount: initial?.settledAmount ?? 0,
+    creditTotal: initial?.creditTotal ?? 0,
+  });
   const rateForTotal =
     currency === "PYG"
       ? 1
@@ -1650,6 +1676,18 @@ function PurchaseEditor({
                       value={rounding}
                       onChange={setRounding}
                     />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-28 shrink-0">Pagado</Label>
+                    <div className="flex h-9 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatAmt(settlement.settledAmount)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-28 shrink-0">Saldo</Label>
+                    <div className="flex h-9 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
+                      {formatAmt(settlement.balance)}
+                    </div>
                   </div>
                 </div>
               </div>

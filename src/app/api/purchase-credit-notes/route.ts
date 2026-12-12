@@ -386,6 +386,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (related.invoiceId) {
+      const { refreshInvoiceBalance } = await import("@/lib/invoice-balance");
+      await refreshInvoiceBalance(tx, related.invoiceId);
+    }
     return tx.fiscalVoucher.findUniqueOrThrow({
       where: { id: voucher.id },
       include: creditNoteInclude,

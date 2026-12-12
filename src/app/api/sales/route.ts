@@ -29,6 +29,12 @@ import {
   normalizeProposedJournal,
   serializeVoucherLines,
 } from "@/lib/voucher-journal";
+import {
+  backfillInvoiceBalances,
+  invoiceCreditNotesInclude,
+  refreshInvoiceBalance,
+  settlementOf,
+} from "@/lib/invoice-balance";
 import { saleStampError } from "@/lib/sale-stamps";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
@@ -65,7 +71,12 @@ function serializeSale(row: {
   rounding: { toString(): string } | number;
   merchandiseCost: { toString(): string } | number;
   total: { toString(): string } | number;
+  settledAmount?: { toString(): string } | number | null;
   cash: boolean;
+  creditNotes?: Array<{
+    total: { toString(): string } | number;
+    journals: Array<{ status: string }>;
+  }>;
   dueDate: Date | null;
   installments: number | null;
   observation: string | null;
@@ -129,6 +140,7 @@ function serializeSale(row: {
     rounding: money(row.rounding),
     merchandiseCost: money(row.merchandiseCost),
     total: money(row.total),
+    ...settlementFields(row),
     cash: row.cash,
     dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
     installments: row.installments,
@@ -141,8 +153,27 @@ function serializeSale(row: {
   };
 }
 
+function settlementFields(row: {
+  total: { toString(): string } | number;
+  cash: boolean;
+  settledAmount?: { toString(): string } | number | null;
+  creditNotes?: Array<{
+    total: { toString(): string } | number;
+    journals: Array<{ status: string }>;
+  }>;
+}) {
+  const settlement = settlementOf(row);
+  return {
+    settledAmount: settlement.settledAmount,
+    balance: settlement.balance,
+    balanceAmount: settlement.balance,
+    creditTotal: settlement.creditTotal,
+  };
+}
+
 const saleInclude = {
   party: true,
+  ...invoiceCreditNotesInclude,
   journals: {
     orderBy: { createdAt: "desc" as const },
     include: {
@@ -248,6 +279,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
   }
 
+  await backfillInvoiceBalances(prisma, company.id);
   const rows = await prisma.fiscalVoucher.findMany({
     where: { companyId, kind: "SALE" },
     include: saleInclude,
@@ -455,6 +487,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    await refreshInvoiceBalance(tx, voucher.id);
     return tx.fiscalVoucher.findUniqueOrThrow({
       where: { id: voucher.id },
       include: saleInclude,
