@@ -1610,7 +1610,7 @@ function PurchaseEditor({
                 </div>
               </div>
 
-              <div className="grid max-w-3xl grid-cols-1 justify-start gap-x-3 gap-y-2 sm:grid-cols-[auto_auto]">
+              <div className="flex flex-nowrap items-start gap-x-3">
                 <div className="space-y-2">
                   {(
                     [
@@ -1620,9 +1620,9 @@ function PurchaseEditor({
                     ] as const
                   ).map(([label, value, setter]) => (
                     <div key={label} className="flex items-center gap-2">
-                      <Label className="w-24 shrink-0">{label}</Label>
+                      <Label className="w-16 shrink-0 whitespace-nowrap">{label}</Label>
                       <MoneyInput
-                        className="w-36"
+                        className="w-32 shrink-0"
                         disabled={readOnly}
                         decimals={amountDec}
                         value={value}
@@ -1630,46 +1630,58 @@ function PurchaseEditor({
                       />
                     </div>
                   ))}
-                  <p className="text-[11px] text-black/45">
-                    Gravadas con IVA incluido; el asiento separa neto e IVA.
-                    {currency !== "PYG"
-                      ? " En moneda extranjera podés cargar decimales (coma)."
-                      : ""}
-                  </p>
+                </div>
+                <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <Label className="w-24 shrink-0">Valor Bruto</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(gross)}
+                    <Label className="w-20 shrink-0 whitespace-nowrap">I.V.A. 10%</Label>
+                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatAmt(amounts.vat10)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 shrink-0 whitespace-nowrap">I.V.A. 05%</Label>
+                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatAmt(amounts.vat5)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 shrink-0 whitespace-nowrap">Total I.V.A.</Label>
+                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatAmt(totalIva)}
                     </div>
                   </div>
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">I.V.A. 10%</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(amounts.vat10)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">I.V.A. 05%</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(amounts.vat5)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">Total I.V.A.</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(totalIva)}
-                    </div>
-                  </div>
-                  <div className="flex flex-nowrap items-center gap-2">
-                    <Label className="w-28 shrink-0">Valor Total</Label>
+                    <Label className="w-20 shrink-0 whitespace-nowrap">Valor Total</Label>
                     <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
                       {formatAmt(total)}
                     </div>
-                    <Label className="ml-2 shrink-0">Redondeo</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 shrink-0 whitespace-nowrap">Pagado</Label>
+                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatAmt(settlement.settledAmount)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 shrink-0 whitespace-nowrap">Saldo</Label>
+                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
+                      {formatAmt(settlement.balance)}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 shrink-0 whitespace-nowrap">Valor Bruto</Label>
+                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
+                      {formatAmt(gross)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 shrink-0 whitespace-nowrap">Redondeo</Label>
                     <MoneyInput
-                      className="w-24 shrink-0"
+                      className="w-32 shrink-0"
                       disabled={readOnly}
                       allowNegative
                       decimals={amountDec}
@@ -1677,20 +1689,14 @@ function PurchaseEditor({
                       onChange={setRounding}
                     />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">Pagado</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(settlement.settledAmount)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">Saldo</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
-                      {formatAmt(settlement.balance)}
-                    </div>
-                  </div>
                 </div>
               </div>
+              <p className="text-[11px] text-black/45">
+                Gravadas con IVA incluido; el asiento separa neto e IVA.
+                {currency !== "PYG"
+                  ? " En moneda extranjera podés cargar decimales (coma)."
+                  : ""}
+              </p>
 
               <div>
                 <Label>Observación</Label>
