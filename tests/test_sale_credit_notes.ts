@@ -293,6 +293,7 @@ function assertUnit() {
   assert.ok(!page.includes("ComingSoonPage"));
   assert.ok(page.includes("/api/sale-credit-notes"));
   assert.ok(page.includes("forSaleCreditNote=1"));
+  assert.ok(page.includes("openInvoiceFinder"), "recarga facturas del cliente al buscar");
   assert.ok(page.includes('id: "nc-ventas"'));
   assert.ok(page.includes("Notas de crédito · Ventas"));
   assert.ok(page.includes("Buscar factura de venta"));

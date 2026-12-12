@@ -410,6 +410,28 @@ function CreditNoteEditor({
     initial?.creditNoteType || "DEVOLUCION",
   );
   const [invoiceFinder, setInvoiceFinder] = useState(false);
+  const [freshInvoices, setFreshInvoices] = useState<InvoiceOpt[] | null>(null);
+
+  const allInvoices = useMemo(() => {
+    const byId = new Map<string, InvoiceOpt>();
+    for (const inv of invoices) byId.set(inv.id, inv);
+    for (const inv of freshInvoices ?? []) byId.set(inv.id, inv);
+    return [...byId.values()];
+  }, [invoices, freshInvoices]);
+
+  async function openInvoiceFinder() {
+    setFreshInvoices(null);
+    setInvoiceFinder(true);
+    try {
+      const res = await fetch(
+        `/api/sale-credit-notes?companyId=${companyId}&invoicesFor=${encodeURIComponent(partyId)}`,
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setFreshInvoices(data.invoices || []);
+    } catch {
+      /* se usa la lista cargada al abrir el módulo */
+    }
+  }
   const [timbrado, setTimbrado] = useState(initial?.timbrado || "");
   const [stampId, setStampId] = useState("");
   const [number, setNumber] = useState(initial?.number || "");
@@ -527,7 +549,7 @@ function CreditNoteEditor({
     setPartySuggestOpen(false);
     setAsientoTouched(false);
     if (relatedVoucherId) {
-      const linked = invoices.find((inv) => inv.id === relatedVoucherId);
+      const linked = allInvoices.find((inv) => inv.id === relatedVoucherId);
       if (linked && linked.partyId !== p.id) {
         setRelatedVoucherId("");
         setBase10(formatMoneyDisplay(0, { decimals: amountDec }));
@@ -1680,7 +1702,7 @@ function CreditNoteEditor({
           )}
 
           {tab === "facturas" && (() => {
-            const linked = invoices.find((inv) => inv.id === relatedVoucherId);
+            const linked = allInvoices.find((inv) => inv.id === relatedVoucherId);
             const saved = initial?.relatedInvoice;
             const invoiceNumber = linked?.number || saved?.number || "";
             const invoiceTotal = linked?.total ?? saved?.total ?? 0;
@@ -1734,7 +1756,7 @@ function CreditNoteEditor({
                               );
                               return;
                             }
-                            setInvoiceFinder(true);
+                            void openInvoiceFinder();
                           }}
                         />
                       )}
@@ -1852,7 +1874,7 @@ function CreditNoteEditor({
         onOpenChange={setInvoiceFinder}
         title="Buscar factura de venta"
         filterPlaceholder="Número, timbrado o cliente…"
-        rows={invoices.filter((inv) => {
+        rows={(freshInvoices ?? invoices).filter((inv) => {
           const appliedElsewhere = (inv.appliedNoteIds || []).some(
             (noteId) => noteId !== initial?.id,
           );
