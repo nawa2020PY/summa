@@ -10,6 +10,7 @@ import {
 import { findCompanyPresetTemplate } from "@/lib/company-presets";
 import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
 import { resolveFixedAssetsBranchCode } from "@/lib/fixed-assets-branch";
+import { assignDefaultPurchaseCreditDiscountAccount } from "@/lib/purchase-credit-discount-account";
 
 const companyInclude = {
   _count: { select: { accounts: true, journals: true } },
@@ -106,8 +107,12 @@ export async function GET(
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   const { id } = await ctx.params;
-  const company = await loadOwned(id, user.subscriptionId);
+  let company = await loadOwned(id, user.subscriptionId);
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
+  if (!company.purchaseCreditDiscountAccountId) {
+    await assignDefaultPurchaseCreditDiscountAccount(prisma, company.id);
+    company = (await loadOwned(id, user.subscriptionId)) || company;
+  }
   return NextResponse.json({ company });
 }
 
