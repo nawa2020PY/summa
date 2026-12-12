@@ -294,6 +294,16 @@ function assertUnit() {
   assert.ok(page.includes("/api/sale-credit-notes"));
   assert.ok(page.includes("forSaleCreditNote=1"));
   assert.ok(page.includes("openInvoiceFinder"), "recarga facturas del cliente al buscar");
+  assert.ok(page.includes("notifyInvoicesChanged"), "avisa a Ventas/Compras al cambiar saldos");
+  for (const rel of [
+    "src/app/app/movimientos/facturas/ventas/page.tsx",
+    "src/app/app/movimientos/facturas/compras/page.tsx",
+  ]) {
+    assert.ok(
+      readFileSync(join(root, rel), "utf8").includes("useOnInvoicesChanged"),
+      `${rel} recarga saldos`,
+    );
+  }
   assert.ok(page.includes('id: "nc-ventas"'));
   assert.ok(page.includes("Notas de crédito · Ventas"));
   assert.ok(page.includes("Buscar factura de venta"));

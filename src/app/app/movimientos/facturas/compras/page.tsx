@@ -35,6 +35,7 @@ import {
   parseMoneyInput,
 } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
+import { notifyInvoicesChanged, useOnInvoicesChanged } from "@/lib/invoice-events";
 import { invoiceSettlement } from "@/lib/invoice-settlement";
 import {
   FORM_120_OPTIONS,
@@ -284,6 +285,10 @@ function PurchaseDetail({
     setRow(data.purchase as PurchaseRow);
     return data.purchase as PurchaseRow;
   }
+
+  useOnInvoicesChanged(() => {
+    if (mode === "view") void reloadRow();
+  });
 
   return (
     <PurchaseEditor
@@ -1894,6 +1899,10 @@ function PurchasesWorkspace() {
     setParties(partyData.parties || []);
     setAccounts(accData.accounts || []);
   }
+
+  useOnInvoicesChanged(() => {
+    if (companyId) void reload();
+  });
 
   useEffect(() => {
     if (!loading && companyId) void reload();

@@ -35,6 +35,7 @@ import {
   parseMoneyInput,
 } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
+import { notifyInvoicesChanged, useOnInvoicesChanged } from "@/lib/invoice-events";
 import { invoiceSettlement } from "@/lib/invoice-settlement";
 import {
   FORM_145_OPTIONS,
@@ -301,6 +302,10 @@ function SaleDetail({
     setRow(data.sale as SaleRow);
     return data.sale as SaleRow;
   }
+
+  useOnInvoicesChanged(() => {
+    if (mode === "view") void reloadRow();
+  });
 
   return (
     <SaleEditor
@@ -1874,6 +1879,10 @@ function SalesWorkspace() {
     setAccounts(accData.accounts || []);
     setStamps(stampData.stamps || []);
   }
+
+  useOnInvoicesChanged(() => {
+    if (companyId) void reload();
+  });
 
   useEffect(() => {
     if (!loading && companyId) void reload();

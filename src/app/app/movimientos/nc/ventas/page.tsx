@@ -35,6 +35,7 @@ import {
   parseMoneyInput,
 } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
+import { notifyInvoicesChanged, useOnInvoicesChanged } from "@/lib/invoice-events";
 import {
   SALE_CREDIT_NOTE_STAMP_TYPES,
   SALE_CREDIT_NOTE_TYPES,
@@ -952,6 +953,7 @@ function CreditNoteEditor({
     }
     setStatus(data.creditNote.status);
     setJournalNumber(data.creditNote.journalNumber);
+    notifyInvoicesChanged();
     if (andPost && isExisting) {
       await runAction("post", data.creditNote.id);
       return;
@@ -997,6 +999,7 @@ function CreditNoteEditor({
     }
     setStatus(data.creditNote.status);
     setJournalNumber(data.creditNote.journalNumber);
+    notifyInvoicesChanged();
     if (action === "unpost") {
       setJournalDraft(linesToDraft(data.creditNote.lines || []));
       setAsientoTouched(Boolean(data.creditNote.lines?.length));
@@ -2101,6 +2104,7 @@ function SaleCreditNotesWorkspace() {
       });
       return;
     }
+    notifyInvoicesChanged();
     void reload();
   }
 
