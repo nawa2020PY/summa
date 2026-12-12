@@ -1,4 +1,4 @@
-import { money } from "@/lib/money";
+import { money, roundPyg } from "@/lib/money";
 import {
   ANNUL_ONLY_APPROVED_MSG,
   FORM_120_OPTIONS,
@@ -8,6 +8,7 @@ import {
   normalizeCdc,
   normalizeInvoiceNumber,
   purchaseTotal,
+  splitInclusiveVat,
   requiresCdc,
   validateCdc,
   validateTimbrado,
@@ -45,7 +46,103 @@ export function creditNoteExchangeDifference(args: {
   currency: string;
 }): number {
   if ((args.currency || "PYG").toUpperCase() === "PYG") return 0;
-  return money(args.total * args.noteRate) - money(args.total * args.invoiceRate);
+  return (
+    roundPyg(args.total * args.noteRate) - roundPyg(args.total * args.invoiceRate)
+  );
+}
+
+/**
+ * En moneda extranjera la nota valúa gravadas e IVA en guaraníes
+ * y recién después desglosa el IVA, como el asiento de la factura.
+ */
+export function purchaseCreditNoteAmountsInGuaranies(
+  amounts: PurchaseAmounts,
+  rate: number,
+): PurchaseAmounts {
+  const factor = money(rate || 0);
+  const grav10 = roundPyg((money(amounts.base10) + money(amounts.vat10)) * factor);
+  const grav5 = roundPyg((money(amounts.base5) + money(amounts.vat5)) * factor);
+  const split10 = splitInclusiveVat(grav10, 10);
+  const split5 = splitInclusiveVat(grav5, 5);
+  return {
+    base10: split10.base,
+    vat10: split10.vat,
+    base5: split5.base,
+    vat5: split5.vat,
+    exempt: roundPyg(money(amounts.exempt) * factor),
+    rounding: roundPyg(money(amounts.rounding ?? 0) * factor),
+  };
+}
+
+export function purchaseCreditNoteTotalInGuaranies(
+  amounts: PurchaseAmounts,
+  rate: number,
+): number {
+  const foreign =
+    money(amounts.base10) +
+    money(amounts.vat10) +
+    money(amounts.base5) +
+    money(amounts.vat5) +
+    money(amounts.exempt) +
+    money(amounts.rounding ?? 0);
+  return roundPyg(foreign * money(rate || 0));
+}
+
+/**
+ * La contrapartida queda a la tasa de la factura.
+ * Si la nota vale más en guaraníes, la diferencia es pérdida al debe.
+ * Si vale menos, la diferencia es ganancia al haber.
+ */
+export function applyCreditNoteExchangeDifference(args: {
+  lines: PurchaseJournalLine[];
+  invoiceTotalGs: number;
+  gainAccountId: string | null;
+  lossAccountId: string | null;
+  partyId: string;
+  gainRequiresAuxiliary?: boolean;
+  lossRequiresAuxiliary?: boolean;
+}): { lines: PurchaseJournalLine[] } | { error: string } {
+  const lines = args.lines.map((line) => ({ ...line }));
+  const counter =
+    lines.find((line) => line.memo === "CONTRAPARTIDA" && line.debit > 0) ||
+    lines.find((line) => line.debit > 0);
+  if (!counter) {
+    return { error: "No se encontró la contrapartida de la nota de crédito." };
+  }
+  const difference = money(counter.debit - args.invoiceTotalGs);
+  if (Math.abs(difference) < 0.009) return balanced(lines);
+  counter.debit = money(args.invoiceTotalGs);
+  if (counter.debit < 0) {
+    return { error: "La diferencia de cambio deja la contrapartida en negativo." };
+  }
+  if (difference < 0) {
+    if (!args.gainAccountId) {
+      return {
+        error: "Falta la cuenta 08.05 GANANCIAS POR DIFERENCIA DE CAMBIO.",
+      };
+    }
+    lines.push({
+      accountId: args.gainAccountId,
+      partyId: args.gainRequiresAuxiliary ? args.partyId : null,
+      debit: 0,
+      credit: money(-difference),
+      memo: "DIFERENCIA_CAMBIO",
+    });
+  } else {
+    if (!args.lossAccountId) {
+      return {
+        error: "Falta la cuenta 13.04 PÉRDIDAS POR DIFERENCIA DE CAMBIO.",
+      };
+    }
+    lines.push({
+      accountId: args.lossAccountId,
+      partyId: args.lossRequiresAuxiliary ? args.partyId : null,
+      debit: difference,
+      credit: 0,
+      memo: "DIFERENCIA_CAMBIO",
+    });
+  }
+  return balanced(lines);
 }
 
 export type SourceJournalLine = {

@@ -11,6 +11,8 @@ import {
   buildPurchaseCreditNoteJournalLines,
   buildDiscountCreditNoteJournalLines,
   buildReturnCreditNoteJournalLines,
+  applyCreditNoteExchangeDifference,
+  purchaseCreditNoteAmountsInGuaranies,
   creditNoteExceedsInvoice,
   creditNoteExchangeDifference,
   stampRequiresDueDate,
@@ -405,6 +407,66 @@ function assertUnit() {
       discounted.lines.some((l) => l.accountId === "merc"),
       false,
     );
+  }
+
+  const foreignNote = {
+    base10: 909.09,
+    vat10: 90.91,
+    base5: 0,
+    vat5: 0,
+    exempt: 0,
+    rounding: 0,
+  };
+  const lossAmounts = purchaseCreditNoteAmountsInGuaranies(foreignNote, 6300);
+  assert.equal(lossAmounts.vat10, 572727);
+  assert.equal(lossAmounts.base10, 5727273);
+  const lossBuilt = buildReturnCreditNoteJournalLines({
+    invoiceLines,
+    partyId: "p1",
+    amounts: lossAmounts,
+  });
+  assert.ok(!("error" in lossBuilt));
+  if (!("error" in lossBuilt)) {
+    const loss = applyCreditNoteExchangeDifference({
+      lines: lossBuilt.lines,
+      invoiceTotalGs: 6200000,
+      gainAccountId: "ganancia-cambio",
+      lossAccountId: "perdida-cambio",
+      partyId: "p1",
+    });
+    assert.ok(!("error" in loss));
+    if (!("error" in loss)) {
+      assert.equal(loss.lines.find((l) => l.accountId === "prov")?.debit, 6200000);
+      assert.equal(loss.lines.find((l) => l.accountId === "perdida-cambio")?.debit, 100000);
+      assert.equal(loss.lines.find((l) => l.accountId === "merc")?.credit, 5727273);
+      assert.equal(loss.lines.find((l) => l.accountId === "iva")?.credit, 572727);
+    }
+  }
+
+  const gainAmounts = purchaseCreditNoteAmountsInGuaranies(foreignNote, 6100);
+  assert.equal(gainAmounts.vat10, 554545);
+  assert.equal(gainAmounts.base10, 5545455);
+  const gainBuilt = buildReturnCreditNoteJournalLines({
+    invoiceLines,
+    partyId: "p1",
+    amounts: gainAmounts,
+  });
+  assert.ok(!("error" in gainBuilt));
+  if (!("error" in gainBuilt)) {
+    const gain = applyCreditNoteExchangeDifference({
+      lines: gainBuilt.lines,
+      invoiceTotalGs: 6200000,
+      gainAccountId: "ganancia-cambio",
+      lossAccountId: "perdida-cambio",
+      partyId: "p1",
+    });
+    assert.ok(!("error" in gain));
+    if (!("error" in gain)) {
+      assert.equal(gain.lines.find((l) => l.accountId === "prov")?.debit, 6200000);
+      assert.equal(gain.lines.find((l) => l.accountId === "ganancia-cambio")?.credit, 100000);
+      assert.equal(gain.lines.find((l) => l.accountId === "merc")?.credit, 5545455);
+      assert.equal(gain.lines.find((l) => l.accountId === "iva")?.credit, 554545);
+    }
   }
 
   const page = readFileSync(
@@ -809,6 +871,129 @@ async function assertHttp() {
     { method: "DELETE", cookie: jar.header() },
   );
   assert.equal(removedCurrency.res.status, 200, JSON.stringify(removedCurrency.data));
+
+  const lossAccount = await prisma.account.findFirst({
+    where: { companyId: company.id, code: "13.04", active: true },
+  });
+  const gainFxAccount = await prisma.account.findFirst({
+    where: { companyId: company.id, code: "08.05", active: true },
+  });
+  assert.ok(lossAccount && gainFxAccount);
+
+  async function postedUsdInvoice(number: string) {
+    const createdUsd = await jsonFetch("/api/purchases", {
+      method: "POST",
+      cookie: jar.header(),
+      body: {
+        ...purchaseBody,
+        number,
+        currency: "USD",
+        exchangeRate: 6200,
+        cash: true,
+        base10: 3300,
+        base5: 0,
+        exempt: 0,
+      },
+    });
+    assert.equal(createdUsd.res.status, 200, JSON.stringify(createdUsd.data));
+    createdIds.push(createdUsd.data.purchase.id);
+    const postedUsd = await jsonFetch(`/api/purchases/${createdUsd.data.purchase.id}`, {
+      method: "POST",
+      cookie: jar.header(),
+      body: { action: "post" },
+    });
+    assert.equal(postedUsd.res.status, 200, JSON.stringify(postedUsd.data));
+    return createdUsd.data.purchase.id as string;
+  }
+
+  const lossInvoiceId = await postedUsdInvoice("1-88-40");
+  const lossNote = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      relatedVoucherId: lossInvoiceId,
+      number: "1-88-41",
+      creditNoteType: "DEVOLUCION",
+      currency: "USD",
+      exchangeRate: 6300,
+      base10: 1000,
+      vat10: undefined,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+    }),
+  });
+  assert.equal(lossNote.res.status, 200, JSON.stringify(lossNote.data));
+  const lossLines = lossNote.data.creditNote.lines as Array<{
+    accountId: string;
+    debit: number;
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(lossLines.find((l) => l.memo === "CONTRAPARTIDA")?.debit, 6200000);
+  assert.equal(lossLines.find((l) => l.accountId === lossAccount!.id)?.debit, 100000);
+  assert.equal(lossLines.find((l) => l.memo === "GRAVADAS_10")?.credit, 5727273);
+  assert.equal(lossLines.find((l) => l.memo === "IVA_10")?.credit, 572727);
+  assert.equal(
+    lossLines.reduce((s, l) => s + l.debit, 0),
+    lossLines.reduce((s, l) => s + l.credit, 0),
+  );
+
+  const gainInvoiceId = await postedUsdInvoice("1-88-42");
+  const gainNote = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      relatedVoucherId: gainInvoiceId,
+      number: "1-88-43",
+      creditNoteType: "DEVOLUCION",
+      currency: "USD",
+      exchangeRate: 6100,
+      base10: 1000,
+      vat10: undefined,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+    }),
+  });
+  assert.equal(gainNote.res.status, 200, JSON.stringify(gainNote.data));
+  const gainLines = gainNote.data.creditNote.lines as Array<{
+    accountId: string;
+    debit: number;
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(gainLines.find((l) => l.memo === "CONTRAPARTIDA")?.debit, 6200000);
+  assert.equal(gainLines.find((l) => l.accountId === gainFxAccount!.id)?.credit, 100000);
+  assert.equal(gainLines.find((l) => l.memo === "GRAVADAS_10")?.credit, 5545455);
+  assert.equal(gainLines.find((l) => l.memo === "IVA_10")?.credit, 554545);
+
+  const discountInvoiceId = await postedUsdInvoice("1-88-44");
+  const discountFx = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      relatedVoucherId: discountInvoiceId,
+      number: "1-88-45",
+      creditNoteType: "DESCUENTO",
+      currency: "USD",
+      exchangeRate: 6300,
+      base10: 1000,
+      vat10: undefined,
+      base5: 0,
+      vat5: 0,
+      exempt: 0,
+    }),
+  });
+  assert.equal(discountFx.res.status, 200, JSON.stringify(discountFx.data));
+  const discountFxLines = discountFx.data.creditNote.lines as Array<{
+    accountId: string;
+    debit: number;
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(discountFxLines.find((l) => l.memo === "CONTRAPARTIDA")?.debit, 6200000);
+  assert.equal(discountFxLines.find((l) => l.accountId === lossAccount!.id)?.debit, 100000);
 
   const missingDue = await jsonFetch("/api/purchase-credit-notes", {
     method: "POST",
