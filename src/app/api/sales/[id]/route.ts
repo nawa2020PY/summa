@@ -21,6 +21,7 @@ import {
   deriveSaleAmounts,
   normalizeCdc,
   normalizeInvoiceNumber,
+  saleAmountsInGuaranies,
   saleMode,
   saleTotal,
   validateSaleInput,
@@ -339,7 +340,11 @@ export async function PATCH(
     );
     const built = buildSaleJournalLines({
       presets,
-      amounts: input,
+      amounts: saleAmountsInGuaranies(
+        input,
+        input.currency,
+        input.exchangeRate,
+      ),
       partyId: party.id,
     });
     if ("error" in built) {

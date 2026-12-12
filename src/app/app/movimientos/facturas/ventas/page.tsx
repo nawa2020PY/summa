@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Pencil, Plus, QrCode } from "lucide-react";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
@@ -44,6 +44,7 @@ import {
   normalizeCdc,
   normalizeInvoiceNumber,
   saleGross,
+  saleAmountsInGuaranies,
   saleMode,
   saleTotal,
   saleTotalGs,
@@ -561,9 +562,15 @@ function SaleEditor({
         }));
     }
 
+    const rate =
+      currency === "PYG"
+        ? 1
+        : parseMoneyInput(exchangeRate) ??
+          Number(String(exchangeRate).replace(",", ".")) ??
+          0;
     const built = buildSaleJournalLines({
       presets,
-      amounts,
+      amounts: saleAmountsInGuaranies(amounts, currency, rate || 1),
       partyId,
     });
     if ("error" in built) {
@@ -641,14 +648,33 @@ function SaleEditor({
     };
   }, [companyId]);
 
+  const journalBoot = useRef(Boolean(initial?.lines?.length));
   useEffect(() => {
-    proposeAsientoFromCompany(false);
+    if (journalBoot.current) {
+      journalBoot.current = false;
+      return;
+    }
+    proposeAsientoFromCompany(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partyId, cash, amounts, companyPresetRows, asientoTouched, imputable]);
+  }, [
+    partyId,
+    cash,
+    amounts,
+    companyPresetRows,
+    imputable,
+    exchangeRate,
+    currency,
+  ]);
 
   const gross = saleGross(amounts);
   const total = saleTotal(amounts);
-  const totalGs = saleTotalGs(amounts, Number(exchangeRate || 1));
+  const rateForTotal =
+    currency === "PYG"
+      ? 1
+      : parseMoneyInput(exchangeRate) ??
+        Number(String(exchangeRate).replace(",", ".")) ??
+        1;
+  const totalGs = saleTotalGs(amounts, rateForTotal || 1);
   const totalIva = amounts.vat10 + amounts.vat5;
 
   const debeSum = journalDraft.reduce((s, l) => s + (l.debit || 0), 0);
@@ -728,7 +754,12 @@ function SaleEditor({
       series: series.trim() || null,
       cdc: normalizeCdc(cdc) || null,
       currency: currency.trim().toUpperCase() || "PYG",
-      exchangeRate: Number(exchangeRate || 1),
+      exchangeRate:
+        currency.trim().toUpperCase() === "PYG"
+          ? 1
+          : parseMoneyInput(exchangeRate) ??
+            Number(String(exchangeRate).replace(",", ".")) ??
+            1,
       form145,
       base10: amounts.base10,
       vat10: amounts.vat10,
@@ -1508,7 +1539,9 @@ function SaleEditor({
                     disabled={readOnly || currency === "PYG"}
                     inputMode="decimal"
                     value={exchangeRate}
-                    onChange={(e) => setExchangeRate(e.target.value)}
+                    onChange={(e) => {
+                      setExchangeRate(e.target.value);
+                    }}
                     title={
                       currency === "PYG"
                         ? undefined

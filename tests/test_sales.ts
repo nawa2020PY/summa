@@ -13,6 +13,7 @@ import {
   buildSaleJournalLines,
   deriveSaleAmounts,
   normalizeInvoiceNumber,
+  saleAmountsInGuaranies,
   saleMode,
   saleTotal,
   splitInclusiveVat,
@@ -299,6 +300,61 @@ function assertUnit() {
     String(validateSaleInput(baseInput({ merchandiseCost: -1 }))),
     /costo/i,
   );
+  const pygSame = saleAmountsInGuaranies(
+    { base10: 1000, vat10: 100, base5: 0, vat5: 0, exempt: 0, rounding: 0 },
+    "PYG",
+    6267.43,
+  );
+  assert.equal(pygSame.base10, 1000);
+  assert.equal(pygSame.vat10, 100);
+
+  const usd = saleAmountsInGuaranies(
+    { base10: 3000, vat10: 300, base5: 0, vat5: 0, exempt: 10, rounding: 0 },
+    "USD",
+    6267.43,
+  );
+  assert.equal(usd.base10, Math.round(3000 * 6267.43));
+  assert.equal(usd.vat10, Math.round(300 * 6267.43));
+  assert.equal(usd.exempt, Math.round(10 * 6267.43));
+
+  const usdJournal = buildSaleJournalLines({
+    partyId: "cli-1",
+    amounts: usd,
+    presets: [
+      { role: "IVA_10", accountId: "a-iva10" },
+      { role: "GRAVADAS_10", accountId: "a-g10" },
+      { role: "EXENTAS", accountId: "a-ex" },
+      {
+        role: "CONTRAPARTIDA",
+        accountId: "a-c",
+        account: { requiresAuxiliary: true },
+      },
+    ],
+  });
+  assert.ok(!("error" in usdJournal), JSON.stringify(usdJournal));
+  if (!("error" in usdJournal)) {
+    const debit = usdJournal.lines.reduce((s, l) => s + l.debit, 0);
+    const credit = usdJournal.lines.reduce((s, l) => s + l.credit, 0);
+    assert.equal(debit, credit);
+    assert.equal(
+      usdJournal.lines.find((l) => l.memo === "GRAVADAS_10")?.credit,
+      Math.round(3000 * 6267.43),
+    );
+    assert.equal(
+      usdJournal.lines.find((l) => l.memo === "IVA_10")?.credit,
+      Math.round(300 * 6267.43),
+    );
+    assert.ok(usdJournal.lines.every((l) => Number.isInteger(l.debit) && Number.isInteger(l.credit)));
+  }
+
+  const customRate = saleAmountsInGuaranies(
+    { base10: 100, vat10: 10, base5: 0, vat5: 0, exempt: 0, rounding: 0 },
+    "USD",
+    6500.5,
+  );
+  assert.equal(customRate.base10, Math.round(100 * 6500.5));
+  assert.notEqual(customRate.base10, Math.round(100 * 6267.43));
+
   assert.ok(ANNUL_ONLY_APPROVED_MSG.includes("aprobado"));
   console.log("OK unit: IVA, asiento Empresa SALE_CASH/SALE_CREDIT, validación");
 }
@@ -350,6 +406,13 @@ function assertUiWiring() {
   assert.ok(page.includes('defaultKind="CUSTOMER"'));
   assert.ok(page.includes("persona-nueva-desde-venta"));
   assert.ok(page.includes("setPartyDoc(saved.document)"));
+  assert.ok(page.includes("useInvoiceExchangeRate"));
+  assert.ok(page.includes('kind: "SALE"'));
+  assert.ok(page.includes("saleAmountsInGuaranies"));
+  assert.ok(page.includes("setExchangeRate(e.target.value)"));
+  assert.ok(page.includes("disabled={readOnly || currency === \"PYG\"}"));
+  assert.ok(page.includes("exchangeRate,"));
+  assert.ok(page.includes("/api/exchange-rates/lookup") || page.includes("useInvoiceExchangeRate"));
   assert.ok(page.includes("applyParty(opt)"));
   assert.ok(page.includes("forSale=1"));
   assert.ok(!page.includes("Electrónico (no verificado)"));
@@ -911,6 +974,77 @@ async function assertHttp() {
   });
   assert.equal(saleWithSupplier.res.status, 400);
   assert.match(String(saleWithSupplier.data.error), /cliente/i);
+
+  const usdSale = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000041",
+      form145: "ORIGINAL",
+      cash: true,
+      currency: "USD",
+      exchangeRate: 6267.43,
+      base10: 3300,
+      base5: 0,
+      exempt: 0,
+    },
+  });
+  assert.equal(usdSale.res.status, 200, JSON.stringify(usdSale.data));
+  assert.equal(usdSale.data.sale.currency, "USD");
+  assert.equal(usdSale.data.sale.exchangeRate, 6267.43);
+  assert.equal(usdSale.data.sale.base10, 3000);
+  assert.equal(usdSale.data.sale.vat10, 300);
+  const usdLines = usdSale.data.sale.lines as Array<{
+    debit: number;
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(
+    usdLines.find((l) => l.memo === "GRAVADAS_10")?.credit,
+    Math.round(3000 * 6267.43),
+  );
+  assert.equal(
+    usdLines.find((l) => l.memo === "IVA_10")?.credit,
+    Math.round(300 * 6267.43),
+  );
+  const usdDebit = usdLines.reduce((s, l) => s + l.debit, 0);
+  const usdCredit = usdLines.reduce((s, l) => s + l.credit, 0);
+  assert.equal(usdDebit, usdCredit);
+  assert.ok(usdDebit > 3300, "el asiento debe quedar en guaraníes");
+
+  const usdCustom = await jsonFetch(`/api/sales/${usdSale.data.sale.id}`, {
+    method: "PATCH",
+    cookie: jar.header(),
+    body: { exchangeRate: 6500.5, currency: "USD" },
+  });
+  assert.equal(usdCustom.res.status, 200, JSON.stringify(usdCustom.data));
+  assert.equal(usdCustom.data.sale.exchangeRate, 6500.5);
+  const customLines = usdCustom.data.sale.lines as Array<{
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(
+    customLines.find((l) => l.memo === "GRAVADAS_10")?.credit,
+    Math.round(3000 * 6500.5),
+  );
+  assert.notEqual(
+    customLines.find((l) => l.memo === "GRAVADAS_10")?.credit,
+    Math.round(3000 * 6267.43),
+  );
+  await prisma.fiscalVoucher.delete({
+    where: { id: usdSale.data.sale.id },
+  });
+
+  const pygJournal = await prisma.fiscalVoucher.findFirst({
+    where: { companyId: company.id, kind: "SALE", number: "001-008-0000015" },
+  });
+  void pygJournal;
 
   const unverifiedType = await jsonFetch("/api/sales", {
     method: "POST",

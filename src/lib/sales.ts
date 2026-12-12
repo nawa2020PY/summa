@@ -1,4 +1,4 @@
-import { money } from "@/lib/money";
+import { money, roundPyg } from "@/lib/money";
 import type { CompanyPresetModeValue, CompanyPresetRoleValue } from "@/lib/company-presets";
 import {
   FORM_145_OPTIONS,
@@ -52,6 +52,35 @@ export const SALE_TYPES = [
 ] as const;
 
 export type SaleTypeCode = (typeof SALE_TYPES)[number]["code"];
+
+/** Pasa importes de la factura a guaraníes con la tasa indicada. PYG queda igual. */
+export function saleAmountsInGuaranies(
+  amounts: PurchaseAmounts,
+  currency: string,
+  exchangeRate: number,
+): PurchaseAmounts {
+  const code = currency.trim().toUpperCase() || "PYG";
+  if (code === "PYG") {
+    return {
+      base10: money(amounts.base10),
+      vat10: money(amounts.vat10),
+      base5: money(amounts.base5),
+      vat5: money(amounts.vat5),
+      exempt: money(amounts.exempt),
+      rounding: money(amounts.rounding ?? 0),
+    };
+  }
+  const rate = money(exchangeRate || 0);
+  const conv = (n: number) => roundPyg(money(n) * rate);
+  return {
+    base10: conv(amounts.base10),
+    vat10: conv(amounts.vat10),
+    base5: conv(amounts.base5),
+    vat5: conv(amounts.vat5),
+    exempt: conv(amounts.exempt),
+    rounding: conv(amounts.rounding ?? 0),
+  };
+}
 
 export function saleMode(cash: boolean): CompanyPresetModeValue {
   return cash ? "SALE_CASH" : "SALE_CREDIT";
@@ -157,8 +186,17 @@ export function buildSaleJournalLines(args: {
     return { error: "El asiento de venta necesita al menos dos líneas." };
   }
 
-  const debit = lines.reduce((s, l) => s + l.debit, 0);
+  let debit = lines.reduce((s, l) => s + l.debit, 0);
   const credit = lines.reduce((s, l) => s + l.credit, 0);
+  const gap = Math.abs(debit - credit);
+  // El redondeo a guaraníes de cada importe puede diferir en pocos enteros.
+  if (gap > 0.009 && gap <= lines.length) {
+    const counter = lines.find((l) => l.memo === "CONTRAPARTIDA");
+    if (counter) {
+      counter.debit = credit;
+      debit = credit;
+    }
+  }
   if (Math.abs(debit - credit) > 0.009) {
     return { error: `Asiento descuadrado. Debe ${debit} ≠ Haber ${credit}` };
   }

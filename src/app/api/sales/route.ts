@@ -19,6 +19,7 @@ import {
   deriveSaleAmounts,
   normalizeCdc,
   normalizeInvoiceNumber,
+  saleAmountsInGuaranies,
   saleMode,
   saleTotal,
   validateSaleInput,
@@ -350,7 +351,11 @@ export async function POST(request: NextRequest) {
     const presets = await resolvePresetsForCompany(company.id, input.cash);
     const built = buildSaleJournalLines({
       presets,
-      amounts: input,
+      amounts: saleAmountsInGuaranies(
+        input,
+        input.currency,
+        input.exchangeRate,
+      ),
       partyId: party.id,
     });
     if ("error" in built) {
