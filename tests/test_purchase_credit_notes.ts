@@ -243,6 +243,55 @@ function assertUnit() {
     exempt: 0,
     total: 110000,
   };
+  assert.match(
+    String(
+      creditNoteExceedsInvoice({
+        invoice,
+        previous: [],
+        current: {
+          base10: 10000,
+          vat10: 1000,
+          base5: 5000,
+          vat5: 250,
+          exempt: 0,
+          total: 16250,
+        },
+      }),
+    ),
+    /no tiene Grav\. 5%/,
+  );
+  assert.match(
+    String(
+      creditNoteExceedsInvoice({
+        invoice,
+        previous: [],
+        current: {
+          base10: 120000,
+          vat10: 12000,
+          base5: 0,
+          vat5: 0,
+          exempt: 0,
+          total: 132000,
+        },
+      }),
+    ),
+    /no puede superar el importe de la factura/,
+  );
+  assert.equal(
+    creditNoteExceedsInvoice({
+      invoice,
+      previous: [],
+      current: {
+        base10: 50000,
+        vat10: 5000,
+        base5: 0,
+        vat5: 0,
+        exempt: 0,
+        total: 55000,
+      },
+    }),
+    null,
+  );
   assert.equal(
     creditNoteExceedsInvoice({
       invoice,
@@ -370,6 +419,12 @@ function assertUnit() {
   assert.ok(!page.includes("<Label>Condición</Label>"));
   assert.ok(!page.includes("<Label>Cuota</Label>"));
   assert.ok(page.includes("stampRequiresDueDate(stampType)"));
+  assert.ok(page.indexOf("<Label>Serie</Label>") < page.indexOf("<Label>Fecha</Label>"));
+  assert.equal(page.split("<Label>Fecha</Label>").length - 1, 1);
+  assert.ok(page.includes("appliedNoteIds"));
+  assert.ok(page.includes("inv.currency === currency"));
+  assert.ok(page.includes("inv.partyId === partyId"));
+  assert.ok(page.includes("disabled={readOnly || !relatedVoucherId || invoiceAmount <= 0.009}"));
   assert.ok(page.includes("disabled={readOnly}\n                    value={currency}"));
   assert.ok(!page.includes("disabled\n                    value={currency}"));
   assert.ok(page.includes('header: "Estado"'));
@@ -766,7 +821,22 @@ async function assertHttp() {
     body: notePayload({ base10: 200000, vat10: 20000 }),
   });
   assert.equal(tooMuch.res.status, 400);
-  assert.match(String(tooMuch.data.error), /saldo/);
+  assert.match(String(tooMuch.data.error), /superar|saldo/);
+
+  const missingBucket = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      number: "1-88-35",
+      base10: 0,
+      vat10: 0,
+      base5: 10000,
+      vat5: 500,
+      exempt: 0,
+    }),
+  });
+  assert.equal(missingBucket.res.status, 400);
+  assert.match(String(missingBucket.data.error), /no tiene Grav\. 5%/);
 
   const created = await jsonFetch("/api/purchase-credit-notes", {
     method: "POST",
@@ -814,12 +884,43 @@ async function assertHttp() {
   assert.equal(fetched.res.status, 200);
   assert.equal(fetched.data.creditNote.relatedInvoice.number, "001-088-0000001");
 
-  const duplicate = await jsonFetch("/api/purchase-credit-notes", {
+  const duplicateOnApplied = await jsonFetch("/api/purchase-credit-notes", {
     method: "POST",
     cookie: jar.header(),
     body: notePayload({ exempt: 1000, base10: 0, vat10: 0 }),
   });
-  assert.equal(duplicate.res.status, 409);
+  assert.equal(duplicateOnApplied.res.status, 400);
+  assert.match(
+    String(duplicateOnApplied.data.error),
+    /ya fue aplicada a otra nota de crédito/,
+  );
+
+  const otherPurchase = await jsonFetch("/api/purchases", {
+    method: "POST",
+    cookie: jar.header(),
+    body: { ...purchaseBody, number: "1-88-2" },
+  });
+  assert.equal(otherPurchase.res.status, 200, JSON.stringify(otherPurchase.data));
+  const otherPosted = await jsonFetch(
+    `/api/purchases/${otherPurchase.data.purchase.id}`,
+    {
+      method: "POST",
+      cookie: jar.header(),
+      body: { action: "post" },
+    },
+  );
+  assert.equal(otherPosted.res.status, 200, JSON.stringify(otherPosted.data));
+  const duplicate = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      relatedVoucherId: otherPurchase.data.purchase.id,
+      exempt: 1000,
+      base10: 0,
+      vat10: 0,
+    }),
+  });
+  assert.equal(duplicate.res.status, 409, JSON.stringify(duplicate.data));
 
   const edited = await jsonFetch(
     `/api/purchase-credit-notes/${created.data.creditNote.id}`,
@@ -899,20 +1000,18 @@ async function assertHttp() {
       exempt: 0,
     }),
   });
-  assert.equal(second.res.status, 200, JSON.stringify(second.data));
+  assert.equal(second.res.status, 400, JSON.stringify(second.data));
+  assert.match(String(second.data.error), /ya fue aplicada a otra nota de crédito/);
 
-  const overflow = await jsonFetch("/api/purchase-credit-notes", {
-    method: "POST",
-    cookie: jar.header(),
-    body: notePayload({
-      number: "1-88-12",
-      base10: 50000,
-      vat10: 5000,
-      exempt: 0,
-    }),
-  });
-  assert.equal(overflow.res.status, 400);
-  assert.match(String(overflow.data.error), /saldo/);
+  const listedApplied = await jsonFetch(
+    `/api/purchase-credit-notes?companyId=${company.id}&invoicesFor=${supplier.id}`,
+    { cookie: jar.header() },
+  );
+  assert.equal(listedApplied.res.status, 200);
+  const appliedInvoice = listedApplied.data.invoices.find(
+    (r: { id: string }) => r.id === draftPurchase.data.purchase.id,
+  );
+  assert.ok(appliedInvoice?.appliedNoteIds?.includes(created.data.creditNote.id));
 
   const voidDraft = await jsonFetch(
     `/api/purchase-credit-notes/${created.data.creditNote.id}`,
@@ -1016,12 +1115,6 @@ async function assertHttp() {
     },
   );
   assert.equal(voidAgain.res.status, 400);
-
-  const deleted = await jsonFetch(
-    `/api/purchase-credit-notes/${second.data.creditNote.id}`,
-    { method: "DELETE", cookie: jar.header() },
-  );
-  assert.equal(deleted.res.status, 200, JSON.stringify(deleted.data));
 
   const invoices = await jsonFetch(
     `/api/purchase-credit-notes?companyId=${company.id}&invoicesFor=${supplier.id}`,

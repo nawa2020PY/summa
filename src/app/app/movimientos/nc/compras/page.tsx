@@ -116,6 +116,7 @@ type InvoiceOpt = {
   exempt: number;
   total: number;
   remaining: number;
+  appliedNoteIds?: string[];
 };
 
 type PurchaseRow = {
@@ -535,6 +536,15 @@ function PurchaseEditor({
     setPartyDoc(p.document);
     setPartySuggestOpen(false);
     setAsientoTouched(false);
+    if (relatedVoucherId) {
+      const linked = invoices.find((inv) => inv.id === relatedVoucherId);
+      if (linked && linked.partyId !== p.id) {
+        setRelatedVoucherId("");
+        setBase10(formatMoneyDisplay(0, { decimals: amountDec }));
+        setBase5(formatMoneyDisplay(0, { decimals: amountDec }));
+        setExempt(formatMoneyDisplay(0, { decimals: amountDec }));
+      }
+    }
   }
 
   async function openNewParty() {
@@ -1427,6 +1437,22 @@ function PurchaseEditor({
                     onChange={(e) => setSeries(e.target.value)}
                   />
                 </div>
+                <div className="shrink-0">
+                  <Label>Fecha</Label>
+                  <Input
+                    className="mt-1 w-36"
+                    type="date"
+                    disabled={readOnly}
+                    value={date}
+                    onChange={(e) => {
+                      setRateTouched(false);
+                      setDate(e.target.value);
+                      if (stampRequiresDueDate(stampType) && !dueDate) {
+                        setDueDate(e.target.value);
+                      }
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="flex w-full flex-nowrap items-end gap-x-2">
@@ -1497,22 +1523,6 @@ function PurchaseEditor({
                       ))}
                     </div>
                   )}
-                </div>
-                <div className="shrink-0">
-                  <Label>Fecha</Label>
-                  <Input
-                    className="mt-1 w-36"
-                    type="date"
-                    disabled={readOnly}
-                    value={date}
-                    onChange={(e) => {
-                      setRateTouched(false);
-                      setDate(e.target.value);
-                      if (stampRequiresDueDate(stampType) && !dueDate) {
-                        setDueDate(e.target.value);
-                      }
-                    }}
-                  />
                 </div>
                 {stampRequiresDueDate(stampType) && (
                   <div className="shrink-0">
@@ -1617,7 +1627,7 @@ function PurchaseEditor({
                       <Label className="w-24 shrink-0">{label}</Label>
                       <MoneyInput
                         className="w-36"
-                        disabled={readOnly}
+                        disabled
                         decimals={amountDec}
                         value={value}
                         onChange={setter}
@@ -1730,7 +1740,19 @@ function PurchaseEditor({
                       {!readOnly && (
                         <LookupButton
                           title="Buscar factura de compra"
-                          onClick={() => setInvoiceFinder(true)}
+                          onClick={() => {
+                            if (!partyId) {
+                              void showAlert(
+                                "Seleccioná el proveedor de la nota de crédito.",
+                                {
+                                  title: "Falta el proveedor",
+                                  tone: "error",
+                                },
+                              );
+                              return;
+                            }
+                            setInvoiceFinder(true);
+                          }}
                         />
                       )}
                     </div>
@@ -1775,10 +1797,21 @@ function PurchaseEditor({
                       <Label className="w-24 shrink-0">{label}</Label>
                       <MoneyInput
                         className="w-36"
-                        disabled={readOnly}
+                        disabled={readOnly || !relatedVoucherId || invoiceAmount <= 0.009}
                         decimals={amountDec}
                         value={value}
-                        onChange={setter}
+                        onChange={(next) => {
+                          const parsed = parseMoneyInput(next);
+                          if (parsed != null && parsed > invoiceAmount) {
+                            setter(
+                              formatMoneyDisplay(invoiceAmount, {
+                                decimals: amountDec,
+                              }),
+                            );
+                            return;
+                          }
+                          setter(next);
+                        }}
                       />
                       {moneyBox(invoiceAmount)}
                     </div>
@@ -1941,11 +1974,18 @@ function PurchaseEditor({
         onOpenChange={setInvoiceFinder}
         title="Buscar factura de compra"
         filterPlaceholder="Número, timbrado o proveedor…"
-        rows={invoices.filter(
-          (inv) =>
-            (!partyId || inv.partyId === partyId) &&
-            (inv.remaining > 0.009 || inv.id === relatedVoucherId),
-        )}
+        rows={invoices.filter((inv) => {
+          const appliedElsewhere = (inv.appliedNoteIds || []).some(
+            (noteId) => noteId !== initial?.id,
+          );
+          return (
+            Boolean(partyId) &&
+            inv.partyId === partyId &&
+            inv.currency === currency &&
+            !appliedElsewhere &&
+            (inv.remaining > 0.009 || inv.id === relatedVoucherId)
+          );
+        })}
         getRowId={(inv) => inv.id}
         columns={[
           {
@@ -1984,6 +2024,20 @@ function PurchaseEditor({
             }
           }
           setCurrency(inv.currency || "PYG");
+          const invoiceDecimals = moneyDecimalsForCurrency(inv.currency || "PYG");
+          setBase10(
+            formatMoneyDisplay(inv.base10 + inv.vat10, {
+              decimals: invoiceDecimals,
+            }),
+          );
+          setBase5(
+            formatMoneyDisplay(inv.base5 + inv.vat5, {
+              decimals: invoiceDecimals,
+            }),
+          );
+          setExempt(
+            formatMoneyDisplay(inv.exempt, { decimals: invoiceDecimals }),
+          );
           setExchangeRate(String(inv.exchangeRate ?? 1));
           setRateTouched(true);
           setCash(inv.cash);

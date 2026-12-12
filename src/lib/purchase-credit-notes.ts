@@ -426,6 +426,24 @@ export function creditNoteExceedsInvoice(args: {
   );
   const current = inclusiveBuckets(args.current);
   const tol = 0.02;
+  if (invoice.grav10 <= tol && current.grav10 > tol) {
+    return "La factura no tiene Grav. 10% para cargar en la nota de crédito.";
+  }
+  if (invoice.grav5 <= tol && current.grav5 > tol) {
+    return "La factura no tiene Grav. 5% para cargar en la nota de crédito.";
+  }
+  if (invoice.exempt <= tol && current.exempt > tol) {
+    return "La factura no tiene Exentas para cargar en la nota de crédito.";
+  }
+  if (current.grav10 - invoice.grav10 > tol) {
+    return "La Grav. 10% de la nota de crédito no puede superar el importe de la factura.";
+  }
+  if (current.grav5 - invoice.grav5 > tol) {
+    return "La Grav. 5% de la nota de crédito no puede superar el importe de la factura.";
+  }
+  if (current.exempt - invoice.exempt > tol) {
+    return "Las Exentas de la nota de crédito no pueden superar el importe de la factura.";
+  }
   if (current.grav10 - (invoice.grav10 - used.grav10) > tol) {
     return "La Grav. 10% de la nota de crédito supera el saldo de la factura.";
   }
