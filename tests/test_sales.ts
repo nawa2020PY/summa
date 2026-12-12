@@ -410,6 +410,18 @@ function assertUiWiring() {
   assert.ok(page.includes('kind: "SALE"'));
   assert.ok(page.includes("saleAmountsInGuaranies"));
   assert.ok(page.includes("setExchangeRate(e.target.value)"));
+  assert.ok(page.includes("setRateTouched(true)"));
+  assert.ok(page.includes("skipLookup: rateTouched || keepSavedRate"));
+  assert.ok(
+    page.includes('(initial?.currency || "PYG") === "PYG"'),
+    "al abrir una venta en otra moneda se rearma el asiento en guaraníes",
+  );
+  const hookSrc = readFileSync(
+    join(root, "src/hooks/use-invoice-exchange-rate.ts"),
+    "utf8",
+  );
+  assert.ok(hookSrc.includes("skipLookup"));
+  assert.ok(hookSrc.includes("if (readOnly || !companyId || skipLookup) return;"));
   assert.ok(page.includes("disabled={readOnly || currency === \"PYG\"}"));
   assert.ok(page.includes("exchangeRate,"));
   assert.ok(page.includes("/api/exchange-rates/lookup") || page.includes("useInvoiceExchangeRate"));
@@ -1017,6 +1029,104 @@ async function assertHttp() {
   const usdCredit = usdLines.reduce((s, l) => s + l.credit, 0);
   assert.equal(usdDebit, usdCredit);
   assert.ok(usdDebit > 3300, "el asiento debe quedar en guaraníes");
+
+  const usdWithDollarLines = await jsonFetch("/api/sales", {
+    method: "POST",
+    cookie: jar.header(),
+    body: {
+      companyId: company.id,
+      date: "2026-03-16",
+      partyId: customer!.id,
+      stampType: "MANUAL",
+      saleType: "BIENES_SERVICIOS",
+      timbrado: "19253888",
+      number: "001-008-0000042",
+      form145: "ORIGINAL",
+      cash: true,
+      currency: "USD",
+      exchangeRate: 6267.43,
+      base10: 3000,
+      vat10: 300,
+      base5: 0,
+      vat5: 0,
+      exempt: 100,
+      lines: usdSale.data.sale.lines.map(
+        (l: {
+          accountId: string;
+          partyId: string | null;
+          debit: number;
+          credit: number;
+          memo: string | null;
+        }) => ({
+          accountId: l.accountId,
+          partyId: l.partyId,
+          debit: l.debit > 0 ? 3300 : 0,
+          credit: l.credit > 0 ? (l.memo === "IVA_10" ? 300 : 3000) : 0,
+          memo: l.memo || "",
+        }),
+      ),
+    },
+  });
+  assert.equal(
+    usdWithDollarLines.res.status,
+    200,
+    JSON.stringify(usdWithDollarLines.data),
+  );
+  assert.equal(usdWithDollarLines.data.sale.exchangeRate, 6267.43);
+  const rebuilt = usdWithDollarLines.data.sale.lines as Array<{
+    debit: number;
+    credit: number;
+    memo: string | null;
+  }>;
+  assert.equal(
+    rebuilt.find((l) => l.memo === "GRAVADAS_10")?.credit,
+    Math.round(3000 * 6267.43),
+  );
+  assert.equal(
+    rebuilt.find((l) => l.memo === "IVA_10")?.credit,
+    Math.round(300 * 6267.43),
+  );
+  assert.equal(
+    rebuilt.find((l) => l.memo === "EXENTAS")?.credit,
+    Math.round(100 * 6267.43),
+    "el exento ingresado se multiplica por la tasa",
+  );
+  assert.equal(
+    rebuilt.reduce((s, l) => s + l.debit, 0),
+    Math.round(3300 * 6267.43) + Math.round(100 * 6267.43),
+    "el debe en guaraníes multiplica gravado y exento ingresados por la tasa",
+  );
+
+  const keptRate = await jsonFetch(
+    `/api/sales/${usdWithDollarLines.data.sale.id}`,
+    {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: {
+        exchangeRate: 6267.43,
+        currency: "USD",
+        lines: rebuilt.map((l) => ({
+          accountId: (usdWithDollarLines.data.sale.lines as Array<{ accountId: string; memo: string | null }>).find(
+            (src) => src.memo === l.memo,
+          )?.accountId,
+          debit: l.debit,
+          credit: l.credit,
+          memo: l.memo || "",
+        })),
+      },
+    },
+  );
+  assert.equal(keptRate.res.status, 200, JSON.stringify(keptRate.data));
+  assert.equal(keptRate.data.sale.exchangeRate, 6267.43);
+  assert.equal(
+    (keptRate.data.sale.lines as Array<{ memo: string | null; credit: number }>).find(
+      (l) => l.memo === "GRAVADAS_10",
+    )?.credit,
+    Math.round(3000 * 6267.43),
+  );
+  await prisma.fiscalVoucher.delete({
+    where: { id: usdWithDollarLines.data.sale.id },
+  });
 
   const usdCustom = await jsonFetch(`/api/sales/${usdSale.data.sale.id}`, {
     method: "PATCH",

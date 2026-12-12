@@ -315,6 +315,13 @@ function SaleEditor({
   const [exchangeRate, setExchangeRate] = useState(
     String(initial?.exchangeRate ?? 1),
   );
+  const [rateTouched, setRateTouched] = useState(false);
+  const openedCurrency = useRef(initial?.currency || "PYG");
+  const openedDate = useRef(initial?.date || "");
+  const keepSavedRate =
+    Boolean(initial?.id) &&
+    currency === openedCurrency.current &&
+    date === openedDate.current;
   useInvoiceExchangeRate({
     companyId,
     currency,
@@ -322,6 +329,7 @@ function SaleEditor({
     kind: "SALE",
     readOnly: Boolean(initial?.id && initial.status !== "DRAFT"),
     keepInitialRate: Boolean(initial?.id),
+    skipLookup: rateTouched || keepSavedRate,
     setExchangeRate,
   });
   const amountDec = moneyDecimalsForCurrency(currency);
@@ -648,7 +656,9 @@ function SaleEditor({
     };
   }, [companyId]);
 
-  const journalBoot = useRef(Boolean(initial?.lines?.length));
+  const journalBoot = useRef(
+    Boolean(initial?.lines?.length) && (initial?.currency || "PYG") === "PYG",
+  );
   useEffect(() => {
     if (journalBoot.current) {
       journalBoot.current = false;
@@ -1463,6 +1473,7 @@ function SaleEditor({
                     disabled={readOnly}
                     value={date}
                     onChange={(e) => {
+                      setRateTouched(false);
                       setDate(e.target.value);
                       if (!cash && !dueDate) setDueDate(e.target.value);
                     }}
@@ -1523,7 +1534,10 @@ function SaleEditor({
                     className="mt-1 w-32 rounded-md border border-black/10 bg-white px-2 py-2 text-sm"
                     disabled={readOnly}
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
+                    onChange={(e) => {
+                      setRateTouched(false);
+                      setCurrency(e.target.value);
+                    }}
                   >
                     <option value="PYG">GUARANÍ</option>
                     <option value="USD">DÓLAR</option>
@@ -1540,6 +1554,7 @@ function SaleEditor({
                     inputMode="decimal"
                     value={exchangeRate}
                     onChange={(e) => {
+                      setRateTouched(true);
                       setExchangeRate(e.target.value);
                     }}
                     title={

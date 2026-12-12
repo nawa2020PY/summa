@@ -333,7 +333,7 @@ export async function PATCH(
     credit: l.credit,
     memo: l.memo || "",
   }));
-  if (!journalLines) {
+  if (!journalLines || input.currency !== "PYG") {
     const presets = await resolvePresetsForCompany(
       existing.companyId,
       input.cash,

@@ -15,6 +15,8 @@ type Args = {
   readOnly: boolean;
   /** Si true, no sobrescribe la tasa guardada en el primer render. */
   keepInitialRate: boolean;
+  /** Si true, no consulta ni pisa la tasa (tasa guardada o editada por el usuario). */
+  skipLookup?: boolean;
   setExchangeRate: (value: string) => void;
 };
 
@@ -31,6 +33,7 @@ export function useInvoiceExchangeRate({
   kind,
   readOnly,
   keepInitialRate,
+  skipLookup = false,
   setExchangeRate,
 }: Args) {
   const skipInitial = useRef(keepInitialRate);
@@ -38,7 +41,7 @@ export function useInvoiceExchangeRate({
   const side: ExchangeRateSide = invoiceExchangeSide(kind);
 
   useEffect(() => {
-    if (readOnly || !companyId) return;
+    if (readOnly || !companyId || skipLookup) return;
 
     if (currency === "PYG") {
       setExchangeRate("1");
@@ -103,5 +106,5 @@ export function useInvoiceExchangeRate({
     return () => {
       cancelled = true;
     };
-  }, [companyId, currency, date, side, readOnly, setExchangeRate]);
+  }, [companyId, currency, date, side, readOnly, skipLookup, setExchangeRate]);
 }

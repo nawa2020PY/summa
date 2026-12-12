@@ -347,7 +347,9 @@ export async function POST(request: NextRequest) {
     memo: l.memo || "",
   }));
 
-  if (!journalLines) {
+  // En moneda extranjera el asiento se arma siempre en guaraníes
+  // con la tasa enviada (la del usuario, no la cotización recuperada).
+  if (!journalLines || input.currency !== "PYG") {
     const presets = await resolvePresetsForCompany(company.id, input.cash);
     const built = buildSaleJournalLines({
       presets,
