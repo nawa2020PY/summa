@@ -22,7 +22,7 @@ export default function HomePage() {
             Ingresar
           </Link>
           <Link
-            href="/registro"
+            href="/registro?plan=trial"
             className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-medium text-teal-950 hover:bg-teal-400"
           >
             Probar Trial
@@ -42,10 +42,16 @@ export default function HomePage() {
         </p>
         <div className="flex flex-wrap gap-3">
           <Link
-            href="/registro"
+            href="/registro?plan=trial"
             className="rounded-lg bg-teal-400 px-5 py-3 text-base font-medium text-teal-950 hover:bg-teal-300"
           >
             Crear cuenta Trial
+          </Link>
+          <Link
+            href="/registro"
+            className="rounded-lg border border-white/20 bg-white/5 px-5 py-3 text-base text-white hover:bg-white/10"
+          >
+            Registrarse con un plan
           </Link>
           <Link
             href="/ingresar"

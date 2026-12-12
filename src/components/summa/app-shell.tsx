@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import {
   BookOpen,
   Building2,
+  Home,
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
@@ -399,6 +400,13 @@ export function AppShell({
                       className="flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-teal-50"
                     >
                       <Building2 className="size-4 opacity-70" /> Cambiar empresa
+                    </Link>
+                    <Link
+                      href="/"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-teal-50"
+                    >
+                      <Home className="size-4 opacity-70" /> Página principal
                     </Link>
                     <button
                       type="button"

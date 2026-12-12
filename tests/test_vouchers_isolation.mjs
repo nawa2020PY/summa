@@ -46,8 +46,11 @@ async function main() {
   });
   if (!demo) throw new Error("faltan datos seed");
 
-  let companyA = demo.subscription.companies[0];
-  let companyB = demo.subscription.companies[1];
+  const companiesByAccounts = [...demo.subscription.companies].sort(
+    (a, b) => b.accounts.length - a.accounts.length,
+  );
+  let companyA = companiesByAccounts[0];
+  let companyB = companiesByAccounts[1];
   if (!companyB) {
     companyB = await prisma.company.create({
       data: {
@@ -146,16 +149,19 @@ async function main() {
     }),
   });
   const paidBody = await paidPlan.json();
-  if (!paidPlan.ok) throw new Error("registro trial debería funcionar");
+  if (!paidPlan.ok) throw new Error(`registro con plan debería funcionar: ${JSON.stringify(paidBody)}`);
   const created = await prisma.user.findUnique({
     where: { id: paidBody.userId },
     include: { subscription: { include: { plan: true } } },
   });
-  if (created?.subscription.plan.code !== "trial") {
-    throw new Error(`plan forzado debía ser trial, got ${created?.subscription.plan.code}`);
+  if (created?.subscription.plan.code !== "estudio") {
+    throw new Error(`el registro con plan debía quedar en estudio, got ${created?.subscription.plan.code}`);
+  }
+  if (created?.subscriptionId) {
+    await prisma.subscription.delete({ where: { id: created.subscriptionId } });
   }
 
-  console.log("OK tests aislamiento comprobantes + registro solo Trial");
+  console.log("OK tests aislamiento comprobantes + registro con plan");
 }
 
 main()

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandLogo } from "@/components/summa/brand-logo";
+import { BackHomeLink } from "@/components/summa/back-home-link";
 import { readRecentEmails, rememberRecentEmail } from "@/lib/recent-emails";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,9 @@ export default function LoginPage() {
         autoComplete="on"
         method="post"
       >
-        <BrandLogo priority className="mb-6 h-16 w-auto max-w-full object-contain object-left" />
+        <Link href="/" title="Volver a la página principal">
+          <BrandLogo priority className="mb-6 h-16 w-auto max-w-full object-contain object-left" />
+        </Link>
         <h1 className="mb-6 text-xl font-semibold">Ingresar</h1>
         <div className="space-y-4">
           <div ref={emailWrapRef} className="relative">
@@ -195,6 +198,9 @@ export default function LoginPage() {
           <Link href="/registro" className="text-teal-200 underline">
             Crear cuenta
           </Link>
+        </p>
+        <p className="mt-3 text-center">
+          <BackHomeLink />
         </p>
       </form>
     </div>
