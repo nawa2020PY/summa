@@ -235,6 +235,22 @@ function sliceOf(row: {
   };
 }
 
+export async function invoiceMoneyForNote(
+  companyId: string,
+  relatedVoucherId: string,
+): Promise<{ currency: string; exchangeRate: number; cash: boolean } | null> {
+  const invoice = await prisma.fiscalVoucher.findFirst({
+    where: { id: relatedVoucherId, companyId, kind: "PURCHASE" },
+    select: { currency: true, exchangeRate: true, cash: true },
+  });
+  if (!invoice) return null;
+  return {
+    currency: invoice.currency,
+    exchangeRate: money(invoice.exchangeRate),
+    cash: invoice.cash,
+  };
+}
+
 export async function validateRelatedPurchase(args: {
   companyId: string;
   relatedVoucherId: string;

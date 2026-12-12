@@ -13,6 +13,7 @@ import {
   buildReturnCreditNoteJournalLines,
   creditNoteExceedsInvoice,
   creditNoteExchangeDifference,
+  stampRequiresDueDate,
   validatePurchaseCreditNoteInput,
 } from "../src/lib/purchase-credit-notes";
 import { derivePurchaseAmounts } from "../src/lib/purchases";
@@ -72,6 +73,7 @@ function baseNote(over: Record<string, unknown> = {}) {
     form120: "DIRECTO",
     form145: "ORIGINAL",
     cash: true,
+    dueDate: "2026-04-30",
     base10: 1000,
     vat10: 100,
     base5: 0,
@@ -84,6 +86,49 @@ function baseNote(over: Record<string, unknown> = {}) {
 
 function assertUnit() {
   assert.equal(validatePurchaseCreditNoteInput(baseNote()), null);
+  assert.equal(stampRequiresDueDate("MANUAL"), true);
+  assert.equal(stampRequiresDueDate("VIRTUAL"), true);
+  assert.equal(stampRequiresDueDate("ELECTRONICO"), false);
+  assert.equal(stampRequiresDueDate("ELECTRONICO_NO_VERIFICADO"), false);
+  assert.match(
+    String(validatePurchaseCreditNoteInput(baseNote({ dueDate: null }))),
+    /vencimiento del timbrado/,
+  );
+  assert.match(
+    String(
+      validatePurchaseCreditNoteInput(
+        baseNote({ stampType: "VIRTUAL", dueDate: "" }),
+      ),
+    ),
+    /vencimiento del timbrado/,
+  );
+  assert.equal(
+    validatePurchaseCreditNoteInput(
+      baseNote({
+        stampType: "ELECTRONICO",
+        dueDate: null,
+        cdc: "1".repeat(44),
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    validatePurchaseCreditNoteInput(
+      baseNote({
+        stampType: "ELECTRONICO_NO_VERIFICADO",
+        dueDate: null,
+        cash: false,
+        installments: null,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    validatePurchaseCreditNoteInput(
+      baseNote({ stampType: "VIRTUAL", dueDate: "2026-05-01" }),
+    ),
+    null,
+  );
   assert.match(
     String(validatePurchaseCreditNoteInput(baseNote({ relatedVoucherId: "" }))),
     /factura de compra/,
@@ -321,6 +366,11 @@ function assertUnit() {
   assert.ok(page.includes('header: "Proveedor"'));
   assert.ok(page.includes('header: "Total"'));
   assert.ok(page.includes('header: "Condición"'));
+  assert.ok(!page.includes("Tipo de Doc."));
+  assert.ok(!page.includes("<Label>Condición</Label>"));
+  assert.ok(!page.includes("<Label>Cuota</Label>"));
+  assert.ok(page.includes("stampRequiresDueDate(stampType)"));
+  assert.ok(page.includes("disabled\n                    value={currency}"));
   assert.ok(page.includes('header: "Estado"'));
   assert.ok(page.includes("formatInvoiceListAmount(r.total, r.currency)"));
   assert.ok(page.includes("onView"));
@@ -457,6 +507,7 @@ async function assertHttp() {
     form120: "DIRECTO",
     form145: "ORIGINAL",
     cash: true,
+    dueDate: "2026-04-30",
     currency: "PYG",
     exchangeRate: 1,
     base10: 55000,
@@ -626,10 +677,77 @@ async function assertHttp() {
   const wrongCurrency = await jsonFetch("/api/purchase-credit-notes", {
     method: "POST",
     cookie: jar.header(),
-    body: notePayload({ currency: "USD", exchangeRate: 7000 }),
+    body: notePayload({
+      number: "1-88-30",
+      currency: "USD",
+      exchangeRate: 7000,
+      base10: 11000,
+      vat10: 1000,
+    }),
   });
-  assert.equal(wrongCurrency.res.status, 400);
-  assert.match(String(wrongCurrency.data.error), /moneda/i);
+  assert.equal(wrongCurrency.res.status, 200, JSON.stringify(wrongCurrency.data));
+  assert.equal(wrongCurrency.data.creditNote.currency, "PYG");
+  assert.equal(wrongCurrency.data.creditNote.exchangeRate, 1);
+  const removedCurrency = await jsonFetch(
+    `/api/purchase-credit-notes/${wrongCurrency.data.creditNote.id}`,
+    { method: "DELETE", cookie: jar.header() },
+  );
+  assert.equal(removedCurrency.res.status, 200, JSON.stringify(removedCurrency.data));
+
+  const missingDue = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({ number: "1-88-31", dueDate: null }),
+  });
+  assert.equal(missingDue.res.status, 400);
+  assert.match(String(missingDue.data.error), /vencimiento del timbrado/);
+
+  const missingVirtualDue = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({ number: "1-88-32", stampType: "VIRTUAL", dueDate: null }),
+  });
+  assert.equal(missingVirtualDue.res.status, 400);
+  assert.match(String(missingVirtualDue.data.error), /vencimiento del timbrado/);
+
+  const virtualNote = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      number: "1-88-33",
+      stampType: "VIRTUAL",
+      dueDate: "2026-05-15",
+      base10: 11000,
+      vat10: 1000,
+    }),
+  });
+  assert.equal(virtualNote.res.status, 200, JSON.stringify(virtualNote.data));
+  assert.equal(virtualNote.data.creditNote.dueDate, "2026-05-15");
+  const removedVirtual = await jsonFetch(
+    `/api/purchase-credit-notes/${virtualNote.data.creditNote.id}`,
+    { method: "DELETE", cookie: jar.header() },
+  );
+  assert.equal(removedVirtual.res.status, 200, JSON.stringify(removedVirtual.data));
+
+  const electronicNote = await jsonFetch("/api/purchase-credit-notes", {
+    method: "POST",
+    cookie: jar.header(),
+    body: notePayload({
+      number: "1-88-34",
+      stampType: "ELECTRONICO",
+      cdc: "1".repeat(44),
+      dueDate: "2026-05-20",
+      base10: 11000,
+      vat10: 1000,
+    }),
+  });
+  assert.equal(electronicNote.res.status, 200, JSON.stringify(electronicNote.data));
+  assert.equal(electronicNote.data.creditNote.dueDate, null);
+  const removedElectronic = await jsonFetch(
+    `/api/purchase-credit-notes/${electronicNote.data.creditNote.id}`,
+    { method: "DELETE", cookie: jar.header() },
+  );
+  assert.equal(removedElectronic.res.status, 200, JSON.stringify(removedElectronic.data));
 
   if (otherSupplier) {
     const wrongParty = await jsonFetch("/api/purchase-credit-notes", {
@@ -719,6 +837,18 @@ async function assertHttp() {
   assert.equal(edited.data.creditNote.total, 24000);
   assert.equal(edited.data.creditNote.observation, "ajuste parcial");
   assert.equal(edited.data.creditNote.creditNoteType, "DEVOLUCION");
+
+  const editedCurrency = await jsonFetch(
+    `/api/purchase-credit-notes/${created.data.creditNote.id}`,
+    {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: { currency: "USD", exchangeRate: 7100 },
+    },
+  );
+  assert.equal(editedCurrency.res.status, 200, JSON.stringify(editedCurrency.data));
+  assert.equal(editedCurrency.data.creditNote.currency, "PYG");
+  assert.equal(editedCurrency.data.creditNote.exchangeRate, 1);
 
   const typed = await jsonFetch(
     `/api/purchase-credit-notes/${created.data.creditNote.id}`,
