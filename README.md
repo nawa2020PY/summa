@@ -4,7 +4,7 @@ Contabilidad para Paraguay (plan RG 49/14, asientos, personas, comprobantes, lib
 
 **Método de trabajo:** desarrollo y prueba **en tu máquina**, sincronizado por **git** (ramas + pull/push). No dependemos de una app publicada en la nube para iterar: el agente (o vos) commitéa y pushea; vos actualizás el repo local y corrés `npm run dev`.
 
-Durante el desarrollo corre **solo en tu equipo**. La nube se verá cuando la primera versión esté terminada.
+Durante el desarrollo corre en tu equipo y también se puede abrir desde otra computadora de la misma red. La nube se verá cuando la primera versión esté terminada.
 
 ---
 
@@ -150,7 +150,7 @@ Abrí el navegador en:
 
 **http://127.0.0.1:4310**
 
-El servidor escucha solo en `127.0.0.1`, puerto **4310**.
+El servidor escucha en todas las interfaces, puerto **4310**. Desde otra computadora de la misma red, abrí `http://IP-DE-ESTA-PC:4310` (por ejemplo `http://192.168.1.20:4310`). En Windows, si no responde, permití el puerto 4310 en el firewall.
 
 ### Atajo (Linux / macOS / Git Bash)
 

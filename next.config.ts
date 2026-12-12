@@ -3,6 +3,18 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // Permite abrir el servidor de desarrollo desde otra computadora de la red local
+  // (IP, nombre del equipo o nombre .local).
+  allowedDevOrigins: [
+    "127.0.0.1",
+    "*.*.*.*",
+    "*",
+    "*.*",
+    "*.*.*",
+    "*.local",
+    "*.lan",
+    "*.home",
+  ],
   partialPrefetching: true,
   // Oculta el badge «N / Insights» de Next DevTools (solo desarrollo).
   devIndicators: false,
