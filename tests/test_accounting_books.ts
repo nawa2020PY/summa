@@ -53,3 +53,9 @@ const xlsx = XLSX.read(accountingBookXlsx("diario", head, diary, ""), { type: "b
 const total = xlsx.Sheets["LIBRO DIARIO"][`E${diary.rows.length + 7}`];
 assert.equal(total.v, 100);
 assert.match(total.f, /^SUM\(E8:E\d+\)$/);
+
+const journalPdf = accountingBookPdf("diario", head, diary, "", "MOSTRAR_TODO", "pages").toString("latin1");
+const emptyJournalPdf = accountingBookPdf("diario", head, { ...diary, rows: [] }, "", "MOSTRAR_TODO", "pages").toString("latin1");
+assert.ok(journalPdf.includes("Fecha: 02/12/2026"));
+assert.equal(journalPdf.split(" l S").length - emptyJournalPdf.split(" l S").length, 1);
+assert.equal(journalPdf.split(" re S").length, emptyJournalPdf.split(" re S").length);

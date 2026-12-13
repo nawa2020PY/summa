@@ -38,8 +38,9 @@ export type ReportPdfInput = {
   encabezado?: string;
   columns: ReportColumn[];
   groups: ReportGroup[];
-  rows: (string[] | { cells: string[]; span: number })[];
+  rows: (string[] | { cells: string[]; span: number; separator?: boolean; center?: boolean })[];
   orientation?: "portrait";
+  bodyGrid?: boolean;
   showTotal?: boolean;
   totalLabel?: string;
   totalSpan: number;
@@ -133,6 +134,10 @@ class PageCanvas {
 
   rect(x: number, y: number, w: number, h: number) {
     this.parts.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`);
+  }
+
+  separator(x: number, y: number, width: number) {
+    this.parts.push(`${x.toFixed(2)} ${y.toFixed(2)} m ${(x + width).toFixed(2)} ${y.toFixed(2)} l S`);
   }
 
   text(
@@ -312,12 +317,13 @@ function drawRow(
   values: string[],
   top: number,
   bold: boolean,
+  grid: boolean,
 ) {
   const h = 12;
   const y = top - h;
   let x = MARGIN_X;
   values.forEach((value, index) => {
-    page.rect(x, y, widths[index], h);
+    if (grid) page.rect(x, y, widths[index], h);
     page.text(value, x, y, widths[index], h, {
       align: columns[index]?.align || "center",
       bold,
@@ -393,12 +399,13 @@ function renderPage(
   top = drawTableHeader(canvas, input, widths, top);
   for (const row of rows) {
     if (Array.isArray(row)) {
-      top = drawRow(canvas, input.columns, widths, row, top, false);
+      top = drawRow(canvas, input.columns, widths, row, top, false, input.bodyGrid !== false);
       continue;
     }
     const firstWidth = widths.slice(0, row.span).reduce((sum, width) => sum + width, 0);
-    top = drawRow(canvas, [{ label: "", weight: 1, align: "left" }, ...input.columns.slice(row.span)],
-      [firstWidth, ...widths.slice(row.span)], row.cells, top, true);
+    top = drawRow(canvas, [{ label: "", weight: 1, align: row.center ? "center" : "left" }, ...input.columns.slice(row.span)],
+      [firstWidth, ...widths.slice(row.span)], row.cells, top, true, input.bodyGrid !== false);
+    if (row.separator) canvas.separator(MARGIN_X, top, pageWidth(input) - MARGIN_X * 2);
   }
   if (includeTotal && input.showTotal !== false) drawTotal(canvas, input, widths, top);
   const label = pageNumberLabel(input.pageMode || "pages", pageIndex, pageCount);

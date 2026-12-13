@@ -23,7 +23,7 @@ export type BookFilters = {
 };
 
 export type BookCell = string | number;
-export type BookRow = { cells: BookCell[]; band?: boolean; span?: number };
+export type BookRow = { cells: BookCell[]; band?: boolean; span?: number; separator?: boolean };
 type Movement = { date: string; document: string; type: string; memo: string; debit: number; credit: number };
 type LedgerAccount = { code: string; name: string; opening: number; movements: Movement[] };
 
@@ -104,18 +104,18 @@ export function buildAccountingBook(
         continue;
       }
       if (shownDate !== date) {
-        rows.push(row([formatBookDate(shownDate)], 5));
+        rows.push(row([`Fecha: ${formatBookDate(shownDate)}`], 5));
         date = shownDate;
       }
       entry.lines.forEach((line, position) => rows.push(row([
         position ? "" : String(index).padStart(7, "0"), line.name, line.code, line.debit, line.credit,
       ])));
       const memo = entry.memo || [entryLabel(entry), entry.voucher?.number].filter(Boolean).join(" ");
-      rows.push(row([`DESCRIPCIÓN: ${memo}`], 5));
+      rows.push({ ...row([`DESCRIPCIÓN: ${memo}`], 5), separator: true });
       index++;
     }
     for (const [day, accounts] of perDate) {
-      rows.push(row([formatBookDate(day)], 5));
+      rows.push(row([`Fecha: ${formatBookDate(day)}`], 5));
       for (const line of [...accounts.values()].sort((a, b) => byCode(a.code, b.code))) {
         rows.push(row(["", line.name, line.code, line.debit, line.credit]));
       }

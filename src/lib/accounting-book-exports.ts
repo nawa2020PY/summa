@@ -20,11 +20,12 @@ export function accountingBookPdf(
     label, weight: weights[i], align: i >= first ? "right" : "left",
   }));
   return buildReportPdf({
-    title: titleOf(kind), header, orientation: "portrait", subtitle, encabezado, pageMode,
+    title: titleOf(kind), header, orientation: "portrait", bodyGrid: kind !== "diario", subtitle, encabezado, pageMode,
     columns, groups: report.headings.map((label) => ({ label, span: 1 })),
     rows: report.rows.map((row) => {
       const cells = row.cells.map((cell) => typeof cell === "number" ? amount.format(cell) : cell);
-      return row.span ? { cells, span: row.span } : cells;
+      return row.span ? { cells, span: row.span, separator: row.separator,
+        center: kind === "diario" && String(cells[0]).startsWith("Fecha: ") } : cells;
     }),
     showTotal: false, totalSpan: first, totalValues: [],
   });
