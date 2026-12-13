@@ -1,5 +1,6 @@
 "use client";
 
+import { Printer } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,12 @@ function StatementsWorkspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const report = result?.companyId === companyId ? result?.data : undefined;
+
+  function printReport() {
+    if (!companyId || !from || !to) return;
+    const params = new URLSearchParams({ companyId, desde: from, hasta: to, format: "pdf", report: tab });
+    window.open(`/api/financial-statements?${params}`, "_blank", "noopener");
+  }
 
   async function run(exporting: boolean) {
     if (!companyId) return;
@@ -72,17 +79,20 @@ function StatementsWorkspace() {
           <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
         </label>
         <Button disabled={busy || !from || !to} onClick={() => void run(false)}>Consultar</Button>
+        <Button variant="outline" disabled={busy || !from || !to} onClick={printReport}>
+          <Printer className="mr-1.5 size-4" aria-hidden="true" /> Imprimir PDF
+        </Button>
         <Button variant="outline" disabled={busy || !from || !to} onClick={() => void run(true)}>Exportar XLS</Button>
       </div>
       {error && <p role="alert" className="text-rose-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        {tabs.map(([id, label]) => (
+          <Button key={id} variant={tab === id ? "default" : "outline"} aria-pressed={tab === id}
+            onClick={() => setTab(id)}>{label}</Button>
+        ))}
+      </div>
       {report && (
         <>
-          <div className="flex flex-wrap gap-2">
-            {tabs.map(([id, label]) => (
-              <Button key={id} variant={tab === id ? "default" : "outline"} aria-pressed={tab === id}
-                onClick={() => setTab(id)}>{label}</Button>
-            ))}
-          </div>
           <div className="grid gap-1">
             {(["current", "previous"] as const).map((key) => {
               const period = report.periods[key];

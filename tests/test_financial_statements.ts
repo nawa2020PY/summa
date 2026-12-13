@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { buildFinancialStatements, fiscalPeriods } from "../src/lib/financial-statements";
+import { buildFinancialStatementPdf } from "../src/lib/financial-statements-pdf";
 import { buildFinancialStatementsXlsx } from "../src/lib/financial-statements-xlsx";
 import XLSX from "../src/lib/xlsx-vendor";
 
@@ -52,3 +53,28 @@ assert.equal(balance[`G${resultRow}`].v, 170);
 assert.match(balance[`G${resultRow}`].f ?? "", /^'E\. RESUL\.'!G\d+$/);
 assert.equal(balance.G14.v, 270);
 assert.equal(workbook.Sheets["B. COMPROB."].F4.v, 270);
+
+const identity = {
+  legalName: "CONTRIBUYENTE FICTICIO",
+  ruc: "",
+  representativeName: "",
+  accountantName: "",
+  accountantDocument: "",
+  auditor: { name: "AUDITOR FICTICIO", document: "" },
+};
+for (const [kind, title] of [
+  ["trial", "BALANCE DE COMPROBACIÓN"],
+  ["balance", "BALANCE GENERAL"],
+  ["results", "ESTADO DE RESULTADOS"],
+] as const) {
+  const pdf = buildFinancialStatementPdf(kind, identity, periods, report);
+  const body = pdf.toString("latin1");
+  assert.ok(body.startsWith("%PDF-1.4"));
+  assert.ok(body.includes(title.replace("Ó", "\\323")));
+  assert.ok(body.includes("Identificador del Contribuyente"));
+  if (kind !== "trial") {
+    assert.ok(body.includes("AUDITOR FICTICIO"));
+    assert.ok(body.includes("01/01/2025 al 31/12/2025"));
+    assert.ok(body.split("/Type /Page ").length > 2);
+  }
+}

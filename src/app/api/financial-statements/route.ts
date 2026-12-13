@@ -4,6 +4,8 @@ import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/permissions";
 import { buildFinancialStatements, fiscalPeriods, type FiscalPeriod, type TrialRow } from "@/lib/financial-statements";
+import { buildFinancialStatementPdf, financialPdfNames } from "@/lib/financial-statements-pdf";
+import { reportPdfResponse } from "@/lib/report-pdf";
 import { buildFinancialStatementsXlsx } from "@/lib/financial-statements-xlsx";
 
 async function periodBalances(db: Prisma.TransactionClient, companyId: string, { from, to }: FiscalPeriod) {
@@ -59,9 +61,14 @@ export async function GET(request: NextRequest) {
 
   const params = request.nextUrl.searchParams;
   const companyId = params.get("companyId");
+  const format = params.get("format");
+  const reportKind = params.get("report");
   const periods = fiscalPeriods(params.get("desde") ?? "", params.get("hasta") ?? "");
   if (!companyId || !periods) {
     return NextResponse.json({ error: "Seleccioná una empresa y un período fiscal válido de hasta un año." }, { status: 400 });
+  }
+  if (format === "pdf" && reportKind !== "trial" && reportKind !== "balance" && reportKind !== "results") {
+    return NextResponse.json({ error: "Seleccioná el informe a imprimir." }, { status: 400 });
   }
   const company = await prisma.company.findFirst({
     where: { id: companyId, subscriptionId: user.subscriptionId },
@@ -77,7 +84,19 @@ export async function GET(request: NextRequest) {
     const previous = await periodBalances(db, companyId, periods.previous);
     return buildFinancialStatements(current, previous);
   }, { isolationLevel: "RepeatableRead" });
-  if (params.get("format") === "xlsx") {
+  if (format === "pdf" && (reportKind === "trial" || reportKind === "balance" || reportKind === "results")) {
+    const header = {
+      legalName: company.legalName,
+      ruc: company.ruc,
+      representativeName: company.representativeName ?? "",
+      accountantName: company.accountantName ?? "",
+      accountantDocument: company.accountantDocument ?? "",
+      auditor: { name: company.auditorName ?? "", document: company.auditorDocument ?? "" },
+    };
+    const pdf = buildFinancialStatementPdf(reportKind, header, periods, report);
+    return reportPdfResponse(pdf, financialPdfNames[reportKind]);
+  }
+  if (format === "xlsx") {
     return new NextResponse(new Uint8Array(buildFinancialStatementsXlsx(company, periods, report)), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

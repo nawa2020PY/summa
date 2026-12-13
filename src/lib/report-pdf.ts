@@ -11,6 +11,7 @@ export type ReportHeader = {
   representativeName: string;
   accountantName: string;
   accountantDocument: string;
+  auditor?: { name: string; document: string };
   desde: string;
   hasta: string;
 };
@@ -173,7 +174,9 @@ function drawIdentity(page: PageCanvas, input: ReportPdfInput, top: number): num
   if (encabezado === "SIN_ENCABEZADO") return top;
   const showRest = encabezado !== "SOLO_IDENTIFICACION";
   const gap = 6;
-  const weights = showRest ? [1.7, 0.9, 1.05, 1.4] : [1];
+  const weights = showRest
+    ? input.header.auditor ? [1.7, 0.9, 1.05, 1.3, 1.3] : [1.7, 0.9, 1.05, 1.4]
+    : [1];
   const totalWeight = weights.reduce((sum, item) => sum + item, 0);
   const available = PAGE_W - MARGIN_X * 2 - gap * (weights.length - 1);
   const widths = weights.map((weight) => (available * weight) / totalWeight);
@@ -199,6 +202,11 @@ function drawIdentity(page: PageCanvas, input: ReportPdfInput, top: number): num
           labels: ["NOMBRES Y APELLIDOS", "RUC"],
           values: [input.header.accountantName, input.header.accountantDocument],
         },
+        ...(input.header.auditor ? [{
+          title: "5. Identificador del Auditor",
+          labels: ["NOMBRES Y APELLIDOS", "RUC"],
+          values: [input.header.auditor.name, input.header.auditor.document],
+        }] : []),
       ]
     : [
         {
