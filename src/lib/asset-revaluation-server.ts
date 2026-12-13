@@ -63,13 +63,17 @@ export async function buildAssetRevaluation(args: {
   const coefficientRow = await prisma.revaluationCoefficient.findUnique({
     where: { companyId_year: { companyId: args.companyId, year } },
   });
-  const coefficient = coefficientRow
-    ? coefficientForPeriod(
-        args.endDate,
-        num(coefficientRow.decemberCoefficient),
-        num(coefficientRow.juneCoefficient),
-      )
-    : 1;
+  if (!coefficientRow) {
+    return {
+      error: `No hay coeficiente de revalúo cargado para el año ${year}.`,
+      status: 400,
+    };
+  }
+  const coefficient = coefficientForPeriod(
+    args.endDate,
+    num(coefficientRow.decemberCoefficient),
+    num(coefficientRow.juneCoefficient),
+  );
 
   const previous = await prisma.assetRevaluation.findFirst({
     where: {
@@ -140,7 +144,7 @@ export async function buildAssetRevaluation(args: {
       yearsDepreciated: years,
     });
     const prior = previousByAsset.get(asset.id);
-    const applyCoefficient = false;
+    const applyCoefficient = true;
     const calculated = calculateRevaluationLine({
       fiscalCost: num(asset.fiscalCostWithoutVat),
       accountingCost: num(asset.accountingCostWithoutVat),
@@ -170,7 +174,7 @@ export async function buildAssetRevaluation(args: {
       depreciationMonths: calculated.depreciationMonths,
       netInitialFiscal: calculated.netInitialFiscal,
       netInitialAccounting: calculated.netInitialAccounting,
-      coefficient: applyCoefficient ? coefficient : 1,
+      coefficient,
       revaluedFiscal: calculated.revaluedFiscal,
       revaluedAccounting: calculated.revaluedAccounting,
       depreciationFiscal: calculated.depreciationFiscal,

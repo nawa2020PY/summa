@@ -110,8 +110,8 @@ function formatDate(value: string) {
 
 function formatCoefficient(value: number) {
   return value.toLocaleString("es-PY", {
-    minimumFractionDigits: 5,
-    maximumFractionDigits: 5,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 8,
   });
 }
 
@@ -127,7 +127,7 @@ function parseCuadroNumber(raw: string): number {
     return Number.isFinite(parsed) ? parsed : 0;
   }
   if (
-    /^-?\d+\.\d{1,6}$/.test(value) &&
+    /^-?\d+\.\d{1,8}$/.test(value) &&
     !/^-?\d{1,3}(\.\d{3})+$/.test(value)
   ) {
     const parsed = Number(value);
