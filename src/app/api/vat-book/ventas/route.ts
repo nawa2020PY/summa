@@ -10,6 +10,8 @@ import {
   sumSaleBookRows,
   type SaleBookFilters,
 } from "@/lib/sale-vat-book";
+import { reportPdfResponse } from "@/lib/report-pdf";
+import { buildSaleBookPdf } from "@/lib/vat-book-pdf";
 
 function filtersFrom(params: URLSearchParams): SaleBookFilters {
   return {
@@ -91,6 +93,17 @@ export async function GET(request: NextRequest) {
     desde: filters.desde || "",
     hasta: filters.hasta || "",
   };
+
+  if (params.get("format") === "pdf") {
+    const pdf = buildSaleBookPdf({
+      header,
+      rows,
+      totals,
+      encabezado: params.get("encabezado") || "MOSTRAR_TODO",
+      pageMode: params.get("paginas") || "pages",
+    });
+    return reportPdfResponse(pdf, "libro-ventas.pdf");
+  }
 
   if (params.get("format") === "xlsx") {
     const sheetRows = [

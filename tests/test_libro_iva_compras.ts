@@ -167,6 +167,16 @@ function assertUnit() {
     "Imprimir",
     "Exportar XLS",
     "LIBRO COMPRAS",
+    'format", "pdf"',
+  ]) {
+    assert.ok(page.includes(label), label);
+  }
+  const report = [
+    readFileSync(join(root, "src/lib/report-pdf.ts"), "utf8"),
+    readFileSync(join(root, "src/lib/vat-book-pdf.ts"), "utf8"),
+  ].join("\n");
+  for (const label of [
+    "LIBRO COMPRAS",
     "Identificador del Contribuyente",
     "Período Fiscal",
     "Representante Legal",
@@ -179,8 +189,10 @@ function assertUnit() {
     "EXENTAS",
     "BASE IMP.",
     "TOTAL GENERAL",
+    "PROVEEDOR",
+    "VALORES DE COMPRAS",
   ]) {
-    assert.ok(page.includes(label), label);
+    assert.ok(report.includes(label), label);
   }
 
   const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
@@ -228,6 +240,18 @@ async function assertHttp() {
   const bytes = new Uint8Array(await xls.arrayBuffer());
   assert.equal(bytes[0], 0x50);
   assert.equal(bytes[1], 0x4b);
+
+  const pdf = await fetch(
+    `${BASE}/api/vat-book/compras?companyId=${company.id}&desde=2026-01-01&hasta=2026-12-31&format=pdf&encabezado=MOSTRAR_TODO&paginas=pages`,
+    { headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" } },
+  );
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get("content-type") || "", /application\/pdf/);
+  const pdfText = Buffer.from(await pdf.arrayBuffer()).toString("latin1");
+  assert.equal(pdfText.startsWith("%PDF-1.4"), true);
+  assert.ok(pdfText.includes("LIBRO COMPRAS"));
+  assert.ok(pdfText.includes("TOTAL GENERAL"));
+  assert.ok(pdfText.includes("BASE IMP."));
   console.log("OK http: libro IVA compras");
 }
 

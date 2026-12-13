@@ -7,32 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import { COMPANY_ACTIVITIES } from "@/lib/company-activities";
-import { formatBookAmount, formatBookDate } from "@/lib/purchase-vat-book";
 import { FORM_145_OPTIONS } from "@/lib/purchases";
 import { SALE_STAMP_TYPES, SALE_TYPES } from "@/lib/sales";
-import type { SaleBookRow } from "@/lib/sale-vat-book";
 
 type Party = { id: string; name: string; document: string; kind: string };
 type Point = { code: string; name: string };
 type Establishment = { number: string; description: string; points?: Point[] };
-type Totals = {
-  taxed10: number;
-  taxed5: number;
-  vat10: number;
-  vat5: number;
-  exempt: number;
-  total: number;
-};
-type Header = {
-  legalName: string;
-  ruc: string;
-  representativeName: string;
-  accountantName: string;
-  accountantDocument: string;
-  activity: string;
-  desde: string;
-  hasta: string;
-};
 
 const selectClass =
   "h-7 w-full rounded-md border border-black/10 bg-white px-1.5 text-[12px]";
@@ -55,170 +35,6 @@ function Field({
       {children}
     </label>
   );
-}
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function reportHtml(args: {
-  header: Header;
-  rows: SaleBookRow[];
-  totals: Totals;
-  encabezado: string;
-  pageMode: "pages" | "number" | "hide";
-}) {
-  const showAll = args.encabezado !== "SIN_ENCABEZADO";
-  const showRest = args.encabezado !== "SOLO_IDENTIFICACION" && showAll;
-  const header = args.header;
-  const rows = args.rows
-    .map(
-      (row) => `<tr>
-        <td>${escapeHtml(row.dayMonth)}</td>
-        <td>${escapeHtml(row.document)}</td>
-        <td>${escapeHtml(row.timbrado)}</td>
-        <td class="left">${escapeHtml(row.customerName)}</td>
-        <td>${escapeHtml(row.customerRuc)}</td>
-        <td>${escapeHtml(row.customerDv)}</td>
-        <td>${row.condition}</td>
-        <td class="num">${formatBookAmount(row.taxed10)}</td>
-        <td class="num">${formatBookAmount(row.taxed5)}</td>
-        <td class="num">${formatBookAmount(row.vat10)}</td>
-        <td class="num">${formatBookAmount(row.vat5)}</td>
-        <td class="num">${formatBookAmount(row.exempt)}</td>
-        <td class="num">${formatBookAmount(row.total)}</td>
-      </tr>`,
-    )
-    .join("");
-  const pageCss =
-    args.pageMode === "pages"
-      ? `@page { size: A4 landscape; margin: 8mm 8mm 12mm; @bottom-right { content: counter(page) "/" counter(pages); } }`
-      : args.pageMode === "number"
-        ? `@page { size: A4 landscape; margin: 8mm 8mm 12mm; @bottom-right { content: counter(page); } }`
-        : `@page { size: A4 landscape; margin: 8mm; }`;
-  const pageMark =
-    args.pageMode === "pages" ? "1/1" : args.pageMode === "number" ? "1" : "";
-
-  return `<!doctype html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <title>LIBRO VENTAS</title>
-  <style>
-    ${pageCss}
-    html, body { margin: 0; padding: 0; background: #fff; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 9px; }
-    .sheet { width: 277mm; max-width: 100%; margin: 0 auto; padding: 8mm 6mm; box-sizing: border-box; }
-    h1 { text-align: center; font-size: 15px; margin: 0; font-weight: 700; letter-spacing: 0.2px; }
-    .activity { text-align: center; font-size: 11px; font-weight: 700; margin: 2px 0 8px; }
-    .boxes { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
-    .box { min-width: 0; }
-    .box.contrib { flex: 1.7; }
-    .box.period { flex: 0.85; }
-    .box.rep { flex: 1; }
-    .box.acc { flex: 1.35; }
-    .box-title { font-weight: 700; font-size: 9px; padding: 0 0 2px; }
-    .box table { width: 100%; border: 1px solid #222; border-collapse: collapse; }
-    .box th, .box td { border: 1px solid #222; padding: 2px 4px; text-align: center; font-size: 8px; }
-    .box th { font-weight: 700; }
-    table.book { width: 100%; border-collapse: collapse; }
-    table.book th, table.book td { border: 1px solid #222; padding: 2px 3px; text-align: center; }
-    table.book th { font-weight: 700; font-size: 8px; }
-    td.left { text-align: left; }
-    td.num { text-align: right; white-space: nowrap; }
-    .total td { font-weight: 700; }
-    .page { text-align: right; margin-top: 8px; }
-    .toolbar { padding: 8px 12px; background: #f3f4f6; border-bottom: 1px solid #ddd; }
-    .toolbar button { height: 28px; padding: 0 12px; }
-    @media print { .toolbar { display: none; } .sheet { width: 100%; padding: 0; } }
-  </style>
-</head>
-<body>
-  <div class="toolbar"><button type="button" onclick="window.print()">Imprimir</button></div>
-  <div class="sheet">
-  <h1>LIBRO VENTAS</h1>
-  ${showAll ? `<div class="activity">ACTIVIDAD: ${escapeHtml(header.activity || "")}</div>` : ""}
-  ${
-    showAll
-      ? `<div class="boxes">
-    <div class="box contrib">
-      <div class="box-title">1. Identificador del Contribuyente</div>
-      <table>
-        <tr><th>RAZÓN SOCIAL/NOMBRES Y APELLIDOS</th><th>RUC</th></tr>
-        <tr><td>${escapeHtml(header.legalName)}</td><td>${escapeHtml(header.ruc)}</td></tr>
-      </table>
-    </div>
-    ${
-      showRest
-        ? `<div class="box period">
-      <div class="box-title">2. Período Fiscal</div>
-      <table>
-        <tr><th>DESDE</th><th>HASTA</th></tr>
-        <tr><td>${escapeHtml(formatBookDate(header.desde))}</td><td>${escapeHtml(formatBookDate(header.hasta))}</td></tr>
-      </table>
-    </div>
-    <div class="box rep">
-      <div class="box-title">3. Representante Legal</div>
-      <table>
-        <tr><th>NOMBRES Y APELLIDOS</th></tr>
-        <tr><td>${escapeHtml(header.representativeName)}</td></tr>
-      </table>
-    </div>
-    <div class="box acc">
-      <div class="box-title">4. Identificador del Contador</div>
-      <table>
-        <tr><th>NOMBRES Y APELLIDOS</th><th>RUC</th></tr>
-        <tr><td>${escapeHtml(header.accountantName)}</td><td>${escapeHtml(header.accountantDocument)}</td></tr>
-      </table>
-    </div>`
-        : ""
-    }
-  </div>`
-      : ""
-  }
-  <table class="book" style="margin-top:8px">
-    <thead>
-      <tr>
-        <th rowspan="2">DIA-MES</th>
-        <th rowspan="2">DOCUMENTO</th>
-        <th rowspan="2">TIMB.</th>
-        <th colspan="3">CLIENTE</th>
-        <th rowspan="2">COND.</th>
-        <th colspan="6">VALORES DE VENTAS</th>
-      </tr>
-      <tr>
-        <th>RAZÓN SOCIAL</th>
-        <th>RUC</th>
-        <th>DV</th>
-        <th>GRAV. 10%</th>
-        <th>GRAV. 5%</th>
-        <th>IVA 10%</th>
-        <th>IVA 5%</th>
-        <th>EXENTAS</th>
-        <th>TOTAL</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows}
-      <tr class="total">
-        <td colspan="7" class="left">TOTAL GENERAL</td>
-        <td class="num">${formatBookAmount(args.totals.taxed10)}</td>
-        <td class="num">${formatBookAmount(args.totals.taxed5)}</td>
-        <td class="num">${formatBookAmount(args.totals.vat10)}</td>
-        <td class="num">${formatBookAmount(args.totals.vat5)}</td>
-        <td class="num">${formatBookAmount(args.totals.exempt)}</td>
-        <td class="num">${formatBookAmount(args.totals.total)}</td>
-      </tr>
-    </tbody>
-  </table>
-  ${pageMark ? `<div class="page">${pageMark}</div>` : ""}
-  </div>
-</body>
-</html>`;
 }
 
 function LibroIvaVentasWorkspace() {
@@ -282,29 +98,26 @@ function LibroIvaVentasWorkspace() {
     return params.toString();
   }
 
-  async function loadReport() {
-    const res = await fetch(`/api/vat-book/ventas?${query()}`);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "No se pudo generar el libro.");
-    return data as { header: Header; rows: SaleBookRow[]; totals: Totals };
-  }
-
   async function printReport() {
     if (!companyId) return;
     setBusy(true);
     setError(null);
     try {
-      const data = await loadReport();
-      const html = reportHtml({
-        header: data.header,
-        rows: data.rows,
-        totals: data.totals,
-        encabezado,
-        pageMode,
-      });
-      setPreview(html);
-      const blob = new Blob([html], { type: "text/html" });
+      const params = new URLSearchParams(query());
+      params.set("format", "pdf");
+      params.set("encabezado", encabezado);
+      params.set("paginas", pageMode);
+      const res = await fetch(`/api/vat-book/ventas?${params}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "No se pudo imprimir.");
+      }
+      const blob = new Blob([await res.arrayBuffer()], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
+      setPreview((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return url;
+      });
       window.open(url, "_blank");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo imprimir.");
@@ -597,7 +410,7 @@ function LibroIvaVentasWorkspace() {
         <iframe
           title="LIBRO VENTAS"
           className="min-h-[560px] w-full rounded-md border border-black/10 bg-white"
-          srcDoc={preview}
+          src={preview}
         />
       )}
     </div>
