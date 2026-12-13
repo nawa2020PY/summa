@@ -36,6 +36,7 @@ type Header = {
   representativeName: string;
   accountantName: string;
   accountantDocument: string;
+  activity: string;
   desde: string;
   hasta: string;
 };
@@ -98,8 +99,8 @@ function reportHtml(args: {
     )
     .join("");
   const pageCss = args.pageNumbers
-    ? `@page { size: A4 landscape; margin: 12mm; @bottom-right { content: counter(page) "/" counter(pages); } }`
-    : `@page { size: A4 landscape; margin: 12mm; }`;
+    ? `@page { size: A4 landscape; margin: 8mm 8mm 12mm; @bottom-right { content: counter(page) "/" counter(pages); } }`
+    : `@page { size: A4 landscape; margin: 8mm; }`;
 
   return `<!doctype html>
 <html lang="es">
@@ -108,48 +109,76 @@ function reportHtml(args: {
   <title>LIBRO COMPRAS</title>
   <style>
     ${pageCss}
-    body { font-family: Arial, sans-serif; color: #111; font-size: 10px; }
-    h1 { text-align: center; font-size: 16px; margin: 0 0 10px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #222; padding: 2px 3px; text-align: center; }
+    html, body { margin: 0; padding: 0; background: #fff; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 9px; }
+    .sheet { width: 277mm; max-width: 100%; margin: 0 auto; padding: 8mm 6mm; box-sizing: border-box; }
+    h1 { text-align: center; font-size: 15px; margin: 0; font-weight: 700; letter-spacing: 0.2px; }
+    .activity { text-align: center; font-size: 11px; font-weight: 700; margin: 2px 0 8px; }
+    .boxes { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
+    .box { min-width: 0; }
+    .box.contrib { flex: 1.7; }
+    .box.period { flex: 0.85; }
+    .box.rep { flex: 1; }
+    .box.acc { flex: 1.35; }
+    .box-title { font-weight: 700; font-size: 9px; padding: 0 0 2px; }
+    .box table { width: 100%; border: 1px solid #222; }
+    .box th, .box td { border: 1px solid #222; padding: 2px 4px; text-align: center; font-size: 8px; }
+    .box th { font-weight: 700; }
+    table.book { width: 100%; border-collapse: collapse; }
+    table.book th, table.book td { border: 1px solid #222; padding: 2px 3px; text-align: center; }
+    table.book th { font-weight: 700; font-size: 8px; }
     td.left { text-align: left; }
-    td.num { text-align: right; }
-    .head td { font-size: 9px; }
-    .label { font-weight: 700; text-align: left; }
+    td.num { text-align: right; white-space: nowrap; }
     .total td { font-weight: 700; }
+    .toolbar { padding: 8px 12px; background: #f3f4f6; border-bottom: 1px solid #ddd; }
+    .toolbar button { height: 28px; padding: 0 12px; }
+    @media print { .toolbar { display: none; } .sheet { width: 100%; padding: 0; } }
   </style>
 </head>
 <body>
+  <div class="toolbar"><button type="button" onclick="window.print()">Imprimir</button></div>
+  <div class="sheet">
   <h1>LIBRO COMPRAS</h1>
+  ${showIdentity ? `<div class="activity">ACTIVIDAD: ${escapeHtml(header.activity || "")}</div>` : ""}
   ${
     showIdentity
-      ? `<table class="head">
-    <tr>
-      <td class="label" colspan="2">1. Identificador del Contribuyente</td>
-      ${showRest ? `<td class="label" colspan="2">2. Período Fiscal</td><td class="label">3. Representante Legal</td><td class="label" colspan="2">4. Identificador del Contador</td>` : ""}
-    </tr>
-    <tr>
-      <td>RAZÓN SOCIAL/NOMBRES Y APELLIDOS</td>
-      <td>RUC</td>
-      ${showRest ? `<td>DESDE</td><td>HASTA</td><td>NOMBRES Y APELLIDOS</td><td>NOMBRES Y APELLIDOS</td><td>RUC</td>` : ""}
-    </tr>
-    <tr>
-      <td>${escapeHtml(header.legalName)}</td>
-      <td>${escapeHtml(header.ruc)}</td>
-      ${
-        showRest
-          ? `<td>${escapeHtml(formatBookDate(header.desde))}</td>
-      <td>${escapeHtml(formatBookDate(header.hasta))}</td>
-      <td>${escapeHtml(header.representativeName)}</td>
-      <td>${escapeHtml(header.accountantName)}</td>
-      <td>${escapeHtml(header.accountantDocument)}</td>`
-          : ""
-      }
-    </tr>
-  </table>`
+      ? `<div class="boxes">
+    <div class="box contrib">
+      <div class="box-title">1. Identificador del Contribuyente</div>
+      <table>
+        <tr><th>RAZÓN SOCIAL/NOMBRES Y APELLIDOS</th><th>RUC</th></tr>
+        <tr><td>${escapeHtml(header.legalName)}</td><td>${escapeHtml(header.ruc)}</td></tr>
+      </table>
+    </div>
+    ${
+      showRest
+        ? `<div class="box period">
+      <div class="box-title">2. Período Fiscal</div>
+      <table>
+        <tr><th>DESDE</th><th>HASTA</th></tr>
+        <tr><td>${escapeHtml(formatBookDate(header.desde))}</td><td>${escapeHtml(formatBookDate(header.hasta))}</td></tr>
+      </table>
+    </div>
+    <div class="box rep">
+      <div class="box-title">3. Representante Legal</div>
+      <table>
+        <tr><th>NOMBRES Y APELLIDOS</th></tr>
+        <tr><td>${escapeHtml(header.representativeName)}</td></tr>
+      </table>
+    </div>
+    <div class="box acc">
+      <div class="box-title">4. Identificador del Contador</div>
+      <table>
+        <tr><th>NOMBRES Y APELLIDOS</th><th>RUC</th></tr>
+        <tr><td>${escapeHtml(header.accountantName)}</td><td>${escapeHtml(header.accountantDocument)}</td></tr>
+      </table>
+    </div>`
+        : ""
+    }
+  </div>`
       : ""
   }
-  <table style="margin-top:8px">
+  <table class="book" style="margin-top:8px">
     <thead>
       <tr>
         <th rowspan="2">DIA-MES</th>
@@ -186,6 +215,7 @@ function reportHtml(args: {
       </tr>
     </tbody>
   </table>
+  </div>
 </body>
 </html>`;
 }
@@ -280,13 +310,9 @@ function LibroIvaComprasWorkspace() {
         pageNumbers: pageNumbers && !hidePages,
       });
       setPreview(html);
-      const popup = window.open("", "_blank");
-      if (popup) {
-        popup.document.write(html);
-        popup.document.close();
-        popup.focus();
-        popup.print();
-      }
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo imprimir.");
     } finally {
@@ -533,7 +559,7 @@ function LibroIvaComprasWorkspace() {
       {preview && (
         <iframe
           title="LIBRO COMPRAS"
-          className="min-h-[420px] w-full rounded-md border border-black/10 bg-white"
+          className="min-h-[560px] w-full rounded-md border border-black/10 bg-white"
           srcDoc={preview}
         />
       )}
