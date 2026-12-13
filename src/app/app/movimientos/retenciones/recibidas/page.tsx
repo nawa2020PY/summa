@@ -802,9 +802,11 @@ function WithholdingEditor({
 
   function amountField(label: string, value: number) {
     return (
-      <div>
-        <Label>{label}</Label>
-        <div className={readonlyBox}>{formatAmt(value)}</div>
+      <div className="flex min-w-0 items-center gap-2">
+        <Label className="w-[7.25rem] shrink-0 text-[12px] font-medium text-black/70">
+          {label}
+        </Label>
+        <div className={`${readonlyBox} mt-0 min-w-0 flex-1`}>{formatAmt(value)}</div>
       </div>
     );
   }
@@ -1051,9 +1053,11 @@ function WithholdingEditor({
         <div className="min-h-0 flex-1 space-y-3 overflow-auto">
           {tab === "encabezado" && (
             <div className="space-y-3">
-              <div className="relative">
-                <Label>Cliente</Label>
-                <div className="mt-1 flex min-w-0 flex-nowrap items-center gap-1.5">
+              <div className="relative flex min-w-0 items-center gap-2">
+                <Label className="w-[7.25rem] shrink-0 text-[12px] font-medium text-black/70">
+                  Cliente
+                </Label>
+                <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5">
                   <Input
                     className="w-32 shrink-0 font-mono text-[12px]"
                     disabled={readOnly}
@@ -1090,7 +1094,7 @@ function WithholdingEditor({
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-8"
+                        className="ml-auto h-8"
                         onClick={() => setPartyFinder(true)}
                       >
                         Buscar
@@ -1126,10 +1130,12 @@ function WithholdingEditor({
                   )}
               </div>
 
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-                <div>
-                  <Label>Timbrado</Label>
-                  <div className="mt-1 flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="flex items-center gap-2">
+                  <Label className="w-[7.25rem] shrink-0 text-[12px] font-medium text-black/70">
+                    Timbrado
+                  </Label>
+                  <div className="flex items-center gap-1.5">
                     <Input
                       className="w-52 font-mono text-[12px]"
                       disabled={readOnly}
@@ -1165,20 +1171,24 @@ function WithholdingEditor({
                     </datalist>
                   </div>
                 </div>
-                <div>
-                  <Label>Inicio Vigencia</Label>
+                <div className="flex items-center gap-2">
+                  <Label className="shrink-0 text-[12px] font-medium text-black/70">
+                    Inicio Vigencia
+                  </Label>
                   <Input
-                    className="mt-1 w-36"
+                    className="w-36"
                     type="date"
                     disabled={readOnly}
                     value={validFrom}
                     onChange={(e) => setValidFrom(e.target.value)}
                   />
                 </div>
-                <div>
-                  <Label>Fecha</Label>
+                <div className="flex items-center gap-2">
+                  <Label className="shrink-0 text-[12px] font-medium text-black/70">
+                    Fecha
+                  </Label>
                   <Input
-                    className="mt-1 w-36"
+                    className="w-36"
                     type="date"
                     disabled={readOnly}
                     value={date}
@@ -1190,25 +1200,29 @@ function WithholdingEditor({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-                <div>
-                  <Label>Formulario 145</Label>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="flex items-center gap-2">
+                  <Label className="w-[7.25rem] shrink-0 text-[12px] font-medium text-black/70">
+                    Formulario 145
+                  </Label>
                   <select
-                    className="mt-1 h-8 w-40 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
+                    className="h-8 w-40 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
                     disabled={readOnly}
                     value={form145}
                     onChange={(e) => setForm145(e.target.value)}
                   >
                     {FORM_145_OPTIONS.map((t) => (
                       <option key={t.code} value={t.code}>
-                        {t.label}
+                        {t.label.toUpperCase()}
                       </option>
                     ))}
                   </select>
                 </div>
-                <div>
-                  <Label>Número</Label>
-                  <div className="mt-1 flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
+                  <Label className="shrink-0 text-[12px] font-medium text-black/70">
+                    Número
+                  </Label>
+                  <div className="flex items-center gap-1.5">
                     <Input
                       className="w-16 text-center font-mono text-[12px]"
                       disabled={readOnly}
@@ -1255,11 +1269,13 @@ function WithholdingEditor({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-                <div>
-                  <Label>Moneda</Label>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="flex items-center gap-2">
+                  <Label className="w-[7.25rem] shrink-0 text-[12px] font-medium text-black/70">
+                    Moneda
+                  </Label>
                   <select
-                    className="mt-1 h-8 w-32 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
+                    className="h-8 w-32 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
                     disabled={readOnly}
                     value={currency}
                     onChange={(e) => {
@@ -1275,10 +1291,12 @@ function WithholdingEditor({
                     <option value="ARS">PESO ARG.</option>
                   </select>
                 </div>
-                <div>
-                  <Label>Tasa de Cambio</Label>
+                <div className="flex items-center gap-2">
+                  <Label className="shrink-0 text-[12px] font-medium text-black/70">
+                    Tasa de Cambio
+                  </Label>
                   <Input
-                    className="mt-1 w-28 text-right font-mono text-[12px]"
+                    className="w-28 text-right font-mono text-[12px]"
                     disabled={readOnly}
                     inputMode="decimal"
                     value={exchangeRate}
@@ -1289,10 +1307,12 @@ function WithholdingEditor({
                     }}
                   />
                 </div>
-                <div>
-                  <Label>Porc. Retencion</Label>
+                <div className="flex items-center gap-2">
+                  <Label className="shrink-0 text-[12px] font-medium text-black/70">
+                    Porc. Retencion
+                  </Label>
                   <Input
-                    className="mt-1 w-24 text-right font-mono text-[12px]"
+                    className="w-24 text-right font-mono text-[12px]"
                     disabled={readOnly}
                     inputMode="decimal"
                     value={percentText}
@@ -1304,7 +1324,7 @@ function WithholdingEditor({
                 </div>
               </div>
 
-              <div className="grid max-w-3xl grid-cols-3 gap-x-3 gap-y-2">
+              <div className="grid grid-cols-3 gap-x-4 gap-y-2">
                 {amountField("Grav. 10%", totals.grav10)}
                 {amountField("I.V.A. 10%", totals.vat10)}
                 {amountField("Ret. 10%", totals.ret10)}
@@ -1316,10 +1336,12 @@ function WithholdingEditor({
                 {amountField("Importe Retenido", totals.withheld)}
               </div>
 
-              <div>
-                <Label>Observación</Label>
+              <div className="flex items-start gap-2">
+                <Label className="w-[7.25rem] shrink-0 pt-2 text-[12px] font-medium text-black/70">
+                  Observación
+                </Label>
                 <textarea
-                  className="mt-1 min-h-16 w-full max-w-3xl rounded-md border border-black/10 bg-white px-2 py-1.5 text-sm disabled:bg-black/[0.04]"
+                  className="min-h-16 min-w-0 flex-1 rounded-md border border-black/10 bg-white px-2 py-1.5 text-sm disabled:bg-black/[0.04]"
                   disabled={readOnly}
                   value={observation}
                   onChange={(e) => setObservation(e.target.value)}
@@ -1330,11 +1352,13 @@ function WithholdingEditor({
 
           {tab === "comprobantes" && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Label className="shrink-0 text-[12px] font-medium text-black/70">
+                  Comprobante
+                </Label>
                 <div>
-                  <Label>Comprobante</Label>
                   <Input
-                    className="mt-1 w-[28rem] max-w-full font-mono text-[12px]"
+                    className="w-[28rem] max-w-full font-mono text-[12px]"
                     readOnly
                     value={
                       selectedInvoice
