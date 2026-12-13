@@ -121,7 +121,7 @@ function reportHtml(args: {
     .box.rep { flex: 1; }
     .box.acc { flex: 1.35; }
     .box-title { font-weight: 700; font-size: 9px; padding: 0 0 2px; }
-    .box table { width: 100%; border: 1px solid #222; }
+    .box table { width: 100%; border: 1px solid #222; border-collapse: collapse; }
     .box th, .box td { border: 1px solid #222; padding: 2px 4px; text-align: center; font-size: 8px; }
     .box th { font-weight: 700; }
     table.book { width: 100%; border-collapse: collapse; }
