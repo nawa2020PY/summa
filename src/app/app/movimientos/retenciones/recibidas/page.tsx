@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
@@ -381,6 +381,7 @@ function WithholdingEditor({
   const [draftDebit, setDraftDebit] = useState("");
   const [draftCredit, setDraftCredit] = useState("");
   const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
+  const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(initial?.status || "DRAFT");
@@ -640,31 +641,56 @@ function WithholdingEditor({
   const haberSum = journalDraft.reduce((s, l) => s + (l.credit || 0), 0);
   const journalDiff = Math.round((debeSum - haberSum) * 100) / 100;
 
+  function clearJournalDraftForm() {
+    setDraftAccountId("");
+    setDraftDebit("");
+    setDraftCredit("");
+    setEditingLineKey(null);
+  }
+
+  function beginEditJournalLine(line: DraftLine) {
+    setSelectedLineKey(line.key);
+    setEditingLineKey(line.key);
+    setDraftAccountId(line.accountId);
+    setDraftDebit(line.debit > 0 ? String(line.debit) : "");
+    setDraftCredit(line.credit > 0 ? String(line.credit) : "");
+  }
+
   function addJournalLine() {
     const debit = parseMoneyInput(draftDebit) ?? 0;
     const credit = parseMoneyInput(draftCredit) ?? 0;
     if (!draftAccountId || (!(debit > 0) && !(credit > 0))) return;
+    if (debit > 0 && credit > 0) return;
     const side = debit > 0 ? "debit" : "credit";
     setAsientoTouched(true);
-    setJournalDraft((xs) => [
-      ...xs,
-      {
-        key: newKey(),
-        accountId: draftAccountId,
-        debit: side === "debit" ? debit : 0,
-        credit: side === "credit" ? credit : 0,
-        memo: side === "debit" ? "RETENCION" : "CONTRAPARTIDA",
-      },
-    ]);
-    setDraftAccountId("");
-    setDraftDebit("");
-    setDraftCredit("");
+    const previous = editingLineKey
+      ? journalDraft.find((l) => l.key === editingLineKey)
+      : null;
+    const nextLine: DraftLine = {
+      key: editingLineKey || newKey(),
+      accountId: draftAccountId,
+      debit: side === "debit" ? debit : 0,
+      credit: side === "credit" ? credit : 0,
+      memo:
+        previous?.memo ||
+        (side === "debit" ? "RETENCION" : "CONTRAPARTIDA"),
+    };
+    if (editingLineKey) {
+      setJournalDraft((xs) =>
+        xs.map((l) => (l.key === editingLineKey ? nextLine : l)),
+      );
+    } else {
+      setJournalDraft((xs) => [...xs, nextLine]);
+    }
+    clearJournalDraftForm();
+    setSelectedLineKey(nextLine.key);
   }
 
   function removeSelectedLine() {
     if (!selectedLineKey) return;
     setAsientoTouched(true);
     setJournalDraft((xs) => xs.filter((l) => l.key !== selectedLineKey));
+    if (editingLineKey === selectedLineKey) clearJournalDraftForm();
     setSelectedLineKey(null);
   }
 
@@ -869,7 +895,7 @@ function WithholdingEditor({
               <Button
                 type="button"
                 className="h-9 w-9 bg-sky-600 p-0 text-white hover:bg-sky-500"
-                title="Agregar"
+                title={editingLineKey ? "Aplicar cambios" : "Agregar"}
                 onClick={addJournalLine}
               >
                 <Plus className="h-4 w-4" />
@@ -883,6 +909,11 @@ function WithholdingEditor({
                 <Minus className="h-4 w-4" />
               </Button>
             </div>
+            {editingLineKey && (
+              <p className="w-full text-[11px] text-sky-800">
+                Editando fila: cambiá cuenta/importes y pulsá + para aplicar.
+              </p>
+            )}
           </div>
         )}
         <div className="overflow-auto rounded-md border border-black/10">
@@ -893,13 +924,16 @@ function WithholdingEditor({
                 <th className="px-2 py-1.5 font-medium">Cuenta</th>
                 <th className="px-2 py-1.5 text-right font-medium">Debe</th>
                 <th className="px-2 py-1.5 text-right font-medium">Haber</th>
+                {!readOnly && (
+                  <th className="w-12 px-2 py-1.5 font-medium"> </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {journalDraft.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={readOnly ? 4 : 5}
                     className="px-2 py-6 text-center text-black/40"
                   >
                     Sin datos que mostrar
@@ -912,9 +946,15 @@ function WithholdingEditor({
                     <tr
                       key={l.key}
                       className={`border-t border-black/5 ${
-                        selectedLineKey === l.key ? "bg-sky-50" : ""
+                        selectedLineKey === l.key || editingLineKey === l.key
+                          ? "bg-sky-50"
+                          : ""
                       } ${!readOnly ? "cursor-pointer" : ""}`}
                       onClick={() => !readOnly && setSelectedLineKey(l.key)}
+                      onDoubleClick={() => {
+                        if (readOnly) return;
+                        beginEditJournalLine(l);
+                      }}
                     >
                       <td className="px-2 py-1.5 font-mono">
                         {acc?.code || "—"}
@@ -926,6 +966,22 @@ function WithholdingEditor({
                       <td className="px-2 py-1.5 text-right font-mono">
                         {l.credit ? formatPyg(l.credit) : ""}
                       </td>
+                      {!readOnly && (
+                        <td className="px-1 py-1 text-right">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-7 w-7 bg-yellow-300 p-0 text-yellow-950 hover:bg-yellow-200"
+                            title="Editar fila"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              beginEditJournalLine(l);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
@@ -955,7 +1011,10 @@ function WithholdingEditor({
               type="button"
               variant="outline"
               className="h-7"
-              onClick={() => setAsientoTouched(false)}
+              onClick={() => {
+                clearJournalDraftForm();
+                setAsientoTouched(false);
+              }}
             >
               Regenerar asiento
             </Button>

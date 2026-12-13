@@ -80,6 +80,8 @@ function assertUnit() {
   assert.ok(page.includes('{ id: "comprobantes", label: "Comprobante" }'));
   assert.ok(page.includes("formatStampChoice"));
   assert.ok(page.includes("padStart(7, \"0\")"));
+  assert.ok(page.includes("Editar fila"));
+  assert.ok(page.includes("beginEditJournalLine"));
   assert.ok(page.includes("Proveedor"));
   console.log("OK unit: retenciones emitidas");
 }

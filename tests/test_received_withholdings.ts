@@ -101,6 +101,8 @@ function assertUnit() {
   assert.ok(page.includes("Inicio Vigencia"));
   assert.ok(page.includes("Importe Retenido"));
   assert.ok(page.includes('{ id: "comprobantes", label: "Comprobante" }'));
+  assert.ok(page.includes("Editar fila"));
+  assert.ok(page.includes("beginEditJournalLine"));
   console.log("OK unit: retenciones recibidas");
 }
 
