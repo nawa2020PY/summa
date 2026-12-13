@@ -17,6 +17,7 @@
     "test:grupos-bienes": "tsx --env-file=.env tests/test_asset_groups.ts",
     "test:revaluo-depreciacion": "tsx --env-file=.env tests/test_asset_revaluations.ts",
     "test:libro-iva-compras": "tsx --env-file=.env tests/test_libro_iva_compras.ts",
+    "test:libro-iva-ventas": "tsx --env-file=.env tests/test_libro_iva_ventas.ts",
     "test:rama-af": "tsx tests/test_fixed_assets_branch.ts",
     "test:presets": "tsx tests/test_party_presets.ts",
     "test:sales": "tsx --env-file=.env tests/test_sales.ts",
