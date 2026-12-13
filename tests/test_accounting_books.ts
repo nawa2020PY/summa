@@ -96,3 +96,25 @@ for (const [index, statement] of statements.entries()) {
   if (index === statements.length - 1) assert.ok(statement.includes("(TOTAL GENERAL)"));
 }
 assert.equal(carriedDebit, 137);
+
+const sampleVoucher = {
+  kind: "PURCHASE", documentType: "FACTURA", number: "001-001-0000001", date: "2026-12-02",
+  partyId: "test", creditNoteType: null, establishment: "001", cash: true,
+  party: { document: "0000000-0", name: "PROVEEDOR FICTICIO" },
+};
+const withDocument = buildAccountingBook("diario", [
+  { ...entries[3], voucher: sampleVoucher },
+  { ...entries[4], voucher: { ...sampleVoucher, kind: "SALE", cash: false,
+    party: { document: "", name: "CLIENTE FICTICIO" } } },
+  { ...entries[5], voucher: { ...sampleVoucher, kind: "PURCHASE_CREDIT_NOTE", creditNoteType: "DESCUENTO" } },
+], filters);
+const descriptions = withDocument.rows.filter((row) => row.separator).map((row) => row.cells[0]);
+assert.deepEqual(descriptions, [
+  "DESCRIPCIÓN: COMPRA SEGÚN FACTURA CON. 001-001-0000001 0000000-0 PROVEEDOR FICTICIO",
+  "DESCRIPCIÓN: VENTA SEGÚN FACTURA CRE. 001-001-0000001 CLIENTE FICTICIO",
+  "DESCRIPCIÓN: DESCUENTO SEGÚN NOTA DE CRÉDITO 001-001-0000001 0000000-0 PROVEEDOR FICTICIO",
+]);
+const withDocumentPdf = accountingBookPdf("diario", head, withDocument, "", "MOSTRAR_TODO", "pages").toString("latin1");
+assert.ok(withDocumentPdf.includes("0000000-0 PROVEEDOR FICTICIO"));
+const withDocumentExcel = XLSX.read(accountingBookXlsx("diario", head, withDocument, ""), { type: "buffer" });
+assert.ok(Object.values(withDocumentExcel.Sheets["LIBRO DIARIO"]).some((cell) => cell?.v === descriptions[0]));

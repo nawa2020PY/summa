@@ -14,6 +14,21 @@ const footerDate = new Intl.DateTimeFormat("es-PY", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
+function wrapDescription(value: string) {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of value.split(/\s+/)) {
+    if (line && line.length + word.length + 1 > 112) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 export function accountingBookPdf(
   kind: AccountingBook, header: ReportHeader, report: Report, subtitle: string,
   encabezado: string, pageMode: ReportPageMode, generatedAt = new Date(),
@@ -51,6 +66,10 @@ export function accountingBookPdf(
         grid: ledger && cells[0] === "TOTAL ACUMULADO",
         center: !ledger && String(cells[0]).startsWith("Fecha: "),
       };
+      if (!ledger && row.separator) {
+        const lines = wrapDescription(cells[0]);
+        return lines.map((line, i) => ({ ...detail, cells: [line], separator: i === lines.length - 1 }));
+      }
       return account && index > 0 ? [[], detail] : [detail];
     }),
     showTotal: false, totalSpan: first, totalValues: [],

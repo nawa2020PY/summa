@@ -68,6 +68,7 @@ export async function GET(request: NextRequest) {
   }
   const filters = parsed.data;
   const from = new Date(filters.from);
+  const partySelect = { companyId: true, name: true, document: true };
   const entries = await prisma.$transaction(async (db) => {
     const opening = kind === "mayor" ? await db.journalEntry.findFirst({
       where: { companyId, status: "POSTED", kind: "APERTURA", date: { lte: from } },
@@ -81,31 +82,36 @@ export async function GET(request: NextRequest) {
       },
       select: {
         id: true, number: true, date: true, kind: true, origin: true, memo: true, partyId: true,
+        party: kind === "diario" ? { select: partySelect } : false,
         voucher: {
           select: {
             kind: true, documentType: true, number: true, date: true, partyId: true,
-            creditNoteType: true, receiptBook: { select: { establishment: true } },
+            creditNoteType: true, cash: true, party: kind === "diario" ? { select: partySelect } : false, receiptBook: { select: { establishment: true } },
           },
         },
         lines: {
           orderBy: { id: "asc" },
           select: {
             accountId: true, partyId: true, memo: true, debit: true, credit: true,
+            party: kind === "diario" ? { select: partySelect } : false,
             account: { select: { code: true, name: true } },
           },
         },
       },
     });
   }, { isolationLevel: "RepeatableRead" });
+  const companyParty = (party: { companyId: string; name: string; document: string } | null | undefined) =>
+    party?.companyId === companyId ? { name: party.name, document: party.document } : null;
   const source: BookEntry[] = entries.map(({ date, voucher, lines, ...entry }) => ({
     ...entry,
+    party: companyParty(entry.party),
     date: date.toISOString().slice(0, 10),
     voucher: voucher ? {
-      ...voucher, date: voucher.date.toISOString().slice(0, 10),
+      ...voucher, party: companyParty(voucher.party), date: voucher.date.toISOString().slice(0, 10),
       establishment: voucher.receiptBook?.establishment ?? null,
     } : null,
     lines: lines.map(({ account, debit, credit, ...line }) => ({
-      ...line, ...account, debit: Number(debit), credit: Number(credit),
+      ...line, party: companyParty(line.party), ...account, debit: Number(debit), credit: Number(credit),
     })),
   }));
   const branchActivity = new Map(company.establishments.map(({ number, activity }) => [number, activity]));

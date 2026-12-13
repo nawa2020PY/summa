@@ -1,17 +1,21 @@
 import { DOCUMENT_TYPES, type AccountingBook, type LedgerMode } from "@/lib/accounting-book-options";
 import { journalKindLabel, journalOriginLabel } from "@/lib/journal-kinds";
+import { PURCHASE_DOCUMENT_TYPES } from "@/lib/purchases";
 import { formatBookDate } from "@/lib/purchase-vat-book";
+
+type BookParty = { name: string; document: string };
 
 type Line = {
   accountId: string; code: string; name: string; partyId: string | null;
-  memo: string | null; debit: number; credit: number;
+  memo: string | null; debit: number; credit: number; party?: BookParty | null;
 };
 export type BookEntry = {
   id: string; number: number | null; date: string; kind: string; origin: string;
-  memo: string | null; partyId: string | null; lines: Line[];
+  memo: string | null; partyId: string | null; party?: BookParty | null; lines: Line[];
   voucher: {
     kind: string; documentType: string | null; number: string | null; date: string;
     partyId: string | null; creditNoteType: string | null; establishment: string | null;
+    cash?: boolean; party?: BookParty | null;
   } | null;
 };
 
@@ -65,6 +69,41 @@ function entryLabel(entry: BookEntry) {
   return DOCUMENT_TYPES.find((item) => item.value === type)?.short ?? journalOriginLabel(entry.origin);
 }
 
+function diaryDescription(entry: BookEntry) {
+  const type = documentType(entry);
+  const voucher = entry.voucher;
+  let operation = entry.memo?.trim() || entryLabel(entry);
+  if (voucher) {
+    switch (type) {
+      case "COMPRAS":
+      case "VENTAS": {
+        const document = PURCHASE_DOCUMENT_TYPES.find((item) => item.code === voucher.documentType)?.label ?? "Factura";
+        const condition = voucher.cash === undefined ? "" : voucher.cash ? " CON." : " CRE.";
+        operation = `${type === "COMPRAS" ? "COMPRA" : "VENTA"} SEGÚN ${document.toUpperCase()}${condition}`;
+        break;
+      }
+      case "NC_COMPRAS":
+      case "NC_VENTAS":
+        operation = voucher.creditNoteType === "DESCUENTO" ? "DESCUENTO SEGÚN NOTA DE CRÉDITO"
+          : voucher.creditNoteType === "DEVOLUCION" ? "DEVOLUCIÓN SEGÚN NOTA DE CRÉDITO"
+            : "NOTA DE CRÉDITO";
+        break;
+      case "ND_COMPRAS": operation = "NOTA DE DÉBITO DE COMPRA"; break;
+      case "ND_VENTAS": operation = "NOTA DE DÉBITO DE VENTA"; break;
+      case "RECIBOS_COBROS": operation = "RECIBO DE COBRO"; break;
+      case "RECIBOS_PAGOS": operation = "RECIBO DE PAGO"; break;
+      case "RETENCIONES_EMITIDAS": operation = "RETENCIÓN EMITIDA"; break;
+      case "RETENCIONES_RECIBIDAS": operation = "RETENCIÓN SUFRIDA"; break;
+    }
+  }
+
+  const headerParty = voucher?.party ?? entry.party;
+  const parties = headerParty ? [headerParty] : entry.lines.flatMap((line) => line.party ? [line.party] : []);
+  const names = [...new Set(parties.map(({ name, document }) =>
+    [document.trim(), name.trim()].filter(Boolean).join(" ")))].filter(Boolean);
+  return [operation, voucher?.number, names.join(" / ")].filter(Boolean).join(" ");
+}
+
 function row(cells: BookCell[], span?: number): BookRow {
   return span === undefined ? { cells } : { cells, band: true, span };
 }
@@ -110,8 +149,7 @@ export function buildAccountingBook(
       entry.lines.forEach((line, position) => rows.push(row([
         position ? "" : String(index).padStart(7, "0"), line.name, line.code, line.debit, line.credit,
       ])));
-      const memo = entry.memo || [entryLabel(entry), entry.voucher?.number].filter(Boolean).join(" ");
-      rows.push({ ...row([`DESCRIPCIÓN: ${memo}`], 5), separator: true });
+      rows.push({ ...row([`DESCRIPCIÓN: ${diaryDescription(entry)}`], 5), separator: true });
       index++;
     }
     for (const [day, accounts] of perDate) {
