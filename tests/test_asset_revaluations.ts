@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
+  applyRevaluationEdit,
   calculateRevaluationLine,
   coefficientForPeriod,
   defaultFiscalPeriod,
@@ -97,6 +98,20 @@ function assertUnit() {
   assert.equal(totals.netFinalFiscal, 14_946_128);
   assert.equal(totals.netFinalAccounting, 15_433_118);
 
+  const editedDep = applyRevaluationEdit(
+    {
+      ...first,
+      residualAccounting: 500_000,
+      accountingLifeYears: 10,
+      fiscalLifeYears: 5,
+    },
+    "depreciationAccounting",
+    400_000,
+  );
+  assert.equal(editedDep.depreciationAccounting, 400_000);
+  assert.equal(editedDep.netFinalAccounting, 4_869_900 + 500_000 - 400_000);
+  assert.equal(editedDep.depreciationFiscal, first.depreciationFiscal);
+
   assert.equal(
     depreciatedYears({
       acquisitionDate: "2026-01-12",
@@ -130,6 +145,11 @@ function assertUnit() {
   assert.ok(page.includes("Agregar cuadro"));
   assert.ok(page.includes("Calcular"));
   assert.ok(page.includes("¿Desea limpiar y recalcular?"));
+  assert.ok(page.includes("Confirmar recálculo"));
+  assert.ok(page.includes("Confirmar anulación"));
+  assert.ok(page.includes("Confirmar eliminación"));
+  assert.ok(!page.includes("window.confirm"));
+  assert.ok(!page.includes("confirm(\"¿Eliminar"));
   assert.ok(page.includes("Nro. de Formulario"));
   assert.ok(page.includes("Nro. de Orden"));
   assert.ok(page.includes("Fecha Inicial"));
@@ -143,6 +163,10 @@ function assertUnit() {
   assert.ok(page.includes("Asiento a generar"));
   assert.ok(page.includes("15.01"));
   assert.ok(page.includes("01.02.04.99"));
+  assert.ok(!page.includes("Cancelar"));
+  assert.ok(page.includes("VR fiscal"));
+  assert.ok(page.includes("overflow-y-auto"));
+  assert.ok(page.includes('height: "92%"'));
 
   const shell = readFileSync(
     join(root, "src/components/summa/app-shell.tsx"),
@@ -292,6 +316,48 @@ async function assertHttp() {
     const accountingDep = created.data.revaluation.totals.depreciationAccounting;
     assert.equal(created.data.revaluation.journal.lines[0].debit, accountingDep);
     assert.equal(created.data.revaluation.journal.lines[1].credit, accountingDep);
+
+    const editedLines = created.data.revaluation.lines.map(
+      (line: { assetId: string; depreciationAccounting: number; revaluedAccounting: number; residualAccounting: number; netFinalAccounting: number }) =>
+        line.assetId === assetA.id
+          ? {
+              ...line,
+              depreciationAccounting: 400_000,
+              netFinalAccounting:
+                line.revaluedAccounting + line.residualAccounting - 400_000,
+            }
+          : line,
+    );
+    const patched = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: {
+        formNumber: "125",
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        lines: editedLines,
+      },
+    });
+    assert.equal(patched.res.status, 200, JSON.stringify(patched.data));
+    const patchedA = patched.data.revaluation.lines.find(
+      (l: { assetId: string }) => l.assetId === assetA.id,
+    );
+    assert.equal(patchedA.depreciationAccounting, 400_000);
+    assert.equal(
+      patchedA.netFinalAccounting,
+      patchedA.revaluedAccounting + patchedA.residualAccounting - 400_000,
+    );
+    const restored = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: {
+        formNumber: "125",
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        lines: created.data.revaluation.lines,
+      },
+    });
+    assert.equal(restored.res.status, 200, JSON.stringify(restored.data));
 
     const posted = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
       method: "POST",

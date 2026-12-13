@@ -10,7 +10,9 @@ import {
   lineCreateData,
   revaluationInclude,
   serializeRevaluation,
+  withRevaluationInputs,
 } from "@/lib/asset-revaluation-server";
+import { savedRevaluationLines } from "@/lib/asset-revaluation-lines";
 
 async function companyOfUser(companyId: string, subscriptionId: string) {
   return prisma.company.findFirst({
@@ -24,6 +26,7 @@ const saveSchema = z.object({
   orderNumber: z.number().int().positive().optional(),
   startDate: z.string().min(8),
   endDate: z.string().min(8),
+  lines: z.array(z.record(z.string(), z.unknown())).optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -90,7 +93,10 @@ export async function GET(request: NextRequest) {
     include: revaluationInclude,
     orderBy: [{ endDate: "desc" }, { orderNumber: "desc" }],
   });
-  return NextResponse.json({ revaluations: rows.map(serializeRevaluation) });
+  const revaluations = await Promise.all(
+    rows.map((row) => withRevaluationInputs(serializeRevaluation(row))),
+  );
+  return NextResponse.json({ revaluations });
 }
 
 export async function POST(request: NextRequest) {
@@ -139,6 +145,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const edited = savedRevaluationLines(body.data.lines, built.lines);
+  if ("error" in edited) {
+    return NextResponse.json({ error: edited.error }, { status: 400 });
+  }
+
   const created = await prisma.assetRevaluation.create({
     data: {
       companyId: company.id,
@@ -146,9 +157,11 @@ export async function POST(request: NextRequest) {
       orderNumber,
       startDate: new Date(body.data.startDate),
       endDate: new Date(body.data.endDate),
-      lines: { create: built.lines.map(lineCreateData) },
+      lines: { create: (edited.lines ?? built.lines).map(lineCreateData) },
     },
     include: revaluationInclude,
   });
-  return NextResponse.json({ revaluation: serializeRevaluation(created) });
+  return NextResponse.json({
+    revaluation: await withRevaluationInputs(serializeRevaluation(created)),
+  });
 }

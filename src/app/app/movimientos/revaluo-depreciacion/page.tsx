@@ -12,11 +12,16 @@ import {
 } from "@/components/summa/records-list";
 import { RecordFormShell } from "@/components/summa/record-form";
 import { JournalStatusChecks } from "@/components/summa/status-checks";
+import { useConfirmDialog } from "@/components/summa/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useActiveCompany } from "@/hooks/use-active-company";
-import { sumRevaluationLines } from "@/lib/asset-revaluation";
+import {
+  applyRevaluationEdit,
+  sumRevaluationLines,
+  type RevaluationEditableField,
+} from "@/lib/asset-revaluation";
 
 type LineRow = {
   id?: string;
@@ -27,6 +32,9 @@ type LineRow = {
   purchaseDate: string | null;
   residualPercent: number;
   residualFiscal: number;
+  residualAccounting: number;
+  accountingLifeYears: number;
+  yearsDepreciated: number;
   fiscalLifeYears: number;
   remainingYears: number;
   netInitialFiscal: number;
@@ -108,6 +116,24 @@ function formatCoefficient(value: number) {
 
 function formatPercent(value: number) {
   return `${value.toLocaleString("es-PY", { maximumFractionDigits: 2 })}%`;
+}
+
+function parseCuadroNumber(raw: string): number {
+  const value = raw.trim().replace(/\s/g, "");
+  if (!value) return 0;
+  if (value.includes(",")) {
+    const parsed = Number(value.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (
+    /^-?\d+\.\d{1,6}$/.test(value) &&
+    !/^-?\d{1,3}(\.\d{3})+$/.test(value)
+  ) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  const parsed = Number(value.replace(/\./g, ""));
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 const columns: ColumnDef<RevaluationRow>[] = [
@@ -209,6 +235,7 @@ function RevaluationEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [calculating, setCalculating] = useState(false);
+  const { confirm, dialog } = useConfirmDialog();
   const totals = useMemo(() => sumRevaluationLines(lines), [lines]);
 
   async function loadDefaults() {
@@ -228,7 +255,8 @@ function RevaluationEditor({
   async function calculate() {
     if (readOnly) return;
     if (lines.length > 0) {
-      const confirmed = window.confirm(
+      const confirmed = await confirm(
+        "Confirmar recálculo",
         "El cuadro ya tiene filas calculadas. ¿Desea limpiar y recalcular?",
       );
       if (!confirmed) return;
@@ -280,6 +308,7 @@ function RevaluationEditor({
           orderNumber: Number(orderNumber) || undefined,
           startDate,
           endDate,
+          ...(lines.length > 0 ? { lines } : {}),
         }),
       },
     );
@@ -309,8 +338,12 @@ function RevaluationEditor({
 
   async function runAction(action: "post" | "unpost" | "void") {
     if (!initial?.id) return;
-    if (action === "void" && !window.confirm("¿Anular este cuadro de revalúo y depreciación?")) {
-      return;
+    if (action === "void") {
+      const confirmed = await confirm(
+        "Confirmar anulación",
+        "¿Anular este cuadro de revalúo y depreciación?",
+      );
+      if (!confirmed) return;
     }
     setBusy(true);
     setError(null);
@@ -362,9 +395,6 @@ function RevaluationEditor({
         <>
           {!readOnly && (
             <>
-              <Button type="button" variant="outline" onClick={onCancel}>
-                Cancelar
-              </Button>
               <Button
                 type="button"
                 disabled={saving || busy}
@@ -416,6 +446,7 @@ function RevaluationEditor({
         </>
       }
     >
+      {dialog}
       {tab === "asiento" ? (
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
           {error && <p className="text-[12px] text-rose-700">{error}</p>}
@@ -452,8 +483,8 @@ function RevaluationEditor({
           </table>
         </div>
       ) : (
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
-        <div className="flex flex-nowrap items-end gap-x-4">
+      <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+        <div className="flex shrink-0 flex-nowrap items-end gap-x-4">
           <HeaderField label="Nro. de Formulario:">
             <Input
               className="h-7 w-[7.5rem] px-1 text-right font-mono text-[12px]"
@@ -502,7 +533,7 @@ function RevaluationEditor({
 
         {error && <p className="text-[12px] text-rose-700">{error}</p>}
 
-        <div className="min-h-[12rem] flex-1 overflow-x-hidden overflow-y-auto rounded-md border border-black/10 bg-[oklch(0.94_0.015_240)]">
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto rounded-md border border-black/10 bg-[oklch(0.94_0.015_240)]">
           <table className="w-full table-fixed border-collapse text-left">
             <colgroup>
               <col className="w-[4%]" />
@@ -522,7 +553,7 @@ function RevaluationEditor({
               <col className="w-[6.7%]" />
               <col className="w-[6.7%]" />
             </colgroup>
-            <thead className="sticky top-0 bg-[oklch(0.88_0.03_230)]">
+            <thead className="sticky top-0 z-10 bg-[oklch(0.88_0.03_230)]">
               <tr>
                 <th className={head}> </th>
                 <th className={`${head} text-left`}>Descripción</th>
@@ -603,6 +634,16 @@ function RevaluationEditor({
                     groupName={groupName}
                     lines={groupLines}
                     cell={cell}
+                    editable={!readOnly}
+                    onEdit={(assetId, field, value) => {
+                      setLines((current) =>
+                        current.map((line) =>
+                          line.assetId === assetId
+                            ? applyRevaluationEdit(line, field, value)
+                            : line,
+                        ),
+                      );
+                    }}
                   />
                 ))
               )}
@@ -610,7 +651,7 @@ function RevaluationEditor({
           </table>
         </div>
 
-        <div className="rounded-md border border-black/10 bg-[oklch(0.98_0.01_230)] px-2 py-1.5">
+        <div className="shrink-0 rounded-md border border-black/10 bg-[oklch(0.98_0.01_230)] px-2 py-1.5">
           <div className="mb-1 text-[11px] font-medium text-black/70">Totales</div>
           <div className="grid grid-cols-4 gap-2">
             <TotalBlock
@@ -636,21 +677,6 @@ function RevaluationEditor({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancelar
-          </Button>
-          {!readOnly && (
-            <Button
-              type="button"
-              disabled={saving}
-              className="bg-teal-800 text-white hover:bg-teal-700"
-              onClick={() => void save()}
-            >
-              Guardar
-            </Button>
-          )}
-        </div>
         <Label className="sr-only">Cuadro de revalúo y depreciación</Label>
       </div>
       )}
@@ -658,14 +684,53 @@ function RevaluationEditor({
   );
 }
 
+function EditableCell({
+  value,
+  display,
+  label,
+  onCommit,
+}: {
+  value: number;
+  display: string;
+  label: string;
+  onCommit: (value: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      aria-label={label}
+      className="h-4 w-full min-w-0 rounded-[2px] border border-amber-300 bg-amber-100 px-0.5 text-right font-mono text-[9px] leading-none outline-none focus:border-amber-500"
+      value={text ?? display}
+      onFocus={(event) => {
+        const input = event.currentTarget;
+        setText(String(value).replace(".", ","));
+        window.setTimeout(() => input.select(), 0);
+      }}
+      onChange={(event) => {
+        setText(event.target.value);
+        onCommit(parseCuadroNumber(event.target.value));
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
+
 function FragmentGroup({
   groupName,
   lines,
   cell,
+  editable,
+  onEdit,
 }: {
   groupName: string;
   lines: LineRow[];
   cell: string;
+  editable: boolean;
+  onEdit: (
+    assetId: string,
+    field: RevaluationEditableField,
+    value: number,
+  ) => void;
 }) {
   return (
     <>
@@ -692,16 +757,90 @@ function FragmentGroup({
             {line.purchaseDate ? formatDate(line.purchaseDate) : "—"}
           </td>
           <td className={cell}>{formatPercent(line.residualPercent)}</td>
-          <td className={cell}>{formatGs(line.residualFiscal)}</td>
+          <td className={cell}>
+            {editable ? (
+              <EditableCell
+                label={`VR fiscal ${line.code}`}
+                value={line.residualFiscal}
+                display={formatGs(line.residualFiscal)}
+                onCommit={(value) => onEdit(line.assetId, "residualFiscal", value)}
+              />
+            ) : (
+              formatGs(line.residualFiscal)
+            )}
+          </td>
           <td className={cell}>{line.fiscalLifeYears}</td>
           <td className={cell}>{line.remainingYears}</td>
-          <td className={cell}>{formatGs(line.netInitialFiscal)}</td>
-          <td className={cell}>{formatGs(line.netInitialAccounting)}</td>
-          <td className={cell}>{formatCoefficient(line.coefficient)}</td>
+          <td className={cell}>
+            {editable ? (
+              <EditableCell
+                label={`Valor neto inicial fiscal ${line.code}`}
+                value={line.netInitialFiscal}
+                display={formatGs(line.netInitialFiscal)}
+                onCommit={(value) =>
+                  onEdit(line.assetId, "netInitialFiscal", value)
+                }
+              />
+            ) : (
+              formatGs(line.netInitialFiscal)
+            )}
+          </td>
+          <td className={cell}>
+            {editable ? (
+              <EditableCell
+                label={`Valor neto inicial contable ${line.code}`}
+                value={line.netInitialAccounting}
+                display={formatGs(line.netInitialAccounting)}
+                onCommit={(value) =>
+                  onEdit(line.assetId, "netInitialAccounting", value)
+                }
+              />
+            ) : (
+              formatGs(line.netInitialAccounting)
+            )}
+          </td>
+          <td className={cell}>
+            {editable ? (
+              <EditableCell
+                label={`Coeficiente ${line.code}`}
+                value={line.coefficient}
+                display={formatCoefficient(line.coefficient)}
+                onCommit={(value) => onEdit(line.assetId, "coefficient", value)}
+              />
+            ) : (
+              formatCoefficient(line.coefficient)
+            )}
+          </td>
           <td className={cell}>{formatGs(line.revaluedFiscal)}</td>
           <td className={cell}>{formatGs(line.revaluedAccounting)}</td>
-          <td className={cell}>{formatGs(line.depreciationFiscal)}</td>
-          <td className={cell}>{formatGs(line.depreciationAccounting)}</td>
+          <td className={cell}>
+            {editable ? (
+              <EditableCell
+                label={`Depreciación fiscal ${line.code}`}
+                value={line.depreciationFiscal}
+                display={formatGs(line.depreciationFiscal)}
+                onCommit={(value) =>
+                  onEdit(line.assetId, "depreciationFiscal", value)
+                }
+              />
+            ) : (
+              formatGs(line.depreciationFiscal)
+            )}
+          </td>
+          <td className={cell}>
+            {editable ? (
+              <EditableCell
+                label={`Depreciación contable ${line.code}`}
+                value={line.depreciationAccounting}
+                display={formatGs(line.depreciationAccounting)}
+                onCommit={(value) =>
+                  onEdit(line.assetId, "depreciationAccounting", value)
+                }
+              />
+            ) : (
+              formatGs(line.depreciationAccounting)
+            )}
+          </td>
           <td className={cell}>{formatGs(line.netFinalFiscal)}</td>
           <td className={cell}>{formatGs(line.netFinalAccounting)}</td>
         </tr>
@@ -773,6 +912,7 @@ function RevaluationWorkspace() {
   const { openWindow, closeWindow } = useWindowManager();
   const [rows, setRows] = useState<RevaluationRow[]>([]);
   const [query, setQuery] = useState("");
+  const { confirm, dialog } = useConfirmDialog();
 
   async function reload() {
     if (!companyId) return;
@@ -794,6 +934,7 @@ function RevaluationWorkspace() {
       id: "revaluo-cuadro-nuevo",
       title: "Agregar cuadro",
       kind: "form",
+      height: "92%",
       content: (
         <RevaluationDetail
           companyId={companyId!}
@@ -813,6 +954,7 @@ function RevaluationWorkspace() {
       id,
       title: `Cuadro · ${row.formNumber}-${row.orderNumber}`,
       kind: "form",
+      height: "92%",
       content: (
         <RevaluationDetail
           companyId={companyId!}
@@ -828,7 +970,11 @@ function RevaluationWorkspace() {
   }
 
   async function removeRow(row: RevaluationRow) {
-    if (!confirm("¿Eliminar este cuadro de revalúo y depreciación?")) return;
+    const confirmed = await confirm(
+      "Confirmar eliminación",
+      "¿Eliminar este cuadro de revalúo y depreciación?",
+    );
+    if (!confirmed) return;
     const res = await fetch(`/api/asset-revaluations/${row.id}`, {
       method: "DELETE",
     });
@@ -852,6 +998,8 @@ function RevaluationWorkspace() {
   }, [rows, query]);
 
   return (
+    <>
+    {dialog}
     <RecordsChrome
       title="Revalúo y Depreciación"
       onNew={openNew}
@@ -871,6 +1019,7 @@ function RevaluationWorkspace() {
         canDelete={(row) => (row.status || "DRAFT") === "DRAFT"}
       />
     </RecordsChrome>
+    </>
   );
 }
 

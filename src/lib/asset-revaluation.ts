@@ -136,6 +136,95 @@ export function calculateRevaluationLine(
   };
 }
 
+export type RevaluationEditableField =
+  | "residualFiscal"
+  | "netInitialFiscal"
+  | "netInitialAccounting"
+  | "coefficient"
+  | "depreciationFiscal"
+  | "depreciationAccounting";
+
+export type EditableRevaluationLine = {
+  residualFiscal: number;
+  residualAccounting: number;
+  fiscalLifeYears: number;
+  accountingLifeYears: number;
+  yearsDepreciated: number;
+  netInitialFiscal: number;
+  netInitialAccounting: number;
+  coefficient: number;
+  revaluedFiscal: number;
+  revaluedAccounting: number;
+  depreciationFiscal: number;
+  depreciationAccounting: number;
+  netFinalFiscal: number;
+  netFinalAccounting: number;
+};
+
+function quota(
+  revalued: number,
+  life: number,
+  yearsDepreciated: number,
+): number {
+  return depreciationQuota(revalued, life, yearsDepreciated);
+}
+
+/** Recalcula las columnas dependientes cuando se edita una celda resaltada. */
+export function applyRevaluationEdit<T extends EditableRevaluationLine>(
+  line: T,
+  field: RevaluationEditableField,
+  value: number,
+): T {
+  const next = { ...line, [field]: value };
+  if (field === "depreciationFiscal") {
+    next.netFinalFiscal =
+      next.revaluedFiscal + next.residualFiscal - next.depreciationFiscal;
+    return next;
+  }
+  if (field === "depreciationAccounting") {
+    next.netFinalAccounting =
+      next.revaluedAccounting +
+      next.residualAccounting -
+      next.depreciationAccounting;
+    return next;
+  }
+
+  const fiscalSide =
+    field === "residualFiscal" ||
+    field === "netInitialFiscal" ||
+    field === "coefficient";
+  const accountingSide =
+    field === "netInitialAccounting" || field === "coefficient";
+
+  if (fiscalSide) {
+    next.revaluedFiscal = roundGs(
+      (next.netInitialFiscal - next.residualFiscal) * next.coefficient,
+    );
+    next.depreciationFiscal = quota(
+      next.revaluedFiscal,
+      next.fiscalLifeYears,
+      next.yearsDepreciated,
+    );
+    next.netFinalFiscal =
+      next.revaluedFiscal + next.residualFiscal - next.depreciationFiscal;
+  }
+  if (accountingSide) {
+    next.revaluedAccounting = roundGs(
+      (next.netInitialAccounting - next.residualAccounting) * next.coefficient,
+    );
+    next.depreciationAccounting = quota(
+      next.revaluedAccounting,
+      next.accountingLifeYears,
+      next.yearsDepreciated,
+    );
+    next.netFinalAccounting =
+      next.revaluedAccounting +
+      next.residualAccounting -
+      next.depreciationAccounting;
+  }
+  return next;
+}
+
 export function sumRevaluationLines(
   lines: Array<{
     netInitialFiscal: number;

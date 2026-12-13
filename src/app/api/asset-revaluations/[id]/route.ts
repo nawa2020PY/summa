@@ -10,7 +10,9 @@ import {
   revaluationInclude,
   revaluationStatus,
   serializeRevaluation,
+  withRevaluationInputs,
 } from "@/lib/asset-revaluation-server";
+import { savedRevaluationLines } from "@/lib/asset-revaluation-lines";
 import { nextJournalNumber, validateJournalLines } from "@/lib/journals";
 import { sumRevaluationLines } from "@/lib/asset-revaluation";
 
@@ -39,6 +41,7 @@ const saveSchema = z.object({
   orderNumber: z.number().int().positive().optional(),
   startDate: z.string().min(8).optional(),
   endDate: z.string().min(8).optional(),
+  lines: z.array(z.record(z.string(), z.unknown())).optional(),
 });
 
 export async function GET(
@@ -50,7 +53,9 @@ export async function GET(
   const { id } = await ctx.params;
   const row = await loadOwned(id, auth.user.subscriptionId);
   if (!row) return NextResponse.json({ error: "Cuadro no encontrado" }, { status: 404 });
-  return NextResponse.json({ revaluation: serializeRevaluation(row) });
+  return NextResponse.json({
+    revaluation: await withRevaluationInputs(serializeRevaluation(row)),
+  });
 }
 
 export async function PATCH(
@@ -106,6 +111,11 @@ export async function PATCH(
     return NextResponse.json({ error: built.error }, { status: built.status ?? 400 });
   }
 
+  const edited = savedRevaluationLines(body.data.lines, built.lines);
+  if ("error" in edited) {
+    return NextResponse.json({ error: edited.error }, { status: 400 });
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     await tx.assetRevaluationLine.deleteMany({ where: { revaluationId: id } });
     return tx.assetRevaluation.update({
@@ -115,12 +125,14 @@ export async function PATCH(
         orderNumber,
         startDate: new Date(startDate),
         endDate: new Date(endDate),
-        lines: { create: built.lines.map(lineCreateData) },
+        lines: { create: (edited.lines ?? built.lines).map(lineCreateData) },
       },
       include: revaluationInclude,
     });
   });
-  return NextResponse.json({ revaluation: serializeRevaluation(updated) });
+  return NextResponse.json({
+    revaluation: await withRevaluationInputs(serializeRevaluation(updated)),
+  });
 }
 
 export async function POST(
@@ -243,7 +255,9 @@ export async function POST(
   }
 
   const row = await loadOwned(id, auth.user.subscriptionId);
-  return NextResponse.json({ revaluation: serializeRevaluation(row!) });
+  return NextResponse.json({
+    revaluation: await withRevaluationInputs(serializeRevaluation(row!)),
+  });
 }
 
 export async function DELETE(

@@ -24,6 +24,8 @@ export type BuiltRevaluationLine = {
   purchaseDate: string | null;
   residualPercent: number;
   residualFiscal: number;
+  residualAccounting: number;
+  accountingLifeYears: number;
   fiscalLifeYears: number;
   remainingYears: number;
   yearsDepreciated: number;
@@ -146,6 +148,8 @@ export async function buildAssetRevaluation(args: {
       purchaseDate: asset.invoiceDate ? ymd(asset.invoiceDate) : acquisitionDate,
       residualPercent,
       residualFiscal: calculated.residualFiscal,
+      residualAccounting: calculated.residualAccounting,
+      accountingLifeYears: asset.accountingUsefulLifeYears,
       fiscalLifeYears,
       remainingYears: calculated.remainingYears,
       yearsDepreciated: calculated.yearsDepreciated,
@@ -226,8 +230,10 @@ export function serializeRevaluation(row: {
       code: line.code,
       description: line.description,
       purchaseDate: line.purchaseDate ? ymd(line.purchaseDate) : null,
-      residualPercent: num(line.residualPercent),
-      residualFiscal: num(line.residualFiscal),
+    residualPercent: num(line.residualPercent),
+    residualFiscal: num(line.residualFiscal),
+    residualAccounting: 0,
+    accountingLifeYears: 0,
       fiscalLifeYears: line.fiscalLifeYears,
       remainingYears: line.remainingYears,
       yearsDepreciated: line.yearsDepreciated,
@@ -312,6 +318,47 @@ export function revaluationStatus(
   if (journal?.status === "VOID") return "VOID";
   if (journal) return "POSTED";
   return "DRAFT";
+}
+
+export async function withRevaluationInputs<
+  T extends {
+    companyId: string;
+    lines: Array<{
+      assetId: string;
+      residualPercent: number;
+      residualAccounting?: number;
+      accountingLifeYears?: number;
+    }>;
+  },
+>(payload: T) {
+  const assets = await prisma.fixedAsset.findMany({
+    where: {
+      companyId: payload.companyId,
+      id: { in: payload.lines.map((line) => line.assetId) },
+    },
+    select: {
+      id: true,
+      accountingCostWithoutVat: true,
+      accountingUsefulLifeYears: true,
+    },
+  });
+  const byId = new Map(assets.map((asset) => [asset.id, asset]));
+  return {
+    ...payload,
+    lines: payload.lines.map((line) => {
+      const asset = byId.get(line.assetId);
+      return {
+        ...line,
+        accountingLifeYears: asset?.accountingUsefulLifeYears ?? 0,
+        residualAccounting: asset
+          ? Math.round(
+              (Number(asset.accountingCostWithoutVat) * line.residualPercent) /
+                100,
+            )
+          : 0,
+      };
+    }),
+  };
 }
 
 export function lineCreateData(line: BuiltRevaluationLine) {
