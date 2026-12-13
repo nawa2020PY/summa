@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { buildAccountingBook, documentType, type BookEntry, type BookFilters } from "../src/lib/accounting-books";
+import { accountingBookPdf, accountingBookXlsx } from "../src/lib/accounting-book-exports";
+import { DOCUMENT_TYPES, LEDGER_MODES } from "../src/lib/accounting-book-options";
+import XLSX from "../src/lib/xlsx-vendor";
+
+const filters: BookFilters = {
+  from: "2026-12-01", to: "2026-12-31", type: "TODOS", branch: "", party: "", account: "",
+  parentCode: "", includeClosing: true, group: "asiento", order: "fecha", initial: 8,
+  mode: "detalle", description: "operacion",
+};
+const entry = (number: number, date: string, debit: number, credit: number, origin = "ASIENTO", kind = "NORMAL"): BookEntry => ({
+  number, id: String(number), date, origin, kind, memo: "Movimiento de prueba", voucher: null, partyId: null,
+  lines: [
+    { accountId: "caja", code: "01.01.01", name: "Caja", debit, credit, memo: null, partyId: null },
+    { accountId: "contra", code: "02.01.01", name: "Contrapartida", debit: credit, credit: debit, memo: null, partyId: null },
+  ],
+});
+const entries = [
+  entry(1, "2025-12-01", 100, 0),
+  entry(2, "2026-12-01", 200, 0, "ASIENTO", "APERTURA"),
+  entry(3, "2026-12-02", 100, 0, "VENTAS"),
+  entry(4, "2026-12-02", 0, 30, "COMPRAS"),
+  entry(5, "2026-12-23", 0, 20, "NC_VENTAS"),
+  entry(6, "2026-12-31", 0, 10, "ASIENTO", "CIERRE"),
+];
+
+assert.equal(DOCUMENT_TYPES.length, 12);
+assert.equal(documentType({ ...entries[2], origin: "NOTA_DEBITO" }), "ND_VENTAS");
+const diary = buildAccountingBook("diario", entries, { ...filters, type: "VENTAS" });
+assert.deepEqual(diary.rows[1].cells, ["0000008", "Caja", "01.01.01", 100, 0]);
+assert.deepEqual(diary.rows.at(-1)?.cells, ["TOTAL GENERAL", 100, 100]);
+
+const head = {
+  legalName: "CONTRIBUYENTE FICTICIO", ruc: "", representativeName: "", accountantName: "",
+  accountantDocument: "", desde: filters.from, hasta: filters.to,
+};
+for (const { value: mode } of LEDGER_MODES) {
+  const result = buildAccountingBook("mayor", entries, { ...filters, account: "caja", mode, includeClosing: false });
+  assert.equal(result.rows[0].cells.at(-1), 200, mode);
+  assert.deepEqual(result.rows.at(-1)?.cells, ["TOTAL ACUMULADO", 100, 50, 250], mode);
+  assert.equal(result.rows.length, { detalle: 5, general: 2, fecha: 4, mes: 3 }[mode], mode);
+  const pdf = accountingBookPdf("mayor", head, result, "", "MOSTRAR_TODO", "pages");
+  assert.match(pdf.toString("latin1"), /MediaBox \[0 0 595\.28 841\.89\]/);
+  const bytes = accountingBookXlsx("mayor", head, result, "");
+  const zip = XLSX.CFB.read(bytes, { type: "buffer" });
+  assert.equal(zip.FullPaths.filter((path: string) => path.endsWith("/xl/styles.xml")).length, 1);
+  const sheet = XLSX.read(bytes, { type: "buffer" }).Sheets["LIBRO MAYOR"];
+  assert.equal(sheet.A1.v, "LIBRO MAYOR");
+  assert.equal(sheet[`${mode === "fecha" || mode === "mes" ? "F" : "G"}${result.rows.length + 7}`].v, 250);
+}
+const xlsx = XLSX.read(accountingBookXlsx("diario", head, diary, ""), { type: "buffer" });
+const total = xlsx.Sheets["LIBRO DIARIO"][`E${diary.rows.length + 7}`];
+assert.equal(total.v, 100);
+assert.match(total.f, /^SUM\(E8:E\d+\)$/);

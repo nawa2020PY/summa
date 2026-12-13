@@ -38,7 +38,9 @@ export type ReportPdfInput = {
   encabezado?: string;
   columns: ReportColumn[];
   groups: ReportGroup[];
-  rows: string[][];
+  rows: (string[] | { cells: string[]; span: number })[];
+  orientation?: "portrait";
+  showTotal?: boolean;
   totalLabel?: string;
   totalSpan: number;
   totalValues: string[];
@@ -47,6 +49,8 @@ export type ReportPdfInput = {
 
 const PAGE_W = 841.89;
 const PAGE_H = 595.28;
+const pageWidth = (input: ReportPdfInput) => input.orientation === "portrait" ? PAGE_H : PAGE_W;
+const pageHeight = (input: ReportPdfInput) => input.orientation === "portrait" ? PAGE_W : PAGE_H;
 const MARGIN_X = 22;
 const MARGIN_TOP = 20;
 const MARGIN_BOTTOM = 24;
@@ -178,7 +182,7 @@ function drawIdentity(page: PageCanvas, input: ReportPdfInput, top: number): num
     ? input.header.auditor ? [1.7, 0.9, 1.05, 1.3, 1.3] : [1.7, 0.9, 1.05, 1.4]
     : [1];
   const totalWeight = weights.reduce((sum, item) => sum + item, 0);
-  const available = PAGE_W - MARGIN_X * 2 - gap * (weights.length - 1);
+  const available = pageWidth(input) - MARGIN_X * 2 - gap * (weights.length - 1);
   const widths = weights.map((weight) => (available * weight) / totalWeight);
   const boxes = showRest
     ? [
@@ -249,9 +253,10 @@ function drawIdentity(page: PageCanvas, input: ReportPdfInput, top: number): num
   return top - headerHeight(encabezado);
 }
 
-function columnWidths(columns: ReportColumn[]): number[] {
+function columnWidths(input: ReportPdfInput): number[] {
+  const { columns } = input;
   const total = columns.reduce((sum, column) => sum + column.weight, 0);
-  const available = PAGE_W - MARGIN_X * 2;
+  const available = pageWidth(input) - MARGIN_X * 2;
   return columns.map((column) => (available * column.weight) / total);
 }
 
@@ -360,61 +365,70 @@ function pageNumberLabel(mode: ReportPageMode, page: number, total: number): str
 
 function renderPage(
   input: ReportPdfInput,
-  rows: string[][],
+  rows: ReportPdfInput["rows"],
   pageIndex: number,
   pageCount: number,
   includeTotal: boolean,
 ): string {
   const canvas = new PageCanvas();
-  let top = PAGE_H - MARGIN_TOP;
+  let top = pageHeight(input) - MARGIN_TOP;
   const title = input.title;
   const titleSize = 13;
   const titleWidth = textWidth(title, titleSize, true);
   canvas.parts.push("BT");
   canvas.parts.push(`/F2 ${titleSize} Tf`);
-  canvas.parts.push(`${((PAGE_W - titleWidth) / 2).toFixed(2)} ${(top - 14).toFixed(2)} Td`);
+  canvas.parts.push(`${((pageWidth(input) - titleWidth) / 2).toFixed(2)} ${(top - 14).toFixed(2)} Td`);
   canvas.parts.push(`${pdfLiteral(title)} Tj`);
   canvas.parts.push("ET");
   top -= 26;
   if (input.subtitle) {
     const size = 9;
-    const x = (PAGE_W - textWidth(input.subtitle, size, false)) / 2;
+    const x = (pageWidth(input) - textWidth(input.subtitle, size, false)) / 2;
     canvas.parts.push("BT", `/F1 ${size} Tf`, `${x.toFixed(2)} ${top.toFixed(2)} Td`,
       `${pdfLiteral(input.subtitle)} Tj`, "ET");
     top -= SUBTITLE_SPACE;
   }
   top = drawIdentity(canvas, input, top);
-  const widths = columnWidths(input.columns);
+  const widths = columnWidths(input);
   top = drawTableHeader(canvas, input, widths, top);
-  for (const row of rows) top = drawRow(canvas, input.columns, widths, row, top, false);
-  if (includeTotal) drawTotal(canvas, input, widths, top);
+  for (const row of rows) {
+    if (Array.isArray(row)) {
+      top = drawRow(canvas, input.columns, widths, row, top, false);
+      continue;
+    }
+    const firstWidth = widths.slice(0, row.span).reduce((sum, width) => sum + width, 0);
+    top = drawRow(canvas, [{ label: "", weight: 1, align: "left" }, ...input.columns.slice(row.span)],
+      [firstWidth, ...widths.slice(row.span)], row.cells, top, true);
+  }
+  if (includeTotal && input.showTotal !== false) drawTotal(canvas, input, widths, top);
   const label = pageNumberLabel(input.pageMode || "pages", pageIndex, pageCount);
   if (label) {
     const width = textWidth(label, 8, false);
     canvas.parts.push("BT");
     canvas.parts.push("/F1 8 Tf");
-    canvas.parts.push(`${(PAGE_W - MARGIN_X - width).toFixed(2)} 12 Td`);
+    canvas.parts.push(`${(pageWidth(input) - MARGIN_X - width).toFixed(2)} 12 Td`);
     canvas.parts.push(`${pdfLiteral(label)} Tj`);
     canvas.parts.push("ET");
   }
   return canvas.stream();
 }
 
-function paginate(input: ReportPdfInput): string[][][] {
+function paginate(input: ReportPdfInput): ReportPdfInput["rows"][] {
   const encabezado = input.encabezado || "MOSTRAR_TODO";
   const used = MARGIN_TOP + 26 + (input.subtitle ? SUBTITLE_SPACE : 0) + headerHeight(encabezado) + 24 + 13 + MARGIN_BOTTOM;
-  const rowsPerPage = Math.max(1, Math.floor((PAGE_H - used) / 12));
+  const rowsPerPage = Math.max(1, Math.floor((pageHeight(input) - used) / 12));
   if (input.rows.length === 0) return [[]];
-  const pages: string[][][] = [];
+  const pages: ReportPdfInput["rows"][] = [];
   for (let index = 0; index < input.rows.length; index += rowsPerPage) {
     pages.push(input.rows.slice(index, index + rowsPerPage));
   }
   const last = pages[pages.length - 1];
-  if (last.length === rowsPerPage) pages.push([]);
+  if (last.length === rowsPerPage && input.showTotal !== false) pages.push([]);
   return pages;
 }
 
-function assemble(title: string, streams: string[]): Buffer {
+function assemble(input: ReportPdfInput, streams: string[]): Buffer {
+  const { title } = input;
   const objects: Buffer[] = [];
   const add = (body: string | Buffer) => {
     objects.push(typeof body === "string" ? Buffer.from(body, "latin1") : body);
@@ -431,7 +445,7 @@ function assemble(title: string, streams: string[]): Buffer {
     const content = Buffer.from(stream, "latin1");
     const contentId = objects.length + 2;
     const pageId = add(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth(input)} ${pageHeight(input)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`,
     );
     pageIds.push(pageId);
     add(Buffer.concat([
@@ -475,7 +489,7 @@ export function buildReportPdf(input: ReportPdfInput): Buffer {
   const streams = pages.map((rows, index) =>
     renderPage(input, rows, index + 1, pages.length, index === pages.length - 1),
   );
-  return assemble(input.title, streams);
+  return assemble(input, streams);
 }
 
 export function reportPdfResponse(pdf: Buffer, filename: string): Response {

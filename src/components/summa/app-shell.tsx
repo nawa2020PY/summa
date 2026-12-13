@@ -130,6 +130,8 @@ const routines: NavLeaf[] = [
 ];
 
 const reports: NavLeaf[] = [
+  { href: "/app/libros-contables/diario", label: "Libro Diario", icon: FileSpreadsheet, permission: "asientos" },
+  { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "asientos" },
   { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "asientos" },
   { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "libros_iva" },
   { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "libros_iva" },
