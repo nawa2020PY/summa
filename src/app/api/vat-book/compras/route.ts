@@ -11,6 +11,8 @@ import {
   sumPurchaseBookRows,
   type PurchaseBookFilters,
 } from "@/lib/purchase-vat-book";
+import { reportPdfResponse } from "@/lib/report-pdf";
+import { buildPurchaseBookPdf } from "@/lib/vat-book-pdf";
 
 function filtersFrom(params: URLSearchParams): PurchaseBookFilters {
   return {
@@ -84,6 +86,17 @@ export async function GET(request: NextRequest) {
     desde: filters.desde || "",
     hasta: filters.hasta || "",
   };
+
+  if (params.get("format") === "pdf") {
+    const pdf = buildPurchaseBookPdf({
+      header,
+      rows,
+      totals,
+      encabezado: params.get("encabezado") || "MOSTRAR_TODO",
+      pageMode: params.get("paginas") || "hide",
+    });
+    return reportPdfResponse(pdf, "libro-compras.pdf");
+  }
 
   if (params.get("format") === "xlsx") {
     const sheetRows = [

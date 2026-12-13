@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { buildPurchaseBookPdf } from "../src/lib/vat-book-pdf";
 import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
 import {
   dayMonth,
@@ -35,7 +36,7 @@ function cookieJar() {
 }
 
 function assertUnit() {
-  assert.deepEqual(splitSupplierDocument("3657767-7"), { ruc: "3657767", dv: "7" });
+  assert.deepEqual(splitSupplierDocument("0000000-0"), { ruc: "0000000", dv: "0" });
   assert.equal(dayMonth("2026-12-11"), "11-12");
 
   const cash = mapPurchaseBookRow(
@@ -48,7 +49,7 @@ function assertUnit() {
       stampType: "MANUAL",
       form120: "DIRECTO",
       form145: "ORIGINAL",
-      timbrado: "17852147",
+      timbrado: "00000001",
       number: "001-001-0000412",
       currency: "PYG",
       exchangeRate: 1,
@@ -60,7 +61,7 @@ function assertUnit() {
       rounding: 0,
       total: 20_460_000,
       cash: true,
-      party: { name: "MENDOZA RABUGETTI GERALDO ANTONIO", document: "3657767-7" },
+      party: { name: "PROVEEDOR FICTICIO DE PRUEBA", document: "0000000-0" },
     },
     true,
   );
@@ -68,8 +69,8 @@ function assertUnit() {
   assert.equal(cash.taxed10, 18_600_000);
   assert.equal(cash.vat10, 1_860_000);
   assert.equal(cash.total, 20_460_000);
-  assert.equal(cash.supplierRuc, "3657767");
-  assert.equal(cash.supplierDv, "7");
+  assert.equal(cash.supplierRuc, "0000000");
+  assert.equal(cash.supplierDv, "0");
 
   const credit = mapPurchaseBookRow(
     {
@@ -81,7 +82,7 @@ function assertUnit() {
       stampType: "MANUAL",
       form120: "DIRECTO",
       form145: "ORIGINAL",
-      timbrado: "17852147",
+      timbrado: "00000001",
       number: "001-001-0000563",
       currency: "PYG",
       exchangeRate: 1,
@@ -93,7 +94,7 @@ function assertUnit() {
       rounding: 0,
       total: 5_500_000,
       cash: false,
-      party: { name: "MENDOZA RABUGETTI GERALDO ANTONIO", document: "3657767-7" },
+      party: { name: "PROVEEDOR FICTICIO DE PRUEBA", document: "0000000-0" },
     },
     true,
   );
@@ -108,7 +109,7 @@ function assertUnit() {
     stampType: "MANUAL",
     form120: "DIRECTO",
     form145: "ORIGINAL",
-    timbrado: "17852369",
+    timbrado: "00000002",
     number: "001-001-0000563",
     currency: "PYG",
     exchangeRate: 1,
@@ -120,7 +121,7 @@ function assertUnit() {
     rounding: 0,
     total: 1_100_000,
     cash: true,
-    party: { name: "MENDOZA RABUGETTI GERALDO ANTONIO", document: "3657767-7" },
+    party: { name: "PROVEEDOR FICTICIO DE PRUEBA", document: "0000000-0" },
   };
   const note = mapPurchaseBookRow(noteVoucher, true);
   assert.equal(note.total, -1_100_000);
@@ -143,6 +144,27 @@ function assertUnit() {
     [],
   );
   assert.equal(sumPurchaseBookRows([cash, credit, salesCredit]).total, 26_180_000);
+
+  const pdfRows = [cash, credit, ...Array.from({ length: 150 }, () => salesCredit)];
+  const preview = buildPurchaseBookPdf({
+    header: {
+      legalName: "CONTRIBUYENTE FICTICIO",
+      ruc: "00000000-0",
+      representativeName: "",
+      accountantName: "",
+      accountantDocument: "",
+      activity: "",
+      desde: "2026-01-01",
+      hasta: "2026-12-31",
+    },
+    rows: pdfRows,
+    totals: sumPurchaseBookRows(pdfRows),
+    pageMode: "pages",
+  }).toString("latin1");
+  assert.ok(preview.startsWith("%PDF-1.4"));
+  assert.ok(preview.includes("(LIBRO COMPRAS)"));
+  assert.ok(preview.includes("(DEV)"));
+  assert.ok(preview.split("/Type /Page ").length > 2);
 
   const onlyCash = filterPurchaseBookRows(
     [cash, credit, note],
@@ -184,6 +206,16 @@ function assertUnit() {
     "Imprimir",
     "Exportar XLS",
     "LIBRO COMPRAS",
+    'format", "pdf"',
+  ]) {
+    assert.ok(page.includes(label), label);
+  }
+  const report = [
+    readFileSync(join(root, "src/lib/report-pdf.ts"), "utf8"),
+    readFileSync(join(root, "src/lib/vat-book-pdf.ts"), "utf8"),
+  ].join("\n");
+  for (const label of [
+    "LIBRO COMPRAS",
     "Identificador del Contribuyente",
     "Período Fiscal",
     "Representante Legal",
@@ -196,8 +228,10 @@ function assertUnit() {
     "EXENTAS",
     "BASE IMP.",
     "TOTAL GENERAL",
+    "PROVEEDOR",
+    "VALORES DE COMPRAS",
   ]) {
-    assert.ok(page.includes(label), label);
+    assert.ok(report.includes(label), label);
   }
 
   const shell = readFileSync(join(root, "src/components/summa/app-shell.tsx"), "utf8");
@@ -245,6 +279,18 @@ async function assertHttp() {
   const bytes = new Uint8Array(await xls.arrayBuffer());
   assert.equal(bytes[0], 0x50);
   assert.equal(bytes[1], 0x4b);
+
+  const pdf = await fetch(
+    `${BASE}/api/vat-book/compras?companyId=${company.id}&desde=2026-01-01&hasta=2026-12-31&format=pdf&encabezado=MOSTRAR_TODO&paginas=pages`,
+    { headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" } },
+  );
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get("content-type") || "", /application\/pdf/);
+  const pdfText = Buffer.from(await pdf.arrayBuffer()).toString("latin1");
+  assert.equal(pdfText.startsWith("%PDF-1.4"), true);
+  assert.ok(pdfText.includes("LIBRO COMPRAS"));
+  assert.ok(pdfText.includes("TOTAL GENERAL"));
+  assert.ok(pdfText.includes("BASE IMP."));
   console.log("OK http: libro IVA compras");
 }
 
