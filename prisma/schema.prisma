@@ -49,6 +49,10 @@ enum VoucherKind {
   SALE
   PURCHASE_CREDIT_NOTE
   SALE_CREDIT_NOTE
+  SALE_RECEIPT
+  PURCHASE_PAYMENT
+  RECEIVED_WITHHOLDING
+  ISSUED_WITHHOLDING
 }
 
 enum PartyKind {
@@ -190,6 +194,9 @@ model Company {
   /** Cuenta de descuento para notas de crédito de compras con causa Descuento. */
   purchaseCreditDiscountAccountId String?
   purchaseCreditDiscountAccount   Account? @relation("CompanyPurchaseCreditDiscount", fields: [purchaseCreditDiscountAccountId], references: [id], onDelete: SetNull)
+  /** Cuenta de descuento para notas de crédito de ventas con causa Descuento. */
+  saleCreditDiscountAccountId String?
+  saleCreditDiscountAccount   Account? @relation("CompanySaleCreditDiscount", fields: [saleCreditDiscountAccountId], references: [id], onDelete: SetNull)
   fiscalYearStart Int            @default(1)
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now())
@@ -197,6 +204,7 @@ model Company {
   parties        Party[]
   journals       JournalEntry[]
   vouchers       FiscalVoucher[]
+  receiptBooks   ReceiptBook[]
   establishments CompanyEstablishment[]
   presetLines    CompanyPresetLine[]
   exchangeRates  ExchangeRatePeriod[]
@@ -458,6 +466,7 @@ model Account {
   partyPresets       PartyPresetLine[]
   companyPresets     CompanyPresetLine[]
   purchaseCreditDiscountCompanies Company[] @relation("CompanyPurchaseCreditDiscount")
+  saleCreditDiscountCompanies     Company[] @relation("CompanySaleCreditDiscount")
   assetGroups        AssetGroup[]
 
   @@unique([companyId, code])
@@ -575,6 +584,12 @@ model FiscalVoucher {
   total           Decimal      @default(0) @db.Decimal(18, 4)
   /** Monto pagado en compras o cobrado en ventas, aplicado a la factura. */
   settledAmount   Decimal      @default(0) @db.Decimal(18, 4)
+  /** Porcentaje de retención del comprobante recibido. */
+  retentionPercent Decimal     @default(0) @db.Decimal(8, 4)
+  /** Importe retenido, en la moneda del registro. */
+  withheldAmount  Decimal      @default(0) @db.Decimal(18, 4)
+  /** Factura de venta incluida en una retención recibida aprobada. */
+  withheld        Boolean      @default(false)
   /** Saldo pendiente de pago o cobro. */
   balanceAmount   Decimal      @default(0) @db.Decimal(18, 4)
   cash            Boolean      @default(true)
@@ -592,13 +607,70 @@ model FiscalVoucher {
   proposedJournal Json?
   /** Causa de la nota de crédito: DEVOLUCION | DESCUENTO. */
   creditNoteType  String?
-  /** Factura de compra que corrige esta nota de crédito. */
+  /** Factura de compra o de venta que corrige esta nota de crédito. */
   relatedVoucherId String?
   relatedVoucher   FiscalVoucher?  @relation("PurchaseCreditSource", fields: [relatedVoucherId], references: [id], onDelete: SetNull)
   creditNotes      FiscalVoucher[] @relation("PurchaseCreditSource")
+  /** Talonario del recibo (cobros). */
+  receiptBookId    String?
+  receiptBook      ReceiptBook?    @relation(fields: [receiptBookId], references: [id], onDelete: SetNull)
+  /** Valor del recibo aplicado a facturas que no están en el sistema. */
+  otherInvoicesAmount Decimal      @default(0) @db.Decimal(18, 4)
+  /** Facturas que cancela este recibo. */
+  receiptApplications ReceiptApplication[] @relation("ReceiptSource")
+  /** Recibos aplicados a esta factura. */
+  appliedReceipts     ReceiptApplication[] @relation("ReceiptInvoice")
+  /** Facturas incluidas en esta retención recibida. */
+  withholdingApplications WithholdingApplication[] @relation("WithholdingSource")
+  /** Retenciones recibidas que incluyen esta factura. */
+  appliedWithholdings     WithholdingApplication[] @relation("WithholdingInvoice")
   createdAt       DateTime     @default(now())
   journals        JournalEntry[]
 
   @@index([companyId, kind, date])
   @@index([relatedVoucherId])
+}
+
+/** Talonario de recibos (cobros o pagos) con numeración correlativa. */
+model ReceiptBook {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// COBROS | PAGOS.
+  kind            String   @default("COBROS")
+  name            String
+  establishment   String   @default("001")
+  expeditionPoint String   @default("001")
+  nextNumber      Int      @default(1)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  vouchers        FiscalVoucher[]
+
+  @@unique([companyId, kind, name])
+}
+
+/// Factura de venta incluida en una retención recibida. El importe es lo retenido de esa factura.
+model WithholdingApplication {
+  id            String        @id @default(cuid())
+  withholdingId String
+  withholding   FiscalVoucher @relation("WithholdingSource", fields: [withholdingId], references: [id], onDelete: Cascade)
+  invoiceId     String
+  invoice       FiscalVoucher @relation("WithholdingInvoice", fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount        Decimal       @db.Decimal(18, 4)
+
+  @@unique([withholdingId, invoiceId])
+  @@index([invoiceId])
+}
+
+/// Importe de un recibo aplicado a una factura (en la moneda de la factura).
+model ReceiptApplication {
+  id        String        @id @default(cuid())
+  receiptId String
+  receipt   FiscalVoucher @relation("ReceiptSource", fields: [receiptId], references: [id], onDelete: Cascade)
+  invoiceId String
+  invoice   FiscalVoucher @relation("ReceiptInvoice", fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount    Decimal       @db.Decimal(18, 4)
+
+  @@unique([receiptId, invoiceId])
+  @@index([invoiceId])
 }

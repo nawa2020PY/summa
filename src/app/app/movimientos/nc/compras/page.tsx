@@ -23,6 +23,7 @@ import {
 } from "@/components/summa/record-finder-modal";
 import { PartyEditor } from "@/components/summa/party-editor";
 import { InvoiceNumberInput } from "@/components/summa/invoice-number-input";
+import { InvoiceAmountsGrid } from "@/components/summa/invoice-amounts-grid";
 import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +36,7 @@ import {
   parseMoneyInput,
 } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
+import { notifyInvoicesChanged, useOnInvoicesChanged } from "@/lib/invoice-events";
 import {
   FORM_120_OPTIONS,
   FORM_145_OPTIONS,
@@ -939,6 +941,7 @@ function PurchaseEditor({
     }
     setStatus(data.creditNote.status);
     setJournalNumber(data.creditNote.journalNumber);
+    notifyInvoicesChanged();
     if (andPost && isExisting) {
       await runAction("post", data.creditNote.id);
       return;
@@ -984,6 +987,7 @@ function PurchaseEditor({
     }
     setStatus(data.creditNote.status);
     setJournalNumber(data.creditNote.journalNumber);
+    notifyInvoicesChanged();
     if (action === "unpost") {
       setJournalDraft(linesToDraft(data.creditNote.lines || []));
       setAsientoTouched(Boolean(data.creditNote.lines?.length));
@@ -1615,75 +1619,28 @@ function PurchaseEditor({
                 </div>
               </div>
 
-              <div className="grid max-w-3xl grid-cols-1 justify-start gap-x-3 gap-y-2 sm:grid-cols-[auto_auto]">
-                <div className="space-y-2">
-                  {(
-                    [
-                      ["Grav. 10%", base10, setBase10],
-                      ["Grav. 05%", base5, setBase5],
-                      ["Exentas", exempt, setExempt],
-                    ] as const
-                  ).map(([label, value, setter]) => (
-                    <div key={label} className="flex items-center gap-2">
-                      <Label className="w-24 shrink-0">{label}</Label>
-                      <MoneyInput
-                        className="w-36"
-                        disabled
-                        decimals={amountDec}
-                        value={value}
-                        onChange={setter}
-                      />
-                    </div>
-                  ))}
-                  <p className="text-[11px] text-black/45">
-                    Gravadas con IVA incluido; el asiento separa neto e IVA.
-                    {currency !== "PYG"
-                      ? " En moneda extranjera podés cargar decimales (coma)."
-                      : ""}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-24 shrink-0">Valor Bruto</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(gross)}
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">I.V.A. 10%</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(amounts.vat10)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">I.V.A. 05%</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(amounts.vat5)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="w-28 shrink-0">Total I.V.A.</Label>
-                    <div className="flex h-8 w-36 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px]">
-                      {formatAmt(totalIva)}
-                    </div>
-                  </div>
-                  <div className="flex flex-nowrap items-center gap-2">
-                    <Label className="w-28 shrink-0">Valor Total</Label>
-                    <div className="flex h-8 w-32 shrink-0 items-center justify-end rounded-md border border-black/10 bg-black/[0.04] px-2 font-mono text-[12px] font-semibold">
-                      {formatAmt(total)}
-                    </div>
-                    <Label className="ml-2 shrink-0">Redondeo</Label>
-                    <MoneyInput
-                      className="w-24 shrink-0"
-                      disabled={readOnly}
-                      allowNegative
-                      decimals={amountDec}
-                      value={rounding}
-                      onChange={setRounding}
-                    />
-                  </div>
-                </div>
-              </div>
+              <InvoiceAmountsGrid
+                decimals={amountDec}
+                readOnly={readOnly} basesDisabled
+                base10={base10}
+                onBase10={setBase10}
+                base5={base5}
+                onBase5={setBase5}
+                exempt={exempt}
+                onExempt={setExempt}
+                vat10={formatAmt(amounts.vat10)}
+                vat5={formatAmt(amounts.vat5)}
+                totalIva={formatAmt(totalIva)}
+                gross={formatAmt(gross)}
+                total={formatAmt(total)}
+                rounding={rounding}
+                onRounding={setRounding}
+                hint={`Gravadas con IVA incluido; el asiento separa neto e IVA.${
+                  currency !== "PYG"
+                    ? " En moneda extranjera podés cargar decimales (coma)."
+                    : ""
+                }`}
+              />
 
               <div>
                 <Label>Observación</Label>
@@ -2201,6 +2158,7 @@ function PurchasesWorkspace() {
       });
       return;
     }
+    notifyInvoicesChanged();
     void reload();
   }
 

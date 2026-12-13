@@ -390,17 +390,16 @@ function assertUiWiring() {
   assert.ok(page.includes("InvoiceNumberInput"));
   assert.ok(page.includes("MoneyInput"));
   assert.ok(page.includes("LookupButton"));
-  // Redondeo al lado de Valor Total (misma fila, sin wrap)
-  const valorIdx = page.indexOf("Valor Total");
-  const redondeoIdx = page.indexOf(">Redondeo<") >= 0
-    ? page.indexOf(">Redondeo<")
-    : page.indexOf("Redondeo");
-  assert.ok(valorIdx > 0 && redondeoIdx > valorIdx, "Redondeo junto a Valor Total");
-  const totalBlock = page.slice(valorIdx, redondeoIdx + 80);
-  assert.ok(
-    totalBlock.includes("flex-nowrap") || page.includes('flex flex-nowrap items-center gap-2'),
-    "Valor Total y Redondeo en una sola fila",
+  // Montos en columnas compactas compartidas (Valor Total y Redondeo en la misma columna).
+  assert.ok(page.includes("<InvoiceAmountsGrid"), "usa el bloque de montos compartido");
+  const grid = readFileSync(
+    join(root, "src/components/summa/invoice-amounts-grid.tsx"),
+    "utf8",
   );
+  const valorIdx = grid.indexOf('label="Valor Total"');
+  const redondeoIdx = grid.indexOf('label="Redondeo"');
+  assert.ok(valorIdx > 0 && redondeoIdx > valorIdx, "Redondeo junto a Valor Total");
+  assert.ok(grid.includes("flex flex-nowrap"), "montos en una sola fila de columnas sin wrap");
   assert.ok(page.includes("formatMoneyTyping") || page.includes("MoneyInput"));
   assert.ok(page.includes("onPartyDocChange") || page.includes("partyDoc"));
   assert.ok(page.includes('title="Buscar proveedor"'));

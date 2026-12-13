@@ -13,6 +13,10 @@ import {
   type CompanyPresetRoleValue,
 } from "@/lib/company-presets";
 import {
+  saleHasReceivedWithholding,
+} from "@/lib/received-withholding-server";
+import { SALE_HAS_WITHHOLDING_MSG } from "@/lib/received-withholdings";
+import {
   ANNUL_ONLY_APPROVED_MSG,
   FORM_145_OPTIONS,
   SALE_STAMP_TYPES,
@@ -35,6 +39,12 @@ import {
   voucherAccountingStatus,
 } from "@/lib/voucher-journal";
 import { saleStampError } from "@/lib/sale-stamps";
+import {
+  SALE_HAS_CREDIT_NOTES_MSG,
+  saleHasActiveCreditNotes,
+} from "@/lib/sale-credit-note-server";
+import { SALE_HAS_RECEIPTS_MSG } from "@/lib/sale-receipts";
+import { saleHasPostedReceipts } from "@/lib/sale-receipt-server";
 import {
   invoiceCreditNotesInclude,
   refreshInvoiceBalance,
@@ -531,6 +541,15 @@ export async function POST(
   }
 
   if (body.data.action === "unpost") {
+    if (await saleHasActiveCreditNotes(existing.id)) {
+      return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
+    }
+    if (await saleHasPostedReceipts(existing.id)) {
+      return NextResponse.json({ error: SALE_HAS_RECEIPTS_MSG }, { status: 400 });
+    }
+    if (await saleHasReceivedWithholding(existing.id)) {
+      return NextResponse.json({ error: SALE_HAS_WITHHOLDING_MSG }, { status: 400 });
+    }
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
         {
@@ -562,6 +581,15 @@ export async function POST(
 
   if (!journal || journal.status !== "POSTED") {
     return NextResponse.json({ error: ANNUL_ONLY_APPROVED_MSG }, { status: 400 });
+  }
+  if (await saleHasActiveCreditNotes(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
+  }
+  if (await saleHasPostedReceipts(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_RECEIPTS_MSG }, { status: 400 });
+  }
+  if (await saleHasReceivedWithholding(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_WITHHOLDING_MSG }, { status: 400 });
   }
   await prisma.journalEntry.update({
     where: { id: journal.id },
@@ -596,6 +624,9 @@ export async function DELETE(
       },
       { status: 400 },
     );
+  }
+  if (await saleHasActiveCreditNotes(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_CREDIT_NOTES_MSG }, { status: 400 });
   }
 
   await prisma.$transaction(async (tx) => {

@@ -11,6 +11,7 @@ import { findCompanyPresetTemplate } from "@/lib/company-presets";
 import { normalizeDnitUrl } from "@/lib/dnit-cotizaciones";
 import { resolveFixedAssetsBranchCode } from "@/lib/fixed-assets-branch";
 import { assignDefaultPurchaseCreditDiscountAccount } from "@/lib/purchase-credit-discount-account";
+import { assignDefaultSaleCreditDiscountAccount } from "@/lib/sale-credit-discount-account";
 
 const companyInclude = {
   _count: { select: { accounts: true, journals: true } },
@@ -23,6 +24,9 @@ const companyInclude = {
     orderBy: [{ mode: "asc" as const }, { sortOrder: "asc" as const }],
   },
   purchaseCreditDiscountAccount: {
+    select: { id: true, code: true, name: true },
+  },
+  saleCreditDiscountAccount: {
     select: { id: true, code: true, name: true },
   },
 };
@@ -96,6 +100,7 @@ const updateSchema = z.object({
   dnitCotizacionesUrl: z.union([z.string().url(), z.literal("")]).optional().nullable(),
   fixedAssetsBranchCode: z.string().max(64).optional().nullable(),
   purchaseCreditDiscountAccountId: z.string().optional().nullable(),
+  saleCreditDiscountAccountId: z.string().optional().nullable(),
   presets: z.array(presetSchema).optional(),
   establishments: z.array(establishmentSchema).optional(),
 });
@@ -111,6 +116,10 @@ export async function GET(
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
   if (!company.purchaseCreditDiscountAccountId) {
     await assignDefaultPurchaseCreditDiscountAccount(prisma, company.id);
+    company = (await loadOwned(id, user.subscriptionId)) || company;
+  }
+  if (!company.saleCreditDiscountAccountId) {
+    await assignDefaultSaleCreditDiscountAccount(prisma, company.id);
     company = (await loadOwned(id, user.subscriptionId)) || company;
   }
   return NextResponse.json({ company });
@@ -217,6 +226,34 @@ export async function PATCH(
     }
   }
 
+  let saleDiscountAccountId: string | null | undefined = undefined;
+  if (body.data.saleCreditDiscountAccountId !== undefined) {
+    const raw = (body.data.saleCreditDiscountAccountId || "").trim();
+    if (!raw) {
+      saleDiscountAccountId = null;
+    } else {
+      const account = await prisma.account.findFirst({
+        where: {
+          id: raw,
+          companyId: id,
+          active: true,
+          type: "IMPUTABLE",
+        },
+        select: { id: true },
+      });
+      if (!account) {
+        return NextResponse.json(
+          {
+            error:
+              "La cuenta de descuento de notas de crédito debe ser una cuenta imputable de esta empresa.",
+          },
+          { status: 400 },
+        );
+      }
+      saleDiscountAccountId = account.id;
+    }
+  }
+
   let company;
   try {
     company = await prisma.$transaction(async (tx) => {
@@ -283,6 +320,7 @@ export async function PATCH(
             : body.data.fixedAssetsBranchCode?.trim() ||
               resolveFixedAssetsBranchCode(null),
         purchaseCreditDiscountAccountId: discountAccountId,
+        saleCreditDiscountAccountId: saleDiscountAccountId,
       },
     });
 

@@ -46,6 +46,8 @@ export function RecordFinderModal<T>({
   onSelect,
   filterPlaceholder = "Filtrar...",
   onlyImputableToggle,
+  multiple = false,
+  onSelectMany,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -62,6 +64,9 @@ export function RecordFinderModal<T>({
     defaultChecked?: boolean;
     label?: string;
   };
+  /** Selección múltiple con casillas; confirma con `onSelectMany`. */
+  multiple?: boolean;
+  onSelectMany?: (rows: T[]) => void;
 }) {
   const imputableDefault = onlyImputableToggle?.defaultChecked !== false;
   const [filter, setFilter] = useState("");
@@ -69,10 +74,12 @@ export function RecordFinderModal<T>({
   const [sortKey, setSortKey] = useState(columns[0]?.key || "");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [onlyImputable, setOnlyImputable] = useState(imputableDefault);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
     setFilter("");
+    setCheckedIds([]);
     setSelectedId(initialSelectedId || "");
     setSortKey(columns[0]?.key || "");
     setSortDir("asc");
@@ -123,7 +130,20 @@ export function RecordFinderModal<T>({
     }
   }
 
+  function toggleChecked(id: string) {
+    setCheckedIds((xs) =>
+      xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id],
+    );
+  }
+
   function confirm() {
+    if (multiple) {
+      const picked = rows.filter((r) => checkedIds.includes(getRowId(r)));
+      if (!picked.length) return;
+      onSelectMany?.(picked);
+      onOpenChange(false);
+      return;
+    }
     const row = rows.find((r) => getRowId(r) === selectedId);
     if (!row) return;
     onSelect(row);
@@ -201,13 +221,31 @@ export function RecordFinderModal<T>({
                     </button>
                   </th>
                 ))}
+                {multiple && (
+                  <th className="w-10 px-3 py-2 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Seleccionar todas"
+                      className="size-3.5 accent-teal-700"
+                      checked={
+                        filtered.length > 0 &&
+                        filtered.every((r) => checkedIds.includes(getRowId(r)))
+                      }
+                      onChange={(e) =>
+                        setCheckedIds(
+                          e.target.checked ? filtered.map((r) => getRowId(r)) : [],
+                        )
+                      }
+                    />
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={columns.length}
+                    colSpan={columns.length + (multiple ? 1 : 0)}
                     className="px-3 py-8 text-center text-[13px] font-medium text-[oklch(0.35_0.02_250)]"
                   >
                     Sin resultados
@@ -216,7 +254,9 @@ export function RecordFinderModal<T>({
               ) : (
                 filtered.map((row, i) => {
                   const id = getRowId(row);
-                  const selected = id === selectedId;
+                  const selected = multiple
+                    ? checkedIds.includes(id)
+                    : id === selectedId;
                   return (
                     <tr
                       key={id}
@@ -228,8 +268,11 @@ export function RecordFinderModal<T>({
                             ? "bg-white hover:bg-teal-100/70"
                             : "bg-[oklch(0.93_0.02_210)] hover:bg-teal-100/70",
                       )}
-                      onClick={() => setSelectedId(id)}
+                      onClick={() =>
+                        multiple ? toggleChecked(id) : setSelectedId(id)
+                      }
                       onDoubleClick={() => {
+                        if (multiple) return;
                         setSelectedId(id);
                         onSelect(row);
                         onOpenChange(false);
@@ -247,6 +290,18 @@ export function RecordFinderModal<T>({
                           {col.value(row)}
                         </td>
                       ))}
+                      {multiple && (
+                        <td className="px-3 py-1.5 text-center">
+                          <input
+                            type="checkbox"
+                            aria-label="Seleccionar"
+                            className="size-3.5 accent-teal-700"
+                            checked={selected}
+                            onChange={() => toggleChecked(id)}
+                            onClick={(e) => e.stopPropagation()}
+                          />
+                        </td>
+                      )}
                     </tr>
                   );
                 })
@@ -258,7 +313,7 @@ export function RecordFinderModal<T>({
         <div className="flex justify-end gap-2 border-t border-black/8 bg-[oklch(0.97_0.005_95)] px-3 py-2.5">
           <Button
             type="button"
-            disabled={!selectedId}
+            disabled={multiple ? checkedIds.length === 0 : !selectedId}
             className="bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-40"
             onClick={confirm}
           >

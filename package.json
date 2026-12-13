@@ -19,6 +19,11 @@
     "test:rama-af": "tsx tests/test_fixed_assets_branch.ts",
     "test:presets": "tsx tests/test_party_presets.ts",
     "test:sales": "tsx --env-file=.env tests/test_sales.ts",
+    "test:nc-ventas": "tsx --env-file=.env tests/test_sale_credit_notes.ts",
+    "test:recibos-cobros": "tsx --env-file=.env tests/test_sale_receipts.ts",
+    "test:recibos-pagos": "tsx --env-file=.env tests/test_purchase_payments.ts",
+    "test:retenciones-recibidas": "tsx --env-file=.env tests/test_received_withholdings.ts",
+    "test:retenciones-emitidas": "tsx --env-file=.env tests/test_issued_withholdings.ts",
     "test:cambio": "tsx --env-file=.env tests/test_exchange_rate_lookup.ts",
     "postinstall": "prisma generate"
   },

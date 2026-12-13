@@ -16,6 +16,7 @@ import {
   resolveCompanyPresetTemplates,
 } from "@/lib/company-presets";
 import { assignDefaultPurchaseCreditDiscountAccount } from "@/lib/purchase-credit-discount-account";
+import { assignDefaultSaleCreditDiscountAccount } from "@/lib/sale-credit-discount-account";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -127,6 +128,7 @@ export async function POST(request: NextRequest) {
     });
     await importMasterPlan(created.id, tx);
     await assignDefaultPurchaseCreditDiscountAccount(tx, created.id);
+    await assignDefaultSaleCreditDiscountAccount(tx, created.id);
     await ensureDefaultAssetGroups(created.id, tx);
 
     const accounts = await tx.account.findMany({
