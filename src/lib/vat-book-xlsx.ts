@@ -88,8 +88,8 @@ export function buildVatBookXlsx({
   // La escritura comunitaria de SheetJS no serializa estilos de celda personalizados.
   // Se conservan los estilos del modelo en el paquete XLSX que genera SheetJS.
   const archive = XLSX.CFB.read(XLSX.write(workbook, { type: "buffer" }), { type: "buffer" });
-  const sheetPath = "xl/worksheets/sheet1.xml";
-  const sheetEntry = XLSX.CFB.find(archive, `/${sheetPath}`);
+  const sheetEntry = XLSX.CFB.find(archive, "/xl/worksheets/sheet1.xml");
+  const stylesEntry = XLSX.CFB.find(archive, "/xl/styles.xml");
   const xml = Buffer.from(sheetEntry.content).toString("utf8").replace(
     /<c r="([A-Z]+)(\d+)"/g,
     (tag, col: string, index: string) => {
@@ -105,7 +105,10 @@ export function buildVatBookXlsx({
       return `${tag} s="${style}"`;
     },
   );
-  XLSX.CFB.utils.cfb_add(archive, sheetPath, Buffer.from(xml));
-  XLSX.CFB.utils.cfb_add(archive, "xl/styles.xml", Buffer.from(purchaseBookXlsxStyles));
+  // Actualizar las partes existentes evita rutas duplicadas en el ZIP.
+  sheetEntry.content = Buffer.from(xml);
+  sheetEntry.size = sheetEntry.content.length;
+  stylesEntry.content = Buffer.from(purchaseBookXlsxStyles);
+  stylesEntry.size = stylesEntry.content.length;
   return XLSX.CFB.write(archive, { type: "buffer", fileType: "zip", compression: true }) as Buffer;
 }
