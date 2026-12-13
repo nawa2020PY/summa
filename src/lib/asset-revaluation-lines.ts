@@ -66,6 +66,7 @@ export function savedRevaluationLines(
         yearsDepreciated == null
           ? base.yearsDepreciated
           : Math.round(yearsDepreciated),
+      depreciationMonths: base.depreciationMonths,
       sortOrder: index,
     });
   }

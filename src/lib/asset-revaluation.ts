@@ -56,10 +56,67 @@ function depreciationQuota(
   revalued: number,
   life: number,
   yearsDepreciated: number,
+  months = 12,
 ): number {
-  if (yearsDepreciated <= 0 || life <= 0 || yearsDepreciated > life) return 0;
+  if (
+    yearsDepreciated <= 0 ||
+    life <= 0 ||
+    yearsDepreciated > life ||
+    months <= 0
+  ) {
+    return 0;
+  }
   const remainingAtClose = Math.max(0, life - yearsDepreciated);
-  return roundGs(revalued / (remainingAtClose + 1));
+  return roundGs((revalued / (remainingAtClose + 1)) * (months / 12));
+}
+
+/** Meses depreciables del ejercicio. El primer año empieza el mes siguiente a la incorporación. */
+export function depreciationMonths(args: {
+  acquisitionDate: string;
+  periodEnd: string;
+  computeFrom: string;
+  yearsDepreciated: number;
+}): number {
+  if (args.yearsDepreciated <= 0) return 0;
+  if (args.yearsDepreciated > 1) return 12;
+  if (args.computeFrom === "NEXT_FISCAL_PERIOD") return 12;
+  const acquisitionYear = Number(args.acquisitionDate.slice(0, 4));
+  const acquisitionMonth = Number(args.acquisitionDate.slice(5, 7));
+  const startIndex = acquisitionYear * 12 + acquisitionMonth + 1;
+  const endIndex =
+    Number(args.periodEnd.slice(0, 4)) * 12 + Number(args.periodEnd.slice(5, 7));
+  if (startIndex > endIndex) return 0;
+  return Math.min(12, endIndex - startIndex + 1);
+}
+
+/** Vida útil y residual del Decreto 6105/2021 cuando el grupo no tiene regla vigente. */
+export function decreeFiscalDefaults(
+  code: string,
+  name: string,
+): { usefulLifeYears: number; residualPercent: number } {
+  const key = `${code} ${name}`
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
+  if (key.includes("informatic")) {
+    return { usefulLifeYears: 2, residualPercent: 10 };
+  }
+  if (key.includes("automotor") || key.includes("vehiculo")) {
+    return { usefulLifeYears: 5, residualPercent: 20 };
+  }
+  if (key.includes("construc")) {
+    return { usefulLifeYears: 30, residualPercent: 20 };
+  }
+  if (key.includes("maquin") || key.includes("utilitar")) {
+    return { usefulLifeYears: 10, residualPercent: 20 };
+  }
+  if (key.includes("mueble")) {
+    return { usefulLifeYears: 5, residualPercent: 10 };
+  }
+  if (key.includes("herramient")) {
+    return { usefulLifeYears: 5, residualPercent: 10 };
+  }
+  return { usefulLifeYears: 5, residualPercent: 20 };
 }
 
 export type RevaluationLineInput = {
@@ -70,6 +127,8 @@ export type RevaluationLineInput = {
   accountingLifeYears: number;
   coefficient: number;
   yearsDepreciated: number;
+  depreciationMonths?: number;
+  applyCoefficient?: boolean;
   openingFiscal?: number | null;
   openingAccounting?: number | null;
 };
@@ -79,6 +138,7 @@ export type RevaluationLineResult = {
   residualAccounting: number;
   remainingYears: number;
   yearsDepreciated: number;
+  depreciationMonths: number;
   netInitialFiscal: number;
   netInitialAccounting: number;
   revaluedFiscal: number;
@@ -100,30 +160,33 @@ export function calculateRevaluationLine(
   );
   const netInitialFiscal = input.openingFiscal ?? input.fiscalCost;
   const netInitialAccounting = input.openingAccounting ?? input.accountingCost;
+  const months = input.depreciationMonths ?? 12;
+  const yearsDepreciated = months <= 0 ? 0 : input.yearsDepreciated;
+  const factor = input.applyCoefficient ? input.coefficient : 1;
   const revaluedFiscal = roundGs(
-    (netInitialFiscal - residualFiscal) * input.coefficient,
+    (netInitialFiscal - residualFiscal) * factor,
   );
   const revaluedAccounting = roundGs(
-    (netInitialAccounting - residualAccounting) * input.coefficient,
+    (netInitialAccounting - residualAccounting) * factor,
   );
   const depreciationFiscal = depreciationQuota(
     revaluedFiscal,
     input.fiscalLifeYears,
-    input.yearsDepreciated,
+    yearsDepreciated,
+    months,
   );
   const depreciationAccounting = depreciationQuota(
     revaluedAccounting,
     input.accountingLifeYears,
-    input.yearsDepreciated,
+    yearsDepreciated,
+    months,
   );
   return {
     residualFiscal,
     residualAccounting,
-    remainingYears: remainingYears(
-      input.fiscalLifeYears,
-      input.yearsDepreciated,
-    ),
-    yearsDepreciated: input.yearsDepreciated,
+    remainingYears: remainingYears(input.fiscalLifeYears, yearsDepreciated),
+    yearsDepreciated,
+    depreciationMonths: months,
     netInitialFiscal,
     netInitialAccounting,
     revaluedFiscal,
@@ -150,6 +213,7 @@ export type EditableRevaluationLine = {
   fiscalLifeYears: number;
   accountingLifeYears: number;
   yearsDepreciated: number;
+  depreciationMonths?: number;
   netInitialFiscal: number;
   netInitialAccounting: number;
   coefficient: number;
@@ -165,8 +229,9 @@ function quota(
   revalued: number,
   life: number,
   yearsDepreciated: number,
+  months = 12,
 ): number {
-  return depreciationQuota(revalued, life, yearsDepreciated);
+  return depreciationQuota(revalued, life, yearsDepreciated, months);
 }
 
 /** Recalcula las columnas dependientes cuando se edita una celda resaltada. */
@@ -204,6 +269,7 @@ export function applyRevaluationEdit<T extends EditableRevaluationLine>(
       next.revaluedFiscal,
       next.fiscalLifeYears,
       next.yearsDepreciated,
+      next.depreciationMonths ?? 12,
     );
     next.netFinalFiscal =
       next.revaluedFiscal + next.residualFiscal - next.depreciationFiscal;
@@ -216,6 +282,7 @@ export function applyRevaluationEdit<T extends EditableRevaluationLine>(
       next.revaluedAccounting,
       next.accountingLifeYears,
       next.yearsDepreciated,
+      next.depreciationMonths ?? 12,
     );
     next.netFinalAccounting =
       next.revaluedAccounting +

@@ -11,8 +11,10 @@ import {
   applyRevaluationEdit,
   calculateRevaluationLine,
   coefficientForPeriod,
+  decreeFiscalDefaults,
   defaultFiscalPeriod,
   depreciatedYears,
+  depreciationMonths,
   sumRevaluationLines,
 } from "../src/lib/asset-revaluation";
 
@@ -65,14 +67,15 @@ function assertUnit() {
     accountingLifeYears: 10,
     coefficient: 1.0822,
     yearsDepreciated: 1,
+    depreciationMonths: 12,
   });
   assert.equal(first.residualFiscal, 500_000);
-  assert.equal(first.revaluedFiscal, 4_869_900);
+  assert.equal(first.revaluedFiscal, 4_500_000);
   assert.equal(first.remainingYears, 4);
-  assert.equal(first.depreciationFiscal, 973_980);
-  assert.equal(first.depreciationAccounting, 486_990);
-  assert.equal(first.netFinalFiscal, 4_395_920);
-  assert.equal(first.netFinalAccounting, 4_882_910);
+  assert.equal(first.depreciationFiscal, 900_000);
+  assert.equal(first.depreciationAccounting, 450_000);
+  assert.equal(first.netFinalFiscal, 4_100_000);
+  assert.equal(first.netFinalAccounting, 4_550_000);
 
   const second = calculateRevaluationLine({
     fiscalCost: 12_000_000,
@@ -82,21 +85,110 @@ function assertUnit() {
     accountingLifeYears: 5,
     coefficient: 1.0822,
     yearsDepreciated: 1,
+    depreciationMonths: 12,
   });
   assert.equal(second.residualFiscal, 1_200_000);
-  assert.equal(second.revaluedFiscal, 11_687_760);
-  assert.equal(second.depreciationFiscal, 2_337_552);
-  assert.equal(second.depreciationAccounting, 2_337_552);
-  assert.equal(second.netFinalFiscal, 10_550_208);
-  assert.equal(second.netFinalAccounting, 10_550_208);
+  assert.equal(second.revaluedFiscal, 10_800_000);
+  assert.equal(second.depreciationFiscal, 2_160_000);
+  assert.equal(second.depreciationAccounting, 2_160_000);
+  assert.equal(second.netFinalFiscal, 9_840_000);
+  assert.equal(second.netFinalAccounting, 9_840_000);
 
   const totals = sumRevaluationLines([first, second]);
   assert.equal(totals.netInitialFiscal, 17_000_000);
-  assert.equal(totals.revaluedFiscal, 16_557_660);
-  assert.equal(totals.depreciationFiscal, 3_311_532);
-  assert.equal(totals.depreciationAccounting, 2_824_542);
-  assert.equal(totals.netFinalFiscal, 14_946_128);
-  assert.equal(totals.netFinalAccounting, 15_433_118);
+  assert.equal(totals.revaluedFiscal, 15_300_000);
+  assert.equal(totals.depreciationFiscal, 3_060_000);
+  assert.equal(totals.depreciationAccounting, 2_610_000);
+  assert.equal(totals.netFinalFiscal, 13_940_000);
+  assert.equal(totals.netFinalAccounting, 14_390_000);
+
+  const toyota = calculateRevaluationLine({
+    fiscalCost: 26_000_000,
+    accountingCost: 26_000_000,
+    residualPercent: 20,
+    fiscalLifeYears: 5,
+    accountingLifeYears: 5,
+    coefficient: 1.0822,
+    yearsDepreciated: 1,
+    depreciationMonths: 11,
+  });
+  assert.equal(toyota.residualFiscal, 5_200_000);
+  assert.equal(toyota.revaluedFiscal, 20_800_000);
+  assert.equal(toyota.depreciationFiscal, 3_813_333);
+  assert.equal(toyota.netFinalFiscal, 22_186_667);
+
+  const server = calculateRevaluationLine({
+    fiscalCost: 5_000_000,
+    accountingCost: 5_000_000,
+    residualPercent: 10,
+    fiscalLifeYears: 2,
+    accountingLifeYears: 2,
+    coefficient: 1.0822,
+    yearsDepreciated: 1,
+    depreciationMonths: 11,
+  });
+  assert.equal(server.residualFiscal, 500_000);
+  assert.equal(server.depreciationFiscal, 2_062_500);
+  assert.equal(server.netFinalFiscal, 2_937_500);
+  assert.equal(
+    toyota.depreciationFiscal + server.depreciationFiscal,
+    5_875_833,
+  );
+  assert.equal(toyota.netFinalFiscal + server.netFinalFiscal, 25_124_167);
+
+  const nextYear = calculateRevaluationLine({
+    fiscalCost: 26_000_000,
+    accountingCost: 26_000_000,
+    residualPercent: 20,
+    fiscalLifeYears: 5,
+    accountingLifeYears: 5,
+    coefficient: 1.0822,
+    yearsDepreciated: 0,
+    depreciationMonths: 0,
+  });
+  assert.equal(nextYear.depreciationFiscal, 0);
+  assert.equal(nextYear.netFinalFiscal, 26_000_000);
+  assert.equal(nextYear.revaluedFiscal, 20_800_000);
+
+  assert.deepEqual(decreeFiscalDefaults("automotores", "Automotores de categoría general"), {
+    usefulLifeYears: 5,
+    residualPercent: 20,
+  });
+  assert.deepEqual(decreeFiscalDefaults("informatica", "Equipos de informática"), {
+    usefulLifeYears: 2,
+    residualPercent: 10,
+  });
+  assert.deepEqual(decreeFiscalDefaults("herramientas", "Herramientas y equipos"), {
+    usefulLifeYears: 5,
+    residualPercent: 10,
+  });
+  assert.equal(
+    depreciationMonths({
+      acquisitionDate: "2026-01-12",
+      periodEnd: "2026-12-31",
+      computeFrom: "CURRENT_FISCAL_PERIOD",
+      yearsDepreciated: 1,
+    }),
+    11,
+  );
+  assert.equal(
+    depreciationMonths({
+      acquisitionDate: "2026-02-02",
+      periodEnd: "2026-12-31",
+      computeFrom: "CURRENT_FISCAL_PERIOD",
+      yearsDepreciated: 1,
+    }),
+    10,
+  );
+  assert.equal(
+    depreciationMonths({
+      acquisitionDate: "2026-01-12",
+      periodEnd: "2026-12-31",
+      computeFrom: "NEXT_FISCAL_PERIOD",
+      yearsDepreciated: 0,
+    }),
+    0,
+  );
 
   const editedDep = applyRevaluationEdit(
     {
@@ -109,7 +201,7 @@ function assertUnit() {
     400_000,
   );
   assert.equal(editedDep.depreciationAccounting, 400_000);
-  assert.equal(editedDep.netFinalAccounting, 4_869_900 + 500_000 - 400_000);
+  assert.equal(editedDep.netFinalAccounting, 4_500_000 + 500_000 - 400_000);
   assert.equal(editedDep.depreciationFiscal, first.depreciationFiscal);
 
   assert.equal(
@@ -281,17 +373,17 @@ async function assertHttp() {
     const rowA = lines.find((l) => l.assetId === assetA.id);
     const rowB = lines.find((l) => l.assetId === assetB.id);
     assert.ok(rowA && rowB);
-    assert.equal(rowA.coefficient, 1.0822);
+    assert.equal(rowA.coefficient, 1);
     assert.equal(rowA.residualFiscal, 500_000);
-    assert.equal(rowA.revaluedFiscal, 4_869_900);
+    assert.equal(rowA.revaluedFiscal, 4_500_000);
     assert.equal(rowA.remainingYears, 4);
-    assert.equal(rowA.depreciationFiscal, 973_980);
-    assert.equal(rowA.depreciationAccounting, 486_990);
-    assert.equal(rowA.netFinalFiscal, 4_395_920);
-    assert.equal(rowA.netFinalAccounting, 4_882_910);
-    assert.equal(rowB.revaluedFiscal, 11_687_760);
-    assert.equal(rowB.depreciationFiscal, 2_337_552);
-    assert.equal(rowB.netFinalFiscal, 10_550_208);
+    assert.equal(rowA.depreciationFiscal, 825_000);
+    assert.equal(rowA.depreciationAccounting, 412_500);
+    assert.equal(rowA.netFinalFiscal, 4_175_000);
+    assert.equal(rowA.netFinalAccounting, 4_587_500);
+    assert.equal(rowB.revaluedFiscal, 10_800_000);
+    assert.equal(rowB.depreciationFiscal, 1_800_000);
+    assert.equal(rowB.netFinalFiscal, 10_200_000);
 
     const created = await jsonFetch("/api/asset-revaluations", {
       method: "POST",
@@ -309,7 +401,7 @@ async function assertHttp() {
     const savedA = created.data.revaluation.lines.find(
       (l: { assetId: string }) => l.assetId === assetA.id,
     );
-    assert.equal(savedA.netFinalFiscal, 4_395_920);
+    assert.equal(savedA.netFinalFiscal, 4_175_000);
     assert.equal(created.data.revaluation.status, "DRAFT");
     assert.equal(created.data.revaluation.journal.lines[0].code, "15.01");
     assert.equal(created.data.revaluation.journal.lines[1].code, "01.02.04.99");

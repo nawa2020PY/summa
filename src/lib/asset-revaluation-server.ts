@@ -4,7 +4,9 @@ import { DEFAULT_COMPANY_ACTIVITY } from "@/lib/company-activities";
 import {
   calculateRevaluationLine,
   coefficientForPeriod,
+  decreeFiscalDefaults,
   depreciatedYears,
+  depreciationMonths,
   sumRevaluationLines,
 } from "@/lib/asset-revaluation";
 
@@ -29,6 +31,7 @@ export type BuiltRevaluationLine = {
   fiscalLifeYears: number;
   remainingYears: number;
   yearsDepreciated: number;
+  depreciationMonths: number;
   netInitialFiscal: number;
   netInitialAccounting: number;
   coefficient: number;
@@ -60,17 +63,13 @@ export async function buildAssetRevaluation(args: {
   const coefficientRow = await prisma.revaluationCoefficient.findUnique({
     where: { companyId_year: { companyId: args.companyId, year } },
   });
-  if (!coefficientRow) {
-    return {
-      error: `No hay coeficiente de revalúo cargado para el año ${year}.`,
-      status: 400,
-    };
-  }
-  const coefficient = coefficientForPeriod(
-    args.endDate,
-    num(coefficientRow.decemberCoefficient),
-    num(coefficientRow.juneCoefficient),
-  );
+  const coefficient = coefficientRow
+    ? coefficientForPeriod(
+        args.endDate,
+        num(coefficientRow.decemberCoefficient),
+        num(coefficientRow.juneCoefficient),
+      )
+    : 1;
 
   const previous = await prisma.assetRevaluation.findFirst({
     where: {
@@ -119,16 +118,29 @@ export async function buildAssetRevaluation(args: {
           residualPercent: unknown;
         }
       | null;
+    const fallback = decreeFiscalDefaults(asset.group.code, asset.group.name);
     const residualPercent =
-      rule?.residualPercent == null ? 0 : num(rule.residualPercent);
-    const fiscalLifeYears = rule?.usefulLifeYears ?? 0;
+      rule?.residualPercent == null
+        ? fallback.residualPercent
+        : num(rule.residualPercent);
+    const fiscalLifeYears =
+      rule?.usefulLifeYears == null || rule.usefulLifeYears <= 0
+        ? fallback.usefulLifeYears
+        : rule.usefulLifeYears;
     const years = depreciatedYears({
       acquisitionDate,
       periodEnd: args.endDate,
       fiscalYearStart: company.fiscalYearStart || 1,
       computeFrom: asset.computeFrom,
     });
+    const months = depreciationMonths({
+      acquisitionDate,
+      periodEnd: args.endDate,
+      computeFrom: asset.computeFrom,
+      yearsDepreciated: years,
+    });
     const prior = previousByAsset.get(asset.id);
+    const applyCoefficient = false;
     const calculated = calculateRevaluationLine({
       fiscalCost: num(asset.fiscalCostWithoutVat),
       accountingCost: num(asset.accountingCostWithoutVat),
@@ -137,6 +149,8 @@ export async function buildAssetRevaluation(args: {
       accountingLifeYears: asset.accountingUsefulLifeYears,
       coefficient,
       yearsDepreciated: years,
+      depreciationMonths: months,
+      applyCoefficient,
       openingFiscal: prior ? num(prior.netFinalFiscal) : null,
       openingAccounting: prior ? num(prior.netFinalAccounting) : null,
     });
@@ -153,9 +167,10 @@ export async function buildAssetRevaluation(args: {
       fiscalLifeYears,
       remainingYears: calculated.remainingYears,
       yearsDepreciated: calculated.yearsDepreciated,
+      depreciationMonths: calculated.depreciationMonths,
       netInitialFiscal: calculated.netInitialFiscal,
       netInitialAccounting: calculated.netInitialAccounting,
-      coefficient,
+      coefficient: applyCoefficient ? coefficient : 1,
       revaluedFiscal: calculated.revaluedFiscal,
       revaluedAccounting: calculated.revaluedAccounting,
       depreciationFiscal: calculated.depreciationFiscal,
@@ -209,6 +224,7 @@ export function serializeRevaluation(row: {
     fiscalLifeYears: number;
     remainingYears: number;
     yearsDepreciated: number;
+    depreciationMonths?: number;
     netInitialFiscal: unknown;
     netInitialAccounting: unknown;
     coefficient: unknown;
@@ -237,6 +253,7 @@ export function serializeRevaluation(row: {
       fiscalLifeYears: line.fiscalLifeYears,
       remainingYears: line.remainingYears,
       yearsDepreciated: line.yearsDepreciated,
+      depreciationMonths: line.depreciationMonths ?? 12,
       netInitialFiscal: num(line.netInitialFiscal),
       netInitialAccounting: num(line.netInitialAccounting),
       coefficient: num(line.coefficient),
@@ -373,6 +390,7 @@ export function lineCreateData(line: BuiltRevaluationLine) {
     fiscalLifeYears: line.fiscalLifeYears,
     remainingYears: line.remainingYears,
     yearsDepreciated: line.yearsDepreciated,
+    depreciationMonths: line.depreciationMonths ?? 12,
     netInitialFiscal: line.netInitialFiscal,
     netInitialAccounting: line.netInitialAccounting,
     coefficient: line.coefficient,

@@ -314,6 +314,7 @@ model AssetRevaluationLine {
   fiscalLifeYears         Int
   remainingYears          Int
   yearsDepreciated        Int
+  depreciationMonths      Int              @default(12)
   netInitialFiscal        Decimal          @db.Decimal(18, 2)
   netInitialAccounting    Decimal          @db.Decimal(18, 2)
   coefficient             Decimal          @db.Decimal(18, 8)

@@ -35,6 +35,7 @@ type LineRow = {
   residualAccounting: number;
   accountingLifeYears: number;
   yearsDepreciated: number;
+  depreciationMonths?: number;
   fiscalLifeYears: number;
   remainingYears: number;
   netInitialFiscal: number;
