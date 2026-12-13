@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PURCHASE_BOOK_DOCUMENT_TYPES } from "@/lib/purchase-book-filters";
 import { formatPyg } from "@/lib/money";
 import { useActiveCompany } from "@/hooks/use-active-company";
 
@@ -28,6 +29,7 @@ type VatRow = {
   id: string;
   date: string;
   kind: string;
+  condition: string;
   timbrado: string | null;
   number: string | null;
   document: string | null;
@@ -133,6 +135,15 @@ const columns: ColumnDef<VatRow>[] = [
     filterValue: (r) => String(r.total),
   },
 ];
+
+const purchaseColumns: ColumnDef<VatRow>[] = [...columns];
+purchaseColumns.splice(columns.findIndex(({ key }) => key === "base10"), 0, {
+  key: "condition",
+  header: "Cond.",
+  cell: (row) => row.condition,
+  sortValue: (row) => row.condition,
+  filterValue: (row) => row.condition,
+});
 
 function monthBounds() {
   const now = new Date();
@@ -421,6 +432,7 @@ function LibrosWorkspace() {
   const [section, setSection] = useState<"compras" | "ventas">(
     searchParams.get("section") === "ventas" ? "ventas" : "compras",
   );
+  const [purchaseType, setPurchaseType] = useState("todos");
   const [desde, setDesde] = useState(bounds.desde);
   const [hasta, setHasta] = useState(bounds.hasta);
   const [rows, setRows] = useState<VatRow[]>([]);
@@ -436,16 +448,28 @@ function LibrosWorkspace() {
   const [parties, setParties] = useState<Party[]>([]);
   const [busy, setBusy] = useState(false);
 
+  const [error, setError] = useState("");
+  const latestRequest = useRef(0);
+
   async function loadBook() {
     if (!companyId) return;
+    const requestId = ++latestRequest.current;
+    const filters = new URLSearchParams({ companyId, section, desde, hasta });
+    if (section === "compras") filters.set("tipoDoc", purchaseType);
     setBusy(true);
-    const res = await fetch(
-      `/api/vat-book?companyId=${companyId}&section=${section}&desde=${desde}&hasta=${hasta}`,
-    );
-    const data = await res.json();
-    setRows(data.records || []);
-    setTotals(data.totals || totals);
-    setBusy(false);
+    setError("");
+    try {
+      const res = await fetch(`/api/vat-book?${filters}`);
+      if (!res.ok) throw new Error("No se pudo consultar el libro IVA.");
+      const data = await res.json();
+      if (requestId !== latestRequest.current) return;
+      setRows(data.records);
+      setTotals(data.totals);
+    } catch {
+      if (requestId === latestRequest.current) setError("No se pudo consultar el libro IVA.");
+    } finally {
+      if (requestId === latestRequest.current) setBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -462,9 +486,13 @@ function LibrosWorkspace() {
       setAccounts(a.accounts || []);
       setParties(p.parties || []);
     });
-    void loadBook();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
+
+  useEffect(() => {
+    void loadBook();
+    return () => { latestRequest.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, section]);
 
   function openVoucher() {
     if (!companyId) return;
@@ -517,6 +545,20 @@ function LibrosWorkspace() {
             <option value="compras">Compras</option>
             <option value="ventas">Ventas</option>
           </select>
+          {section === "compras" && (
+            <label className="flex flex-wrap items-center gap-2 text-[12px]">
+              Tipo de Doc.
+              <select
+                className="h-8 max-w-full rounded-lg border border-black/10 bg-white px-2 text-[12px]"
+                value={purchaseType}
+                onChange={(e) => setPurchaseType(e.target.value)}
+              >
+                {PURCHASE_BOOK_DOCUMENT_TYPES.map(({ value, label }) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <Input type="date" className="h-8 w-auto text-[12px]" value={desde} onChange={(e) => setDesde(e.target.value)} />
           <Input type="date" className="h-8 w-auto text-[12px]" value={hasta} onChange={(e) => setHasta(e.target.value)} />
           <Button type="button" variant="outline" className="h-8" onClick={() => void loadBook()} disabled={busy}>
@@ -528,7 +570,8 @@ function LibrosWorkspace() {
       <RecordsHint>
         Comprobantes del período seleccionado. Usá Consultar para refrescar.
       </RecordsHint>
-      <RecordsTable columns={columns} rows={rows} onView={openView} canDelete={() => false} />
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <RecordsTable columns={section === "compras" ? purchaseColumns : columns} rows={rows} onView={openView} canDelete={() => false} />
       <div className="mt-4 rounded-xl border border-black/8 bg-white p-4 text-[12px]">
         <div className="font-medium">Totales del período</div>
         <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
