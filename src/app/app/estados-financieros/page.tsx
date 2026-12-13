@@ -1,0 +1,136 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
+import { useActiveCompany } from "@/hooks/use-active-company";
+import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
+
+type Payload = ReturnType<typeof buildFinancialStatements> & {
+  periods: { current: FiscalPeriod; previous: FiscalPeriod };
+};
+
+const tabs = [
+  ["trial", "Balance de comprobación"],
+  ["balance", "Balance general"],
+  ["results", "Estado de resultados"],
+] as const;
+
+const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
+
+function StatementsWorkspace() {
+  const { companyId, loading } = useActiveCompany();
+  const year = new Date().getFullYear();
+  const [from, setFrom] = useState(`${year}-01-01`);
+  const [to, setTo] = useState(`${year}-12-31`);
+  const [tab, setTab] = useState<(typeof tabs)[number][0]>("balance");
+  const [result, setResult] = useState<{ companyId: string; data: Payload } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const report = result?.companyId === companyId ? result?.data : undefined;
+
+  async function run(exporting: boolean) {
+    if (!companyId) return;
+    setBusy(true);
+    setError("");
+    const params = new URLSearchParams({ companyId, desde: from, hasta: to });
+    if (exporting) params.set("format", "xlsx");
+    try {
+      const response = await fetch(`/api/financial-statements?${params}`);
+      if (!response.ok) {
+        const problem = await response.json().catch(() => ({}));
+        throw new Error(problem.error || "No se pudo generar el informe.");
+      }
+      if (!exporting) {
+        setResult({ companyId, data: await response.json() });
+        return;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "estados-financieros.xlsx";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo generar el informe.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) return <div className="p-6 text-sm">Cargando…</div>;
+  if (!companyId) return <div className="p-6 text-sm">Elegí una empresa primero.</div>;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto bg-slate-50 p-4 text-sm">
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-white p-3">
+        <label className="grid gap-1">Desde
+          <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+        </label>
+        <label className="grid gap-1">Hasta
+          <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+        </label>
+        <Button disabled={busy || !from || !to} onClick={() => void run(false)}>Consultar</Button>
+        <Button variant="outline" disabled={busy || !from || !to} onClick={() => void run(true)}>Exportar XLS</Button>
+      </div>
+      {error && <p role="alert" className="text-rose-700">{error}</p>}
+      {report && (
+        <>
+          <div className="flex flex-wrap gap-2">
+            {tabs.map(([id, label]) => (
+              <Button key={id} variant={tab === id ? "default" : "outline"} aria-pressed={tab === id}
+                onClick={() => setTab(id)}>{label}</Button>
+            ))}
+          </div>
+          <div className="grid gap-1">
+            {(["current", "previous"] as const).map((key) => {
+              const period = report.periods[key];
+              const check = report.checks[key];
+              return (
+                <p key={key} className="text-xs text-slate-700">
+                  {period.from} a {period.to} · {check.closed ? "Cierre registrado" : "Sin cierre contabilizado"}
+                  {check.difference !== 0 && ` · Diferencia del Balance: ${amount.format(check.difference)}`}
+                  {check.unmapped.length > 0 && ` · Cuentas sin rubro: ${check.unmapped.join(", ")}`}
+                </p>
+              );
+            })}
+          </div>
+          <div className="min-h-0 overflow-auto rounded-lg border bg-white">
+            <table className="w-full border-collapse text-xs">
+              <thead className="sticky top-0 bg-sky-100 text-left">
+                <tr>
+                  <th className="p-2">Código</th><th className="p-2">Cuenta o rubro</th>
+                  {(tab === "trial"
+                    ? ["Saldo inicial", "Debe", "Haber", "Saldo final"]
+                    : [report.periods.current.to.slice(0, 4), report.periods.previous.to.slice(0, 4)]
+                  ).map((heading) => <th className="p-2 text-right" key={heading}>{heading}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {report[tab].map((row) => (
+                  <tr key={row.code} className="border-t border-slate-100 even:bg-slate-50">
+                    <td className="p-2 tabular-nums">{row.code}</td><td className="p-2">{row.name}</td>
+                    {("opening" in row ? [row.opening, row.debit, row.credit, row.closing] : [row.current, row.previous])
+                      .map((value, index) => <td className="whitespace-nowrap p-2 text-right tabular-nums"
+                        key={index}>{amount.format(value)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function FinancialStatementsPage() {
+  useLaunchModule(() => ({
+    id: "estados-financieros",
+    title: "Estados financieros",
+    kind: "report",
+    content: <StatementsWorkspace />,
+  }));
+  return null;
+}

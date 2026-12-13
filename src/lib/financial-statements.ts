@@ -1,0 +1,102 @@
+import catalog from "../../data/plan-cuentas-49-14.json";
+import layouts from "../../data/estados-financieros-49-14.json";
+
+export type FiscalPeriod = { from: string; to: string };
+export type TrialRow = {
+  code: string;
+  name: string;
+  opening: number;
+  debit: number;
+  credit: number;
+};
+export type ReportRow = { code: string; name: string; current: number; previous: number };
+
+type ReportLayout = { codes: string[]; formulas: Record<string, string[]> };
+type PeriodBalances = { rows: TrialRow[]; closed: boolean };
+
+function validDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = new Date(value);
+  return Number.isFinite(time.getTime()) && time.toISOString().slice(0, 10) === value;
+}
+
+function previousYear(value: string) {
+  const year = Number(value.slice(0, 4)) - 1;
+  const previous = `${year}${value.slice(4)}`;
+  return validDate(previous) ? previous : `${year}-02-28`;
+}
+
+export function fiscalPeriods(from: string, to: string) {
+  if (!validDate(from) || !validDate(to) || from > to || from < "1901-01-01") return null;
+  const prior = { from: previousYear(from), to: previousYear(to) };
+  if (from <= prior.to) return null;
+  return { current: { from, to }, previous: prior };
+}
+
+const names = new Map(catalog.cuentas.map(({ code, desc }) => [code, desc]));
+export const balanceLayout: ReportLayout = layouts.balance;
+export const resultsLayout: ReportLayout = layouts.results;
+
+function closing(row: TrialRow) {
+  return row.opening + row.debit - row.credit;
+}
+
+export function closingBalance(row: TrialRow) {
+  return Math.round(closing(row) * 100) / 100;
+}
+
+function naturalSign(code: string) {
+  return ["02", "03", "04", "07", "08", "17"].includes(code.slice(0, 2)) ? -1 : 1;
+}
+
+function computePeriod({ rows, closed }: PeriodBalances) {
+  const allowed = new Set([...balanceLayout.codes, ...resultsLayout.codes]);
+  const unmapped: string[] = [];
+  const direct = new Map<string, number>();
+
+  for (const row of rows) {
+    const isBalance = ["01", "02", "03"].includes(row.code.slice(0, 2));
+    const amount = isBalance ? closingBalance(row) : row.debit - row.credit;
+    if (!amount) continue;
+    // Los rubros calculados se alimentan de sus componentes y no admiten imputación directa.
+    if (!allowed.has(row.code) || balanceLayout.formulas[row.code] || resultsLayout.formulas[row.code]) {
+      unmapped.push(row.code);
+      continue;
+    }
+    direct.set(row.code, Math.round(amount * 100) * naturalSign(row.code));
+  }
+
+  const values = new Map<string, number>();
+  function value(code: string): number {
+    if (values.has(code)) return values.get(code)!;
+    const terms = balanceLayout.formulas[code] ?? resultsLayout.formulas[code];
+    const total = code === "03.03.02" ? value("20") + (direct.get(code) ?? 0)
+      : terms?.reduce((sum, term) => sum + (term.startsWith("-") ? -value(term.slice(1)) : value(term)), 0)
+        ?? direct.get(code) ?? 0;
+    values.set(code, total);
+    return total;
+  }
+  allowed.forEach(value);
+  const equation = value("01") - value("02") - value("03");
+  return { values, closed, equation, unmapped };
+}
+
+export function buildFinancialStatements(current: PeriodBalances, previous: PeriodBalances) {
+  const now = computePeriod(current);
+  const prior = computePeriod(previous);
+  const toRows = (layout: ReportLayout): ReportRow[] => layout.codes.map((code) => ({
+    code,
+    name: names.get(code) ?? code,
+    current: (now.values.get(code) ?? 0) / 100,
+    previous: (prior.values.get(code) ?? 0) / 100,
+  }));
+  return {
+    trial: current.rows.map((row) => ({ ...row, closing: closingBalance(row) })),
+    balance: toRows(balanceLayout),
+    results: toRows(resultsLayout),
+    checks: {
+      current: { closed: now.closed, difference: now.equation / 100, unmapped: now.unmapped },
+      previous: { closed: prior.closed, difference: prior.equation / 100, unmapped: prior.unmapped },
+    },
+  };
+}
