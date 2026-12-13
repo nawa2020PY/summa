@@ -27,6 +27,8 @@ export type SummaWindow = {
   minimized: boolean;
   maximized: boolean;
   content: ReactNode;
+  /** Alto opcional de una ventana de formulario. */
+  height?: string;
 };
 
 type Ctx = {
@@ -149,13 +151,13 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
   return <WindowCtx.Provider value={value}>{children}</WindowCtx.Provider>;
 }
 
-function formWindowStyle(z: number): React.CSSProperties {
+function formWindowStyle(z: number, height?: string): React.CSSProperties {
   // Centrada, altura estable; ancho acotado al contenido de formularios (min–max).
   return {
     zIndex: z,
     left: "50%",
-    top: "4%",
-    height: FORM_WINDOW_HEIGHT,
+    top: height ? "2%" : "4%",
+    height: height || FORM_WINDOW_HEIGHT,
     width: `min(92vw, ${FORM_WINDOW_MAX_WIDTH_PX}px)`,
     minWidth: `min(92vw, ${FORM_WINDOW_MIN_WIDTH_PX}px)`,
     maxWidth: `min(92vw, ${FORM_WINDOW_MAX_WIDTH_PX}px)`,
@@ -197,7 +199,7 @@ export function WindowLayer() {
                 w.maximized
                   ? { zIndex: z }
                   : isForm
-                    ? formWindowStyle(z)
+                    ? formWindowStyle(z, w.height)
                     : { zIndex: z }
               }
               onMouseDown={() => focusWindow(w.id)}

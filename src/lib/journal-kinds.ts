@@ -16,6 +16,7 @@ export const JOURNAL_ORIGINS = [
   { value: "RECIBOS_PAGOS", label: "Recibos Pagos" },
   { value: "RETENCIONES_RECIBIDAS", label: "Retenciones Recibidas" },
   { value: "RETENCIONES_EMITIDAS", label: "Retenciones Emitidas" },
+  { value: "REVALUO_DEPRECIACION", label: "Revalúo y Depreciación" },
   { value: "NOTA_DEBITO", label: "Nota de Débito" },
 ] as const;
 

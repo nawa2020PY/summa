@@ -245,6 +245,18 @@ export function isStampActiveOn(
   return true;
 }
 
+/** Timbrado usable en nota de crédito: no dado de baja y vigente (no exige "De facturación"). */
+export function isCreditNoteStampActiveOn(
+  stamp: {
+    decommissioned: boolean;
+    validFrom: string | Date;
+    validTo: string | Date | null;
+  },
+  dateIso: string,
+): boolean {
+  return isStampActiveOn({ ...stamp, forInvoicing: true }, dateIso);
+}
+
 /** Tipos de documento de factura de venta (manual, virtual, electrónica). */
 export const SALE_INVOICE_STAMP_DOC_CODES = new Set(["1", "15", "60"]);
 
@@ -257,6 +269,22 @@ export function documentCodesForSaleStampType(stampType: string): string[] {
   if (stampType === "VIRTUAL") return ["15"];
   if (stampType === "MANUAL") return ["1"];
   return ["60"];
+}
+
+/** Tipos de documento de nota de crédito de venta (manual y electrónica). */
+export const SALE_CREDIT_NOTE_STAMP_DOC_CODES = new Set(["6", "5020"]);
+
+export function isSaleCreditNoteStamp(documentTypeCode: string): boolean {
+  return SALE_CREDIT_NOTE_STAMP_DOC_CODES.has(String(documentTypeCode));
+}
+
+/** Tipos de documento de timbrado compatibles con el tipo de timbrado de la nota de crédito. */
+export function documentCodesForSaleCreditNoteStampType(
+  stampType: string,
+): string[] {
+  if (stampType === "MANUAL") return ["6"];
+  if (stampType === "ELECTRONICO") return ["5020"];
+  return [];
 }
 
 export { parseDateOnly };

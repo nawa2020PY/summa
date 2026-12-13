@@ -113,6 +113,11 @@ const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
       { href: "/app/movimientos/retenciones/recibidas", label: "Recibidas", permission: "libros_iva" },
     ],
   },
+  {
+    href: "/app/movimientos/revaluo-depreciacion",
+    label: "Revalúo y Depreciación",
+    permission: "bienes_uso",
+  },
 ];
 
 const routines: NavLeaf[] = [
@@ -126,7 +131,7 @@ const routines: NavLeaf[] = [
 
 const reports: NavLeaf[] = [
   { href: "/app/libros-iva?section=ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "libros_iva" },
-  { href: "/app/libros-iva?section=compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "libros_iva" },
+  { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "libros_iva" },
 ];
 
 function canSee(

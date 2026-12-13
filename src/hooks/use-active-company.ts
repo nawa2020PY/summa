@@ -30,6 +30,9 @@ export type CompanyRow = {
   /** Cuenta de ganancia para N.C. de compras por descuento. */
   purchaseCreditDiscountAccountId?: string | null;
   purchaseCreditDiscountAccount?: { id: string; code: string; name: string } | null;
+  /** Cuenta de pérdida para N.C. de ventas por descuento. */
+  saleCreditDiscountAccountId?: string | null;
+  saleCreditDiscountAccount?: { id: string; code: string; name: string } | null;
   active?: boolean;
   _count?: { accounts: number; journals: number };
   establishments?: Array<{
