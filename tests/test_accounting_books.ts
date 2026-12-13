@@ -69,3 +69,30 @@ assert.ok(pages > 1);
 assert.equal(ledgerPdf.split("Creado por SUMMA Fecha 13/12/2026 05:24").length - 1, pages);
 assert.ok(!ledgerPdf.includes("GINA:"));
 assert.match(ledgerPdf, /TOTAL ACUMULADO/);
+
+assert.ok(!journalPdf.includes("(Transporte)"));
+const multiPageDiary = {
+  ...diary,
+  rows: [
+    ...Array.from({ length: 137 }, () => ({ cells: ["", "PARTIDA DE PRUEBA", "", 1, 2] })),
+    { cells: ["TOTAL GENERAL", 137, 274], span: 3, band: true },
+  ],
+};
+const multiPagePdf = accountingBookPdf("diario", head, multiPageDiary, "", "MOSTRAR_TODO", "pages").toString("latin1");
+const statements = [...multiPagePdf.matchAll(/\nstream\r?\n([\s\S]*?)\r?\nendstream/g)].map((match) => match[1]);
+assert.ok(statements.length >= 3);
+let carriedDebit = 0;
+for (const [index, statement] of statements.entries()) {
+  const amounts = [...statement.matchAll(/\(Transporte\) Tj[\s\S]*?\((\d+)\) Tj[\s\S]*?\((\d+)\) Tj/g)]
+    .map((match) => [Number(match[1]), Number(match[2])]);
+  const expected: number[][] = [];
+  if (index > 0) {
+    expected.push([carriedDebit, carriedDebit * 2]);
+    assert.ok(statement.indexOf("(Transporte)") < statement.indexOf("(ASIENTO)"));
+  }
+  carriedDebit += [...statement.matchAll(/\(PARTIDA DE PRUEBA\) Tj/g)].length;
+  if (index < statements.length - 1) expected.push([carriedDebit, carriedDebit * 2]);
+  assert.deepEqual(amounts, expected);
+  if (index === statements.length - 1) assert.ok(statement.includes("(TOTAL GENERAL)"));
+}
+assert.equal(carriedDebit, 137);

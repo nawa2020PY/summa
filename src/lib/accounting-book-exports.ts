@@ -30,6 +30,7 @@ export function accountingBookPdf(
   const footer = `Creado por SUMMA Fecha ${part("day")}/${part("month")}/${part("year")} ${part("hour")}:${part("minute")}`;
   return buildReportPdf({
     title: titleOf(kind), header, orientation: "portrait", bodyGrid: false, headerRuleOnly: ledger, footer: ledger ? footer : undefined, subtitle, encabezado, pageMode,
+    transport: ledger ? undefined : { formatCents: (value) => amount.format(value / 100) },
     columns, groups: report.headings.map((label) => ({ label, span: 1 })),
     rows: report.rows.flatMap<ReportPdfInput["rows"][number]>((row, index) => {
       const cells = row.cells.map((cell, index) => {
@@ -38,7 +39,13 @@ export function accountingBookPdf(
         return amount.format(cell);
       });
       const account = ledger && String(cells[0]).startsWith("CUENTA:");
-      if (!row.span) return [cells];
+      if (!row.span) {
+        if (ledger) return [cells];
+        return [{ cells, transportCents: [
+          Math.round(Number(row.cells[first]) * 100),
+          Math.round(Number(row.cells[first + 1]) * 100),
+        ] }];
+      }
       const detail = {
         cells, span: row.span, separator: row.separator || account,
         grid: ledger && cells[0] === "TOTAL ACUMULADO",

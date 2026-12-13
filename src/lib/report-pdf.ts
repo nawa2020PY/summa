@@ -30,6 +30,7 @@ export type ReportGroup = {
 export type ReportPageMode = "pages" | "number" | "hide";
 
 const SUBTITLE_SPACE = 11;
+const TRANSPORT_HEIGHT = 12;
 
 export type ReportPdfInput = {
   subtitle?: string;
@@ -38,7 +39,15 @@ export type ReportPdfInput = {
   encabezado?: string;
   columns: ReportColumn[];
   groups: ReportGroup[];
-  rows: (string[] | { cells: string[]; span: number; separator?: boolean; center?: boolean; grid?: boolean })[];
+  rows: (string[] | {
+    cells: string[];
+    span?: number;
+    separator?: boolean;
+    center?: boolean;
+    grid?: boolean;
+    transportCents?: readonly [number, number];
+  })[];
+  transport?: { formatCents: (value: number) => string };
   orientation?: "portrait";
   bodyGrid?: boolean;
   headerRuleOnly?: boolean;
@@ -383,6 +392,7 @@ function renderPage(
   pageIndex: number,
   pageCount: number,
   includeTotal: boolean,
+  transport: { opening?: string[]; closing?: string[] },
 ): string {
   const canvas = new PageCanvas();
   let top = pageHeight(input) - MARGIN_TOP;
@@ -404,10 +414,19 @@ function renderPage(
   }
   top = drawIdentity(canvas, input, top);
   const widths = columnWidths(input);
+  const drawTransport = (values: string[], at: number) => {
+    canvas.separator(MARGIN_X, at, pageWidth(input) - MARGIN_X * 2);
+    const span = widths.length - values.length;
+    const labelWidth = widths.slice(0, span).reduce((sum, width) => sum + width, 0);
+    return drawRow(canvas, [{ label: "", weight: 1, align: "left" }, ...input.columns.slice(span)],
+      [labelWidth, ...widths.slice(span)], ["Transporte", ...values], at, true, false);
+  };
+  if (transport.opening) top = drawTransport(transport.opening, top);
   top = drawTableHeader(canvas, input, widths, top);
   for (const row of rows) {
-    if (Array.isArray(row)) {
-      top = drawRow(canvas, input.columns, widths, row, top, false, input.bodyGrid !== false);
+    if (Array.isArray(row) || !row.span) {
+      top = drawRow(canvas, input.columns, widths, Array.isArray(row) ? row : row.cells,
+        top, false, input.bodyGrid !== false);
       continue;
     }
     const firstWidth = widths.slice(0, row.span).reduce((sum, width) => sum + width, 0);
@@ -415,6 +434,7 @@ function renderPage(
       [firstWidth, ...widths.slice(row.span)], row.cells, top, true, row.grid ?? (input.bodyGrid !== false));
     if (row.separator) canvas.separator(MARGIN_X, top, pageWidth(input) - MARGIN_X * 2);
   }
+  if (transport.closing) drawTransport(transport.closing, top);
   if (includeTotal && input.showTotal !== false) drawTotal(canvas, input, widths, top);
   const label = pageNumberLabel(input.pageMode || "pages", pageIndex, pageCount);
   if (input.footer) {
@@ -438,6 +458,19 @@ function paginate(input: ReportPdfInput): ReportPdfInput["rows"][] {
   const rowsPerPage = Math.max(1, Math.floor((pageHeight(input) - used) / 12));
   if (input.rows.length === 0) return [[]];
   const pages: ReportPdfInput["rows"][] = [];
+  if (input.transport) {
+    for (let index = 0; index < input.rows.length;) {
+      const opening = pages.length ? TRANSPORT_HEIGHT : 0;
+      const available = pageHeight(input) - used - opening;
+      const lastCapacity = Math.max(1, Math.floor(available / 12));
+      const length = input.rows.length - index <= lastCapacity
+        ? lastCapacity : Math.max(1, Math.floor((available - TRANSPORT_HEIGHT) / 12));
+      pages.push(input.rows.slice(index, index + length));
+      index += length;
+    }
+    return pages;
+  }
+
   for (let index = 0; index < input.rows.length; index += rowsPerPage) {
     pages.push(input.rows.slice(index, index + rowsPerPage));
   }
@@ -505,9 +538,22 @@ function assemble(input: ReportPdfInput, streams: string[]): Buffer {
 /** Arma el PDF del informe con el diseño predeterminado. */
 export function buildReportPdf(input: ReportPdfInput): Buffer {
   const pages = paginate(input);
-  const streams = pages.map((rows, index) =>
-    renderPage(input, rows, index + 1, pages.length, index === pages.length - 1),
-  );
+  const carried = [0, 0];
+  const streams = pages.map((rows, index) => {
+    const last = index === pages.length - 1;
+    const transport = input.transport;
+    const opening = transport && index > 0 ? carried.map(transport.formatCents) : undefined;
+    if (transport) {
+      for (const row of rows) {
+        if (!Array.isArray(row) && row.transportCents) {
+          carried[0] += row.transportCents[0];
+          carried[1] += row.transportCents[1];
+        }
+      }
+    }
+    const closing = transport && !last ? carried.map(transport.formatCents) : undefined;
+    return renderPage(input, rows, index + 1, pages.length, last, { opening, closing });
+  });
   return assemble(input, streams);
 }
 
