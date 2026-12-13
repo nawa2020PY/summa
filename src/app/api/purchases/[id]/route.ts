@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PURCHASE_HAS_PAYMENTS_MSG } from "@/lib/purchase-payments";
+import { purchaseHasIssuedWithholding } from "@/lib/issued-withholding-server";
+import { PURCHASE_HAS_WITHHOLDING_MSG } from "@/lib/issued-withholdings";
 import { purchaseHasPostedPayments } from "@/lib/purchase-payment-server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -563,6 +565,9 @@ export async function POST(
     if (await purchaseHasPostedPayments(existing.id)) {
       return NextResponse.json({ error: PURCHASE_HAS_PAYMENTS_MSG }, { status: 400 });
     }
+    if (await purchaseHasIssuedWithholding(existing.id)) {
+      return NextResponse.json({ error: PURCHASE_HAS_WITHHOLDING_MSG }, { status: 400 });
+    }
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
         {
@@ -600,6 +605,9 @@ export async function POST(
   }
   if (await purchaseHasPostedPayments(existing.id)) {
     return NextResponse.json({ error: PURCHASE_HAS_PAYMENTS_MSG }, { status: 400 });
+  }
+  if (await purchaseHasIssuedWithholding(existing.id)) {
+    return NextResponse.json({ error: PURCHASE_HAS_WITHHOLDING_MSG }, { status: 400 });
   }
   await prisma.journalEntry.update({
     where: { id: journal.id },
