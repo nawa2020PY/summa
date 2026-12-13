@@ -38,9 +38,11 @@ export type ReportPdfInput = {
   encabezado?: string;
   columns: ReportColumn[];
   groups: ReportGroup[];
-  rows: (string[] | { cells: string[]; span: number; separator?: boolean; center?: boolean })[];
+  rows: (string[] | { cells: string[]; span: number; separator?: boolean; center?: boolean; grid?: boolean })[];
   orientation?: "portrait";
   bodyGrid?: boolean;
+  headerRuleOnly?: boolean;
+  footer?: string;
   showTotal?: boolean;
   totalLabel?: string;
   totalSpan: number;
@@ -271,6 +273,12 @@ function drawTableHeader(
   widths: number[],
   top: number,
 ): number {
+  if (input.headerRuleOnly) {
+    drawRow(page, input.columns.map((column) => ({ ...column, align: "center" })), widths,
+      input.columns.map(({ label }) => label), top, true, false);
+    page.separator(MARGIN_X, top - 12, pageWidth(input) - MARGIN_X * 2);
+    return top - 12;
+  }
   const groupH = 12;
   const subH = 12;
   const bottom = top - groupH - subH;
@@ -404,12 +412,16 @@ function renderPage(
     }
     const firstWidth = widths.slice(0, row.span).reduce((sum, width) => sum + width, 0);
     top = drawRow(canvas, [{ label: "", weight: 1, align: row.center ? "center" : "left" }, ...input.columns.slice(row.span)],
-      [firstWidth, ...widths.slice(row.span)], row.cells, top, true, input.bodyGrid !== false);
+      [firstWidth, ...widths.slice(row.span)], row.cells, top, true, row.grid ?? (input.bodyGrid !== false));
     if (row.separator) canvas.separator(MARGIN_X, top, pageWidth(input) - MARGIN_X * 2);
   }
   if (includeTotal && input.showTotal !== false) drawTotal(canvas, input, widths, top);
   const label = pageNumberLabel(input.pageMode || "pages", pageIndex, pageCount);
-  if (label) {
+  if (input.footer) {
+    const width = pageWidth(input) - MARGIN_X * 2;
+    if (label) canvas.text(`PÁGINA: ${label}`, MARGIN_X, 15, width / 2, 12, { size: 8, align: "left" });
+    canvas.text(input.footer, MARGIN_X + width / 2, 15, width / 2, 12, { size: 8, align: "right" });
+  } else if (label) {
     const width = textWidth(label, 8, false);
     canvas.parts.push("BT");
     canvas.parts.push("/F1 8 Tf");
@@ -422,7 +434,7 @@ function renderPage(
 
 function paginate(input: ReportPdfInput): ReportPdfInput["rows"][] {
   const encabezado = input.encabezado || "MOSTRAR_TODO";
-  const used = MARGIN_TOP + 26 + (input.subtitle ? SUBTITLE_SPACE : 0) + headerHeight(encabezado) + 24 + 13 + MARGIN_BOTTOM;
+  const used = MARGIN_TOP + 26 + (input.subtitle ? SUBTITLE_SPACE : 0) + headerHeight(encabezado) + (input.headerRuleOnly ? 12 : 24) + 13 + (input.footer ? 38 : MARGIN_BOTTOM);
   const rowsPerPage = Math.max(1, Math.floor((pageHeight(input) - used) / 12));
   if (input.rows.length === 0) return [[]];
   const pages: ReportPdfInput["rows"][] = [];

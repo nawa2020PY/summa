@@ -59,3 +59,13 @@ const emptyJournalPdf = accountingBookPdf("diario", head, { ...diary, rows: [] }
 assert.ok(journalPdf.includes("Fecha: 02/12/2026"));
 assert.equal(journalPdf.split(" l S").length - emptyJournalPdf.split(" l S").length, 1);
 assert.equal(journalPdf.split(" re S").length, emptyJournalPdf.split(" re S").length);
+
+const ledger = buildAccountingBook("mayor", entries, { ...filters, account: "caja" });
+const generatedAt = new Date("2026-12-13T08:24:00Z");
+const largeLedger = { ...ledger, rows: Array.from({ length: 55 }, () => ledger.rows).flat() };
+const ledgerPdf = accountingBookPdf("mayor", head, largeLedger, "", "MOSTRAR_TODO", "hide", generatedAt).toString("latin1");
+const pages = ledgerPdf.split("/Type /Page ").length - 1;
+assert.ok(pages > 1);
+assert.equal(ledgerPdf.split("Creado por SUMMA Fecha 13/12/2026 05:24").length - 1, pages);
+assert.ok(!ledgerPdf.includes("GINA:"));
+assert.match(ledgerPdf, /TOTAL ACUMULADO/);

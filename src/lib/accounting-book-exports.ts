@@ -1,6 +1,6 @@
 import type { AccountingBook } from "@/lib/accounting-book-options";
 import type { buildAccountingBook } from "@/lib/accounting-books";
-import { buildReportPdf, type ReportHeader, type ReportColumn, type ReportPageMode } from "@/lib/report-pdf";
+import { buildReportPdf, type ReportHeader, type ReportColumn, type ReportPageMode, type ReportPdfInput } from "@/lib/report-pdf";
 import { formatBookDate } from "@/lib/purchase-vat-book";
 import { purchaseBookXlsxStyles } from "@/lib/purchase-book-xlsx-styles";
 import XLSX from "@/lib/xlsx-vendor";
@@ -9,9 +9,14 @@ type Report = ReturnType<typeof buildAccountingBook>;
 const titleOf = (kind: AccountingBook) => kind === "diario" ? "LIBRO DIARIO" : "LIBRO MAYOR";
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
 
+const footerDate = new Intl.DateTimeFormat("es-PY", {
+  timeZone: "America/Asuncion", day: "2-digit", month: "2-digit", year: "numeric",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 export function accountingBookPdf(
   kind: AccountingBook, header: ReportHeader, report: Report, subtitle: string,
-  encabezado: string, pageMode: ReportPageMode,
+  encabezado: string, pageMode: ReportPageMode, generatedAt = new Date(),
 ) {
   const first = kind === "diario" ? 3 : report.headings.length - 3;
   const weights = kind === "diario" ? [58, 225, 78, 77, 77]
@@ -19,13 +24,27 @@ export function accountingBookPdf(
   const columns: ReportColumn[] = report.headings.map((label, i) => ({
     label, weight: weights[i], align: i >= first ? "right" : "left",
   }));
+  const ledger = kind === "mayor";
+  const stamp = footerDate.formatToParts(generatedAt);
+  const part = (type: Intl.DateTimeFormatPartTypes) => stamp.find((item) => item.type === type)?.value ?? "";
+  const footer = `Creado por SUMMA Fecha ${part("day")}/${part("month")}/${part("year")} ${part("hour")}:${part("minute")}`;
   return buildReportPdf({
-    title: titleOf(kind), header, orientation: "portrait", bodyGrid: kind !== "diario", subtitle, encabezado, pageMode,
+    title: titleOf(kind), header, orientation: "portrait", bodyGrid: false, headerRuleOnly: ledger, footer: ledger ? footer : undefined, subtitle, encabezado, pageMode,
     columns, groups: report.headings.map((label) => ({ label, span: 1 })),
-    rows: report.rows.map((row) => {
-      const cells = row.cells.map((cell) => typeof cell === "number" ? amount.format(cell) : cell);
-      return row.span ? { cells, span: row.span, separator: row.separator,
-        center: kind === "diario" && String(cells[0]).startsWith("Fecha: ") } : cells;
+    rows: report.rows.flatMap<ReportPdfInput["rows"][number]>((row, index) => {
+      const cells = row.cells.map((cell, index) => {
+        if (typeof cell !== "number") return cell;
+        if (ledger && !row.band && cell === 0 && (index === first || index === first + 1)) return "";
+        return amount.format(cell);
+      });
+      const account = ledger && String(cells[0]).startsWith("CUENTA:");
+      if (!row.span) return [cells];
+      const detail = {
+        cells, span: row.span, separator: row.separator || account,
+        grid: ledger && cells[0] === "TOTAL ACUMULADO",
+        center: !ledger && String(cells[0]).startsWith("Fecha: "),
+      };
+      return account && index > 0 ? [[], detail] : [detail];
     }),
     showTotal: false, totalSpan: first, totalValues: [],
   });
