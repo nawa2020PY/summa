@@ -2,11 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import XLSX from "@/lib/xlsx-vendor";
+import { buildPurchaseBookXlsx } from "@/lib/purchase-book-xlsx";
 import {
   filterPurchaseBookRows,
   formatBookAmount,
-  formatBookDate,
   mapPurchaseBookRow,
   sumPurchaseBookRows,
   type PurchaseBookFilters,
@@ -59,6 +58,7 @@ export async function GET(request: NextRequest) {
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
   const filters = filtersFrom(params);
+  const exportingXlsx = params.get("format") === "xlsx";
   const vouchers = await prisma.fiscalVoucher.findMany({
     where: {
       companyId,
@@ -98,67 +98,46 @@ export async function GET(request: NextRequest) {
     return reportPdfResponse(pdf, "libro-compras.pdf");
   }
 
-  if (params.get("format") === "xlsx") {
-    const sheetRows = [
-      ["LIBRO COMPRAS"],
-      ["Identificador del Contribuyente", header.legalName, header.ruc],
-      ["Período Fiscal", formatBookDate(header.desde), formatBookDate(header.hasta)],
-      ["Representante Legal", header.representativeName],
-      ["Identificador del Contador", header.accountantName, header.accountantDocument],
-      [],
-      [
-        "DIA-MES",
-        "DOCUMENTO",
-        "TIMB.",
-        "RAZÓN SOCIAL",
-        "RUC",
-        "DV",
-        "COND.",
-        "GRAV. 10%",
-        "GRAV. 5%",
-        "IVA 10%",
-        "IVA 5%",
-        "EXENTAS",
-        "BASE IMP.",
-        "TOTAL",
-      ],
-      ...rows.map((row) => [
-        row.dayMonth,
-        row.document,
-        row.timbrado,
-        row.supplierName,
-        row.supplierRuc,
-        row.supplierDv,
-        row.condition,
-        row.taxed10,
-        row.taxed5,
-        row.vat10,
-        row.vat5,
-        row.exempt,
-        row.taxableBase,
-        row.total,
-      ]),
-      [
-        "TOTAL GENERAL",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        totals.taxed10,
-        totals.taxed5,
-        totals.vat10,
-        totals.vat5,
-        totals.exempt,
-        totals.taxableBase,
-        totals.total,
-      ],
-    ];
-    const workbook = XLSX.utils.book_new();
-    const sheet = XLSX.utils.aoa_to_sheet(sheetRows);
-    XLSX.utils.book_append_sheet(workbook, sheet, "Libro compras");
-    const buffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  if (exportingXlsx) {
+    const vouchersById = new Map(vouchers.map((voucher) => [voucher.id, voucher]));
+    const branches = new Map(company.establishments.map((branch) => [
+      branch.number.padStart(3, "0"),
+      branch.description,
+    ]));
+    const accountsByVoucher = new Map<string, Set<string>>();
+    if (rows.length) {
+      const lines = await prisma.journalLine.findMany({
+        where: {
+          journal: {
+            companyId,
+            status: "POSTED",
+            voucherId: { in: rows.map((row) => row.id) },
+          },
+        },
+        select: { journal: { select: { voucherId: true } }, account: { select: { code: true } } },
+      });
+      for (const line of lines) {
+        const id = line.journal.voucherId;
+        if (!id) continue;
+        const codes = accountsByVoucher.get(id) ?? new Set<string>();
+        codes.add(line.account.code);
+        accountsByVoucher.set(id, codes);
+      }
+    }
+    const exportRows = rows.map((row) => {
+      const voucher = vouchersById.get(row.id)!;
+      return {
+        ...row,
+        series: voucher.series,
+        cdc: voucher.cdc,
+        dueDate: voucher.dueDate,
+        installments: voucher.installments,
+        observation: voucher.observation,
+        accountCodes: [...(accountsByVoucher.get(row.id) ?? [])].sort(),
+        branch: branches.get(row.establishment) || row.establishment,
+      };
+    });
+    const buffer = buildPurchaseBookXlsx(header, exportRows, fiscalCurrency);
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "content-type":

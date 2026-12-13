@@ -17,6 +17,7 @@ export type PurchaseBookRow = {
   vat5: number;
   exempt: number;
   taxableBase: number;
+  rounding: number;
   total: number;
   partyId: string | null;
   documentType: string | null;
@@ -147,6 +148,7 @@ export function mapPurchaseBookRow(
     vat5: converted.vat5 * sign,
     exempt: converted.exempt * sign,
     taxableBase: 0,
+    rounding: (converted.rounding ?? 0) * sign,
     total: total * sign,
     partyId: voucher.partyId,
     documentType: voucher.documentType,
