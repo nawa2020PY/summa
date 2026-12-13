@@ -51,6 +51,7 @@ enum VoucherKind {
   SALE_CREDIT_NOTE
   SALE_RECEIPT
   PURCHASE_PAYMENT
+  RECEIVED_WITHHOLDING
 }
 
 enum PartyKind {
@@ -535,6 +536,12 @@ model FiscalVoucher {
   total           Decimal      @default(0) @db.Decimal(18, 4)
   /** Monto pagado en compras o cobrado en ventas, aplicado a la factura. */
   settledAmount   Decimal      @default(0) @db.Decimal(18, 4)
+  /** Porcentaje de retención del comprobante recibido. */
+  retentionPercent Decimal     @default(0) @db.Decimal(8, 4)
+  /** Importe retenido, en la moneda del registro. */
+  withheldAmount  Decimal      @default(0) @db.Decimal(18, 4)
+  /** Factura de venta incluida en una retención recibida aprobada. */
+  withheld        Boolean      @default(false)
   /** Saldo pendiente de pago o cobro. */
   balanceAmount   Decimal      @default(0) @db.Decimal(18, 4)
   cash            Boolean      @default(true)
@@ -565,6 +572,10 @@ model FiscalVoucher {
   receiptApplications ReceiptApplication[] @relation("ReceiptSource")
   /** Recibos aplicados a esta factura. */
   appliedReceipts     ReceiptApplication[] @relation("ReceiptInvoice")
+  /** Facturas incluidas en esta retención recibida. */
+  withholdingApplications WithholdingApplication[] @relation("WithholdingSource")
+  /** Retenciones recibidas que incluyen esta factura. */
+  appliedWithholdings     WithholdingApplication[] @relation("WithholdingInvoice")
   createdAt       DateTime     @default(now())
   journals        JournalEntry[]
 
@@ -588,6 +599,19 @@ model ReceiptBook {
   vouchers        FiscalVoucher[]
 
   @@unique([companyId, kind, name])
+}
+
+/// Factura de venta incluida en una retención recibida. El importe es lo retenido de esa factura.
+model WithholdingApplication {
+  id            String        @id @default(cuid())
+  withholdingId String
+  withholding   FiscalVoucher @relation("WithholdingSource", fields: [withholdingId], references: [id], onDelete: Cascade)
+  invoiceId     String
+  invoice       FiscalVoucher @relation("WithholdingInvoice", fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount        Decimal       @db.Decimal(18, 4)
+
+  @@unique([withholdingId, invoiceId])
+  @@index([invoiceId])
 }
 
 /// Importe de un recibo aplicado a una factura (en la moneda de la factura).

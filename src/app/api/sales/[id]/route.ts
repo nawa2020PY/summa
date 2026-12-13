@@ -13,6 +13,10 @@ import {
   type CompanyPresetRoleValue,
 } from "@/lib/company-presets";
 import {
+  saleHasReceivedWithholding,
+} from "@/lib/received-withholding-server";
+import { SALE_HAS_WITHHOLDING_MSG } from "@/lib/received-withholdings";
+import {
   ANNUL_ONLY_APPROVED_MSG,
   FORM_145_OPTIONS,
   SALE_STAMP_TYPES,
@@ -543,6 +547,9 @@ export async function POST(
     if (await saleHasPostedReceipts(existing.id)) {
       return NextResponse.json({ error: SALE_HAS_RECEIPTS_MSG }, { status: 400 });
     }
+    if (await saleHasReceivedWithholding(existing.id)) {
+      return NextResponse.json({ error: SALE_HAS_WITHHOLDING_MSG }, { status: 400 });
+    }
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
         {
@@ -580,6 +587,9 @@ export async function POST(
   }
   if (await saleHasPostedReceipts(existing.id)) {
     return NextResponse.json({ error: SALE_HAS_RECEIPTS_MSG }, { status: 400 });
+  }
+  if (await saleHasReceivedWithholding(existing.id)) {
+    return NextResponse.json({ error: SALE_HAS_WITHHOLDING_MSG }, { status: 400 });
   }
   await prisma.journalEntry.update({
     where: { id: journal.id },
