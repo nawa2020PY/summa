@@ -39,6 +39,7 @@ import {
   useOnInvoicesChanged,
 } from "@/lib/invoice-events";
 import { withholdingTotals } from "@/lib/issued-withholdings";
+import { formatStampChoice, padStampPart } from "@/lib/stamps";
 import { FORM_145_OPTIONS } from "@/lib/purchases";
 import { useActiveCompany } from "@/hooks/use-active-company";
 
@@ -189,7 +190,7 @@ const columns: ColumnDef<WithholdingRow>[] = [
     header: "Estado",
     cell: (r) =>
       r.status === "POSTED"
-        ? "Aprobado"
+        ? "Contabilizado"
         : r.status === "VOID"
           ? "Anulado"
           : journalStatusLabel(r.status),
@@ -318,6 +319,7 @@ function WithholdingEditor({
   const [partyFinder, setPartyFinder] = useState(false);
   const [stamps, setStamps] = useState<StampOpt[]>([]);
   const [timbrado, setTimbrado] = useState(initial?.timbrado || "");
+  const [stampId, setStampId] = useState("");
   const stampType = initial?.stampType || "AUTOIMPRESO";
   const [dueDate, setDueDate] = useState(initial?.dueDate || "");
   const [validFrom, setValidFrom] = useState(initial?.series || "");
@@ -401,7 +403,9 @@ function WithholdingEditor({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const res = await fetch(`/api/stamps?companyId=${companyId}`);
+      const res = await fetch(
+        `/api/stamps?companyId=${companyId}&forWithholding=1`,
+      );
       const data = await res.json().catch(() => ({}));
       if (cancelled || !res.ok) return;
       const list = ((data.stamps || []) as StampOpt[]).filter(
@@ -741,10 +745,10 @@ function WithholdingEditor({
     }
     await showAlert(
       andPost
-        ? "Retención aprobada. Se generó el asiento y la factura quedó marcada como retenida."
+        ? "Retención contabilizada. Se generó el asiento y la factura quedó marcada como retenida."
         : "La retención se guardó correctamente.",
       {
-        title: andPost ? "Aprobación confirmada" : "Guardado confirmado",
+        title: andPost ? "Contabilización confirmada" : "Guardado confirmado",
         tone: "success",
       },
     );
@@ -777,18 +781,20 @@ function WithholdingEditor({
       setJournalDraft(linesToDraft(data.withholding.lines || []));
       setAsientoTouched(Boolean(data.withholding.lines?.length));
       await showAlert("La retención volvió a estado borrador.", {
-        title: "Desaprobación confirmada",
+        title: "Descontabilización confirmada",
         tone: "success",
       });
       return;
     }
     await showAlert(
       action === "post"
-        ? "Retención aprobada. Se generó el asiento y la factura quedó marcada como retenida."
+        ? "Retención contabilizada. Se generó el asiento y la factura quedó marcada como retenida."
         : "La retención fue anulada.",
       {
         title:
-          action === "post" ? "Aprobación confirmada" : "Anulación confirmada",
+          action === "post"
+            ? "Contabilización confirmada"
+            : "Anulación confirmada",
         tone: "success",
       },
     );
@@ -969,7 +975,7 @@ function WithholdingEditor({
       <RecordFormShell
         tabs={[
           { id: "encabezado", label: "Encabezado" },
-          { id: "comprobantes", label: "Comprobantes" },
+          { id: "comprobantes", label: "Comprobante" },
           { id: "asiento", label: "Asiento" },
         ]}
         activeTab={tab}
@@ -1007,7 +1013,7 @@ function WithholdingEditor({
                     className="bg-teal-800 text-white hover:bg-teal-700"
                     onClick={() => save(true)}
                   >
-                    {isExisting ? "Aprobar" : "Guardar y aprobar"}
+                    {isExisting ? "Contabilizar" : "Guardar y contabilizar"}
                   </Button>
                 )}
               </>
@@ -1019,7 +1025,7 @@ function WithholdingEditor({
                 className="bg-teal-800 text-white hover:bg-teal-700"
                 onClick={() => runAction("post")}
               >
-                Aprobar
+                Contabilizar
               </Button>
             )}
             {viewMode && status === "POSTED" && (
@@ -1030,7 +1036,7 @@ function WithholdingEditor({
                   className="bg-amber-200 text-amber-950 hover:bg-amber-300"
                   onClick={() => runAction("unpost")}
                 >
-                  Desaprobar
+                  Descontabilizar
                 </Button>
                 <Button
                   type="button"
@@ -1085,10 +1091,14 @@ function WithholdingEditor({
                   />
                   {!readOnly && (
                     <>
-                      <LookupButton
-                        title="Buscar proveedor"
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-8"
                         onClick={() => setPartyFinder(true)}
-                      />
+                      >
+                        Buscar
+                      </Button>
                       <AddRecordButton
                         title="Nueva persona"
                         onClick={() => void openNewParty()}
@@ -1123,33 +1133,69 @@ function WithholdingEditor({
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
                 <div>
                   <Label>Timbrado</Label>
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <Input
-                      className="w-52 font-mono text-[12px]"
-                      disabled={readOnly}
-                      list="retencion-emitida-timbrados"
-                      value={timbrado}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setTimbrado(value);
-                        const stamp = stamps.find((s) => s.number === value);
-                        if (!stamp) return;
-                        setValidFrom((stamp.validFrom || "").slice(0, 10));
-                        if (stamp.validTo) setDueDate(stamp.validTo.slice(0, 10));
-                        setEstablishment(stamp.establishmentNumber || "001");
-                        setExpedition(stamp.expeditionPointCode || "001");
-                      }}
-                    />
-                    <datalist id="retencion-emitida-timbrados">
-                      {stamps.map((s) => (
-                        <option
-                          key={s.id}
-                          value={s.number}
-                          label={`${s.number} (${s.establishmentNumber}-${s.expeditionPointCode})`}
-                        />
+                  <select
+                    className="mt-1 h-8 w-52 rounded-md border border-black/10 bg-white px-2 py-0 font-mono text-[12px]"
+                    disabled={readOnly}
+                    value={
+                      stampId ||
+                      stamps.find(
+                        (s) =>
+                          s.number === timbrado &&
+                          padStampPart(s.establishmentNumber) ===
+                            establishment.padStart(3, "0") &&
+                          padStampPart(s.expeditionPointCode) ===
+                            expedition.padStart(3, "0"),
+                      )?.id ||
+                      stamps.find((s) => s.number === timbrado)?.id ||
+                      ""
+                    }
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setStampId(id);
+                      const stamp = stamps.find((s) => s.id === id);
+                      if (!stamp) {
+                        setTimbrado("");
+                        return;
+                      }
+                      setTimbrado(stamp.number);
+                      setValidFrom((stamp.validFrom || "").slice(0, 10));
+                      if (stamp.validTo) setDueDate(stamp.validTo.slice(0, 10));
+                      setEstablishment(padStampPart(stamp.establishmentNumber));
+                      setExpedition(padStampPart(stamp.expeditionPointCode));
+                    }}
+                  >
+                    <option value="">
+                      {stamps.length ? "Seleccionar…" : "Sin timbrados activos"}
+                    </option>
+                    {stamps
+                      .filter((s) => {
+                        const day = date.slice(0, 10);
+                        if (s.validFrom && day < s.validFrom.slice(0, 10)) {
+                          return false;
+                        }
+                        if (s.validTo && day > s.validTo.slice(0, 10)) {
+                          return false;
+                        }
+                        return true;
+                      })
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {formatStampChoice(s)}
+                        </option>
                       ))}
-                    </datalist>
-                  </div>
+                    {timbrado &&
+                      !stamps.some(
+                        (s) =>
+                          s.number === timbrado &&
+                          padStampPart(s.establishmentNumber) ===
+                            establishment.padStart(3, "0"),
+                      ) && (
+                        <option value={`saved-${timbrado}`}>
+                          {timbrado} {establishment.padStart(3, "0")}-
+                          {expedition.padStart(3, "0")}
+                        </option>
+                      )}
+                  </select>
                 </div>
                 <div>
                   <Label>Inicio Vigencia</Label>
@@ -1202,6 +1248,10 @@ function WithholdingEditor({
                       onChange={(e) =>
                         setEstablishment(e.target.value.replace(/\D/g, "").slice(0, 3))
                       }
+                      onBlur={() => {
+                        if (!establishment) return;
+                        setEstablishment(establishment.padStart(3, "0"));
+                      }}
                     />
                     <Input
                       className="w-16 text-center font-mono text-[12px]"
@@ -1210,6 +1260,10 @@ function WithholdingEditor({
                       onChange={(e) =>
                         setExpedition(e.target.value.replace(/\D/g, "").slice(0, 3))
                       }
+                      onBlur={() => {
+                        if (!expedition) return;
+                        setExpedition(expedition.padStart(3, "0"));
+                      }}
                     />
                     <Input
                       className="w-28 text-right font-mono text-[12px]"
@@ -1219,6 +1273,11 @@ function WithholdingEditor({
                       onChange={(e) =>
                         setSequence(e.target.value.replace(/\D/g, "").slice(0, 7))
                       }
+                      onBlur={() => {
+                        const digits = sequence.replace(/\D/g, "");
+                        if (!digits) return;
+                        setSequence(digits.padStart(7, "0").slice(-7));
+                      }}
                     />
                   </div>
                 </div>
@@ -1248,7 +1307,7 @@ function WithholdingEditor({
                   <Label>Tasa de Cambio</Label>
                   <Input
                     className="mt-1 w-28 text-right font-mono text-[12px]"
-                    disabled={readOnly || currency === "PYG"}
+                    disabled={readOnly}
                     inputMode="decimal"
                     value={exchangeRate}
                     onChange={(e) => {
@@ -1259,7 +1318,7 @@ function WithholdingEditor({
                   />
                 </div>
                 <div>
-                  <Label>Porc. Retención</Label>
+                  <Label>Porc. Retencion</Label>
                   <Input
                     className="mt-1 w-24 text-right font-mono text-[12px]"
                     disabled={readOnly}
@@ -1300,14 +1359,14 @@ function WithholdingEditor({
           {tab === "comprobantes" && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-end gap-2">
-                <div className="min-w-0 flex-1">
+                <div>
                   <Label>Comprobante</Label>
                   <Input
-                    className="mt-1 font-mono text-[12px]"
+                    className="mt-1 w-[28rem] max-w-full font-mono text-[12px]"
                     readOnly
                     value={
                       selectedInvoice
-                        ? `${selectedInvoice.number || ""} ${selectedInvoice.date.split("-").reverse().join("/")} ${selectedInvoice.cash ? "CON" : "CRE"} - ${selectedInvoice.currency} ${formatAmt(selectedInvoice.total)}`
+                        ? `${selectedInvoice.number || ""}  ${selectedInvoice.date.split("-").reverse().join("/")} - ${selectedInvoice.cash ? "CON" : "CRE"} - ${selectedInvoice.currency === "USD" ? "US$" : selectedInvoice.currency === "PYG" ? "Gs." : selectedInvoice.currency} ${formatAmt(selectedInvoice.total)}`
                         : ""
                     }
                     placeholder="Seleccioná un comprobante"
@@ -1324,18 +1383,16 @@ function WithholdingEditor({
                   </Button>
                 )}
               </div>
-              {selectedTotals && (
-                <div className="grid max-w-3xl grid-cols-3 gap-x-3 gap-y-2">
-                  {amountField("Grav. 10%", selectedTotals.grav10)}
-                  {amountField("I.V.A. 10%", selectedTotals.vat10)}
-                  {amountField("Grav. 05%", selectedTotals.grav5)}
-                  {amountField("I.V.A. 05%", selectedTotals.vat5)}
-                  {amountField("Exentas", selectedTotals.exempt)}
-                  {amountField("Total I.V.A.", selectedTotals.vatTotal)}
-                  {amountField("Total", selectedTotals.total)}
-                  {amountField("Retenido", selectedTotals.withheld)}
-                </div>
-              )}
+              <div className="grid max-w-2xl grid-cols-2 gap-x-8 gap-y-2">
+                {amountField("Grav. 10%", selectedTotals?.grav10 ?? 0)}
+                {amountField("I.V.A. 10%", selectedTotals?.vat10 ?? 0)}
+                {amountField("Grav. 05%", selectedTotals?.grav5 ?? 0)}
+                {amountField("I.V.A. 05%", selectedTotals?.vat5 ?? 0)}
+                {amountField("Exentas", selectedTotals?.exempt ?? 0)}
+                {amountField("Total I.V.A.", selectedTotals?.vatTotal ?? 0)}
+                {amountField("Total", selectedTotals?.total ?? 0)}
+                {amountField("Retenido", selectedTotals?.withheld ?? 0)}
+              </div>
               <div className="overflow-auto rounded-md border border-black/10">
                 <table className="w-full min-w-[32rem] text-left text-[12px]">
                   <thead className="bg-[oklch(0.93_0.02_230)] text-black/55">
@@ -1639,7 +1696,7 @@ function IssuedWithholdingsWorkspace() {
     >
       <RecordsHint>
         La retención emitida toma facturas de compra del mismo proveedor y moneda.
-        Al aprobarla se genera el asiento en guaraníes y la factura queda
+        Al contabilizarla se genera el asiento en guaraníes y la factura queda
         marcada como retenida.
       </RecordsHint>
       <RecordsTable

@@ -80,8 +80,12 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   const forSaleCreditNote =
     request.nextUrl.searchParams.get("forSaleCreditNote") === "1";
+  const forWithholding =
+    request.nextUrl.searchParams.get("forWithholding") === "1";
   const forSale =
-    request.nextUrl.searchParams.get("forSale") === "1" || forSaleCreditNote;
+    request.nextUrl.searchParams.get("forSale") === "1" ||
+    forSaleCreditNote ||
+    forWithholding;
   if (forSale) {
     if (
       !hasPermission(user, "libros_iva") &&
@@ -98,16 +102,22 @@ export async function GET(request: NextRequest) {
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
   const stamps = await prisma.stamp.findMany({
-    where: forSale
+    where: forWithholding
       ? {
           companyId,
           decommissioned: false,
-          ...(forSaleCreditNote ? {} : { forInvoicing: true }),
-          documentTypeCode: {
-            in: forSaleCreditNote ? ["6", "5020"] : ["1", "15", "60"],
-          },
+          documentTypeCode: { in: ["8", "16", "24"] },
         }
-      : { companyId },
+      : forSale
+        ? {
+            companyId,
+            decommissioned: false,
+            ...(forSaleCreditNote ? {} : { forInvoicing: true }),
+            documentTypeCode: {
+              in: forSaleCreditNote ? ["6", "5020"] : ["1", "15", "60"],
+            },
+          }
+        : { companyId },
     orderBy: [{ decommissioned: "asc" }, { number: "desc" }, { documentTypeCode: "asc" }],
   });
 

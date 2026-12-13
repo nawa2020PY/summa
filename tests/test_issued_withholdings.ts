@@ -71,7 +71,15 @@ function assertUnit() {
   assert.ok(!page.includes("Asiento Debe"));
   assert.ok(!page.includes("Asiento Haber"));
   assert.ok(page.includes('{ id: "asiento", label: "Asiento" }'));
-  assert.ok(page.includes("Porc. Retención"));
+  assert.ok(page.includes("Porc. Retencion"));
+  assert.ok(page.includes("Contabilizar"));
+  assert.ok(page.includes("Descontabilizar"));
+  assert.ok(!page.includes("Aprobar"));
+  assert.ok(page.includes("Inicio Vigencia"));
+  assert.ok(page.includes("Importe Retenido"));
+  assert.ok(page.includes('{ id: "comprobantes", label: "Comprobante" }'));
+  assert.ok(page.includes("formatStampChoice"));
+  assert.ok(page.includes("padStart(7, \"0\")"));
   assert.ok(page.includes("Proveedor"));
   console.log("OK unit: retenciones emitidas");
 }
