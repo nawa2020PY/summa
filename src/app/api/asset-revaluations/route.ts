@@ -8,6 +8,7 @@ import { defaultFiscalPeriod } from "@/lib/asset-revaluation";
 import {
   buildAssetRevaluation,
   lineCreateData,
+  revaluationInclude,
   serializeRevaluation,
 } from "@/lib/asset-revaluation-server";
 
@@ -86,7 +87,7 @@ export async function GET(request: NextRequest) {
 
   const rows = await prisma.assetRevaluation.findMany({
     where: { companyId },
-    include: { lines: true },
+    include: revaluationInclude,
     orderBy: [{ endDate: "desc" }, { orderNumber: "desc" }],
   });
   return NextResponse.json({ revaluations: rows.map(serializeRevaluation) });
@@ -147,7 +148,7 @@ export async function POST(request: NextRequest) {
       endDate: new Date(body.data.endDate),
       lines: { create: built.lines.map(lineCreateData) },
     },
-    include: { lines: true },
+    include: revaluationInclude,
   });
   return NextResponse.json({ revaluation: serializeRevaluation(created) });
 }

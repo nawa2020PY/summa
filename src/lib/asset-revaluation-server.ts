@@ -181,6 +181,18 @@ export function serializeRevaluation(row: {
   orderNumber: number;
   startDate: Date;
   endDate: Date;
+  journals?: Array<{
+    id: string;
+    number: number | null;
+    status: string;
+    date: Date;
+    memo: string | null;
+    lines: Array<{
+      debit: unknown;
+      credit: unknown;
+      account: { code: string; name: string };
+    }>;
+  }>;
   lines: Array<{
     id: string;
     assetId: string;
@@ -230,6 +242,12 @@ export function serializeRevaluation(row: {
       netFinalAccounting: num(line.netFinalAccounting),
       sortOrder: line.sortOrder,
     }));
+  const totals = sumRevaluationLines(lines);
+  const journal =
+    (row.journals || []).find((item) => item.status === "POSTED" || item.status === "VOID") ||
+    null;
+  const status = journal?.status === "VOID" ? "VOID" : journal ? "POSTED" : "DRAFT";
+  const amount = totals.depreciationAccounting;
   return {
     id: row.id,
     companyId: row.companyId,
@@ -238,8 +256,62 @@ export function serializeRevaluation(row: {
     startDate: ymd(row.startDate),
     endDate: ymd(row.endDate),
     lines,
-    totals: sumRevaluationLines(lines),
+    totals,
+    status,
+    journal: journal
+      ? {
+          id: journal.id,
+          number: journal.number,
+          status: journal.status,
+          date: ymd(journal.date),
+          memo: journal.memo,
+          lines: journal.lines.map((line) => ({
+            code: line.account.code,
+            name: line.account.name,
+            debit: num(line.debit),
+            credit: num(line.credit),
+          })),
+        }
+      : {
+          id: null,
+          number: null,
+          status: "DRAFT",
+          date: ymd(row.endDate),
+          memo: `Revalúo y depreciación ${row.formNumber}-${row.orderNumber}`,
+          lines: [
+            {
+              code: "15.01",
+              name: "Depreciaciones del ejercicio",
+              debit: amount,
+              credit: 0,
+            },
+            {
+              code: "01.02.04.99",
+              name: "(−) Depreciación acumulada",
+              debit: 0,
+              credit: amount,
+            },
+          ],
+        },
   };
+}
+
+export const revaluationInclude = {
+  lines: true,
+  journals: {
+    include: { lines: { include: { account: { select: { code: true, name: true } } } } },
+  },
+} as const;
+
+export function revaluationStatus(
+  journals: Array<{ status: string }> | undefined,
+): "DRAFT" | "POSTED" | "VOID" {
+  const journal = (journals || []).find(
+    (item) => item.status === "POSTED" || item.status === "VOID",
+  );
+  if (journal?.status === "VOID") return "VOID";
+  if (journal) return "POSTED";
+  return "DRAFT";
 }
 
 export function lineCreateData(line: BuiltRevaluationLine) {

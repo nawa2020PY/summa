@@ -11,6 +11,7 @@ import {
   type ColumnDef,
 } from "@/components/summa/records-list";
 import { RecordFormShell } from "@/components/summa/record-form";
+import { JournalStatusChecks } from "@/components/summa/status-checks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +40,13 @@ type LineRow = {
   netFinalAccounting: number;
 };
 
+type JournalLineView = {
+  code: string;
+  name: string;
+  debit: number;
+  credit: number;
+};
+
 type RevaluationRow = {
   id: string;
   formNumber: string;
@@ -47,7 +55,39 @@ type RevaluationRow = {
   endDate: string;
   lines: LineRow[];
   totals: ReturnType<typeof sumRevaluationLines>;
+  status?: "DRAFT" | "POSTED" | "VOID";
+  journal?: {
+    id: string | null;
+    number: number | null;
+    status: string;
+    date: string;
+    memo: string | null;
+    lines: JournalLineView[];
+  };
 };
+
+function statusLabel(status?: string) {
+  if (status === "POSTED") return "Contabilizado";
+  if (status === "VOID") return "Anulado";
+  return "Borrador";
+}
+
+function proposedJournal(amount: number): JournalLineView[] {
+  return [
+    {
+      code: "15.01",
+      name: "Depreciaciones del ejercicio",
+      debit: amount,
+      credit: 0,
+    },
+    {
+      code: "01.02.04.99",
+      name: "(−) Depreciación acumulada",
+      debit: 0,
+      credit: amount,
+    },
+  ];
+}
 
 function formatGs(value: number) {
   return Math.round(value).toLocaleString("es-PY", {
@@ -113,6 +153,13 @@ const columns: ColumnDef<RevaluationRow>[] = [
     sortValue: (r) => r.totals.netFinalAccounting,
     filterValue: (r) => formatGs(r.totals.netFinalAccounting),
   },
+  {
+    key: "status",
+    header: "Estado",
+    cell: (r) => statusLabel(r.status),
+    sortValue: (r) => statusLabel(r.status),
+    filterValue: (r) => statusLabel(r.status),
+  },
 ];
 
 function HeaderField({
@@ -148,7 +195,10 @@ function RevaluationEditor({
   onSaved: () => void;
 }) {
   const isExisting = Boolean(initial?.id);
-  const readOnly = isExisting && viewMode;
+  const status = initial?.status || "DRAFT";
+  const readOnly = isExisting && (viewMode || status !== "DRAFT");
+  const [tab, setTab] = useState("cuadro");
+  const [busy, setBusy] = useState(false);
   const [formNumber, setFormNumber] = useState(initial?.formNumber || "125");
   const [orderNumber, setOrderNumber] = useState(
     initial?.orderNumber ? String(initial.orderNumber) : "",
@@ -214,7 +264,7 @@ function RevaluationEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
 
-  async function save() {
+  async function save(andPost = false) {
     setSaving(true);
     setError(null);
     const res = await fetch(
@@ -234,9 +284,45 @@ function RevaluationEditor({
       },
     );
     const data = await res.json().catch(() => ({}));
-    setSaving(false);
     if (!res.ok) {
+      setSaving(false);
       setError(data.error || "No se pudo guardar el cuadro.");
+      return;
+    }
+    if (andPost && data.revaluation?.id) {
+      const posted = await fetch(`/api/asset-revaluations/${data.revaluation.id}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "post" }),
+      });
+      const postedData = await posted.json().catch(() => ({}));
+      setSaving(false);
+      if (!posted.ok) {
+        setError(postedData.error || "El cuadro se guardó y no se pudo contabilizar.");
+        return;
+      }
+    } else {
+      setSaving(false);
+    }
+    onSaved();
+  }
+
+  async function runAction(action: "post" | "unpost" | "void") {
+    if (!initial?.id) return;
+    if (action === "void" && !window.confirm("¿Anular este cuadro de revalúo y depreciación?")) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/asset-revaluations/${initial.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "No se pudo actualizar el cuadro.");
       return;
     }
     onSaved();
@@ -259,28 +345,113 @@ function RevaluationEditor({
 
   return (
     <RecordFormShell
-      tabs={[{ id: "cuadro", label: "Cuadro" }]}
-      activeTab="cuadro"
+      tabs={[
+        { id: "cuadro", label: "Cuadro" },
+        { id: "asiento", label: "Asiento a generar" },
+      ]}
+      activeTab={tab}
+      onTabChange={setTab}
       onBack={onCancel}
-      onEdit={viewMode && onRequestEdit ? () => onRequestEdit() : undefined}
+      onEdit={
+        viewMode && status === "DRAFT" && onRequestEdit
+          ? () => onRequestEdit()
+          : undefined
+      }
+      tabExtras={<JournalStatusChecks status={status} />}
       actions={
-        !readOnly ? (
-          <>
-            <Button type="button" variant="outline" onClick={onCancel}>
-              Cancelar
-            </Button>
+        <>
+          {!readOnly && (
+            <>
+              <Button type="button" variant="outline" onClick={onCancel}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                disabled={saving || busy}
+                className="bg-teal-800 text-white hover:bg-teal-700"
+                onClick={() => void save()}
+              >
+                {saving ? "Guardando…" : "Guardar"}
+              </Button>
+              <Button
+                type="button"
+                disabled={saving || busy}
+                className="bg-teal-800 text-white hover:bg-teal-700"
+                onClick={() => void save(true)}
+              >
+                {isExisting ? "Contabilizar" : "Guardar y contabilizar"}
+              </Button>
+            </>
+          )}
+          {viewMode && status === "DRAFT" && (
             <Button
               type="button"
-              disabled={saving}
+              disabled={busy}
               className="bg-teal-800 text-white hover:bg-teal-700"
-              onClick={() => void save()}
+              onClick={() => void runAction("post")}
             >
-              {saving ? "Guardando…" : "Guardar"}
+              Contabilizar
             </Button>
-          </>
-        ) : null
+          )}
+          {viewMode && status === "POSTED" && (
+            <>
+              <Button
+                type="button"
+                disabled={busy}
+                className="bg-amber-200 text-amber-950 hover:bg-amber-300"
+                onClick={() => void runAction("unpost")}
+              >
+                Descontabilizar
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                className="bg-amber-600 text-white hover:bg-amber-500"
+                onClick={() => void runAction("void")}
+              >
+                Anular
+              </Button>
+            </>
+          )}
+        </>
       }
     >
+      {tab === "asiento" ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
+          {error && <p className="text-[12px] text-rose-700">{error}</p>}
+          <p className="text-[12px] text-black/60">
+            Asiento a generar de la depreciación contable del cuadro.
+            {initial?.journal?.number ? ` Asiento N° ${initial.journal.number}.` : ""}
+          </p>
+          <table className="w-full border-collapse text-[12px]">
+            <thead className="bg-[oklch(0.93_0.02_230)]">
+              <tr>
+                <th className="px-2 py-1 text-left font-medium">Código</th>
+                <th className="px-2 py-1 text-left font-medium">Cuenta</th>
+                <th className="px-2 py-1 text-right font-medium">Debe</th>
+                <th className="px-2 py-1 text-right font-medium">Haber</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(status === "DRAFT"
+                ? proposedJournal(totals.depreciationAccounting)
+                : initial?.journal?.lines || proposedJournal(totals.depreciationAccounting)
+              ).map((line) => (
+                <tr key={line.code} className="border-t border-black/5">
+                  <td className="px-2 py-1 font-mono">{line.code}</td>
+                  <td className="px-2 py-1">{line.name}</td>
+                  <td className="px-2 py-1 text-right font-mono">
+                    {line.debit ? formatGs(line.debit) : ""}
+                  </td>
+                  <td className="px-2 py-1 text-right font-mono">
+                    {line.credit ? formatGs(line.credit) : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
         <div className="flex flex-nowrap items-end gap-x-4">
           <HeaderField label="Nro. de Formulario:">
@@ -482,6 +653,7 @@ function RevaluationEditor({
         </div>
         <Label className="sr-only">Cuadro de revalúo y depreciación</Label>
       </div>
+      )}
     </RecordFormShell>
   );
 }
@@ -696,6 +868,7 @@ function RevaluationWorkspace() {
         rows={filtered}
         onView={(row) => openRow(row)}
         onDelete={removeRow}
+        canDelete={(row) => (row.status || "DRAFT") === "DRAFT"}
       />
     </RecordsChrome>
   );

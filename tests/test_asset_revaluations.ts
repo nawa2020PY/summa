@@ -137,6 +137,12 @@ function assertUnit() {
   assert.ok(page.includes("Valor neto inicial"));
   assert.ok(page.includes("Valor neto final"));
   assert.ok(page.includes("table-fixed"));
+  assert.ok(page.includes("Contabilizar"));
+  assert.ok(page.includes("Descontabilizar"));
+  assert.ok(page.includes("Anular"));
+  assert.ok(page.includes("Asiento a generar"));
+  assert.ok(page.includes("15.01"));
+  assert.ok(page.includes("01.02.04.99"));
 
   const shell = readFileSync(
     join(root, "src/components/summa/app-shell.tsx"),
@@ -280,6 +286,87 @@ async function assertHttp() {
       (l: { assetId: string }) => l.assetId === assetA.id,
     );
     assert.equal(savedA.netFinalFiscal, 4_395_920);
+    assert.equal(created.data.revaluation.status, "DRAFT");
+    assert.equal(created.data.revaluation.journal.lines[0].code, "15.01");
+    assert.equal(created.data.revaluation.journal.lines[1].code, "01.02.04.99");
+    const accountingDep = created.data.revaluation.totals.depreciationAccounting;
+    assert.equal(created.data.revaluation.journal.lines[0].debit, accountingDep);
+    assert.equal(created.data.revaluation.journal.lines[1].credit, accountingDep);
+
+    const posted = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "POST",
+      cookie: jar.header(),
+      body: { action: "post" },
+    });
+    assert.equal(posted.res.status, 200, JSON.stringify(posted.data));
+    assert.equal(posted.data.revaluation.status, "POSTED");
+    const journalId = posted.data.revaluation.journal.id as string;
+    assert.ok(journalId);
+    assert.equal(posted.data.revaluation.journal.lines[0].code, "15.01");
+    assert.equal(
+      Number(posted.data.revaluation.journal.lines[0].debit),
+      accountingDep,
+    );
+    assert.equal(posted.data.revaluation.journal.lines[1].code, "01.02.04.99");
+    assert.equal(
+      Number(posted.data.revaluation.journal.lines[1].credit),
+      accountingDep,
+    );
+    const stored = await prisma.journalEntry.findUnique({
+      where: { id: journalId },
+      include: { lines: { include: { account: true } } },
+    });
+    assert.ok(stored);
+    assert.equal(stored.origin, "REVALUO_DEPRECIACION");
+    assert.equal(stored.status, "POSTED");
+    assert.equal(stored.revaluationId, createdId);
+
+    const blockedEdit = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "PATCH",
+      cookie: jar.header(),
+      body: { formNumber: "125" },
+    });
+    assert.equal(blockedEdit.res.status, 400);
+
+    const unposted = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "POST",
+      cookie: jar.header(),
+      body: { action: "unpost" },
+    });
+    assert.equal(unposted.res.status, 200, JSON.stringify(unposted.data));
+    assert.equal(unposted.data.revaluation.status, "DRAFT");
+    assert.equal(unposted.data.revaluation.journal.id, null);
+    const deletedJournal = await prisma.journalEntry.findUnique({
+      where: { id: journalId },
+    });
+    assert.equal(deletedJournal, null);
+    const leftoverLines = await prisma.journalLine.count({
+      where: { journalId },
+    });
+    assert.equal(leftoverLines, 0);
+
+    const postedAgain = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "POST",
+      cookie: jar.header(),
+      body: { action: "post" },
+    });
+    assert.equal(postedAgain.res.status, 200, JSON.stringify(postedAgain.data));
+    const voided = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "POST",
+      cookie: jar.header(),
+      body: { action: "void" },
+    });
+    assert.equal(voided.res.status, 200, JSON.stringify(voided.data));
+    assert.equal(voided.data.revaluation.status, "VOID");
+    const voidJournal = await prisma.journalEntry.findUnique({
+      where: { id: postedAgain.data.revaluation.journal.id },
+    });
+    assert.equal(voidJournal?.status, "VOID");
+    const blockedDelete = await jsonFetch(`/api/asset-revaluations/${createdId}`, {
+      method: "DELETE",
+      cookie: jar.header(),
+    });
+    assert.equal(blockedDelete.res.status, 400);
 
     const listed = await jsonFetch(
       `/api/asset-revaluations?companyId=${company.id}`,
@@ -294,6 +381,18 @@ async function assertHttp() {
     console.log("OK http: revalúo y depreciación");
   } finally {
     if (createdId) {
+      const linked = await prisma.journalEntry.findMany({
+        where: { revaluationId: createdId },
+        select: { id: true },
+      });
+      if (linked.length) {
+        await prisma.journalLine.deleteMany({
+          where: { journalId: { in: linked.map((item) => item.id) } },
+        });
+        await prisma.journalEntry.deleteMany({
+          where: { id: { in: linked.map((item) => item.id) } },
+        });
+      }
       await prisma.assetRevaluation.delete({ where: { id: createdId } }).catch(() => undefined);
     }
     await prisma.fixedAsset.deleteMany({
