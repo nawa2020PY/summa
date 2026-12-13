@@ -19,6 +19,7 @@ export function SearchableSelect({
   required,
   className,
   emptyLabel = "Sin resultados",
+  allowEmpty = true,
 }: {
   options: SearchableOption[];
   value: string;
@@ -28,6 +29,7 @@ export function SearchableSelect({
   required?: boolean;
   className?: string;
   emptyLabel?: string;
+  allowEmpty?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -85,16 +87,18 @@ export function SearchableSelect({
             onChange={(e) => setQuery(e.target.value)}
           />
           <div className="max-h-48 overflow-auto">
-            <button
-              type="button"
-              className="block w-full px-2 py-1.5 text-left text-[11px] text-black/45 hover:bg-teal-50"
-              onClick={() => {
-                onChange("");
-                setOpen(false);
-              }}
-            >
-              — Vacío —
-            </button>
+            {allowEmpty && (
+              <button
+                type="button"
+                className="block w-full px-2 py-1.5 text-left text-[11px] text-black/45 hover:bg-teal-50"
+                onClick={() => {
+                  onChange("");
+                  setOpen(false);
+                }}
+              >
+                — Vacío —
+              </button>
+            )}
             {filtered.length === 0 ? (
               <div className="px-2 py-2 text-[11px] text-black/40">{emptyLabel}</div>
             ) : (

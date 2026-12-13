@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
+import { postedVoucherAccounts } from "@/lib/vat-book-accounts";
 import { buildPurchaseBookXlsx } from "@/lib/purchase-book-xlsx";
 import {
   filterPurchaseBookRows,
@@ -104,26 +105,7 @@ export async function GET(request: NextRequest) {
       branch.number.padStart(3, "0"),
       branch.description,
     ]));
-    const accountsByVoucher = new Map<string, Set<string>>();
-    if (rows.length) {
-      const lines = await prisma.journalLine.findMany({
-        where: {
-          journal: {
-            companyId,
-            status: "POSTED",
-            voucherId: { in: rows.map((row) => row.id) },
-          },
-        },
-        select: { journal: { select: { voucherId: true } }, account: { select: { code: true } } },
-      });
-      for (const line of lines) {
-        const id = line.journal.voucherId;
-        if (!id) continue;
-        const codes = accountsByVoucher.get(id) ?? new Set<string>();
-        codes.add(line.account.code);
-        accountsByVoucher.set(id, codes);
-      }
-    }
+    const accountsByVoucher = await postedVoucherAccounts(companyId, rows.map((row) => row.id));
     const exportRows = rows.map((row) => {
       const voucher = vouchersById.get(row.id)!;
       return {

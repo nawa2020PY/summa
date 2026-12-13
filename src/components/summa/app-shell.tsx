@@ -130,7 +130,7 @@ const routines: NavLeaf[] = [
 ];
 
 const reports: NavLeaf[] = [
-  { href: "/app/libros-iva?section=ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "libros_iva" },
+  { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "libros_iva" },
   { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "libros_iva" },
 ];
 

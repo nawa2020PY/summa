@@ -6,6 +6,7 @@
 
 export type ReportHeader = {
   legalName: string;
+  activity?: string;
   ruc: string;
   representativeName: string;
   accountantName: string;
@@ -27,7 +28,10 @@ export type ReportGroup = {
 
 export type ReportPageMode = "pages" | "number" | "hide";
 
+const SUBTITLE_SPACE = 11;
+
 export type ReportPdfInput = {
+  subtitle?: string;
   title: string;
   header: ReportHeader;
   encabezado?: string;
@@ -364,6 +368,13 @@ function renderPage(
   canvas.parts.push(`${pdfLiteral(title)} Tj`);
   canvas.parts.push("ET");
   top -= 26;
+  if (input.subtitle) {
+    const size = 9;
+    const x = (PAGE_W - textWidth(input.subtitle, size, false)) / 2;
+    canvas.parts.push("BT", `/F1 ${size} Tf`, `${x.toFixed(2)} ${top.toFixed(2)} Td`,
+      `${pdfLiteral(input.subtitle)} Tj`, "ET");
+    top -= SUBTITLE_SPACE;
+  }
   top = drawIdentity(canvas, input, top);
   const widths = columnWidths(input.columns);
   top = drawTableHeader(canvas, input, widths, top);
@@ -383,7 +394,7 @@ function renderPage(
 
 function paginate(input: ReportPdfInput): string[][][] {
   const encabezado = input.encabezado || "MOSTRAR_TODO";
-  const used = MARGIN_TOP + 26 + headerHeight(encabezado) + 24 + 13 + MARGIN_BOTTOM;
+  const used = MARGIN_TOP + 26 + (input.subtitle ? SUBTITLE_SPACE : 0) + headerHeight(encabezado) + 24 + 13 + MARGIN_BOTTOM;
   const rowsPerPage = Math.max(1, Math.floor((PAGE_H - used) / 12));
   if (input.rows.length === 0) return [[]];
   const pages: string[][][] = [];
