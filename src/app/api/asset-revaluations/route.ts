@@ -36,6 +36,23 @@ export async function GET(request: NextRequest) {
   const company = await companyOfUser(companyId, user.subscriptionId);
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
+  if (request.nextUrl.searchParams.get("defaults") === "1") {
+    const defaults = defaultFiscalPeriod(
+      Number(request.nextUrl.searchParams.get("year") || new Date().getUTCFullYear()),
+      company.fiscalYearStart || 1,
+    );
+    const last = await prisma.assetRevaluation.aggregate({
+      where: { companyId },
+      _max: { orderNumber: true },
+    });
+    return NextResponse.json({
+      formNumber: "125",
+      orderNumber: (last._max.orderNumber || 0) + 1,
+      startDate: defaults.startDate,
+      endDate: defaults.endDate,
+    });
+  }
+
   if (request.nextUrl.searchParams.get("preview") === "1") {
     const defaults = defaultFiscalPeriod(
       Number(request.nextUrl.searchParams.get("year") || new Date().getUTCFullYear()),

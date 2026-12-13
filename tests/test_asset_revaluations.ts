@@ -128,6 +128,8 @@ function assertUnit() {
   );
   assert.ok(page.includes("RecordsChrome"));
   assert.ok(page.includes("Agregar cuadro"));
+  assert.ok(page.includes("Calcular"));
+  assert.ok(page.includes("¿Desea limpiar y recalcular?"));
   assert.ok(page.includes("Nro. de Formulario"));
   assert.ok(page.includes("Nro. de Orden"));
   assert.ok(page.includes("Fecha Inicial"));

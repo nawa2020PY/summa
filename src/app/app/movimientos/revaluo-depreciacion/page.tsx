@@ -158,24 +158,48 @@ function RevaluationEditor({
   const [lines, setLines] = useState<LineRow[]>(initial?.lines || []);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [calculating, setCalculating] = useState(false);
   const totals = useMemo(() => sumRevaluationLines(lines), [lines]);
 
-  async function loadPreview(nextStart = startDate, nextEnd = endDate) {
+  async function loadDefaults() {
+    const params = new URLSearchParams({ companyId, defaults: "1" });
+    const res = await fetch(`/api/asset-revaluations?${params.toString()}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || "No se pudo preparar el cuadro.");
+      return;
+    }
+    setFormNumber((current) => current || data.formNumber || "125");
+    setOrderNumber((current) => current || String(data.orderNumber || ""));
+    setStartDate((current) => current || data.startDate || "");
+    setEndDate((current) => current || data.endDate || "");
+  }
+
+  async function calculate() {
     if (readOnly) return;
+    if (lines.length > 0) {
+      const confirmed = window.confirm(
+        "El cuadro ya tiene filas calculadas. ¿Desea limpiar y recalcular?",
+      );
+      if (!confirmed) return;
+    }
+    setCalculating(true);
+    setError(null);
+    setLines([]);
     const params = new URLSearchParams({
       companyId,
       preview: "1",
     });
-    if (nextStart) params.set("startDate", nextStart);
-    if (nextEnd) params.set("endDate", nextEnd);
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
     if (initial?.id) params.set("excludeId", initial.id);
     const res = await fetch(`/api/asset-revaluations?${params.toString()}`);
     const data = await res.json().catch(() => ({}));
+    setCalculating(false);
     if (!res.ok) {
       setError(data.error || "No se pudo calcular el cuadro.");
       return;
     }
-    setError(null);
     setFormNumber((current) => current || data.formNumber || "125");
     setOrderNumber((current) => current || String(data.orderNumber || ""));
     setStartDate(data.startDate);
@@ -185,7 +209,7 @@ function RevaluationEditor({
 
   useEffect(() => {
     if (initial?.id) return;
-    const handle = window.setTimeout(() => void loadPreview("", ""), 0);
+    const handle = window.setTimeout(() => void loadDefaults(), 0);
     return () => window.clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
@@ -281,10 +305,7 @@ function RevaluationEditor({
               type="date"
               disabled={readOnly}
               value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                void loadPreview(e.target.value, endDate);
-              }}
+              onChange={(e) => setStartDate(e.target.value)}
             />
           </HeaderField>
           <HeaderField label="Fecha Final:">
@@ -293,12 +314,19 @@ function RevaluationEditor({
               type="date"
               disabled={readOnly}
               value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                void loadPreview(startDate, e.target.value);
-              }}
+              onChange={(e) => setEndDate(e.target.value)}
             />
           </HeaderField>
+          {!readOnly && (
+            <Button
+              type="button"
+              disabled={calculating}
+              className="h-7 bg-teal-800 px-3 text-[12px] text-white hover:bg-teal-700"
+              onClick={() => void calculate()}
+            >
+              {calculating ? "Calculando…" : "Calcular"}
+            </Button>
+          )}
         </div>
 
         {error && <p className="text-[12px] text-rose-700">{error}</p>}
