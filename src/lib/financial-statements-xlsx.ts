@@ -1,6 +1,9 @@
 import XLSX from "@/lib/xlsx-vendor";
+import type { WorkSheet } from "xlsx";
 import { formatBookDate } from "@/lib/purchase-vat-book";
-import { balanceLayout, resultsLayout, type buildFinancialStatements, type FiscalPeriod, type ReportRow } from "@/lib/financial-statements";
+import { balanceLayout, resultsLayout, type buildFinancialStatements, type FiscalPeriod } from "@/lib/financial-statements";
+import { financialXlsxStyles } from "@/lib/financial-statements-xlsx-styles";
+import template from "../../data/estados-financieros-formato.json";
 
 type Identity = {
   legalName: string;
@@ -12,9 +15,42 @@ type Identity = {
   auditorDocument: string | null;
 };
 
-const amountFormat = '#,##0.##;[Red](#,##0.##)';
-const firstDetail = 14;
-const excelRows = (rows: ReportRow[]) => new Map(rows.map(({ code }, index) => [code, firstDetail + index]));
+type SheetStyle = {
+  color: string;
+  breaks: number[];
+  styles: Record<string, string>;
+  extra?: Record<string, number>;
+};
+
+function writeFormattedWorkbook(book: ReturnType<typeof XLSX.utils.book_new>, styles: SheetStyle[]) {
+  const archive = XLSX.CFB.read(XLSX.write(book, { type: "buffer", bookType: "xlsx" }), { type: "buffer" });
+  const replace = (entry: { content: Uint8Array; size: number }, xml: string) => {
+    entry.content = Buffer.from(xml);
+    entry.size = entry.content.length;
+  };
+  replace(XLSX.CFB.find(archive, "/xl/styles.xml"), financialXlsxStyles);
+  styles.forEach(({ color, breaks, styles: rowStyles, extra }, index) => {
+    const entry = XLSX.CFB.find(archive, `/xl/worksheets/sheet${index + 1}.xml`);
+    const pageBreaks = breaks.length
+      ? `<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">${breaks.map((row) =>
+        `<brk id="${row}" min="0" max="16383" man="1"/>`).join("")}</rowBreaks>`
+      : "";
+    const print = '<pageMargins left="0.88582677165354" right="0.39370078740157" top="0.39370078740157" bottom="0.39370078740157" header="0.3" footer="0.3"/>'
+      + '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>'
+      + pageBreaks;
+    const xml = Buffer.from(entry.content).toString("utf8")
+      .replace(/(<worksheet[^>]*>)/, `$1<sheetPr><tabColor rgb="${color}"/><pageSetUpPr fitToPage="1"/></sheetPr>`)
+      .replace(/<c r="([A-Z]+)(\d+)"([^>]*)>/g, (cell, column: string, row: string, attrs: string) => {
+        const address = `${column}${row}`;
+        const fallback = column.length === 1 ? rowStyles[row]?.[column.charCodeAt(0) - 65] : undefined;
+        const style = extra?.[address] ?? (fallback && fallback !== "." ? parseInt(fallback, 36) : 0);
+        return `<c r="${address}" s="${style}"${attrs.replace(/ s="\d+"/g, "")}>`;
+      })
+      .replace(/<ignoredErrors>|<\/worksheet>/, (tag) => print + tag);
+    replace(entry, xml);
+  });
+  return XLSX.CFB.write(archive, { type: "buffer", fileType: "zip", compression: true }) as Buffer;
+}
 
 export function buildFinancialStatementsXlsx(
   company: Identity,
@@ -22,20 +58,17 @@ export function buildFinancialStatementsXlsx(
   report: ReturnType<typeof buildFinancialStatements>,
 ) {
   const book = XLSX.utils.book_new();
-  const resultsByCode = excelRows(report.results);
+  const sheetStyles: SheetStyle[] = [];
   const currentResult = report.results.find((row) => row.code === "20")!;
-  for (const [name, title, annex, rows, layout] of [
-    ["B. GRAL", "BALANCE GENERAL", 1, report.balance, balanceLayout],
-    ["E. RESUL.", "ESTADO DE RESULTADOS", 2, report.results, resultsLayout],
-  ] as const) {
-    const indices = excelRows(rows);
-    const status = [
-      !report.checks.current.closed && "Ejercicio actual sin asiento de cierre contabilizado.",
-      !report.checks.previous.closed && "Ejercicio comparativo sin asiento de cierre contabilizado.",
-    ].filter(Boolean).join(" ");
-    const sheet = XLSX.utils.aoa_to_sheet([
-      [`ANEXO Nº ${annex}`],
-      [title],
+  const status = [
+    !report.checks.current.closed && `Falta el cierre para el ejercicio (${current.to.slice(0, 4)}).`,
+    !report.checks.previous.closed && `Falta el cierre para el ejercicio (${previous.to.slice(0, 4)}).`,
+  ].filter(Boolean).join(" ");
+
+  function identityRows(title: string, annex: number | null) {
+    return [
+      [annex ? `ANEXO Nº ${annex}` : title],
+      [annex ? title : "INFORME AUXILIAR"],
       [status],
       ["1. Identificación del Contribuyente", null, null, null, null, null, "2. Periodo Fiscal"],
       ["Razón Social", null, null, null, "R.U.C.", null, "Desde", "Hasta"],
@@ -47,71 +80,116 @@ export function buildFinancialStatementsXlsx(
       [company.representativeName, null, null, company.accountantName, company.accountantDocument, null,
         company.auditorName, company.auditorDocument],
       [],
-      ["CÓDIGO", "RUBRO", null, null, null, null, current.to.slice(0, 4), previous.to.slice(0, 4)],
-      ...rows.map((row) => [
-        row.code, `${"  ".repeat(row.code.split(".").length - 1)}${row.name}`, null, null, null, null,
+    ];
+  }
+
+  function applyTemplateCells(sheet: WorkSheet, rowStyles: Record<string, string>) {
+    for (const [row, styles] of Object.entries(rowStyles)) {
+      for (const [col, style] of [...styles].entries()) {
+        if (style === ".") continue;
+        const address = `${XLSX.utils.encode_col(col)}${row}`;
+        sheet[address] ??= { t: "s", v: "" };
+      }
+    }
+  }
+
+  for (const [name, title, annex, rows, layout, model] of [
+    ["B. GRAL", "BALANCE GENERAL", 1, report.balance, balanceLayout, template.balance],
+    ["E. RESUL.", "ESTADO DE RESULTADOS", 2, report.results, resultsLayout, template.results],
+  ] as const) {
+    const slots: Record<string, number> = model.slots;
+    const sheet = XLSX.utils.aoa_to_sheet([]);
+    const merges = [...model.merges];
+    const extra: Record<string, number> = {};
+    const identity = identityRows(title, annex);
+    for (const start of model.headers) {
+      XLSX.utils.sheet_add_aoa(sheet, identity, { origin: `A${start}` });
+      XLSX.utils.sheet_add_aoa(sheet, [[Number(current.to.slice(0, 4)), Number(previous.to.slice(0, 4))]],
+        { origin: `G${start + 12}` });
+      if (!status) extra[`A${start + 2}`] = 0;
+    }
+    for (const row of rows) {
+      const index = slots[row.code];
+      XLSX.utils.sheet_add_aoa(sheet, [[
+        row.code, `${"   ".repeat(row.code.split(".").length - 1)}${row.name}`, null, null, null, null,
         row.current, row.previous,
-      ]),
-    ]);
-    const merges = ["A1:H1", "A2:H2", "A3:H3", "A4:F4", "G4:H4", "A5:D5", "A6:D6",
-      "A9:C9", "D9:F9", "G9:H9", "A10:C10", "A11:C11", "B13:F13",
-      ...rows.map((_, index) => `B${firstDetail + index}:F${firstDetail + index}`)];
-    sheet["!cols"] = [19, 32, 14, 32, 16, 5, 27, 27].map((wch) => ({ wch }));
-    for (const [index, row] of rows.entries()) {
+      ]], { origin: `A${index}` });
       for (const [column, period] of [["G", "current"], ["H", "previous"]] as const) {
-        const cell = sheet[`${column}${firstDetail + index}`];
-        cell.z = amountFormat;
+        const cell = sheet[`${column}${index}`];
         const terms = layout.formulas[row.code];
         if (terms) {
           cell.f = terms.map((term, i) => {
             const negative = term.startsWith("-");
             const code = negative ? term.slice(1) : term;
-            return `${negative ? "-" : i ? "+" : ""}${column}${indices.get(code)}`;
+            return `${negative ? "-" : i ? "+" : ""}${column}${slots[code]}`;
           }).join("");
         } else if (row.code === "03.03.02") {
           const adjustment = Math.round((row[period] - currentResult[period]) * 100) / 100;
-          cell.f = `'E. RESUL.'!${column}${resultsByCode.get("20")}${adjustment > 0 ? "+" : ""}${adjustment || ""}`;
+          cell.f = `'E. RESUL.'!${column}${template.results.slots["20"]}${adjustment > 0 ? "+" : ""}${adjustment || ""}`;
         }
       }
     }
+    XLSX.utils.sheet_add_aoa(sheet, [["Creado por SUMMA"]], { origin: `A${model.footer}` });
     if (annex === 1) {
-      const row = rows.length + firstDetail + 1;
+      const row = model.footer + 2;
       XLSX.utils.sheet_add_aoa(sheet, [["CONTROL ACTIVO − PASIVO − PATRIMONIO"]], { origin: `A${row}` });
       merges.push(`A${row}:F${row}`);
       for (const [column, period] of [["G", "current"], ["H", "previous"]] as const) {
-        XLSX.utils.sheet_add_aoa(sheet, [[report.checks[period].difference]], { origin: `${column}${row}` });
-        const cell = sheet[`${column}${row}`];
-        cell.z = amountFormat;
-        cell.f = `${column}${indices.get("01")}-${column}${indices.get("02")}-${column}${indices.get("03")}`;
+        const address = `${column}${row}`;
+        XLSX.utils.sheet_add_aoa(sheet, [[report.checks[period].difference]], { origin: address });
+        sheet[address].f = `${column}${slots["01"]}-${column}${slots["02"]}-${column}${slots["03"]}`;
+        extra[address] = 8;
       }
     }
     for (const [index, period] of (["current", "previous"] as const).entries()) {
       const unmapped = report.checks[period].unmapped;
       if (!unmapped.length) continue;
-      const row = rows.length + firstDetail + 3 + index;
+      const row = model.footer + 4 + index;
       const label = period === "current" ? "Actual" : "Comparativo";
       XLSX.utils.sheet_add_aoa(sheet, [[`${label} · Cuentas sin rubro: ${unmapped.join(", ")}`]], { origin: `A${row}` });
       merges.push(`A${row}:H${row}`);
+      extra[`A${row}`] = 3;
     }
+    applyTemplateCells(sheet, model.styles);
     sheet["!merges"] = merges.map(XLSX.utils.decode_range);
+    sheet["!cols"] = model.widths.map((width) => ({ width }));
+    sheet["!rows"] = [];
+    for (const [row, hpt] of Object.entries(model.height)) sheet["!rows"][Number(row) - 1] = { hpt };
     XLSX.utils.book_append_sheet(book, sheet, name);
+    sheetStyles.push({ color: model.color, breaks: model.breaks, styles: model.styles, extra });
   }
 
   const trial = XLSX.utils.aoa_to_sheet([
-    ["BALANCE DE COMPROBACIÓN"],
-    [company.legalName, formatBookDate(current.from), formatBookDate(current.to)],
-    ["CÓDIGO", "CUENTA", "SALDO INICIAL", "DEBE", "HABER", "SALDO FINAL"],
-    ...report.trial.map(({ code, name, opening, debit, credit, closing }) => [code, name, opening, debit, credit, closing]),
+    ...identityRows("BALANCE DE COMPROBACIÓN", null),
+    ["CÓDIGO", "CUENTA", null, null, null, null, "SALDO INICIAL", "DEBE", "HABER", "SALDO FINAL"],
+    ...report.trial.map(({ code, name, opening, debit, credit, closing }) =>
+      [code, name, null, null, null, null, opening, debit, credit, closing]),
   ]);
-  trial["!cols"] = [19, 52, 20, 20, 20, 20].map((wch) => ({ wch }));
-  const lastRow = report.trial.length + 4;
-  XLSX.utils.sheet_add_aoa(trial, [["TOTALES", "", ...(["opening", "debit", "credit", "closing"] as const).map((key) =>
-    report.trial.reduce((sum, row) => sum + row[key], 0),
-  )]], { origin: `A${lastRow}` });
-  for (const column of ["C", "D", "E", "F"]) {
-    for (let row = 4; row <= lastRow; row++) trial[`${column}${row}`].z = amountFormat;
-    if (lastRow > 4) trial[`${column}${lastRow}`].f = `SUM(${column}4:${column}${lastRow - 1})`;
+  trial["!cols"] = [...template.balance.widths, 20, 20].map((width) => ({ width }));
+  trial["!merges"] = [
+    ...template.balance.merges.filter((range) => Number(range.match(/\d+$/)?.[0]) < 13)
+      .map((range) => /^A[123]:H[123]$/.test(range) ? range.replace(":H", ":J") : range),
+    ...Array.from({ length: report.trial.length + 1 }, (_, i) => `B${i + 13}:F${i + 13}`),
+  ].map(XLSX.utils.decode_range);
+  const lastRow = report.trial.length + 14;
+  const rowStyles = Object.fromEntries(Object.entries(template.balance.styles).filter(([row]) => Number(row) < 13));
+  const extra: Record<string, number> = status ? {} : { A3: 0 };
+  const trialColumns = ["G", "H", "I", "J"] as const;
+  XLSX.utils.sheet_add_aoa(trial, [["TOTALES"]], { origin: `A${lastRow}` });
+  trial["!merges"].push(XLSX.utils.decode_range(`A${lastRow}:F${lastRow}`));
+  extra[`A${lastRow}`] = 6;
+  for (const [index, key] of (["opening", "debit", "credit", "closing"] as const).entries()) {
+    const column = trialColumns[index];
+    const address = `${column}${lastRow}`;
+    XLSX.utils.sheet_add_aoa(trial, [[report.trial.reduce((sum, row) => sum + row[key], 0)]], { origin: address });
+    if (lastRow > 14) trial[address].f = `SUM(${column}14:${column}${lastRow - 1})`;
+    for (let row = 14; row < lastRow; row++) extra[`${column}${row}`] = 8;
+    extra[address] = 7;
+    extra[`${column}13`] = 5;
   }
+  extra.A13 = extra.B13 = 5;
+  applyTemplateCells(trial, rowStyles);
   XLSX.utils.book_append_sheet(book, trial, "B. COMPROB.");
-  return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  sheetStyles.push({ color: "FF44788A", breaks: [], styles: rowStyles, extra });
+  return writeFormattedWorkbook(book, sheetStyles);
 }

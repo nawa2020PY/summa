@@ -48,11 +48,22 @@ const bytes = buildFinancialStatementsXlsx({
 const workbook = XLSX.read(bytes, { type: "buffer" });
 assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "B. COMPROB."]);
 const balance = workbook.Sheets["B. GRAL"];
-const resultRow = 14 + report.balance.findIndex(({ code }) => code === "03.03.02");
+const resultRow = 264;
 assert.equal(balance[`G${resultRow}`].v, 170);
 assert.match(balance[`G${resultRow}`].f ?? "", /^'E\. RESUL\.'!G\d+$/);
 assert.equal(balance.G14.v, 270);
-assert.equal(workbook.Sheets["B. COMPROB."].F4.v, 270);
+assert.equal(workbook.Sheets["B. COMPROB."].J14.v, 270);
+const archive = XLSX.CFB.read(bytes, { type: "buffer" });
+for (const [index, color] of [[1, "FF14A129"], [2, "FF80CA2E"]] as const) {
+  const path = `/xl/worksheets/sheet${index}.xml`;
+  assert.equal(archive.FullPaths.filter((name: string) => name.endsWith(path)).length, 1);
+  const xml = Buffer.from(XLSX.CFB.find(archive, path).content).toString("utf8");
+  assert.ok(xml.includes(`<tabColor rgb="${color}"/>`));
+  assert.ok(xml.includes('r="A3" s="3"'));
+  assert.ok(xml.includes('r="G19" s="8"'));
+}
+assert.ok(Buffer.from(XLSX.CFB.find(archive, "/xl/styles.xml").content).toString("utf8").includes("[Red]-#,##0"));
+
 
 const identity = {
   legalName: "CONTRIBUYENTE FICTICIO",
