@@ -2,6 +2,10 @@ import Link from "next/link";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getActiveCompany } from "@/lib/company";
+
+/** La sesión y la empresa activa se leen en cada navegación a Inicio. */
+export const instant = false;
+
 export default async function AppHome() {
   const user = await getSessionUser();
   if (!user) return null;
