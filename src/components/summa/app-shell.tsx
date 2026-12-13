@@ -113,6 +113,11 @@ const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
       { href: "/app/movimientos/retenciones/recibidas", label: "Recibidas", permission: "libros_iva" },
     ],
   },
+  {
+    href: "/app/movimientos/revaluo-depreciacion",
+    label: "Revalúo y Depreciación",
+    permission: "bienes_uso",
+  },
 ];
 
 const routines: NavLeaf[] = [

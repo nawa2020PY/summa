@@ -203,6 +203,7 @@ model Company {
   assetGroups    AssetGroup[]
   revaluationCoefficients RevaluationCoefficient[]
   fixedAssets    FixedAsset[]
+  assetRevaluations AssetRevaluation[]
   stamps         Stamp[]
 }
 
@@ -270,6 +271,52 @@ model FixedAsset {
   @@index([companyId, decommissioned])
   @@index([groupId])
   @@index([partyId])
+}
+
+/** Cuadro de revalúo y depreciación de bienes de uso. */
+model AssetRevaluation {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  formNumber  String   @default("125")
+  orderNumber Int
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  lines       AssetRevaluationLine[]
+
+  @@unique([companyId, orderNumber])
+  @@index([companyId, endDate])
+}
+
+model AssetRevaluationLine {
+  id                      String           @id @default(cuid())
+  revaluationId           String
+  revaluation             AssetRevaluation @relation(fields: [revaluationId], references: [id], onDelete: Cascade)
+  assetId                 String
+  groupName               String
+  code                    String
+  description             String
+  purchaseDate            DateTime?        @db.Date
+  residualPercent         Decimal          @db.Decimal(8, 4)
+  residualFiscal          Decimal          @db.Decimal(18, 2)
+  fiscalLifeYears         Int
+  remainingYears          Int
+  yearsDepreciated        Int
+  netInitialFiscal        Decimal          @db.Decimal(18, 2)
+  netInitialAccounting    Decimal          @db.Decimal(18, 2)
+  coefficient             Decimal          @db.Decimal(18, 8)
+  revaluedFiscal          Decimal          @db.Decimal(18, 2)
+  revaluedAccounting      Decimal          @db.Decimal(18, 2)
+  depreciationFiscal      Decimal          @db.Decimal(18, 2)
+  depreciationAccounting  Decimal          @db.Decimal(18, 2)
+  netFinalFiscal          Decimal          @db.Decimal(18, 2)
+  netFinalAccounting      Decimal          @db.Decimal(18, 2)
+  sortOrder               Int              @default(0)
+
+  @@index([revaluationId])
+  @@index([assetId])
 }
 
 /** Regla fiscal por actividad del grupo (vida útil, residual, norma, vigencia). */

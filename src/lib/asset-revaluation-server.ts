@@ -1,0 +1,268 @@
+import { prisma } from "@/lib/db";
+import { pickFiscalRuleForDate } from "@/lib/asset-groups";
+import { DEFAULT_COMPANY_ACTIVITY } from "@/lib/company-activities";
+import {
+  calculateRevaluationLine,
+  coefficientForPeriod,
+  depreciatedYears,
+  sumRevaluationLines,
+} from "@/lib/asset-revaluation";
+
+function ymd(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
+function num(value: unknown): number {
+  return Number(value);
+}
+
+export type BuiltRevaluationLine = {
+  assetId: string;
+  groupName: string;
+  code: string;
+  description: string;
+  purchaseDate: string | null;
+  residualPercent: number;
+  residualFiscal: number;
+  fiscalLifeYears: number;
+  remainingYears: number;
+  yearsDepreciated: number;
+  netInitialFiscal: number;
+  netInitialAccounting: number;
+  coefficient: number;
+  revaluedFiscal: number;
+  revaluedAccounting: number;
+  depreciationFiscal: number;
+  depreciationAccounting: number;
+  netFinalFiscal: number;
+  netFinalAccounting: number;
+  sortOrder: number;
+};
+
+export async function buildAssetRevaluation(args: {
+  companyId: string;
+  startDate: string;
+  endDate: string;
+  excludeId?: string;
+}): Promise<
+  | { error: string; status?: number }
+  | { lines: BuiltRevaluationLine[]; totals: ReturnType<typeof sumRevaluationLines>; coefficient: number }
+> {
+  const company = await prisma.company.findUnique({
+    where: { id: args.companyId },
+    select: { activity: true, fiscalYearStart: true },
+  });
+  if (!company) return { error: "Empresa no encontrada", status: 404 };
+
+  const year = Number(args.endDate.slice(0, 4));
+  const coefficientRow = await prisma.revaluationCoefficient.findUnique({
+    where: { companyId_year: { companyId: args.companyId, year } },
+  });
+  if (!coefficientRow) {
+    return {
+      error: `No hay coeficiente de revalúo cargado para el año ${year}.`,
+      status: 400,
+    };
+  }
+  const coefficient = coefficientForPeriod(
+    args.endDate,
+    num(coefficientRow.decemberCoefficient),
+    num(coefficientRow.juneCoefficient),
+  );
+
+  const previous = await prisma.assetRevaluation.findFirst({
+    where: {
+      companyId: args.companyId,
+      endDate: { lt: new Date(args.startDate) },
+      ...(args.excludeId ? { id: { not: args.excludeId } } : {}),
+    },
+    orderBy: [{ endDate: "desc" }, { orderNumber: "desc" }],
+    include: { lines: true },
+  });
+  const previousByAsset = new Map(
+    (previous?.lines || []).map((line) => [line.assetId, line]),
+  );
+
+  const activity = company.activity || DEFAULT_COMPANY_ACTIVITY;
+  const assets = await prisma.fixedAsset.findMany({
+    where: { companyId: args.companyId },
+    include: { group: { include: { fiscalRules: true } } },
+    orderBy: [{ code: "asc" }],
+  });
+
+  const start = new Date(args.startDate);
+  const end = new Date(args.endDate);
+  const lines: BuiltRevaluationLine[] = [];
+
+  for (const asset of assets) {
+    const acquired = asset.invoiceDate || asset.createdAt;
+    if (acquired.getTime() > end.getTime()) continue;
+    if (
+      asset.decommissioned &&
+      asset.decommissionedAt &&
+      asset.decommissionedAt.getTime() < start.getTime()
+    ) {
+      continue;
+    }
+    const acquisitionDate = asset.invoiceDate
+      ? ymd(asset.invoiceDate)
+      : ymd(asset.createdAt);
+    const rule = pickFiscalRuleForDate(
+      asset.group.fiscalRules,
+      activity,
+      asset.invoiceDate || acquired,
+    ) as
+      | {
+          usefulLifeYears: number | null;
+          residualPercent: unknown;
+        }
+      | null;
+    const residualPercent =
+      rule?.residualPercent == null ? 0 : num(rule.residualPercent);
+    const fiscalLifeYears = rule?.usefulLifeYears ?? 0;
+    const years = depreciatedYears({
+      acquisitionDate,
+      periodEnd: args.endDate,
+      fiscalYearStart: company.fiscalYearStart || 1,
+      computeFrom: asset.computeFrom,
+    });
+    const prior = previousByAsset.get(asset.id);
+    const calculated = calculateRevaluationLine({
+      fiscalCost: num(asset.fiscalCostWithoutVat),
+      accountingCost: num(asset.accountingCostWithoutVat),
+      residualPercent,
+      fiscalLifeYears,
+      accountingLifeYears: asset.accountingUsefulLifeYears,
+      coefficient,
+      yearsDepreciated: years,
+      openingFiscal: prior ? num(prior.netFinalFiscal) : null,
+      openingAccounting: prior ? num(prior.netFinalAccounting) : null,
+    });
+    lines.push({
+      assetId: asset.id,
+      groupName: asset.group.name,
+      code: asset.code,
+      description: asset.description,
+      purchaseDate: asset.invoiceDate ? ymd(asset.invoiceDate) : acquisitionDate,
+      residualPercent,
+      residualFiscal: calculated.residualFiscal,
+      fiscalLifeYears,
+      remainingYears: calculated.remainingYears,
+      yearsDepreciated: calculated.yearsDepreciated,
+      netInitialFiscal: calculated.netInitialFiscal,
+      netInitialAccounting: calculated.netInitialAccounting,
+      coefficient,
+      revaluedFiscal: calculated.revaluedFiscal,
+      revaluedAccounting: calculated.revaluedAccounting,
+      depreciationFiscal: calculated.depreciationFiscal,
+      depreciationAccounting: calculated.depreciationAccounting,
+      netFinalFiscal: calculated.netFinalFiscal,
+      netFinalAccounting: calculated.netFinalAccounting,
+      sortOrder: lines.length,
+    });
+  }
+
+  lines.sort((a, b) => {
+    const group = a.groupName.localeCompare(b.groupName, "es");
+    if (group !== 0) return group;
+    return a.code.localeCompare(b.code, "es", { numeric: true });
+  });
+  lines.forEach((line, index) => {
+    line.sortOrder = index;
+  });
+
+  return { lines, totals: sumRevaluationLines(lines), coefficient };
+}
+
+export function serializeRevaluation(row: {
+  id: string;
+  companyId: string;
+  formNumber: string;
+  orderNumber: number;
+  startDate: Date;
+  endDate: Date;
+  lines: Array<{
+    id: string;
+    assetId: string;
+    groupName: string;
+    code: string;
+    description: string;
+    purchaseDate: Date | null;
+    residualPercent: unknown;
+    residualFiscal: unknown;
+    fiscalLifeYears: number;
+    remainingYears: number;
+    yearsDepreciated: number;
+    netInitialFiscal: unknown;
+    netInitialAccounting: unknown;
+    coefficient: unknown;
+    revaluedFiscal: unknown;
+    revaluedAccounting: unknown;
+    depreciationFiscal: unknown;
+    depreciationAccounting: unknown;
+    netFinalFiscal: unknown;
+    netFinalAccounting: unknown;
+    sortOrder: number;
+  }>;
+}) {
+  const lines = [...row.lines]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((line) => ({
+      id: line.id,
+      assetId: line.assetId,
+      groupName: line.groupName,
+      code: line.code,
+      description: line.description,
+      purchaseDate: line.purchaseDate ? ymd(line.purchaseDate) : null,
+      residualPercent: num(line.residualPercent),
+      residualFiscal: num(line.residualFiscal),
+      fiscalLifeYears: line.fiscalLifeYears,
+      remainingYears: line.remainingYears,
+      yearsDepreciated: line.yearsDepreciated,
+      netInitialFiscal: num(line.netInitialFiscal),
+      netInitialAccounting: num(line.netInitialAccounting),
+      coefficient: num(line.coefficient),
+      revaluedFiscal: num(line.revaluedFiscal),
+      revaluedAccounting: num(line.revaluedAccounting),
+      depreciationFiscal: num(line.depreciationFiscal),
+      depreciationAccounting: num(line.depreciationAccounting),
+      netFinalFiscal: num(line.netFinalFiscal),
+      netFinalAccounting: num(line.netFinalAccounting),
+      sortOrder: line.sortOrder,
+    }));
+  return {
+    id: row.id,
+    companyId: row.companyId,
+    formNumber: row.formNumber,
+    orderNumber: row.orderNumber,
+    startDate: ymd(row.startDate),
+    endDate: ymd(row.endDate),
+    lines,
+    totals: sumRevaluationLines(lines),
+  };
+}
+
+export function lineCreateData(line: BuiltRevaluationLine) {
+  return {
+    assetId: line.assetId,
+    groupName: line.groupName,
+    code: line.code,
+    description: line.description,
+    purchaseDate: line.purchaseDate ? new Date(line.purchaseDate) : null,
+    residualPercent: line.residualPercent,
+    residualFiscal: line.residualFiscal,
+    fiscalLifeYears: line.fiscalLifeYears,
+    remainingYears: line.remainingYears,
+    yearsDepreciated: line.yearsDepreciated,
+    netInitialFiscal: line.netInitialFiscal,
+    netInitialAccounting: line.netInitialAccounting,
+    coefficient: line.coefficient,
+    revaluedFiscal: line.revaluedFiscal,
+    revaluedAccounting: line.revaluedAccounting,
+    depreciationFiscal: line.depreciationFiscal,
+    depreciationAccounting: line.depreciationAccounting,
+    netFinalFiscal: line.netFinalFiscal,
+    netFinalAccounting: line.netFinalAccounting,
+    sortOrder: line.sortOrder,
+  };
+}

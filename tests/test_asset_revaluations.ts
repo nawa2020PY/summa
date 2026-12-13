@@ -1,0 +1,327 @@
+/**
+ * Revalúo y depreciación: fórmulas del cuadro y API.
+ * Uso: npx tsx --env-file=.env tests/test_asset_revaluations.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PrismaClient } from "@prisma/client";
+import { DEMO_EMAIL, demoLoginBody } from "./demo-auth";
+import {
+  calculateRevaluationLine,
+  coefficientForPeriod,
+  defaultFiscalPeriod,
+  depreciatedYears,
+  sumRevaluationLines,
+} from "../src/lib/asset-revaluation";
+
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const prisma = new PrismaClient();
+const root = process.cwd();
+
+function cookieJar() {
+  let cookie = "";
+  return {
+    store(res: Response) {
+      for (const c of res.headers.getSetCookie?.() || []) {
+        const part = c.split(";")[0];
+        if (part.startsWith("summa_session=")) cookie = part;
+      }
+    },
+    header() {
+      return cookie;
+    },
+  };
+}
+
+async function jsonFetch(
+  path: string,
+  {
+    method = "GET",
+    body,
+    cookie,
+  }: { method?: string; body?: unknown; cookie?: string } = {},
+) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      "sec-fetch-site": "same-origin",
+      ...(cookie ? { cookie } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
+function assertUnit() {
+  const first = calculateRevaluationLine({
+    fiscalCost: 5_000_000,
+    accountingCost: 5_000_000,
+    residualPercent: 10,
+    fiscalLifeYears: 5,
+    accountingLifeYears: 10,
+    coefficient: 1.0822,
+    yearsDepreciated: 1,
+  });
+  assert.equal(first.residualFiscal, 500_000);
+  assert.equal(first.revaluedFiscal, 4_869_900);
+  assert.equal(first.remainingYears, 4);
+  assert.equal(first.depreciationFiscal, 973_980);
+  assert.equal(first.depreciationAccounting, 486_990);
+  assert.equal(first.netFinalFiscal, 4_395_920);
+  assert.equal(first.netFinalAccounting, 4_882_910);
+
+  const second = calculateRevaluationLine({
+    fiscalCost: 12_000_000,
+    accountingCost: 12_000_000,
+    residualPercent: 10,
+    fiscalLifeYears: 5,
+    accountingLifeYears: 5,
+    coefficient: 1.0822,
+    yearsDepreciated: 1,
+  });
+  assert.equal(second.residualFiscal, 1_200_000);
+  assert.equal(second.revaluedFiscal, 11_687_760);
+  assert.equal(second.depreciationFiscal, 2_337_552);
+  assert.equal(second.depreciationAccounting, 2_337_552);
+  assert.equal(second.netFinalFiscal, 10_550_208);
+  assert.equal(second.netFinalAccounting, 10_550_208);
+
+  const totals = sumRevaluationLines([first, second]);
+  assert.equal(totals.netInitialFiscal, 17_000_000);
+  assert.equal(totals.revaluedFiscal, 16_557_660);
+  assert.equal(totals.depreciationFiscal, 3_311_532);
+  assert.equal(totals.depreciationAccounting, 2_824_542);
+  assert.equal(totals.netFinalFiscal, 14_946_128);
+  assert.equal(totals.netFinalAccounting, 15_433_118);
+
+  assert.equal(
+    depreciatedYears({
+      acquisitionDate: "2026-01-12",
+      periodEnd: "2026-12-31",
+      fiscalYearStart: 1,
+      computeFrom: "CURRENT_FISCAL_PERIOD",
+    }),
+    1,
+  );
+  assert.equal(
+    depreciatedYears({
+      acquisitionDate: "2026-01-12",
+      periodEnd: "2026-12-31",
+      fiscalYearStart: 1,
+      computeFrom: "NEXT_FISCAL_PERIOD",
+    }),
+    0,
+  );
+  assert.equal(coefficientForPeriod("2026-12-31", 1.0822, 1.0815), 1.0822);
+  assert.equal(coefficientForPeriod("2026-06-30", 1.0822, 1.0815), 1.0815);
+  assert.deepEqual(defaultFiscalPeriod(2026, 1), {
+    startDate: "2026-01-01",
+    endDate: "2026-12-31",
+  });
+
+  const page = readFileSync(
+    join(root, "src/app/app/movimientos/revaluo-depreciacion/page.tsx"),
+    "utf8",
+  );
+  assert.ok(page.includes("RecordsChrome"));
+  assert.ok(page.includes("Agregar cuadro"));
+  assert.ok(page.includes("Nro. de Formulario"));
+  assert.ok(page.includes("Nro. de Orden"));
+  assert.ok(page.includes("Fecha Inicial"));
+  assert.ok(page.includes("Fecha Final"));
+  assert.ok(page.includes("Valor neto inicial"));
+  assert.ok(page.includes("Valor neto final"));
+  assert.ok(page.includes("table-fixed"));
+
+  const shell = readFileSync(
+    join(root, "src/components/summa/app-shell.tsx"),
+    "utf8",
+  );
+  assert.ok(shell.includes("/app/movimientos/revaluo-depreciacion"));
+  assert.ok(shell.includes("Revalúo y Depreciación"));
+  console.log("OK unit: revalúo y depreciación");
+}
+
+async function assertHttp() {
+  const jar = cookieJar();
+  const login = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "sec-fetch-site": "same-origin",
+    },
+    body: JSON.stringify(demoLoginBody()),
+  });
+  jar.store(login);
+  assert.equal(login.status, 200, "login demo");
+
+  const user = await prisma.user.findUnique({ where: { email: DEMO_EMAIL } });
+  assert.ok(user);
+  const company = await prisma.company.findFirst({
+    where: { subscriptionId: user.subscriptionId, active: true },
+    orderBy: { createdAt: "asc" },
+  });
+  assert.ok(company);
+
+  const previousCoefficient = await prisma.revaluationCoefficient.findUnique({
+    where: { companyId_year: { companyId: company.id, year: 2026 } },
+  });
+  await prisma.revaluationCoefficient.upsert({
+    where: { companyId_year: { companyId: company.id, year: 2026 } },
+    update: { decemberCoefficient: 1.0822, juneCoefficient: 1.0815 },
+    create: {
+      companyId: company.id,
+      year: 2026,
+      decemberCoefficient: 1.0822,
+      juneCoefficient: 1.0815,
+    },
+  });
+
+  const activity = company.activity || "IRE-GENERAL/IRACIS";
+  const group = await prisma.assetGroup.create({
+    data: {
+      companyId: company.id,
+      code: `rev-test-${Date.now()}`,
+      name: "HERRAMIENTAS Y EQUIPOS TEST",
+      fiscalRules: {
+        create: {
+          activity,
+          enabled: true,
+          usefulLifeYears: 5,
+          residualPercent: 10,
+          validFrom: new Date("2020-01-01"),
+        },
+      },
+    },
+  });
+
+  const stamp = Date.now();
+  const assetA = await prisma.fixedAsset.create({
+    data: {
+      companyId: company.id,
+      groupId: group.id,
+      code: `RA${stamp}`,
+      description: "Equipos informaticos",
+      invoiceDate: new Date("2026-01-12"),
+      quantity: 1,
+      fiscalCostWithoutVat: 5_000_000,
+      accountingCostWithoutVat: 5_000_000,
+      accountingUsefulLifeYears: 10,
+      computeFrom: "CURRENT_FISCAL_PERIOD",
+    },
+  });
+  const assetB = await prisma.fixedAsset.create({
+    data: {
+      companyId: company.id,
+      groupId: group.id,
+      code: `RB${stamp}`,
+      description: "PC Servidor Summa",
+      invoiceDate: new Date("2026-02-02"),
+      quantity: 1,
+      fiscalCostWithoutVat: 12_000_000,
+      accountingCostWithoutVat: 12_000_000,
+      accountingUsefulLifeYears: 5,
+      computeFrom: "CURRENT_FISCAL_PERIOD",
+    },
+  });
+
+  let createdId = "";
+  try {
+    const preview = await jsonFetch(
+      `/api/asset-revaluations?companyId=${company.id}&preview=1&startDate=2026-01-01&endDate=2026-12-31`,
+      { cookie: jar.header() },
+    );
+    assert.equal(preview.res.status, 200, JSON.stringify(preview.data));
+    const lines = preview.data.lines as Array<{
+      assetId: string;
+      residualFiscal: number;
+      revaluedFiscal: number;
+      depreciationFiscal: number;
+      depreciationAccounting: number;
+      netFinalFiscal: number;
+      netFinalAccounting: number;
+      coefficient: number;
+      remainingYears: number;
+    }>;
+    const rowA = lines.find((l) => l.assetId === assetA.id);
+    const rowB = lines.find((l) => l.assetId === assetB.id);
+    assert.ok(rowA && rowB);
+    assert.equal(rowA.coefficient, 1.0822);
+    assert.equal(rowA.residualFiscal, 500_000);
+    assert.equal(rowA.revaluedFiscal, 4_869_900);
+    assert.equal(rowA.remainingYears, 4);
+    assert.equal(rowA.depreciationFiscal, 973_980);
+    assert.equal(rowA.depreciationAccounting, 486_990);
+    assert.equal(rowA.netFinalFiscal, 4_395_920);
+    assert.equal(rowA.netFinalAccounting, 4_882_910);
+    assert.equal(rowB.revaluedFiscal, 11_687_760);
+    assert.equal(rowB.depreciationFiscal, 2_337_552);
+    assert.equal(rowB.netFinalFiscal, 10_550_208);
+
+    const created = await jsonFetch("/api/asset-revaluations", {
+      method: "POST",
+      cookie: jar.header(),
+      body: {
+        companyId: company.id,
+        formNumber: "125",
+        orderNumber: 900000 + (stamp % 1000),
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+      },
+    });
+    assert.equal(created.res.status, 200, JSON.stringify(created.data));
+    createdId = created.data.revaluation.id;
+    const savedA = created.data.revaluation.lines.find(
+      (l: { assetId: string }) => l.assetId === assetA.id,
+    );
+    assert.equal(savedA.netFinalFiscal, 4_395_920);
+
+    const listed = await jsonFetch(
+      `/api/asset-revaluations?companyId=${company.id}`,
+      { cookie: jar.header() },
+    );
+    assert.equal(listed.res.status, 200);
+    assert.ok(
+      (listed.data.revaluations as Array<{ id: string }>).some(
+        (r) => r.id === createdId,
+      ),
+    );
+    console.log("OK http: revalúo y depreciación");
+  } finally {
+    if (createdId) {
+      await prisma.assetRevaluation.delete({ where: { id: createdId } }).catch(() => undefined);
+    }
+    await prisma.fixedAsset.deleteMany({
+      where: { id: { in: [assetA.id, assetB.id] } },
+    });
+    await prisma.assetGroup.delete({ where: { id: group.id } });
+    if (previousCoefficient) {
+      await prisma.revaluationCoefficient.update({
+        where: { id: previousCoefficient.id },
+        data: {
+          decemberCoefficient: previousCoefficient.decemberCoefficient,
+          juneCoefficient: previousCoefficient.juneCoefficient,
+        },
+      });
+    } else {
+      await prisma.revaluationCoefficient.deleteMany({
+        where: { companyId: company.id, year: 2026 },
+      });
+    }
+  }
+}
+
+async function main() {
+  assertUnit();
+  await assertHttp();
+  await prisma.$disconnect();
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  await prisma.$disconnect();
+  process.exit(1);
+});
