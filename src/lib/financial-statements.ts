@@ -1,4 +1,4 @@
-import { calculateCashFlow, cashFlowLayout } from "./cash-flow";
+import { calculateCashFlow, cashFlowLayout, type CashExchange } from "./cash-flow";
 import { equityPeriod, type EquityTransfers } from "./equity-statement";
 import catalog from "../../data/plan-cuentas-49-14.json";
 import layouts from "../../data/estados-financieros-49-14.json";
@@ -14,7 +14,7 @@ export type TrialRow = {
 export type ReportRow = { code: string; name: string; current: number; previous: number };
 
 type ReportLayout = { codes: string[]; formulas: Record<string, string[]> };
-type PeriodBalances = { rows: TrialRow[]; closed: boolean; equityTransfers?: EquityTransfers };
+type PeriodBalances = { rows: TrialRow[]; closed: boolean; equityTransfers?: EquityTransfers; cashExchange?: CashExchange };
 
 function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -143,13 +143,14 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     computePeriod({ ...period, rows: period.rows.map((row) => ({ ...row, debit: 0, credit: 0 })) }).values;
   const nowOpening = opening(current);
   const priorOpening = opening(previous);
-  const cash = (open: Map<string, number>, closing: Map<string, number>) => calculateCashFlow({
+  const cash = (open: Map<string, number>, closing: Map<string, number>, exchange?: CashExchange) => calculateCashFlow({
     open,
     close: closing,
     result: closing,
+    exchange: exchange && { ...exchange, gain: Math.round(exchange.gain * 100), loss: Math.round(exchange.loss * 100) },
   });
-  const nowCash = cash(nowOpening, now.values);
-  const priorCash = cash(priorOpening, prior.values);
+  const nowCash = cash(nowOpening, now.values, current.cashExchange);
+  const priorCash = cash(priorOpening, prior.values, previous.cashExchange);
   const noTransfers = { dividends: 0, accumulated: 0 };
   const notesAmounts = (
     period: PeriodBalances, open: Map<string, number>, close: Map<string, number>,
@@ -202,6 +203,7 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
       current: nowCash.difference / 100,
       previous: priorCash.difference / 100,
     },
+    cashExchangeReview: { current: current.cashExchange?.invalid ?? 0, previous: previous.cashExchange?.invalid ?? 0 },
     cashOpening: { current: nowCash.openingByCode, previous: priorCash.openingByCode },
     checks: {
       current: { closed: now.closed, difference: now.equation / 100, unmapped: now.unmapped },

@@ -1,9 +1,10 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/permissions";
-import { buildFinancialStatements, fiscalPeriods, type FiscalPeriod, type TrialRow } from "@/lib/financial-statements";
+import { balanceLayout, buildFinancialStatements, fiscalPeriods, type FiscalPeriod, type TrialRow } from "@/lib/financial-statements";
+import { cashExchangeMemoPrefix } from "@/lib/cash-flow";
 import { buildFinancialStatementPdf, financialPdfNames, type FinancialReportKey } from "@/lib/financial-statements-pdf";
 import { reportPdfResponse } from "@/lib/report-pdf";
 import { maxNoteLength, noteFields, type FinancialNotes } from "@/lib/financial-notes";
@@ -49,7 +50,11 @@ export async function PUT(request: NextRequest) {
 import { buildFinancialStatementsXlsx } from "@/lib/financial-statements-xlsx";
 
 async function periodBalances(db: Prisma.TransactionClient, companyId: string, { from, to }: FiscalPeriod) {
-  const [balances, closing, transfers] = await Promise.all([
+  const cashAccounts = balanceLayout.formulas["01.01.01"].flatMap(
+    (code) => balanceLayout.formulas[code] ?? [code],
+  );
+  const cashCodes = Prisma.join(cashAccounts);
+  const [balances, closing, transfers, exchange] = await Promise.all([
     db.$queryRaw<(Omit<TrialRow, "opening" | "debit" | "credit"> & {
       opening: Prisma.Decimal; debit: Prisma.Decimal; credit: Prisma.Decimal;
     })[]>`
@@ -110,10 +115,39 @@ async function periodBalances(db: Prisma.TransactionClient, companyId: string, {
         COALESCE(SUM(accumulated) FILTER (WHERE accounts = 2 AND result = -accumulated), 0) AS accumulated
       FROM counterparties
     `,
+    db.$queryRaw<{ gain: Prisma.Decimal; loss: Prisma.Decimal; invalid: bigint }[]>`
+      WITH marked AS (
+        SELECT j.id, j.origin = 'ASIENTO' AND j."voucherId" IS NULL AS manual
+        FROM "JournalEntry" j
+        WHERE j."companyId" = ${companyId} AND j.status = 'POSTED' AND j.kind = 'NORMAL'
+          AND j."date" BETWEEN ${from}::date AND ${to}::date
+          AND starts_with(UPPER(BTRIM(COALESCE(j.memo, ''))), ${cashExchangeMemoPrefix})
+      ), movements AS (
+        SELECT j.id, j.manual,
+          BOOL_OR(a.code IN (${cashCodes})) AS has_cash,
+          BOOL_OR(a.code IN ('08.05', '13.04')) AS has_exchange,
+          BOOL_AND(a.id IS NOT NULL AND a.code IN (${cashCodes}, '08.05', '13.04')) AS allowed_accounts,
+          SUM(l.debit - l.credit) AS net,
+          SUM(l.credit - l.debit) FILTER (WHERE a.code = '08.05') AS gain,
+          SUM(l.debit - l.credit) FILTER (WHERE a.code = '13.04') AS loss
+        FROM marked j
+        LEFT JOIN "JournalLine" l ON l."journalId" = j.id AND l.debit <> l.credit
+        LEFT JOIN "Account" a ON a.id = l."accountId" AND a."companyId" = ${companyId}
+        GROUP BY j.id, j.manual
+      ), classified AS (
+        SELECT gain, loss, COALESCE(manual AND has_cash AND has_exchange AND allowed_accounts AND net = 0, FALSE) AS accepted
+        FROM movements
+      )
+      SELECT COALESCE(SUM(gain) FILTER (WHERE accepted), 0) AS gain,
+        COALESCE(SUM(loss) FILTER (WHERE accepted), 0) AS loss,
+        COUNT(*) FILTER (WHERE NOT accepted) AS invalid
+      FROM classified
+    `,
   ]);
   return {
     closed: Boolean(closing),
     equityTransfers: { dividends: Number(transfers[0].dividends), accumulated: Number(transfers[0].accumulated) },
+    cashExchange: { gain: Number(exchange[0].gain), loss: Number(exchange[0].loss), invalid: Number(exchange[0].invalid) },
     rows: balances.map((row) => ({
       ...row, opening: Number(row.opening), debit: Number(row.debit), credit: Number(row.credit),
     })),

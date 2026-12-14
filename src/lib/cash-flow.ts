@@ -1,10 +1,14 @@
 import template from "../../data/flujo-efectivo-49-14.json";
 
 export const cashFlowLayout = template;
+export const cashExchangeMemoPrefix = "REEXPRESION_EFECTIVO:";
+export type CashExchange = { gain: number; loss: number; invalid: number };
+
 type Balances = {
   open: Map<string, number>;
   close: Map<string, number>;
   result: Map<string, number>;
+  exchange?: CashExchange;
 };
 
 export function calculateCashFlow(balances: Balances) {
@@ -24,6 +28,7 @@ export function calculateCashFlow(balances: Balances) {
       return values.get(number)!;
     }
     if (source === "open" || source === "close" || source === "result") return balances[source].get(key) ?? 0;
+    if (source === "exchange" && (key === "gain" || key === "loss")) return balances.exchange?.[key] ?? 0;
     throw new Error(`Referencia de flujo inválida: ${ref}`);
   };
   for (const section of ["aux", "flow"] as const) {

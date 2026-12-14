@@ -163,3 +163,41 @@ assert.deepEqual(reconciliation.excluded.map(({ reason, excludedAmount }) => [re
   ["Imputación en un rubro calculado", 100],
   ["Cuenta sin rubro en el modelo", -100],
 ]);
+
+const exchange = buildFinancialStatements({
+  closed: true,
+  cashExchange: { gain: 10, loss: 5, invalid: 1 },
+  rows: [
+    { code: "01.01.01.02.01", name: "Caja", opening: 100, debit: 160, credit: 35 },
+    { code: "03.01.01.01", name: "Capital", opening: -100, debit: 0, credit: 0 },
+    { code: "01.02.04.05", name: "Equipo", opening: 0, debit: 30, credit: 0 },
+    { code: "02.01.02.01", name: "Préstamo", opening: 0, debit: 0, credit: 50 },
+    { code: "04.01.01.01", name: "Ventas", opening: 0, debit: 0, credit: 100 },
+    { code: "08.05", name: "Ganancias por diferencia de cambio", opening: 0, debit: 0, credit: 10 },
+    { code: "13.04", name: "Pérdidas por diferencia de cambio", opening: 0, debit: 5, credit: 0 },
+  ],
+}, {
+  closed: true,
+  cashExchange: { gain: 0, loss: 3, invalid: 0 },
+  rows: [
+    { code: "01.01.01.02.01", name: "Caja", opening: 100, debit: 0, credit: 3 },
+    { code: "03.01.01.01", name: "Capital", opening: -100, debit: 0, credit: 0 },
+    { code: "13.04", name: "Pérdidas por diferencia de cambio", opening: 0, debit: 3, credit: 0 },
+  ],
+});
+for (const [code, expected] of [
+  ["20", 100], ["26", -30], ["33", 50], ["35", 5], ["36", 125], ["37", 100], ["38", 225],
+] as const) assert.equal(exchange.cashFlow.find((row) => row.code === code)?.current, expected);
+assert.equal(exchange.cashFlow.find(({ code }) => code === "35")?.previous, -3);
+assert.equal(exchange.cashFlow.find(({ code }) => code === "38")?.previous, 97);
+assert.deepEqual(exchange.cashChecks, { current: 0, previous: 0 });
+
+const exchangeBook = XLSX.read(buildFinancialStatementsXlsx({
+  legalName: "DEMO", ruc: "", representativeName: null, accountantName: null,
+  accountantDocument: null, auditorName: null, auditorDocument: null,
+}, periods, exchange), { type: "buffer" });
+assert.equal(exchangeBook.Sheets["H.A. FLUJO"].G135.v, 10);
+assert.equal(exchangeBook.Sheets["H.A. FLUJO"].G136.v, 5);
+assert.equal(exchangeBook.Sheets["F. EFECTIVO"].G35.f, "'H.A. FLUJO'!G135-'H.A. FLUJO'!G136");
+assert.equal(exchangeBook.Sheets["F. EFECTIVO"].G36.f, "G20+G26+G33+G35");
+assert.equal(exchangeBook.Sheets["F. EFECTIVO"].G44.v, 1);

@@ -31,6 +31,7 @@
         "result:04",
         "-result:04.98",
         "result:08",
+        "-aux:135",
         "-result:04.99",
         "result:07.01"
       ],
@@ -1057,8 +1058,21 @@
       "row": 134,
       "name": "- Otros Intereses Bancarios",
       "terms": [
-        "-result:13"
+        "-result:13",
+        "aux:136"
       ],
+      "value": true
+    },
+    {
+      "row": 135,
+      "name": "Ganancias por reexpresión de efectivo",
+      "terms": ["exchange:gain"],
+      "value": true
+    },
+    {
+      "row": 136,
+      "name": "Pérdidas por reexpresión de efectivo",
+      "terms": ["exchange:loss"],
       "value": true
     }
   ],
@@ -1240,7 +1254,7 @@
     {
       "row": 35,
       "name": "EFECTO DE LAS GANANCIAS O PÉRDIDAS POR DIFERENCIAS DE TIPO DE CAMBIO",
-      "terms": [],
+      "terms": ["aux:135", "-aux:136"],
       "value": true
     },
     {
@@ -1249,7 +1263,8 @@
       "terms": [
         "flow:20",
         "flow:26",
-        "flow:33"
+        "flow:33",
+        "flow:35"
       ],
       "value": true
     },

@@ -107,7 +107,11 @@ export function buildFinancialStatementPdf(
       subtitle: `${kind === "cashFlow" ? "ANEXO Nº 3 · " : ""}Comparativo: ${dateRange(periods.previous)}${status}`,
       header, columns,
       groups: [{ label: "CONCEPTO", span: 1 }, { label: "EJERCICIOS COMPARATIVOS", span: 2 }],
-      rows: report[kind].map((row) => [row.name, amount.format(row.current), amount.format(row.previous)]),
+      rows: [
+        ...report[kind].map((row) => [row.name, amount.format(row.current), amount.format(row.previous)]),
+        ["Asientos marcados de reexpresión por revisar", amount.format(report.cashExchangeReview.current),
+          amount.format(report.cashExchangeReview.previous)],
+      ],
       totalLabel: "DIFERENCIA DE EFECTIVO CON BALANCE GENERAL",
       totalSpan: 1,
       totalValues: [report.cashChecks.current, report.cashChecks.previous].map((value) => amount.format(value)),

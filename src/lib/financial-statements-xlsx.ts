@@ -191,7 +191,7 @@ export function buildFinancialStatementsXlsx(
         const address = `${col}${item.row}`;
         XLSX.utils.sheet_add_aoa(sheet, [[row[period]]], { origin: address });
         extra[address] = subtotal ? 7 : 8;
-        if (!item.terms.length) continue;
+        if (!item.terms.length || item.terms[0].startsWith("exchange:")) continue;
         sheet[address].f = item.terms.map((term, i) => {
           const negative = term.startsWith("-");
           const [source, key] = (negative ? term.slice(1) : term).split(":");
@@ -212,6 +212,11 @@ export function buildFinancialStatementsXlsx(
         sheet[`${col}42`].f = `${col}38-'B. GRAL'!${col}${template.balance.slots["01.01.01"]}`;
         extra[`${col}42`] = 7;
       }
+      XLSX.utils.sheet_add_aoa(sheet, [[
+        "Asientos marcados de reexpresión por revisar", null, null, null, null, null,
+        report.cashExchangeReview.current, report.cashExchangeReview.previous,
+      ]], { origin: "A44" });
+      merges.push("A44:F44");
     }
     applyTemplateCells(sheet, rowStyles);
     sheet["!cols"] = template.balance.widths.map((width) => ({ width }));
