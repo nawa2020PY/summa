@@ -1,5 +1,7 @@
 "use client";
 
+import { CurrencySelect } from "@/components/summa/currency-select";
+
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -205,8 +207,8 @@ function Editor({ companyId, initial, catalog, onBack, onChanged }: {
           <label className="grid gap-1 text-sm">Fecha de corte
             <Input type="date" value={date} disabled={!editable} onChange={(event) => changeQuoteContext(event.target.value, currency)} /></label>
           <label className="grid gap-1 text-sm">Moneda
-            <Input value={currency} maxLength={3} disabled={!editable} onChange={(event) => {
-              changeQuoteContext(date, event.target.value.toUpperCase().replace(/[^A-Z]/g, ""));
+            <CurrencySelect value={currency} foreignOnly disabled={!editable} className="m-0 w-full" onChange={(event) => {
+              changeQuoteContext(date, event.target.value);
               setInputs([]);
             }} /></label>
           <label className="grid gap-1 text-sm">Tasa compra

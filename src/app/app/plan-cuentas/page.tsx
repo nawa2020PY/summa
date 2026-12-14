@@ -1,5 +1,7 @@
 "use client";
 
+import { CurrencySelect } from "@/components/summa/currency-select";
+
 import { useEffect, useState } from "react";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { AccountTreeView } from "@/components/summa/account-tree";
@@ -223,9 +225,9 @@ function AccountFormView({
               </FormField>
               <FormField label="Moneda de origen" width="sm">
                 {editing && imputable ? (
-                  <input className="w-full rounded border px-2 py-1" placeholder="USD" maxLength={3} value={originCurrency}
+                  <CurrencySelect aria-label="Moneda de origen" className="m-0 w-full" emptyLabel="Sin asignar" value={originCurrency}
                     onChange={(event) => {
-                      const currency = event.target.value.toUpperCase().replace(/[^A-Z]/g, "");
+                      const currency = event.target.value;
                       setOriginCurrency(currency);
                       if (currency.length !== 3 || currency === "PYG") setRevalueBalance(false);
                     }} />

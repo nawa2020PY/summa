@@ -1,5 +1,7 @@
 "use client";
 
+import { CurrencySelect } from "@/components/summa/currency-select";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { Minus, Pencil, Plus, QrCode } from "lucide-react";
@@ -1573,21 +1575,14 @@ function PurchaseEditor({
                 </div>
                 <div>
                   <Label>Moneda</Label>
-                  <select
-                    className="mt-1 w-32 h-8 rounded-md border border-black/10 bg-white px-2 py-0 text-sm"
+                  <CurrencySelect
                     disabled={readOnly}
                     value={currency}
                     onChange={(e) => {
                       setRateTouched(false);
                       setCurrency(e.target.value);
                     }}
-                  >
-                    <option value="PYG">GUARANÍ</option>
-                    <option value="USD">DÓLAR</option>
-                    <option value="EUR">EURO</option>
-                    <option value="BRL">REAL</option>
-                    <option value="ARS">PESO ARG.</option>
-                  </select>
+                  />
                 </div>
                 <div>
                   <Label>Cambio</Label>
