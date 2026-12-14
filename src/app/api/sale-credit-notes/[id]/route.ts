@@ -1,3 +1,4 @@
+import { hasPostedInvoiceRevaluation } from "@/lib/currency-revaluation-server";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -281,6 +282,7 @@ export async function PATCH(
       partyId: party.id,
       amounts: input,
       currency: input.currency,
+      date: input.date,
       exchangeRate: input.exchangeRate,
     });
     if ("error" in built) {
@@ -426,6 +428,25 @@ export async function POST(
         credit: money(l.credit),
         memo: l.memo || undefined,
       }));
+    }
+    if (existing.currency !== "PYG" && existing.relatedVoucherId &&
+        await hasPostedInvoiceRevaluation(prisma, existing.relatedVoucherId)) {
+      const built = await buildSaleCreditNoteJournalForCause({
+        companyId: existing.companyId,
+        relatedVoucherId: existing.relatedVoucherId,
+        creditNoteType: existing.creditNoteType || "DEVOLUCION",
+        partyId: existing.partyId || "",
+        amounts: {
+          base10: money(existing.base10), vat10: money(existing.vat10), base5: money(existing.base5),
+          vat5: money(existing.vat5), exempt: money(existing.exempt),
+          rounding: money(existing.rounding),
+        },
+        currency: existing.currency,
+        exchangeRate: money(existing.exchangeRate),
+        date: existing.date.toISOString().slice(0, 10),
+      });
+      if ("error" in built) return NextResponse.json({ error: built.error }, { status: 409 });
+      lines = built.lines;
     }
     if (lines.length < 2) {
       return NextResponse.json(

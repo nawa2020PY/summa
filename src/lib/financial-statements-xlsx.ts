@@ -200,7 +200,8 @@ export function buildFinancialStatementsXlsx(
             : source === "close" ? `'B. GRAL'!${col}${(template.balance.slots as Record<string, number>)[key]}`
               : source === "result" ? `'E. RESUL.'!${col}${(template.results.slots as Record<string, number>)[key]}`
                 : source === "aux" && section === "flow" ? `'H.A. FLUJO'!${col}${key}` : `${col}${key}`;
-          return `${negative ? "-" : i ? "+" : ""}${value}`;
+          const offset = source === "close" || source === "result" ? report.cashValuationOffsets[period][key] : 0;
+          return `${negative ? "-" : i ? "+" : ""}${offset ? `(${value}-(${offset}))` : value}`;
         }).join("");
       }
     }
@@ -213,7 +214,7 @@ export function buildFinancialStatementsXlsx(
         extra[`${col}42`] = 7;
       }
       XLSX.utils.sheet_add_aoa(sheet, [[
-        "Asientos marcados de reexpresión por revisar", null, null, null, null, null,
+        "Asientos de revalúo por revisar", null, null, null, null, null,
         report.cashExchangeReview.current, report.cashExchangeReview.previous,
       ]], { origin: "A44" });
       merges.push("A44:F44");

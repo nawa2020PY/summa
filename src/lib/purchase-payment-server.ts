@@ -1,3 +1,4 @@
+import { checkRevaluedReceiptRates, CurrencyRevaluationError, invoiceAccountingRate, lockCurrencyRevaluation } from "@/lib/currency-revaluation-server";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { money, roundPyg } from "@/lib/money";
@@ -76,6 +77,7 @@ export type ResolvedPaymentApplication = {
   invoiceId: string;
   amount: number;
   invoiceRate: number;
+  usesRevaluation?: boolean;
   invoiceCurrency: string;
   accountId: string;
   requiresAuxiliary: boolean;
@@ -164,10 +166,21 @@ export async function resolvePaymentApplications(args: {
       accountId = counter.accountId;
       requiresAuxiliary = counter.account.requiresAuxiliary;
     }
+    const originalRate = money(invoice.exchangeRate) || 1;
+    let invoiceRate = originalRate;
+    if (currency !== "PYG") {
+      try {
+        invoiceRate = await invoiceAccountingRate(prisma, invoice.id, invoiceRate, new Date(args.date));
+      } catch (error) {
+        if (error instanceof CurrencyRevaluationError) return { error: error.message };
+        throw error;
+      }
+    }
     out.push({
       invoiceId: invoice.id,
       amount: money(app.amount),
-      invoiceRate: money(invoice.exchangeRate) || 1,
+      invoiceRate,
+      usesRevaluation: invoiceRate !== originalRate,
       invoiceCurrency: invoice.currency,
       accountId,
       requiresAuxiliary,
@@ -359,6 +372,8 @@ export async function postPaymentTx(
     userId: string;
   },
 ) {
+  await lockCurrencyRevaluation(tx, args.receipt.companyId);
+  await checkRevaluedReceiptRates(tx, args.receipt.id, args.receipt.date);
   await tx.journalEntry.create({
     data: {
       companyId: args.receipt.companyId,

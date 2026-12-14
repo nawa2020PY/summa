@@ -627,6 +627,7 @@ function PurchaseEditor({
         creditNoteType,
         partyId,
         currency,
+        date,
         exchangeRate: rate || 1,
         base10: amounts.base10,
         vat10: amounts.vat10,

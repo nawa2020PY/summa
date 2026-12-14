@@ -109,7 +109,7 @@ export function buildFinancialStatementPdf(
       groups: [{ label: "CONCEPTO", span: 1 }, { label: "EJERCICIOS COMPARATIVOS", span: 2 }],
       rows: [
         ...report[kind].map((row) => [row.name, amount.format(row.current), amount.format(row.previous)]),
-        ["Asientos marcados de reexpresión por revisar", amount.format(report.cashExchangeReview.current),
+        ["Asientos de revalúo por revisar", amount.format(report.cashExchangeReview.current),
           amount.format(report.cashExchangeReview.previous)],
       ],
       totalLabel: "DIFERENCIA DE EFECTIVO CON BALANCE GENERAL",

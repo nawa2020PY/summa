@@ -1,3 +1,4 @@
+import { CurrencyRevaluationError, invoiceAccountingRate } from "@/lib/currency-revaluation-server";
 import { prisma } from "@/lib/db";
 import { money } from "@/lib/money";
 import {
@@ -331,6 +332,7 @@ export async function buildCreditNoteJournalForCause(args: {
   amounts: PurchaseAmounts;
   currency: string;
   exchangeRate: number;
+  date?: string;
 }): Promise<{ lines: Array<{
   accountId: string;
   partyId: string | null;
@@ -389,9 +391,19 @@ export async function buildCreditNoteJournalForCause(args: {
     partyId: args.partyId,
   });
   if ("error" in built || !foreignPair) return built;
+  let accountingRate = Number(invoice?.exchangeRate ?? 1);
+  if (args.date && invoice) {
+    try {
+      accountingRate = await invoiceAccountingRate(prisma, invoice.id, accountingRate, new Date(args.date));
+    } catch (error) {
+      if (error instanceof CurrencyRevaluationError) return { error: error.message };
+      throw error;
+    }
+  }
+
   const invoiceTotalGs = purchaseCreditNoteTotalInGuaranies(
     args.amounts,
-    moneyValue(invoice?.exchangeRate ?? 1),
+    accountingRate,
   );
   const noteTotalGs = purchaseTotal(amounts);
   if (Math.abs(noteTotalGs - invoiceTotalGs) < 0.009) return built;

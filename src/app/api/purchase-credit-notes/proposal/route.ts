@@ -17,6 +17,7 @@ const schema = z.object({
   companyId: z.string().min(1),
   relatedVoucherId: z.string().min(1),
   creditNoteType: z.enum(creditNoteTypeCodes).default("DEVOLUCION"),
+  date: z.string().optional(),
   partyId: z.string().min(1),
   currency: z.string().default("PYG"),
   exchangeRate: z.number().positive().default(1),
@@ -64,6 +65,7 @@ export async function POST(request: NextRequest) {
     partyId: body.data.partyId,
     amounts,
     currency: body.data.currency.trim().toUpperCase() || "PYG",
+    date: body.data.date,
     exchangeRate: body.data.exchangeRate,
   });
   if ("error" in built) {

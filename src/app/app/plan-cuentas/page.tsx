@@ -32,6 +32,8 @@ type Account = {
   type: string;
   parentCode?: string | null;
   requiresAuxiliary?: boolean;
+  originCurrency?: string | null;
+  revalueBalance?: boolean;
 };
 
 const columns: ColumnDef<Account>[] = [
@@ -79,6 +81,8 @@ function AccountFormView({
     Boolean(initial.requiresAuxiliary),
   );
   const [saving, setSaving] = useState(false);
+  const [originCurrency, setOriginCurrency] = useState(initial.originCurrency ?? "");
+  const [revalueBalance, setRevalueBalance] = useState(Boolean(initial.revalueBalance));
   const [error, setError] = useState<string | null>(null);
   const parent = resolveParentCode(account);
   const parentName = findAccountName(accounts, parent);
@@ -90,7 +94,7 @@ function AccountFormView({
     const res = await fetch(`/api/accounts/${account.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ requiresAuxiliary }),
+      body: JSON.stringify({ requiresAuxiliary, originCurrency: originCurrency || null, revalueBalance }),
     });
     const data = await res.json();
     setSaving(false);
@@ -98,7 +102,7 @@ function AccountFormView({
       setError(data.error || "No se pudo guardar");
       return;
     }
-    setAccount((a) => ({ ...a, requiresAuxiliary: data.account.requiresAuxiliary }));
+    setAccount(data.account);
     setEditing(false);
     onChanged?.();
   }
@@ -131,6 +135,8 @@ function AccountFormView({
       }
       onEdit={() => {
         setRequiresAuxiliary(Boolean(account.requiresAuxiliary));
+        setOriginCurrency(account.originCurrency ?? "");
+        setRevalueBalance(Boolean(account.revalueBalance));
         setEditing(true);
       }}
       onDelete={() => undefined}
@@ -202,6 +208,25 @@ function AccountFormView({
               </FormField>
               <FormField label="Activo" width="xs">
                 Sí
+              </FormField>
+              <FormField label="Moneda de origen" width="sm">
+                {editing && account.type === "IMPUTABLE" ? (
+                  <input className="w-full rounded border px-2 py-1" placeholder="USD" maxLength={3} value={originCurrency}
+                    onChange={(event) => {
+                      const currency = event.target.value.toUpperCase().replace(/[^A-Z]/g, "");
+                      setOriginCurrency(currency);
+                      if (currency.length !== 3 || currency === "PYG") setRevalueBalance(false);
+                    }} />
+                ) : account.originCurrency || "Sin asignar"}
+              </FormField>
+              <FormField label="Revaluar por saldo de cuenta" width="md">
+                {editing ? (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={revalueBalance} disabled={account.type !== "IMPUTABLE" || originCurrency.length !== 3 || originCurrency === "PYG"}
+                      onChange={(event) => setRevalueBalance(event.target.checked)} />
+                    Habilitado para saldos fuera de facturas
+                  </label>
+                ) : account.revalueBalance ? "Sí" : "No"}
               </FormField>
             </FormFieldGrid>
           </div>

@@ -69,6 +69,9 @@ export async function PATCH(
   const { id } = await ctx.params;
   const existing = await loadOwnedJournal(id, user.subscriptionId);
   if (!existing) return NextResponse.json({ error: "Asiento no encontrado" }, { status: 404 });
+  if (existing.origin === "REVALUO_MONEDA_EXTRANJERA") {
+    return NextResponse.json({ error: "Gestioná este asiento desde el registro de revalúo." }, { status: 409 });
+  }
   if (existing.status !== "DRAFT") {
     return NextResponse.json(
       { error: "Solo se puede editar un asiento en borrador. Descontabilizalo primero." },
@@ -147,6 +150,9 @@ export async function POST(
   const { id } = await ctx.params;
   const existing = await loadOwnedJournal(id, user.subscriptionId);
   if (!existing) return NextResponse.json({ error: "Asiento no encontrado" }, { status: 404 });
+  if (existing.origin === "REVALUO_MONEDA_EXTRANJERA") {
+    return NextResponse.json({ error: "Gestioná este asiento desde el registro de revalúo." }, { status: 409 });
+  }
 
   const body = actionSchema.safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Acción inválida" }, { status: 400 });

@@ -38,6 +38,9 @@ export function fiscalPeriods(from: string, to: string) {
 const names = new Map(catalog.cuentas.map(({ code, desc }) => [code, desc]));
 export const balanceLayout: ReportLayout = layouts.balance;
 export const resultsLayout: ReportLayout = layouts.results;
+export const cashAccountCodes = balanceLayout.formulas["01.01.01"].flatMap(
+  (code) => balanceLayout.formulas[code] ?? [code],
+);
 
 function closing(row: TrialRow) {
   return row.opening + row.debit - row.credit;
@@ -143,14 +146,29 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     computePeriod({ ...period, rows: period.rows.map((row) => ({ ...row, debit: 0, credit: 0 })) }).values;
   const nowOpening = opening(current);
   const priorOpening = opening(previous);
-  const cash = (open: Map<string, number>, closing: Map<string, number>, exchange?: CashExchange) => calculateCashFlow({
-    open,
-    close: closing,
-    result: closing,
-    exchange: exchange && { ...exchange, gain: Math.round(exchange.gain * 100), loss: Math.round(exchange.loss * 100) },
-  });
-  const nowCash = cash(nowOpening, now.values, current.cashExchange);
-  const priorCash = cash(priorOpening, prior.values, previous.cashExchange);
+  const cash = (open: Map<string, number>, closing: Map<string, number>, period: PeriodBalances) => {
+    const exchange = period.cashExchange;
+    const valuationOffsets: Record<string, number> = {};
+    if (exchange?.nonCash && (exchange.nonCash.accounts.length || exchange.nonCash.gain || exchange.nonCash.loss)) {
+      const changes = new Map(exchange.nonCash.accounts.map(({ code, adjustment }) => [code, adjustment]));
+      changes.set("08.05", -exchange.nonCash.gain);
+      changes.set("13.04", exchange.nonCash.loss);
+      const adjusted = computePeriod({
+        ...period, rows: period.rows.map((row) => ({ ...row, debit: row.debit - (changes.get(row.code) ?? 0) })),
+      }).values;
+      for (const [code, amount] of adjusted) {
+        const offset = ((closing.get(code) ?? 0) - amount) / 100;
+        if (offset) valuationOffsets[code] = offset;
+      }
+      closing = adjusted;
+    }
+    return { ...calculateCashFlow({
+      open, close: closing, result: closing,
+      exchange: exchange && { ...exchange, gain: Math.round(exchange.gain * 100), loss: Math.round(exchange.loss * 100) },
+    }), valuationOffsets };
+  };
+  const nowCash = cash(nowOpening, now.values, current);
+  const priorCash = cash(priorOpening, prior.values, previous);
   const noTransfers = { dividends: 0, accumulated: 0 };
   const notesAmounts = (
     period: PeriodBalances, open: Map<string, number>, close: Map<string, number>,
@@ -204,6 +222,7 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
       previous: priorCash.difference / 100,
     },
     cashExchangeReview: { current: current.cashExchange?.invalid ?? 0, previous: previous.cashExchange?.invalid ?? 0 },
+    cashValuationOffsets: { current: nowCash.valuationOffsets, previous: priorCash.valuationOffsets },
     cashOpening: { current: nowCash.openingByCode, previous: priorCash.openingByCode },
     checks: {
       current: { closed: now.closed, difference: now.equation / 100, unmapped: now.unmapped },

@@ -293,6 +293,7 @@ export async function POST(request: NextRequest) {
       partyId: party.id,
       amounts: input,
       currency: input.currency,
+      date: input.date,
       exchangeRate: input.exchangeRate,
     });
     if ("error" in built) {

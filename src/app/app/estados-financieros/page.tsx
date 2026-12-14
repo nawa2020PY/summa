@@ -238,7 +238,7 @@ function StatementsWorkspace() {
                   {(tab === "cashAux" || tab === "cashFlow") &&
                     ` · Diferencia de efectivo con Balance General: ${amount.format(report.cashChecks[key])}`}
                   {(tab === "cashAux" || tab === "cashFlow") && report.cashExchangeReview[key] > 0 &&
-                    ` · Asientos marcados de reexpresión por revisar: ${report.cashExchangeReview[key]}`}
+                    ` · Asientos de revalúo por revisar: ${report.cashExchangeReview[key]}`}
                   {check.unmapped.length > 0 && ` · Cuentas sin rubro: ${check.unmapped.join(", ")}`}
                 </p>
               );
@@ -246,8 +246,7 @@ function StatementsWorkspace() {
           </div>
           {(tab === "cashAux" || tab === "cashFlow") && (
             <p className="text-xs text-slate-700">
-              Para identificar un ajuste de valuación de Caja o Bancos sin cobro ni pago, iniciá la descripción del asiento manual con{" "}
-              <code>REEXPRESION_EFECTIVO:</code>. Usá solo cuentas de Disponibilidades y la contrapartida 08.05 o 13.04.
+              Los ajustes de Caja y Bancos se toman del registro contabilizado en Movimientos → Revalúo de moneda extranjera.
             </p>
           )}
           <div className="min-h-0 overflow-auto rounded-lg border bg-white">

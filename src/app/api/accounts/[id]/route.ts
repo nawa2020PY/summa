@@ -8,6 +8,8 @@ import { guardMutation } from "@/lib/security";
 const patchSchema = z.object({
   requiresAuxiliary: z.boolean().optional(),
   active: z.boolean().optional(),
+  originCurrency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
+  revalueBalance: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -33,6 +35,12 @@ export async function PATCH(
     },
   });
   if (!existing) return NextResponse.json({ error: "Cuenta no encontrada" }, { status: 404 });
+  const originCurrency = body.data.originCurrency === undefined ? existing.originCurrency : body.data.originCurrency;
+  const revalueBalance = body.data.revalueBalance ?? existing.revalueBalance;
+  if (((originCurrency || revalueBalance) && existing.type !== "IMPUTABLE") ||
+      (revalueBalance && (!originCurrency || originCurrency === "PYG"))) {
+    return NextResponse.json({ error: "El revalúo por saldo requiere una cuenta imputable con moneda extranjera." }, { status: 400 });
+  }
 
   const account = await prisma.account.update({
     where: { id: existing.id },
@@ -41,6 +49,8 @@ export async function PATCH(
         ? { requiresAuxiliary: body.data.requiresAuxiliary }
         : {}),
       ...(body.data.active !== undefined ? { active: body.data.active } : {}),
+      originCurrency,
+      revalueBalance,
     },
   });
 

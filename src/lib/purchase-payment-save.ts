@@ -127,7 +127,7 @@ export async function preparePurchasePayment(
     credit: l.credit,
     memo: l.memo || "",
   }));
-  if (!journalLines?.length) {
+  if (!journalLines?.length || resolved.applications.some((line) => line.usesRevaluation)) {
     const built = await buildPaymentJournal({
       companyId: body.companyId,
       partyId: party.id,
@@ -139,7 +139,20 @@ export async function preparePurchasePayment(
     });
     if ("error" in built) return { error: built.error };
     if (built.warning) return { error: built.warning };
-    journalLines = built.lines;
+    if (journalLines?.length) {
+      const tracked = new Set(built.lines.filter((line) =>
+        line.memo === "CONTRAPARTIDA" || line.memo === "DIFERENCIA_CAMBIO").map(({ accountId }) => accountId));
+      const totals = (lines: typeof built.lines) => lines.reduce((map, line) =>
+        map.set(line.accountId, (map.get(line.accountId) ?? 0) + line.debit - line.credit), new Map<string, number>());
+      const expected = totals(built.lines);
+      const actual = totals(journalLines);
+      if ([...tracked].some((id) => Math.abs((expected.get(id) ?? 0) - (actual.get(id) ?? 0)) >= 0.01) ||
+          journalLines.some((line) => line.memo === "DIFERENCIA_CAMBIO" && !tracked.has(line.accountId))) {
+        return { error: "Volvé a calcular el Asiento para aplicar la tasa del revalúo a clientes o proveedores." };
+      }
+    } else {
+      journalLines = built.lines;
+    }
   }
 
   const validated = await validateJournalLines(body.companyId, journalLines);

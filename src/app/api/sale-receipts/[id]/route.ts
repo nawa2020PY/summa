@@ -1,3 +1,4 @@
+import { assertReceiptDoesNotChangeRevaluedCutoff, CurrencyRevaluationError, lockCurrencyRevaluation } from "@/lib/currency-revaluation-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -167,6 +168,7 @@ export async function PATCH(
           create: prepared.applications.map((a) => ({
             invoiceId: a.invoiceId,
             amount: a.amount,
+            accountingRate: a.invoiceRate,
           })),
         },
       },
@@ -240,18 +242,23 @@ export async function POST(
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
     const number = await nextJournalNumber(existing.companyId);
-    await prisma.$transaction(async (tx) => {
-      if (journal?.status === "DRAFT") {
-        await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
-        await tx.journalEntry.delete({ where: { id: journal.id } });
-      }
-      await postReceiptTx(tx, {
-        receipt: existing,
-        lines: lines.map((l) => ({ ...l, partyId: l.partyId ?? null })),
-        journalNumber: number,
-        userId: user.id,
+    try {
+      await prisma.$transaction(async (tx) => {
+        if (journal?.status === "DRAFT") {
+          await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
+          await tx.journalEntry.delete({ where: { id: journal.id } });
+        }
+        await postReceiptTx(tx, {
+          receipt: existing,
+          lines: lines.map((l) => ({ ...l, partyId: l.partyId ?? null })),
+          journalNumber: number,
+          userId: user.id,
+        });
       });
-    });
+    } catch (error) {
+      if (error instanceof CurrencyRevaluationError) return NextResponse.json({ error: error.message }, { status: 409 });
+      throw error;
+    }
   } else if (body.data.action === "unpost") {
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
@@ -267,15 +274,22 @@ export async function POST(
       },
       select: { id: true, code: true, name: true, requiresAuxiliary: true },
     });
-    await prisma.$transaction(async (tx) => {
-      await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
-      await tx.journalEntry.delete({ where: { id: journal.id } });
-      await tx.fiscalVoucher.update({
-        where: { id: existing.id },
-        data: { proposedJournal: attachAccountsToProposed(proposed, accounts) },
+    try {
+      await prisma.$transaction(async (tx) => {
+        await lockCurrencyRevaluation(tx, existing.companyId);
+        await assertReceiptDoesNotChangeRevaluedCutoff(tx, existing.id, existing.date);
+        await tx.journalLine.deleteMany({ where: { journalId: journal.id } });
+        await tx.journalEntry.delete({ where: { id: journal.id } });
+        await tx.fiscalVoucher.update({
+          where: { id: existing.id },
+          data: { proposedJournal: attachAccountsToProposed(proposed, accounts) },
+        });
+        await applyReceiptToInvoices(tx, existing.id, -1);
       });
-      await applyReceiptToInvoices(tx, existing.id, -1);
-    });
+    } catch (error) {
+      if (error instanceof CurrencyRevaluationError) return NextResponse.json({ error: error.message }, { status: 409 });
+      throw error;
+    }
   } else {
     if (!journal || journal.status !== "POSTED") {
       return NextResponse.json(
@@ -283,13 +297,20 @@ export async function POST(
         { status: 400 },
       );
     }
-    await prisma.$transaction(async (tx) => {
-      await tx.journalEntry.update({
-        where: { id: journal.id },
-        data: { status: "VOID" },
+    try {
+      await prisma.$transaction(async (tx) => {
+        await lockCurrencyRevaluation(tx, existing.companyId);
+        await assertReceiptDoesNotChangeRevaluedCutoff(tx, existing.id, existing.date);
+        await tx.journalEntry.update({
+          where: { id: journal.id },
+          data: { status: "VOID" },
+        });
+        await applyReceiptToInvoices(tx, existing.id, -1);
       });
-      await applyReceiptToInvoices(tx, existing.id, -1);
-    });
+    } catch (error) {
+      if (error instanceof CurrencyRevaluationError) return NextResponse.json({ error: error.message }, { status: 409 });
+      throw error;
+    }
   }
 
   const row = await loadOwned(id, user.subscriptionId);

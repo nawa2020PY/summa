@@ -1,8 +1,10 @@
 import template from "../../data/flujo-efectivo-49-14.json";
 
 export const cashFlowLayout = template;
-export const cashExchangeMemoPrefix = "REEXPRESION_EFECTIVO:";
-export type CashExchange = { gain: number; loss: number; invalid: number };
+export type CashExchange = {
+  gain: number; loss: number; invalid: number;
+  nonCash?: { gain: number; loss: number; accounts: { code: string; adjustment: number }[] };
+};
 
 type Balances = {
   open: Map<string, number>;

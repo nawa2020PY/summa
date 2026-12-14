@@ -1,3 +1,4 @@
+import { CurrencyRevaluationError } from "@/lib/currency-revaluation-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -104,45 +105,51 @@ export async function POST(request: NextRequest) {
     ? await nextJournalNumber(company.id)
     : null;
 
-  const created = await prisma.$transaction(async (tx) => {
-    const voucher = await tx.fiscalVoucher.create({
-      data: {
-        companyId: company.id,
-        kind: "PURCHASE_PAYMENT",
-        documentType: "RECIBO",
-        date: new Date(body.data.date),
-        partyId: body.data.partyId,
-        receiptBookId: body.data.receiptBookId,
-        number: prepared.number,
-        currency: prepared.currency,
-        exchangeRate: prepared.exchangeRate,
-        total: body.data.total,
-        otherInvoicesAmount: body.data.otherInvoicesAmount,
-        cash: false,
-        observation: body.data.observation?.trim() || null,
-        proposedJournal: prepared.proposed,
-        receiptApplications: {
-          create: prepared.applications.map((a) => ({
-            invoiceId: a.invoiceId,
-            amount: a.amount,
-          })),
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const voucher = await tx.fiscalVoucher.create({
+        data: {
+          companyId: company.id,
+          kind: "PURCHASE_PAYMENT",
+          documentType: "RECIBO",
+          date: new Date(body.data.date),
+          partyId: body.data.partyId,
+          receiptBookId: body.data.receiptBookId,
+          number: prepared.number,
+          currency: prepared.currency,
+          exchangeRate: prepared.exchangeRate,
+          total: body.data.total,
+          otherInvoicesAmount: body.data.otherInvoicesAmount,
+          cash: false,
+          observation: body.data.observation?.trim() || null,
+          proposedJournal: prepared.proposed,
+          receiptApplications: {
+            create: prepared.applications.map((a) => ({
+              invoiceId: a.invoiceId,
+              amount: a.amount,
+              accountingRate: a.invoiceRate,
+            })),
+          },
         },
-      },
-    });
-    await bumpReceiptBook(tx, body.data.receiptBookId, prepared.sequence);
-    if (body.data.post && journalNumber != null) {
-      await postPaymentTx(tx, {
-        receipt: voucher,
-        lines: prepared.proposed,
-        journalNumber,
-        userId: user.id,
       });
-    }
-    return tx.fiscalVoucher.findUniqueOrThrow({
-      where: { id: voucher.id },
-      include: receiptInclude,
+      await bumpReceiptBook(tx, body.data.receiptBookId, prepared.sequence);
+      if (body.data.post && journalNumber != null) {
+        await postPaymentTx(tx, {
+          receipt: voucher,
+          lines: prepared.proposed,
+          journalNumber,
+          userId: user.id,
+        });
+      }
+      return tx.fiscalVoucher.findUniqueOrThrow({
+        where: { id: voucher.id },
+        include: receiptInclude,
+      });
     });
-  });
 
-  return NextResponse.json({ receipt: serializeReceipt(created) });
+    return NextResponse.json({ receipt: serializeReceipt(created) });
+  } catch (error) {
+    if (error instanceof CurrencyRevaluationError) return NextResponse.json({ error: error.message }, { status: 409 });
+    throw error;
+  }
 }

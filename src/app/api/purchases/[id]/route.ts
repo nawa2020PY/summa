@@ -1,3 +1,4 @@
+import { hasPostedInvoiceRevaluation } from "@/lib/currency-revaluation-server";
 import { NextRequest, NextResponse } from "next/server";
 import { PURCHASE_HAS_PAYMENTS_MSG } from "@/lib/purchase-payments";
 import { purchaseHasIssuedWithholding } from "@/lib/issued-withholding-server";
@@ -482,6 +483,10 @@ export async function POST(
   const body = actionSchema.safeParse(await request.json());
   if (!body.success) {
     return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
+  }
+
+  if (body.data.action !== "post" && await hasPostedInvoiceRevaluation(prisma, existing.id)) {
+    return NextResponse.json({ error: "La factura está incluida en un revalúo contabilizado. Revisá primero ese registro." }, { status: 409 });
   }
 
   if (body.data.action === "post") {

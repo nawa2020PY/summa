@@ -118,6 +118,7 @@ const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
     label: "Revalúo y Depreciación",
     permission: "bienes_uso",
   },
+  { href: "/app/movimientos/revaluo-moneda-extranjera", label: "Revalúo de moneda extranjera", permission: "asientos" },
 ];
 
 const routines: NavLeaf[] = [

@@ -1,3 +1,4 @@
+import { CurrencyRevaluationError, invoiceAccountingRate } from "@/lib/currency-revaluation-server";
 import { prisma } from "@/lib/db";
 import { money, roundPyg } from "@/lib/money";
 import {
@@ -209,6 +210,7 @@ export async function buildSaleCreditNoteJournalForCause(args: {
   amounts: SaleAmounts;
   currency: string;
   exchangeRate: number;
+  date?: string;
 }): Promise<
   | {
       lines: Array<{
@@ -270,8 +272,18 @@ export async function buildSaleCreditNoteJournalForCause(args: {
     partyId: args.partyId,
   });
   if ("error" in built || !foreign) return built;
+  let accountingRate = Number(invoice?.exchangeRate ?? 1);
+  if (args.date && invoice) {
+    try {
+      accountingRate = await invoiceAccountingRate(prisma, invoice.id, accountingRate, new Date(args.date));
+    } catch (error) {
+      if (error instanceof CurrencyRevaluationError) return { error: error.message };
+      throw error;
+    }
+  }
 
-  const invoiceRate = money(invoice?.exchangeRate ?? 1);
+
+  const invoiceRate = accountingRate;
   if (Math.abs(invoiceRate - money(args.exchangeRate)) < 1e-9) return built;
   const invoiceTotalGs = roundPyg(
     saleTotal(saleAmountsInGuaranies(args.amounts, invoiceCurrency, invoiceRate)),

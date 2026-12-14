@@ -41,6 +41,7 @@ enum JournalOrigin {
   RETENCIONES_RECIBIDAS
   RETENCIONES_EMITIDAS
   REVALUO_DEPRECIACION
+  REVALUO_MONEDA_EXTRANJERA
   NOTA_DEBITO
 }
 
@@ -215,6 +216,7 @@ model Company {
   assetRevaluations AssetRevaluation[]
   stamps         Stamp[]
   financialNotes FinancialNote[]
+  currencyRevaluations CurrencyRevaluation[]
 }
 
 model FinancialNote {
@@ -474,6 +476,9 @@ model Account {
   name               String
   type               AccountType
   parentCode         String?
+  originCurrency     String?
+  revalueBalance     Boolean     @default(false)
+  currencyRevaluationLines CurrencyRevaluationLine[]
   /** Si true, cada línea del asiento con esta cuenta exige Persona (auxiliar). */
   requiresAuxiliary  Boolean     @default(false)
   active             Boolean     @default(true)
@@ -489,6 +494,7 @@ model Account {
 }
 
 model Party {
+  currencyRevaluationLines CurrencyRevaluationLine[]
   id             String         @id @default(cuid())
   companyId      String
   company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -542,6 +548,8 @@ model JournalEntry {
   voucher     FiscalVoucher? @relation(fields: [voucherId], references: [id])
   revaluationId String?
   revaluation   AssetRevaluation? @relation(fields: [revaluationId], references: [id], onDelete: SetNull)
+  currencyRevaluationId String? @unique
+  currencyRevaluation CurrencyRevaluation? @relation(fields: [currencyRevaluationId], references: [id], onDelete: Restrict)
   authorId    String?
   author      User?         @relation("JournalAuthor", fields: [authorId], references: [id])
   createdAt   DateTime      @default(now())
@@ -566,6 +574,7 @@ model JournalLine {
 }
 
 model FiscalVoucher {
+  currencyRevaluationLines CurrencyRevaluationLine[]
   id              String       @id @default(cuid())
   companyId       String
   company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -689,6 +698,53 @@ model ReceiptApplication {
   invoice   FiscalVoucher @relation("ReceiptInvoice", fields: [invoiceId], references: [id], onDelete: Cascade)
   amount    Decimal       @db.Decimal(18, 4)
 
+  accountingRate Decimal? @db.Decimal(18, 6)
   @@unique([receiptId, invoiceId])
   @@index([invoiceId])
+}
+
+enum CurrencyRevaluationKind {
+  PURCHASE
+  SALE
+  CASH
+  OTHER
+}
+
+model CurrencyRevaluation {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  currency  String
+  buyRate   Decimal  @db.Decimal(18, 6)
+  sellRate  Decimal  @db.Decimal(18, 6)
+  lines     CurrencyRevaluationLine[]
+  journal   JournalEntry?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, date, currency])
+}
+
+model CurrencyRevaluationLine {
+  id             String @id @default(cuid())
+  revaluationId  String
+  revaluation    CurrencyRevaluation @relation(fields: [revaluationId], references: [id], onDelete: Cascade)
+  kind           CurrencyRevaluationKind
+  invoiceId      String?
+  invoice        FiscalVoucher? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  accountId      String
+  account        Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  partyId        String?
+  party          Party? @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  reference      String
+  foreignBalance Decimal @db.Decimal(18, 4)
+  previousRate   Decimal? @db.Decimal(18, 6)
+  rate           Decimal @db.Decimal(18, 6)
+  carryingAmount Decimal @db.Decimal(18, 2)
+  targetAmount   Decimal @db.Decimal(18, 2)
+
+  @@unique([revaluationId, invoiceId])
+  @@index([invoiceId])
+  @@index([accountId, partyId])
 }
