@@ -107,6 +107,7 @@ function AssetEditor({
   initial,
   onSaved,
   onCancel,
+  onCopy,
 }: {
   companyId: string;
   groups: GroupOpt[];
@@ -114,6 +115,7 @@ function AssetEditor({
   initial?: AssetRow | null;
   onSaved: () => void;
   onCancel: () => void;
+  onCopy?: () => void;
 }) {
   const isExisting = Boolean(initial?.id);
   const activeGroups = groups.filter((g) => g.active || g.id === initial?.groupId);
@@ -122,7 +124,7 @@ function AssetEditor({
   );
 
   const [groupId, setGroupId] = useState(
-    initial?.groupId || activeGroups[0]?.id || "",
+    initial ? initial.groupId : activeGroups[0]?.id || "",
   );
   const [code, setCode] = useState(initial?.code || "");
   const [description, setDescription] = useState(initial?.description || "");
@@ -272,6 +274,7 @@ function AssetEditor({
             : "Bien de uso - nuevo"
         }
         onBack={onCancel}
+        onCopy={isExisting && !saving ? onCopy : undefined}
         actions={
           <>
             <Button
@@ -558,20 +561,29 @@ function BienesUsoWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
 
-  function openNew() {
+  function openNew(source?: AssetRow) {
     if (!companyId) return;
+    const id = source ? `bien-uso-copia-${source.id}` : "bien-uso-nuevo";
+    const draft = source ? {
+      ...source,
+      id: "", code: "",
+      groupId: groups.some((group) => group.id === source.groupId && group.active) ? source.groupId : "",
+      invoiceNumber: null, invoiceDate: null, stampNumber: null, stampExpiry: null,
+      decommissioned: false, decommissionedAt: null,
+    } : undefined;
     openWindow({
-      id: "bien-uso-nuevo",
-      title: "Registrar bien",
+      id,
+      title: source ? `Copiar bien - ${source.code}` : "Registrar bien",
       kind: "form",
       content: (
         <AssetEditor
           companyId={companyId}
           groups={groups}
           parties={parties}
-          onCancel={() => closeWindow("bien-uso-nuevo")}
+          initial={draft}
+          onCancel={() => closeWindow(id)}
           onSaved={() => {
-            closeWindow("bien-uso-nuevo");
+            closeWindow(id);
             void load();
           }}
         />
@@ -590,6 +602,7 @@ function BienesUsoWorkspace() {
           groups={groups}
           parties={parties}
           initial={row}
+          onCopy={() => openNew(row)}
           onCancel={() => closeWindow(`bien-uso-${row.id}`)}
           onSaved={() => {
             closeWindow(`bien-uso-${row.id}`);
@@ -629,7 +642,7 @@ function BienesUsoWorkspace() {
   return (
     <RecordsChrome
       title="Bienes de uso"
-      onNew={openNew}
+      onNew={() => openNew()}
       newLabel="+ Nuevo"
       toolbar={<RecordsSearch placeholder="Buscar bienes…" onSearch={setFilter} />}
     >

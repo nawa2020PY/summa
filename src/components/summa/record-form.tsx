@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export type FormTab = {
   id: string;
@@ -17,6 +18,7 @@ export function RecordFormShell({
   onBack,
   onNew,
   onEdit,
+  onCopy,
   onDelete,
   deleteDisabled,
   actions,
@@ -32,6 +34,7 @@ export function RecordFormShell({
   onBack?: () => void;
   onNew?: () => void;
   onEdit?: () => void;
+  onCopy?: () => void;
   onDelete?: () => void;
   deleteDisabled?: boolean;
   actions?: React.ReactNode;
@@ -82,6 +85,14 @@ export function RecordFormShell({
             >
               Eliminar
             </Button>
+          )}
+          {onCopy && (
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button type="button" variant="outline" />}>Acciones</DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onClick={onCopy}>Copiar registro</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {actions}
         </div>

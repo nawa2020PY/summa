@@ -65,6 +65,7 @@ function AccountFormView({
   accounts,
   onOpenAccount,
   onNewAccount,
+  onCopyAccount,
   companyId,
   onChanged,
   onBack,
@@ -73,6 +74,7 @@ function AccountFormView({
   accounts: Account[];
   onOpenAccount: (row: Account) => void;
   onNewAccount: (parent?: Account) => void;
+  onCopyAccount: (source: Account) => void;
   companyId: string;
   onChanged?: () => void;
   onBack?: () => void;
@@ -139,6 +141,7 @@ function AccountFormView({
         onBack?.();
       }}
       onNew={!editing ? () => onNewAccount(account.type === "MAYORIZADOR" ? account : undefined) : undefined}
+      onCopy={!editing && account.type !== "FORMULADO" ? () => onCopyAccount(account) : undefined}
       onEdit={!editing ? () => {
         setRequiresAuxiliary(Boolean(account.requiresAuxiliary));
         setOriginCurrency(account.originCurrency ?? "");
@@ -279,13 +282,19 @@ function PlanWorkspace() {
     void fetch(`/api/accounts?companyId=${companyId}`).then((res) => res.json()).then((data) => setAccounts(data.accounts || []));
   }
 
-  function openNew(parent?: Account) {
+  function openNew(parent?: Account, source?: Account) {
     if (!companyId) return;
-    const id = "cuenta-nueva";
+    const id = source ? `cuenta-copia-${source.id}` : "cuenta-nueva";
+    const parentCode = source ? resolveParentCode(source) : parent?.code;
+    const draft: Account = {
+      ...(source ?? { name: "", type: "IMPUTABLE" }),
+      id: "", code: parentCode ? `${parentCode}.` : "", parentCode: null,
+    };
     openWindow({
-      id, title: parent ? `Nueva subcuenta de ${parent.code}` : "Nueva subcuenta", kind: "form",
-      content: <AccountFormView account={{ id: "", code: parent ? `${parent.code}.` : "", name: "", type: "IMPUTABLE" }}
+      id, title: source ? `Copiar cuenta · ${source.code}` : parent ? `Nueva subcuenta de ${parent.code}` : "Nueva subcuenta", kind: "form",
+      content: <AccountFormView account={draft}
         companyId={companyId} accounts={accounts} onOpenAccount={openAccount} onNewAccount={openNew}
+        onCopyAccount={(account) => openNew(undefined, account)}
         onBack={() => closeWindow(id)} onChanged={reload} />,
     });
   }
@@ -303,6 +312,7 @@ function PlanWorkspace() {
           onOpenAccount={openAccount}
           companyId={companyId}
           onNewAccount={openNew}
+          onCopyAccount={(account) => openNew(undefined, account)}
           onChanged={reload}
         />
       ),
