@@ -51,13 +51,17 @@ function naturalSign(code: string) {
   return ["02", "03", "04", "07", "08", "17"].includes(code.slice(0, 2)) ? -1 : 1;
 }
 
+function isBalanceAccount(code: string) {
+  return ["01", "02", "03"].includes(code.slice(0, 2));
+}
+
 function computePeriod({ rows, closed }: PeriodBalances) {
   const allowed = new Set([...balanceLayout.codes, ...resultsLayout.codes]);
   const unmapped: string[] = [];
   const direct = new Map<string, number>();
 
   for (const row of rows) {
-    const isBalance = ["01", "02", "03"].includes(row.code.slice(0, 2));
+    const isBalance = isBalanceAccount(row.code);
     const amount = isBalance ? closingBalance(row) : row.debit - row.credit;
     if (!amount) continue;
     // Los rubros calculados se alimentan de sus componentes y no admiten imputación directa.
@@ -81,6 +85,49 @@ function computePeriod({ rows, closed }: PeriodBalances) {
   allowed.forEach(value);
   const equation = value("01") - value("02") - value("03");
   return { values, closed, equation, unmapped };
+}
+
+function reconcilePeriod(period: PeriodBalances, computed: ReturnType<typeof computePeriod>) {
+  const sums = period.rows.reduce((total, row) => {
+    const movement = Math.round((row.debit - row.credit) * 100);
+    total.opening += Math.round(row.opening * 100);
+    total.debit += Math.round(row.debit * 100);
+    total.credit += Math.round(row.credit * 100);
+    if (isBalanceAccount(row.code)) total.balance += Math.round(closingBalance(row) * 100);
+    else {
+      total.results -= movement;
+      total.nonBalanceOpening += Math.round(row.opening * 100);
+    }
+    return total;
+  }, { opening: 0, debit: 0, credit: 0, balance: 0, results: 0, nonBalanceOpening: 0 });
+  const result = computed.values.get("20") ?? 0;
+  const balanceBeforeResult = computed.equation + result;
+  const controls: [string, number][] = [
+    ["Balance de Comprobación · saldo inicial neto", sums.opening],
+    ["Balance de Comprobación · total Debe", sums.debit],
+    ["Balance de Comprobación · total Haber", sums.credit],
+    ["Balance de Comprobación · diferencia Debe − Haber", sums.debit - sums.credit],
+    ["Balance de Comprobación · saldo final neto", sums.opening + sums.debit - sums.credit],
+    ["Saldos de apertura en cuentas fuera del Balance General", sums.nonBalanceOpening],
+    ["Cuentas patrimoniales · saldo final neto según Balance de Comprobación", sums.balance],
+    ["Activo − Pasivo − Patrimonio antes de agregar el resultado del período", balanceBeforeResult],
+    ["Diferencia de cuentas patrimoniales entre reportes", balanceBeforeResult - sums.balance],
+    ["Movimiento neto Haber − Debe de cuentas fuera del Balance General", sums.results],
+    ["Resultado neto según Estado de Resultados", result],
+    ["Diferencia entre resultado informado y movimiento contable", result - sums.results],
+    ["Activo − Pasivo − Patrimonio con resultado del período", computed.equation],
+  ];
+  const unmapped = new Set(computed.unmapped);
+  return {
+    controls: controls.map(([label, centavos]) => ({ label, amount: centavos / 100 })),
+    excluded: period.rows.filter(({ code }) => unmapped.has(code)).map((row) => ({
+      ...row, closing: closingBalance(row),
+      excludedAmount: isBalanceAccount(row.code) ? closingBalance(row)
+        : Math.round((row.debit - row.credit) * 100) / 100,
+      reason: balanceLayout.formulas[row.code] || resultsLayout.formulas[row.code]
+        ? "Imputación en un rubro calculado" : "Cuenta sin rubro en el modelo",
+    })),
+  };
 }
 
 export function buildFinancialStatements(current: PeriodBalances, previous: PeriodBalances) {
@@ -140,6 +187,7 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     trial: current.rows.map((row) => ({ ...row, closing: closingBalance(row) })),
     balance: toRows(balanceLayout),
     results: toRows(resultsLayout),
+    reconciliation: { current: reconcilePeriod(current, now), previous: reconcilePeriod(previous, prior) },
     cashAux: cashRows("aux"),
     cashFlow: cashRows("flow"),
     equity: {

@@ -23,6 +23,7 @@ const tabs = [
   ["cashFlow", "Estado de flujo de efectivo"],
   ["equity", "Cambios del patrimonio neto"],
   ["notes", "Notas a los estados financieros"],
+  ["reconciliation", "Conciliación"],
 ] as const;
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -120,7 +121,8 @@ function StatementsWorkspace() {
           <Input type="date" value={to} disabled={busy || notesDirty} onChange={(event) => setTo(event.target.value)} />
         </label>
         <Button disabled={busy || notesDirty || !from || !to} onClick={() => void run(false)}>Consultar</Button>
-        <Button variant="outline" disabled={busy || !from || !to || (tab === "notes" && (!notesPeriodLoaded || notesDirty))} onClick={printReport}>
+        <Button variant="outline" disabled={busy || !from || !to || (tab === "notes" && (!notesPeriodLoaded || notesDirty)) ||
+          (tab === "reconciliation" && !notesPeriodLoaded)} onClick={printReport}>
           <Printer className="mr-1.5 size-4" aria-hidden="true" /> Imprimir PDF
         </Button>
         <Button variant="outline" disabled={busy || notesDirty || !from || !to} onClick={() => void run(true)}>Exportar XLS</Button>
@@ -133,6 +135,54 @@ function StatementsWorkspace() {
         ))}
       </div>
       {tab === "notes" && !notesPeriodLoaded && <p>Consultá el período para editar sus notas.</p>}
+      {tab === "reconciliation" && !notesPeriodLoaded && <p>Consultá el período para ver la conciliación.</p>}
+      {tab === "reconciliation" && report && notesPeriodLoaded && (
+        <section className="space-y-3 overflow-auto rounded-lg border bg-white p-3">
+          <table className="w-full border-collapse text-xs">
+            <thead className="bg-sky-100 text-left">
+              <tr>
+                <th className="p-2">Control contable</th>
+                <th className="p-2 text-right">{report.periods.current.to.slice(0, 4)}</th>
+                <th className="p-2 text-right">{report.periods.previous.to.slice(0, 4)}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.reconciliation.current.controls.map(({ label, amount: current }, index) => (
+                <tr key={label} className="border-t">
+                  <td className="p-2">{label}</td>
+                  {[current, report.reconciliation.previous.controls[index].amount].map((value, col) => (
+                    <td key={col} className={`p-2 text-right tabular-nums ${value !== 0 && label.startsWith("Diferencia") ? "font-semibold text-red-700" : ""}`}>
+                      {amount.format(value)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(["current", "previous"] as const).map((key) => (
+            <div key={key} className="overflow-x-auto">
+              <h3 className="mb-1 font-semibold">Cuentas excluidas · {report.periods[key].from} a {report.periods[key].to}</h3>
+              {report.reconciliation[key].excluded.length === 0 ? <p>Sin cuentas excluidas con saldo o movimiento neto.</p> : (
+                <table className="w-full border-collapse whitespace-nowrap text-xs">
+                  <thead className="bg-sky-100 text-left">
+                    <tr>{["Código", "Cuenta", "Motivo", "Saldo inicial", "Debe", "Haber", "Saldo final", "Importe excluido"]
+                      .map((label, index) => <th className={index >= 3 ? "p-2 text-right" : "p-2"} key={label}>{label}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {report.reconciliation[key].excluded.map((row) => (
+                      <tr key={row.code} className="border-t">
+                        <td className="p-2">{row.code}</td><td className="p-2">{row.name}</td><td className="p-2">{row.reason}</td>
+                        {[row.opening, row.debit, row.credit, row.closing, row.excludedAmount].map((value, index) =>
+                          <td key={index} className="p-2 text-right tabular-nums">{amount.format(value)}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       {tab === "notes" && report && notesPeriodLoaded && (
         <div className="space-y-4">
           <section className="overflow-auto rounded-lg border bg-white">
@@ -175,7 +225,7 @@ function StatementsWorkspace() {
           </section>
         </div>
       )}
-      {report && tab !== "notes" && (
+      {report && tab !== "notes" && tab !== "reconciliation" && (
         <>
           <div className="grid gap-1">
             {(["current", "previous"] as const).map((key) => {

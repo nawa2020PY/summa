@@ -310,6 +310,55 @@ export function buildFinancialStatementsXlsx(
     sheetStyles.push({ styles, extra, color: "FF7D5BBE", breaks: [], landscape: true });
   }
 
+  {
+    const sheet = XLSX.utils.aoa_to_sheet(identityRows("CONCILIACIÓN DE ESTADOS FINANCIEROS", null));
+    const styles = Object.fromEntries(Object.entries(template.balance.styles).filter(([row]) => Number(row) < 13));
+    const merges = template.balance.merges.filter((range) => Number(range.match(/\d+$/)?.[0]) < 13);
+    const extra: Record<string, number> = status ? {} : { A3: 0 };
+    XLSX.utils.sheet_add_aoa(sheet, [[
+      "CONTROL CONTABLE", null, null, null, null, null, current.to.slice(0, 4), previous.to.slice(0, 4),
+    ]], { origin: "A13" });
+    merges.push("A13:F13");
+    extra.A13 = extra.G13 = extra.H13 = 11;
+    let line = 14;
+    for (const [index, control] of report.reconciliation.current.controls.entries()) {
+      XLSX.utils.sheet_add_aoa(sheet, [[
+        control.label, null, null, null, null, null, control.amount, report.reconciliation.previous.controls[index].amount,
+      ]], { origin: `A${line}` });
+      merges.push(`A${line}:F${line}`);
+      extra[`G${line}`] = extra[`H${line++}`] = 23;
+    }
+    for (const [key, period] of [["current", current], ["previous", previous]] as const) {
+      line++;
+      XLSX.utils.sheet_add_aoa(sheet, [
+        [`CUENTAS EXCLUIDAS · ${formatBookDate(period.from)} al ${formatBookDate(period.to)}`],
+        ["CÓDIGO", "CUENTA", "MOTIVO", "SALDO INICIAL", "DEBE", "HABER", "SALDO FINAL", "IMPORTE EXCLUIDO"],
+      ], { origin: `A${line}` });
+      merges.push(`A${line}:H${line}`);
+      extra[`A${line++}`] = 11;
+      for (const col of "ABCDEFGH") extra[`${col}${line}`] = 11;
+      line++;
+      const excluded = report.reconciliation[key].excluded;
+      for (const row of excluded) {
+        XLSX.utils.sheet_add_aoa(sheet, [[
+          row.code, row.name, row.reason, row.opening, row.debit, row.credit, row.closing, row.excludedAmount,
+        ]], { origin: `A${line}` });
+        for (const col of "DEFGH") extra[`${col}${line}`] = 23;
+        line++;
+      }
+      if (!excluded.length) {
+        XLSX.utils.sheet_add_aoa(sheet, [["Sin cuentas excluidas con saldo o movimiento neto."]], { origin: `A${line}` });
+        merges.push(`A${line}:H${line++}`);
+      }
+    }
+    XLSX.utils.sheet_add_aoa(sheet, [["Creado por SUMMA"]], { origin: `A${line + 1}` });
+    applyTemplateCells(sheet, styles);
+    sheet["!cols"] = [17, 34, 35, 17, 16, 16, 17, 21].map((wch) => ({ wch }));
+    sheet["!merges"] = merges.map(XLSX.utils.decode_range);
+    XLSX.utils.book_append_sheet(book, sheet, "CONCILIACIÓN");
+    sheetStyles.push({ styles, extra, color: "FF427EAE", breaks: [], landscape: true });
+  }
+
   const trial = XLSX.utils.aoa_to_sheet([
     ...identityRows("BALANCE DE COMPROBACIÓN", null),
     ["CÓDIGO", "CUENTA", null, null, null, null, "SALDO INICIAL", "DEBE", "HABER", "SALDO FINAL"],

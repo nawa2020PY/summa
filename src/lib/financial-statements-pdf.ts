@@ -4,7 +4,7 @@ import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-sta
 import { equityTitle } from "@/lib/equity-statement";
 import { noteFields, noteLines, notesTitle, type FinancialNotes } from "@/lib/financial-notes";
 
-export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow" | "equity" | "notes";
+export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow" | "equity" | "notes" | "reconciliation";
 
 export const financialPdfNames: Record<FinancialReportKey, string> = {
   trial: "balance-de-comprobacion.pdf",
@@ -14,6 +14,7 @@ export const financialPdfNames: Record<FinancialReportKey, string> = {
   cashFlow: "estado-de-flujo-de-efectivo.pdf",
   equity: "cambios-del-patrimonio-neto.pdf",
   notes: "notas-a-los-estados-financieros.pdf",
+  reconciliation: "conciliacion-de-estados-financieros.pdf",
 };
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -29,6 +30,28 @@ export function buildFinancialStatementPdf(
 ) {
   const header = { ...identity, desde: periods.current.from, hasta: periods.current.to };
   const status = !report.checks.current.closed ? " · Actual sin cierre contabilizado" : "";
+
+  if (kind === "reconciliation") {
+    const columns: ReportColumn[] = [
+      { label: "CONTROL CONTABLE", weight: 575 },
+      valueColumn(periods.current.to.slice(0, 4)), valueColumn(periods.previous.to.slice(0, 4)),
+    ];
+    const rows: Parameters<typeof buildReportPdf>[0]["rows"] = report.reconciliation.current.controls.map(({ label, amount: value }, index) =>
+      [label, amount.format(value), amount.format(report.reconciliation.previous.controls[index].amount)]);
+    for (const key of ["current", "previous"] as const) {
+      rows.push({ cells: [`CUENTAS EXCLUIDAS · ${dateRange(periods[key])}`], span: 3 });
+      for (const row of report.reconciliation[key].excluded) {
+        const values = key === "current" ? [amount.format(row.excludedAmount), ""] : ["", amount.format(row.excludedAmount)];
+        rows.push([`${row.code} · ${row.name}`, ...values], { cells: [row.reason], span: 3 });
+      }
+      if (!report.reconciliation[key].excluded.length) rows.push({ cells: ["Sin cuentas excluidas con saldo o movimiento neto."], span: 3 });
+    }
+    return buildReportPdf({
+      title: "CONCILIACIÓN DE ESTADOS FINANCIEROS", subtitle: `Comparativo: ${dateRange(periods.previous)}${status}`,
+      header, columns, rows, groups: columns.map(({ label }) => ({ label, span: 1 })),
+      showTotal: false, totalSpan: 0, totalValues: [], footer: "Creado por SUMMA",
+    });
+  }
 
   if (kind === "notes") {
     const columns = [

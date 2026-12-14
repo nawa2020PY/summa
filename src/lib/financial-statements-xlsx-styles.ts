@@ -1,7 +1,8 @@
 // Formatos de celda del modelo de estados financieros.
 export const financialXlsxStyles = String.raw`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xml:space="preserve">
-  <numFmts count="1">
+  <numFmts count="2">
     <numFmt numFmtId="164" formatCode="#,##0_);[Red]-#,##0_)"/>
+    <numFmt numFmtId="165" formatCode="#,##0.00;[Red]-#,##0.00"/>
   </numFmts>
   <fonts count="7">
     <font>
@@ -134,7 +135,7 @@ export const financialXlsxStyles = String.raw`<styleSheet xmlns="http://schemas.
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="23">
+  <cellXfs count="24">
     <xf xfId="0" fontId="0" numFmtId="0" fillId="0" borderId="0" applyFont="0" applyNumberFormat="0" applyFill="0" applyBorder="0" applyAlignment="0">
       <alignment horizontal="general" vertical="center" textRotation="0" wrapText="false" shrinkToFit="false"/>
     </xf>
@@ -203,6 +204,9 @@ export const financialXlsxStyles = String.raw`<styleSheet xmlns="http://schemas.
     </xf>
     <xf xfId="0" fontId="3" numFmtId="164" fillId="0" borderId="0" applyFont="1" applyNumberFormat="1" applyFill="0" applyBorder="0" applyAlignment="1">
       <alignment horizontal="right" vertical="center" textRotation="0" wrapText="false" shrinkToFit="false"/>
+    </xf>
+    <xf xfId="0" fontId="0" numFmtId="165" fillId="0" borderId="0" applyNumberFormat="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center"/>
     </xf>
   </cellXfs>
   <cellStyles count="1">

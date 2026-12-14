@@ -46,7 +46,7 @@ const bytes = buildFinancialStatementsXlsx({
   auditorDocument: null,
 }, periods, report, { policies: "Inventarios medidos al costo." });
 const workbook = XLSX.read(bytes, { type: "buffer" });
-assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "P. NETO", "NOTAS", "B. COMPROB."]);
+assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "P. NETO", "NOTAS", "CONCILIACIÓN", "B. COMPROB."]);
 const balance = workbook.Sheets["B. GRAL"];
 const resultRow = 264;
 assert.equal(balance[`G${resultRow}`].v, 170);
@@ -141,3 +141,25 @@ assert.ok(notesPdf.includes("NOTAS A LOS ESTADOS FINANCIEROS"));
 assert.ok(notesPdf.includes("Inventarios medidos al costo."));
 assert.ok(notesPdf.includes("Pendiente de completar"));
 assert.ok(notesPdf.split("/Type /Page ").length > 2);
+
+assert.equal(workbook.Sheets["CONCILIACIÓN"].G24.v, 170);
+assert.equal(workbook.Sheets["CONCILIACIÓN"].H24.v, 50);
+assert.equal(workbook.Sheets["CONCILIACIÓN"].G26.v, 0);
+assert.match(buildFinancialStatementPdf("reconciliation", identity, periods, report).toString("latin1"), /CUENTAS EXCLUIDAS/);
+
+const excludedReport = buildFinancialStatements({
+  closed: true,
+  rows: [
+    { code: "01.01.01", name: "Rubro imputado directamente", opening: 0, debit: 100, credit: 0 },
+    { code: "99.01", name: "Cuenta fuera del modelo", opening: 0, debit: 0, credit: 100 },
+  ],
+}, { closed: false, rows: [] });
+const reconciliation = excludedReport.reconciliation.current;
+assert.equal(excludedReport.checks.current.difference, 0);
+assert.equal(reconciliation.controls[3].amount, 0);
+assert.equal(reconciliation.controls[8].amount, -100);
+assert.equal(reconciliation.controls[11].amount, -100);
+assert.deepEqual(reconciliation.excluded.map(({ reason, excludedAmount }) => [reason, excludedAmount]), [
+  ["Imputación en un rubro calculado", 100],
+  ["Cuenta sin rubro en el modelo", -100],
+]);
