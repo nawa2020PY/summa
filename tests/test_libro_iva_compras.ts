@@ -16,7 +16,7 @@ import {
   sumPurchaseBookRows,
 } from "../src/lib/purchase-vat-book";
 
-const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:8090";
 const prisma = new PrismaClient();
 const root = process.cwd();
 

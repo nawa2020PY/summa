@@ -13,15 +13,15 @@ async function main() {
   const config = readFileSync(join(root, "next.config.ts"), "utf8");
   const readme = readFileSync(join(root, "README.md"), "utf8");
 
-  assert.ok(pkg.includes("next dev -H 0.0.0.0 -p 4310"), "dev escucha en la red local");
-  assert.ok(pkg.includes("next start -H 0.0.0.0 -p 4310"), "start escucha en la red local");
+  assert.ok(pkg.includes("next dev -H 0.0.0.0 -p 8090"), "dev escucha en la red local");
+  assert.ok(pkg.includes("next start -H 0.0.0.0 -p 8090"), "start escucha en la red local");
   assert.equal(pkg.includes("-H 127.0.0.1"), false, "ya no queda limitado a 127.0.0.1");
   assert.ok(config.includes("allowedDevOrigins"));
   assert.ok(config.includes('"*.*.*.*"'), "acepta la IP de la red local");
   assert.ok(config.includes('"*"'), "acepta el nombre del equipo");
-  assert.ok(readme.includes("IP-DE-ESTA-PC:4310"));
+  assert.ok(readme.includes("IP-DE-ESTA-PC:8090"));
 
-  const base = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+  const base = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:8090";
   const local = await fetch(`${base}/ingresar`);
   assert.equal(local.status, 200, "la pantalla de ingreso responde en local");
 
@@ -33,7 +33,7 @@ async function main() {
   assert.ok(lanIps.length > 0, "hay una dirección de red para probar el acceso");
 
   for (const ip of lanIps) {
-    const page = await fetch(`http://${ip}:4310/ingresar`);
+    const page = await fetch(`http://${ip}:8090/ingresar`);
     assert.equal(page.status, 200, `ingreso responde desde ${ip}`);
     const html = await page.text();
     assert.ok(
@@ -43,10 +43,10 @@ async function main() {
 
     const asset = html.match(/\/_next\/[^"' ]+/);
     assert.ok(asset, "la página de ingreso carga recursos de Next");
-    const res = await fetch(`http://${ip}:4310${asset![0]}`, {
+    const res = await fetch(`http://${ip}:8090${asset![0]}`, {
       headers: {
-        origin: `http://${ip}:4310`,
-        referer: `http://${ip}:4310/ingresar`,
+        origin: `http://${ip}:8090`,
+        referer: `http://${ip}:8090/ingresar`,
       },
     });
     assert.notEqual(

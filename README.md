@@ -148,9 +148,9 @@ npm run dev
 
 Abrí el navegador en:
 
-**http://127.0.0.1:4310**
+**http://127.0.0.1:8090**
 
-El servidor escucha en todas las interfaces, puerto **4310**. Desde otra computadora de la misma red, abrí `http://IP-DE-ESTA-PC:4310` (por ejemplo `http://192.168.1.20:4310`). En Windows, si no responde, permití el puerto 4310 en el firewall.
+El servidor escucha en todas las interfaces, puerto **8090**. Desde otra computadora de la misma red, abrí `http://IP-DE-ESTA-PC:8090` (por ejemplo `http://192.168.1.20:8090`). En Windows, si no responde, permití el puerto 8090 en el firewall.
 
 ### Atajo (Linux / macOS / Git Bash)
 
@@ -201,7 +201,7 @@ Debe imprimir: `OK tests aislamiento comprobantes + registro solo Trial`.
 |---------|-------------|
 | `Can't reach database server` | Postgres encendido; `DATABASE_URL` (usuario/clave/puerto); firewall local |
 | `Authentication failed` | Usuario/clave de Postgres distintos a los del `.env` |
-| Puerto en uso | Cambiá el puerto en `package.json` (`-p 4310`) o liberá el 4310 |
+| Puerto en uso | Cambiá el puerto en `package.json` (`-p 8090`) o liberá el 8090 |
 | `SUMMA_SESSION_SECRET` | En local hace falta en `.env`; sin eso en producción la app no debe arrancar |
 | Página en blanco / error al entrar | Corré de nuevo `npx prisma db push` y `npm run db:seed` |
 

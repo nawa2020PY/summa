@@ -20,7 +20,7 @@ fi
 npx prisma db push
 npm run db:seed
 echo ""
-echo "SUMMA en http://127.0.0.1:4310"
-echo "Desde otra computadora de la red: http://IP-DE-ESTA-PC:4310"
+echo "SUMMA en http://127.0.0.1:8090"
+echo "Desde otra computadora de la red: http://IP-DE-ESTA-PC:8090"
 echo "Cuenta demo (solo local): demo@summa.py + SEED_DEMO_PASSWORD del .env"
 npm run dev

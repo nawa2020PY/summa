@@ -17,7 +17,7 @@ import {
 } from "../src/lib/dnit-cotizaciones";
 import { PrismaClient } from "@prisma/client";
 
-const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:8090";
 const fixture = readFileSync(
   join(process.cwd(), "tests/fixtures/dnit-cotizaciones-sample.html"),
   "utf8",

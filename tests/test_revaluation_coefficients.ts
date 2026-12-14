@@ -1,7 +1,7 @@
 /**
  * Coeficiente de revalúo: helpers + API HTTP (crear, duplicado, editar, listar, borrar, permisos).
  * Uso: npx tsx --env-file=.env tests/test_revaluation_coefficients.ts
- * Requiere servidor en SUMMA_TEST_BASE (default http://127.0.0.1:4310).
+ * Requiere servidor en SUMMA_TEST_BASE (default http://127.0.0.1:8090).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ import {
   validateRevaluationYear,
 } from "../src/lib/revaluation-coefficients";
 
-const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:8090";
 const prisma = new PrismaClient();
 const root = process.cwd();
 

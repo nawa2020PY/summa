@@ -1,7 +1,7 @@
 /**
  * Prueba local: un comprobante no puede usar cuentas ni personas de otra empresa.
  * Uso: node --env-file=.env tests/test_vouchers_isolation.mjs
- * (o con el servidor en 127.0.0.1:4310)
+ * (o con el servidor en 127.0.0.1:8090)
  */
 import { PrismaClient } from "@prisma/client";
 
@@ -11,7 +11,7 @@ function demoLoginBody() {
   if (!password) throw new Error("Falta SEED_DEMO_PASSWORD en el entorno (.env)");
   return { email: "demo@summa.py", password };
 }
-const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:4310";
+const BASE = process.env.SUMMA_TEST_BASE || "http://127.0.0.1:8090";
 const prisma = new PrismaClient();
 
 function cookieJar() {
