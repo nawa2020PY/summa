@@ -201,3 +201,17 @@ assert.equal(exchangeBook.Sheets["H.A. FLUJO"].G136.v, 5);
 assert.equal(exchangeBook.Sheets["F. EFECTIVO"].G35.f, "'H.A. FLUJO'!G135-'H.A. FLUJO'!G136");
 assert.equal(exchangeBook.Sheets["F. EFECTIVO"].G36.f, "G20+G26+G33+G35");
 assert.equal(exchangeBook.Sheets["F. EFECTIVO"].G44.v, 1);
+
+const banks = buildFinancialStatements({
+  closed: false,
+  rows: [
+    { code: "01.01.01.04", name: "Bancos", opening: 50, debit: 0, credit: 0 },
+    { code: "01.01.01.04.01", name: "Banco USD", opening: 150, debit: 0, credit: 0 },
+    { code: "01.01.01.04.02", name: "Banco EUR", opening: 200, debit: 0, credit: 0 },
+    { code: "03.01.01.01", name: "Capital", opening: -400, debit: 0, credit: 0 },
+  ],
+}, { closed: false, rows: [] });
+assert.equal(banks.balance.find(({ code }) => code === "01.01.01.04")?.current, 400);
+assert.equal(banks.cashFlow.find(({ code }) => code === "38")?.current, 400);
+assert.deepEqual(banks.checks.current.unmapped, []);
+assert.equal(banks.cashChecks.current, 0);

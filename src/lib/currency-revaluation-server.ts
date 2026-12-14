@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { cashAccountCodes } from "@/lib/financial-statements";
+import { isCashAccountCode } from "@/lib/financial-statements";
 import { currencyRevaluationOrigin, currencyValuation, valuationPosting } from "@/lib/currency-revaluation";
 import { money, roundPyg } from "@/lib/money";
 
@@ -141,7 +141,7 @@ export async function currencyRevaluationPreview(db: Db, input: Input) {
     const marked = candidates.filter((line) => line.memo === "CONTRAPARTIDA");
     const counterpart = marked.length === 1 ? marked[0] : candidates.length === 1 ? candidates[0] : undefined;
     if (!counterpart || !counterpart.account.active || counterpart.account.type !== "IMPUTABLE" ||
-        cashAccountCodes.includes(counterpart.account.code) || (counterpart.account.requiresAuxiliary && !invoice.partyId)) {
+        isCashAccountCode(counterpart.account.code) || (counterpart.account.requiresAuxiliary && !invoice.partyId)) {
       issues.push(`Factura ${reference} · Revisá la cuenta de clientes o proveedores de su asiento.`);
       continue;
     }
@@ -167,7 +167,7 @@ export async function currencyRevaluationPreview(db: Db, input: Input) {
   for (const item of input.accounts) {
     const account = accounts.find((candidate) => candidate.id === item.accountId);
     const key = `${item.accountId}:${item.partyId ?? ""}`;
-    const cash = account && cashAccountCodes.includes(account.code);
+    const cash = account && isCashAccountCode(account.code);
     if (!account || !/^(01|02)\./.test(account.code) || used.has(key) || (account.requiresAuxiliary && !item.partyId) ||
         (!account.requiresAuxiliary && item.partyId)) {
       issues.push("Revisá las cuentas monetarias de activo o pasivo, los auxiliares y las filas duplicadas.");

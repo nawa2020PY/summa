@@ -64,19 +64,25 @@ function AccountFormView({
   account: initial,
   accounts,
   onOpenAccount,
+  onNewAccount,
+  companyId,
   onChanged,
   onBack,
 }: {
   account: Account;
   accounts: Account[];
   onOpenAccount: (row: Account) => void;
+  onNewAccount: (parent?: Account) => void;
+  companyId: string;
   onChanged?: () => void;
   onBack?: () => void;
 }) {
-  const { closeWindow, openWindow } = useWindowManager();
+  const { closeWindow } = useWindowManager();
   const [account, setAccount] = useState(initial);
   const [tab, setTab] = useState("datos");
-  const [editing, setEditing] = useState(false);
+  const creating = !initial.id;
+  const [editing, setEditing] = useState(creating);
+  const [imputable, setImputable] = useState(initial.type === "IMPUTABLE");
   const [requiresAuxiliary, setRequiresAuxiliary] = useState(
     Boolean(initial.requiresAuxiliary),
   );
@@ -88,23 +94,34 @@ function AccountFormView({
   const parentName = findAccountName(accounts, parent);
   const level = Math.max(0, accountLevel(account.code) - 1);
 
-  async function saveAuxFlag() {
+  async function saveAccount() {
     setSaving(true);
     setError(null);
-    const res = await fetch(`/api/accounts/${account.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ requiresAuxiliary, originCurrency: originCurrency || null, revalueBalance }),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) {
-      setError(data.error || "No se pudo guardar");
-      return;
-    }
-    setAccount(data.account);
-    setEditing(false);
-    onChanged?.();
+    try {
+      const res = await fetch(creating ? "/api/accounts" : `/api/accounts/${account.id}`, {
+        method: creating ? "POST" : "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...(creating ? { companyId, code: account.code, name: account.name } : {}),
+          ...(initial.type !== "FORMULADO" ? { imputable } : {}),
+          requiresAuxiliary: imputable && requiresAuxiliary,
+          originCurrency: imputable ? originCurrency || null : null,
+          revalueBalance: imputable && revalueBalance,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo guardar la cuenta.");
+      onChanged?.();
+      if (creating) {
+        onBack?.();
+        onOpenAccount(data.account);
+      } else {
+        setAccount(data.account);
+        setEditing(false);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo guardar la cuenta.");
+    } finally { setSaving(false); }
   }
 
   return (
@@ -118,29 +135,17 @@ function AccountFormView({
       activeTab={tab}
       onTabChange={setTab}
       onBack={() => {
-        closeWindow(`cuenta-${account.id}`);
+        if (!creating) closeWindow(`cuenta-${account.id}`);
         onBack?.();
       }}
-      onNew={() =>
-        openWindow({
-          id: "cuenta-nueva",
-          title: "Nueva cuenta",
-          kind: "form",
-          content: (
-            <div className="p-6 text-sm text-black/55">
-              Alta manual de cuentas se habilitará en el próximo avance.
-            </div>
-          ),
-        })
-      }
-      onEdit={() => {
+      onNew={!editing ? () => onNewAccount(account.type === "MAYORIZADOR" ? account : undefined) : undefined}
+      onEdit={!editing ? () => {
         setRequiresAuxiliary(Boolean(account.requiresAuxiliary));
         setOriginCurrency(account.originCurrency ?? "");
         setRevalueBalance(Boolean(account.revalueBalance));
+        setImputable(account.type === "IMPUTABLE");
         setEditing(true);
-      }}
-      onDelete={() => undefined}
-      deleteDisabled
+      } : undefined}
       actions={
         editing ? (
           <>
@@ -148,7 +153,7 @@ function AccountFormView({
               type="button"
               variant="outline"
               disabled={saving}
-              onClick={() => setEditing(false)}
+              onClick={() => creating ? onBack?.() : setEditing(false)}
             >
               Cancelar
             </Button>
@@ -156,7 +161,7 @@ function AccountFormView({
               type="button"
               disabled={saving}
               className="bg-teal-700 text-white hover:bg-teal-600"
-              onClick={() => void saveAuxFlag()}
+              onClick={() => void saveAccount()}
             >
               Guardar
             </Button>
@@ -172,19 +177,23 @@ function AccountFormView({
           <div className="overflow-auto">
             <FormFieldGrid>
               <FormField label="Código" width="sm">
-                {account.code}
+                {creating ? <input className="w-full" value={account.code} onChange={(event) => setAccount({ ...account, code: event.target.value })} /> : account.code}
               </FormField>
               <FormField label="Nombre" width="xl">
-                {account.name}
+                {creating ? <input className="w-full" value={account.name} onChange={(event) => setAccount({ ...account, name: event.target.value })} /> : account.name}
               </FormField>
               <FormField label="Código padre" width="lg">
                 {parent ? `${parent}${parentName ? ` - ${parentName}` : ""}` : "—"}
               </FormField>
               <FormField label="Tipo" width="md">
-                {account.type}
+                {editing && account.type !== "FORMULADO" ? (imputable ? "IMPUTABLE" : "MAYORIZADOR") : account.type}
               </FormField>
               <FormField label="Imputable" width="xs">
-                {account.type === "IMPUTABLE" ? "Sí" : "No"}
+                {editing && account.type !== "FORMULADO" ? (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={imputable} onChange={(event) => setImputable(event.target.checked)} /> Sí
+                  </label>
+                ) : account.type === "IMPUTABLE" ? "Sí" : "No"}
               </FormField>
               <FormField label="Requiere auxiliar (persona)" width="md">
                 {editing ? (
@@ -193,7 +202,7 @@ function AccountFormView({
                       type="checkbox"
                       checked={requiresAuxiliary}
                       onChange={(e) => setRequiresAuxiliary(e.target.checked)}
-                      disabled={account.type !== "IMPUTABLE"}
+                      disabled={!imputable}
                     />
                     Obligatorio en asientos
                   </label>
@@ -210,7 +219,7 @@ function AccountFormView({
                 Sí
               </FormField>
               <FormField label="Moneda de origen" width="sm">
-                {editing && account.type === "IMPUTABLE" ? (
+                {editing && imputable ? (
                   <input className="w-full rounded border px-2 py-1" placeholder="USD" maxLength={3} value={originCurrency}
                     onChange={(event) => {
                       const currency = event.target.value.toUpperCase().replace(/[^A-Z]/g, "");
@@ -222,7 +231,7 @@ function AccountFormView({
               <FormField label="Revaluar por saldo de cuenta" width="md">
                 {editing ? (
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={revalueBalance} disabled={account.type !== "IMPUTABLE" || originCurrency.length !== 3 || originCurrency === "PYG"}
+                    <input type="checkbox" checked={revalueBalance} disabled={!imputable || originCurrency.length !== 3 || originCurrency === "PYG"}
                       onChange={(event) => setRevalueBalance(event.target.checked)} />
                     Habilitado para saldos fuera de facturas
                   </label>
@@ -250,7 +259,7 @@ function AccountFormView({
 
 function PlanWorkspace() {
   const { companyId, companies, loading } = useActiveCompany();
-  const { openWindow } = useWindowManager();
+  const { openWindow, closeWindow } = useWindowManager();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [filter, setFilter] = useState("");
   const [view, setView] = useState<"general" | "arbol">("general");
@@ -265,7 +274,24 @@ function PlanWorkspace() {
       .finally(() => setBusy(false));
   }, [companyId]);
 
+  function reload() {
+    if (!companyId) return;
+    void fetch(`/api/accounts?companyId=${companyId}`).then((res) => res.json()).then((data) => setAccounts(data.accounts || []));
+  }
+
+  function openNew(parent?: Account) {
+    if (!companyId) return;
+    const id = "cuenta-nueva";
+    openWindow({
+      id, title: parent ? `Nueva subcuenta de ${parent.code}` : "Nueva subcuenta", kind: "form",
+      content: <AccountFormView account={{ id: "", code: parent ? `${parent.code}.` : "", name: "", type: "IMPUTABLE" }}
+        companyId={companyId} accounts={accounts} onOpenAccount={openAccount} onNewAccount={openNew}
+        onBack={() => closeWindow(id)} onChanged={reload} />,
+    });
+  }
+
   function openAccount(row: Account) {
+    if (!companyId) return;
     openWindow({
       id: `cuenta-${row.id}`,
       title: `Plan de cuentas - ${row.code}`,
@@ -275,12 +301,9 @@ function PlanWorkspace() {
           account={row}
           accounts={accounts}
           onOpenAccount={openAccount}
-          onChanged={() => {
-            if (!companyId) return;
-            void fetch(`/api/accounts?companyId=${companyId}`)
-              .then((r) => r.json())
-              .then((d) => setAccounts(d.accounts || []));
-          }}
+          companyId={companyId}
+          onNewAccount={openNew}
+          onChanged={reload}
         />
       ),
     });
@@ -346,24 +369,11 @@ function PlanWorkspace() {
           />
         </div>
       }
-      onNew={() =>
-        openWindow({
-          id: "cuenta-nueva",
-          title: "Nueva cuenta",
-          kind: "form",
-          content: (
-            <div className="p-6 text-sm text-black/55">
-              Alta manual de cuentas se habilitará en el próximo avance. El plan RG 49/14
-              ya se importa al crear la empresa.
-            </div>
-          ),
-        })
-      }
+      onNew={() => openNew()}
       paginated={view === "general"}
     >
       <RecordsHint>
-        RG 49/14 TODAS · {accounts.length} cuentas. Solo IMPUTABLE en asientos. Eliminar:
-        solo cuentas maestras sin uso (próximo avance).
+        RG 49/14 · {accounts.length} cuentas. Las subcuentas se crean debajo de una cuenta mayorizadora.
       </RecordsHint>
 
       {view === "general" ? (

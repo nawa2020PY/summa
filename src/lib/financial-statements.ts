@@ -41,6 +41,11 @@ export const resultsLayout: ReportLayout = layouts.results;
 export const cashAccountCodes = balanceLayout.formulas["01.01.01"].flatMap(
   (code) => balanceLayout.formulas[code] ?? [code],
 );
+const bankCode = "01.01.01.04";
+
+export function isCashAccountCode(code: string) {
+  return cashAccountCodes.includes(code) || code.startsWith(`${bankCode}.`);
+}
 
 function closing(row: TrialRow) {
   return row.opening + row.debit - row.credit;
@@ -68,11 +73,12 @@ function computePeriod({ rows, closed }: PeriodBalances) {
     const amount = isBalance ? closingBalance(row) : row.debit - row.credit;
     if (!amount) continue;
     // Los rubros calculados se alimentan de sus componentes y no admiten imputación directa.
-    if (!allowed.has(row.code) || balanceLayout.formulas[row.code] || resultsLayout.formulas[row.code]) {
+    const code = row.code.startsWith(`${bankCode}.`) ? bankCode : row.code;
+    if (!allowed.has(code) || balanceLayout.formulas[code] || resultsLayout.formulas[code]) {
       unmapped.push(row.code);
       continue;
     }
-    direct.set(row.code, Math.round(amount * 100) * naturalSign(row.code));
+    direct.set(code, (direct.get(code) ?? 0) + Math.round(amount * 100) * naturalSign(code));
   }
 
   const values = new Map<string, number>();

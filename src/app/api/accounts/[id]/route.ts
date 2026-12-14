@@ -10,6 +10,7 @@ const patchSchema = z.object({
   active: z.boolean().optional(),
   originCurrency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
   revalueBalance: z.boolean().optional(),
+  imputable: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -28,31 +29,45 @@ export async function PATCH(
   const body = patchSchema.safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
 
-  const existing = await prisma.account.findFirst({
-    where: {
-      id,
-      company: { subscriptionId: user.subscriptionId, active: true },
-    },
-  });
-  if (!existing) return NextResponse.json({ error: "Cuenta no encontrada" }, { status: 404 });
-  const originCurrency = body.data.originCurrency === undefined ? existing.originCurrency : body.data.originCurrency;
-  const revalueBalance = body.data.revalueBalance ?? existing.revalueBalance;
-  if (((originCurrency || revalueBalance) && existing.type !== "IMPUTABLE") ||
-      (revalueBalance && (!originCurrency || originCurrency === "PYG"))) {
-    return NextResponse.json({ error: "El revalúo por saldo requiere una cuenta imputable con moneda extranjera." }, { status: 400 });
-  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Account" WHERE id = ${id} FOR UPDATE`;
+    const existing = await tx.account.findFirst({
+      where: {
+        id,
+        company: { subscriptionId: user.subscriptionId, active: true },
+      },
+    });
+    if (!existing) return NextResponse.json({ error: "Cuenta no encontrada" }, { status: 404 });
+    if (body.data.imputable !== undefined && existing.type === "FORMULADO") {
+      return NextResponse.json({ error: "La imputabilidad de un rubro formulado se define en el modelo fiscal." }, { status: 400 });
+    }
+    const type = body.data.imputable === undefined ? existing.type : body.data.imputable ? "IMPUTABLE" : "MAYORIZADOR";
+    if (type === "IMPUTABLE" && existing.type !== type && await tx.account.findFirst({
+      where: { companyId: existing.companyId, OR: [{ parentCode: existing.code }, { code: { startsWith: `${existing.code}.` } }] },
+      select: { id: true },
+    })) {
+      return NextResponse.json({ error: "La cuenta tiene subcuentas y debe seguir como mayorizadora." }, { status: 409 });
+    }
+    const originCurrency = body.data.originCurrency === undefined ? existing.originCurrency : body.data.originCurrency;
+    const revalueBalance = body.data.revalueBalance ?? existing.revalueBalance;
+    if (type === "IMPUTABLE" && revalueBalance && (!originCurrency || originCurrency === "PYG")) {
+      return NextResponse.json({ error: "El revalúo por saldo requiere una cuenta imputable con moneda extranjera." }, { status: 400 });
+    }
 
-  const account = await prisma.account.update({
-    where: { id: existing.id },
-    data: {
-      ...(body.data.requiresAuxiliary !== undefined
-        ? { requiresAuxiliary: body.data.requiresAuxiliary }
-        : {}),
-      ...(body.data.active !== undefined ? { active: body.data.active } : {}),
-      originCurrency,
-      revalueBalance,
-    },
-  });
+    const account = await tx.account.update({
+      where: { id: existing.id },
+      data: {
+        type,
+        ...(body.data.requiresAuxiliary !== undefined
+          ? { requiresAuxiliary: body.data.requiresAuxiliary }
+          : {}),
+        ...(body.data.active !== undefined ? { active: body.data.active } : {}),
+        ...(type === "IMPUTABLE" ? { originCurrency, revalueBalance } : {
+          originCurrency: null, revalueBalance: false, requiresAuxiliary: false,
+        }),
+      },
+    });
 
-  return NextResponse.json({ account });
+    return NextResponse.json({ account });
+  });
 }
