@@ -18,6 +18,7 @@ export const JOURNAL_ORIGINS = [
   { value: "RETENCIONES_EMITIDAS", label: "Retenciones Emitidas" },
   { value: "REVALUO_DEPRECIACION", label: "Revalúo y Depreciación" },
   { value: "REVALUO_MONEDA_EXTRANJERA", label: "Revalúo de moneda extranjera" },
+  { value: "CIERRE_EJERCICIO", label: "Cierre de ejercicio" },
   { value: "NOTA_DEBITO", label: "Nota de Débito" },
 ] as const;
 

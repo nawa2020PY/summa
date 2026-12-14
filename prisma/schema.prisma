@@ -42,6 +42,7 @@ enum JournalOrigin {
   RETENCIONES_EMITIDAS
   REVALUO_DEPRECIACION
   REVALUO_MONEDA_EXTRANJERA
+  CIERRE_EJERCICIO
   NOTA_DEBITO
 }
 
@@ -205,6 +206,7 @@ model Company {
   accounts       Account[]
   parties        Party[]
   accountingPeriods AccountingPeriod[]
+  fiscalYearClosings FiscalYearClosing[]
   journals       JournalEntry[]
   vouchers       FiscalVoucher[]
   receiptBooks   ReceiptBook[]
@@ -498,6 +500,7 @@ model Account {
   requiresAuxiliary  Boolean     @default(false)
   active             Boolean     @default(true)
   lines              JournalLine[]
+  fiscalYearClosings FiscalYearClosing[]
   partyPresets       PartyPresetLine[]
   companyPresets     CompanyPresetLine[]
   purchaseCreditDiscountCompanies Company[] @relation("CompanyPurchaseCreditDiscount")
@@ -559,6 +562,20 @@ model AccountingPeriod {
   @@id([companyId, year, month])
 }
 
+model FiscalYearClosing {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  year            Int
+  resultAccountId String
+  resultAccount   Account  @relation(fields: [resultAccountId], references: [id], onDelete: NoAction)
+  postedAt        DateTime?
+  postedBy        String?
+  journals        JournalEntry[]
+
+  @@unique([companyId, year])
+}
+
 model JournalEntry {
   id          String        @id @default(cuid())
   companyId   String
@@ -577,6 +594,9 @@ model JournalEntry {
   revaluation   AssetRevaluation? @relation(fields: [revaluationId], references: [id], onDelete: SetNull)
   currencyRevaluationId String? @unique
   currencyRevaluation CurrencyRevaluation? @relation(fields: [currencyRevaluationId], references: [id], onDelete: Restrict)
+  fiscalYearClosingId String?
+  fiscalYearClosing FiscalYearClosing? @relation(fields: [fiscalYearClosingId], references: [id], onDelete: Cascade)
+  fiscalClosingStep String?
   authorId    String?
   author      User?         @relation("JournalAuthor", fields: [authorId], references: [id])
   createdAt   DateTime      @default(now())
@@ -584,6 +604,7 @@ model JournalEntry {
 
   @@index([companyId, date])
   @@index([companyId, status])
+  @@unique([fiscalYearClosingId, fiscalClosingStep])
   @@index([revaluationId])
 }
 

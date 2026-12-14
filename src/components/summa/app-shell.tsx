@@ -85,6 +85,12 @@ const masters: NavLeaf[] = [
 ];
 
 const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
+  {
+    label: "Cierres",
+    children: [
+      { href: "/app/movimientos/cierres/ejercicio-fiscal", label: "Ejercicio Fiscal", permission: "subscriber" },
+    ],
+  },
   { href: "/app/asientos", label: "Asientos", icon: NotebookPen, permission: "asientos" },
   {
     label: "Facturas",

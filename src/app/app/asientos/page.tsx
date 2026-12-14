@@ -736,7 +736,7 @@ function JournalFormView({
               Contabilizar
             </Button>
           )}
-          {journal.status === "POSTED" && (
+          {journal.status === "POSTED" && journal.origin !== "CIERRE_EJERCICIO" && (
             <>
               <Button
                 type="button"

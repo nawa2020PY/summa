@@ -1,7 +1,8 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { getSessionUser } from "@/lib/auth";
+import { authorizeAccountingClose } from "@/lib/accounting-close-auth";
 import { guardMutation } from "@/lib/security";
 
 const periodInput = z.object({
@@ -11,23 +12,9 @@ const periodInput = z.object({
   closed: z.boolean(),
 });
 
-async function authorize(companyId: string) {
-  const user = await getSessionUser();
-  if (!user) return { error: NextResponse.json({ error: "No autenticado." }, { status: 401 }) };
-  if (user.kind !== "SUBSCRIBER") {
-    return { error: NextResponse.json({ error: "Sin permiso para administrar cierres." }, { status: 403 }) };
-  }
-  const company = await prisma.company.findFirst({
-    where: { id: companyId, subscriptionId: user.subscriptionId, active: true },
-    select: { id: true },
-  });
-  if (!company) return { error: NextResponse.json({ error: "Empresa no encontrada." }, { status: 404 }) };
-  return { user };
-}
-
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get("companyId") ?? "";
-  const auth = await authorize(companyId);
+  const auth = await authorizeAccountingClose(companyId);
   if (auth.error) return auth.error;
 
   const periods = await prisma.accountingPeriod.findMany({
@@ -37,7 +24,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ periods });
 }
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const input = periodInput.safeParse(await request.json().catch(() => null));
@@ -46,7 +33,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { companyId, year, month, closed } = input.data;
-  const auth = await authorize(companyId);
+  const auth = await authorizeAccountingClose(companyId);
   if (auth.error) return auth.error;
   const [guards] = await prisma.$queryRaw<{ installed: boolean }[]>`
     SELECT count(*) = 2 AS installed
@@ -72,3 +59,5 @@ export async function POST(request: NextRequest) {
   });
   return NextResponse.json({ period });
 }
+
+export const POST = withAccountingPeriodError(post);
