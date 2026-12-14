@@ -44,9 +44,9 @@ const bytes = buildFinancialStatementsXlsx({
   accountantDocument: null,
   auditorName: null,
   auditorDocument: null,
-}, periods, report);
+}, periods, report, { policies: "Inventarios medidos al costo." });
 const workbook = XLSX.read(bytes, { type: "buffer" });
-assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "P. NETO", "B. COMPROB."]);
+assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "P. NETO", "NOTAS", "B. COMPROB."]);
 const balance = workbook.Sheets["B. GRAL"];
 const resultRow = 264;
 assert.equal(balance[`G${resultRow}`].v, 170);
@@ -127,3 +127,17 @@ assert.deepEqual(movements.find(({ code }) => code === "dividends")?.values, [0,
 assert.deepEqual(movements.find(({ code }) => code === "transfer")?.values, [0, 0, 0, 0, 70, -70, 0]);
 assert.deepEqual(movements.find(({ code }) => code === "income")?.values, [0, 0, 0, 0, 0, -10, -10]);
 assert.deepEqual(movements.find(({ code }) => code === "closing")?.values, [125, 5, 0, 0, 75, -10, 195]);
+
+const notesSheet = workbook.Sheets.NOTAS;
+assert.equal(notesSheet.A1.v, "ANEXO Nº 5");
+assert.equal(notesSheet.G14.v, 170);
+assert.equal(notesSheet.H14.v, 50);
+assert.ok(Object.values(notesSheet).some((cell) => cell?.v === "Inventarios medidos al costo."));
+assert.ok(Object.values(notesSheet).some((cell) => cell?.v === "Pendiente de completar"));
+const notesPdf = buildFinancialStatementPdf("notes", identity, periods, report, {
+  policies: "Inventarios medidos al costo. ".repeat(160),
+}).toString("latin1");
+assert.ok(notesPdf.includes("NOTAS A LOS ESTADOS FINANCIEROS"));
+assert.ok(notesPdf.includes("Inventarios medidos al costo."));
+assert.ok(notesPdf.includes("Pendiente de completar"));
+assert.ok(notesPdf.split("/Type /Page ").length > 2);

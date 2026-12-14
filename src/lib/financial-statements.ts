@@ -104,6 +104,31 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
   const nowCash = cash(nowOpening, now.values);
   const priorCash = cash(priorOpening, prior.values);
   const noTransfers = { dividends: 0, accumulated: 0 };
+  const notesAmounts = (
+    period: PeriodBalances, open: Map<string, number>, close: Map<string, number>,
+  ) => {
+    const value = (values: Map<string, number>, code: string) => (values.get(code) ?? 0) / 100;
+    const items = [
+      { label: "Resultado del ejercicio", value: value(close, "20") },
+      { label: "Resultados acumulados al inicio", value: value(open, "03.03.01") },
+      { label: "Resultados acumulados al cierre", value: value(close, "03.03.01") },
+      { label: "Dividendos reconocidos como deuda · asientos identificados", value: period.equityTransfers?.dividends ?? 0 },
+    ];
+    for (const [code, label, leaves] of [
+      ["03.02.01", "Reserva legal", ["03.02.01"]],
+      ["03.02.02", "Reserva de revalúo", ["03.02.02.01", "03.02.02.02"]],
+      ["03.02.03", "Otras reservas contables", ["03.02.03"]],
+    ] as const) {
+      const rows = period.rows.filter((row) => leaves.some((leaf) => leaf === row.code));
+      items.push(
+        { label: `${label} · saldo inicial`, value: value(open, code) },
+        { label: `${label} · incrementos contabilizados`, value: rows.reduce((sum, row) => sum + row.credit, 0) },
+        { label: `${label} · disminuciones contabilizadas`, value: rows.reduce((sum, row) => sum + row.debit, 0) },
+        { label: `${label} · saldo final`, value: value(close, code) },
+      );
+    }
+    return items;
+  };
   const cashRows = (key: "aux" | "flow"): ReportRow[] => cashFlowLayout[key]
     .filter(({ name }) => name)
     .map(({ row, name }) => ({
@@ -120,6 +145,10 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     equity: {
       previous: equityPeriod(priorOpening, prior.values, previous.equityTransfers ?? noTransfers),
       current: equityPeriod(nowOpening, now.values, current.equityTransfers ?? noTransfers),
+    },
+    notesAmounts: {
+      current: notesAmounts(current, nowOpening, now.values),
+      previous: notesAmounts(previous, priorOpening, prior.values),
     },
     cashChecks: {
       current: nowCash.difference / 100,

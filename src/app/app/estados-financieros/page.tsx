@@ -8,9 +8,11 @@ import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
 import { equityColumns } from "@/lib/equity-statement";
+import { maxNoteLength, noteFields, type FinancialNotes, type NoteKey } from "@/lib/financial-notes";
 
 type Payload = ReturnType<typeof buildFinancialStatements> & {
   periods: { current: FiscalPeriod; previous: FiscalPeriod };
+  notes: FinancialNotes;
 };
 
 const tabs = [
@@ -20,6 +22,7 @@ const tabs = [
   ["cashAux", "Hoja auxiliar de flujo"],
   ["cashFlow", "Estado de flujo de efectivo"],
   ["equity", "Cambios del patrimonio neto"],
+  ["notes", "Notas a los estados financieros"],
 ] as const;
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -33,7 +36,38 @@ function StatementsWorkspace() {
   const [result, setResult] = useState<{ companyId: string; data: Payload } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState<FinancialNotes>({});
+  const [noteStatus, setNoteStatus] = useState("");
   const report = result?.companyId === companyId ? result?.data : undefined;
+  const notesPeriodLoaded = report?.periods.current.from === from && report?.periods.current.to === to;
+  const notesDirty = notesPeriodLoaded && noteFields.some(([key]) => (draft[key] ?? "") !== (report.notes[key] ?? ""));
+
+  function editNote(key: NoteKey, value: string) {
+    setDraft((sections) => ({ ...sections, [key]: value }));
+    setNoteStatus("");
+  }
+
+  async function saveNotes() {
+    if (!companyId || !report || !notesPeriodLoaded) return;
+    setBusy(true);
+    setError("");
+    setNoteStatus("");
+    try {
+      const response = await fetch("/api/financial-statements", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId, desde: from, hasta: to, sections: draft }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "No se pudieron guardar las notas.");
+      setResult({ companyId, data: { ...report, notes: payload.notes } });
+      setDraft(payload.notes);
+      setNoteStatus("Notas guardadas.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudieron guardar las notas.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function printReport() {
     if (!companyId || !from || !to) return;
@@ -54,7 +88,10 @@ function StatementsWorkspace() {
         throw new Error(problem.error || "No se pudo generar el informe.");
       }
       if (!exporting) {
-        setResult({ companyId, data: await response.json() });
+        const data: Payload = await response.json();
+        setResult({ companyId, data });
+        setDraft(data.notes);
+        setNoteStatus("");
         return;
       }
       const url = URL.createObjectURL(await response.blob());
@@ -77,16 +114,16 @@ function StatementsWorkspace() {
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto bg-slate-50 p-4 text-sm">
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-white p-3">
         <label className="grid gap-1">Desde
-          <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+          <Input type="date" value={from} disabled={busy || notesDirty} onChange={(event) => setFrom(event.target.value)} />
         </label>
         <label className="grid gap-1">Hasta
-          <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+          <Input type="date" value={to} disabled={busy || notesDirty} onChange={(event) => setTo(event.target.value)} />
         </label>
-        <Button disabled={busy || !from || !to} onClick={() => void run(false)}>Consultar</Button>
-        <Button variant="outline" disabled={busy || !from || !to} onClick={printReport}>
+        <Button disabled={busy || notesDirty || !from || !to} onClick={() => void run(false)}>Consultar</Button>
+        <Button variant="outline" disabled={busy || !from || !to || (tab === "notes" && (!notesPeriodLoaded || notesDirty))} onClick={printReport}>
           <Printer className="mr-1.5 size-4" aria-hidden="true" /> Imprimir PDF
         </Button>
-        <Button variant="outline" disabled={busy || !from || !to} onClick={() => void run(true)}>Exportar XLS</Button>
+        <Button variant="outline" disabled={busy || notesDirty || !from || !to} onClick={() => void run(true)}>Exportar XLS</Button>
       </div>
       {error && <p role="alert" className="text-rose-700">{error}</p>}
       <div className="flex flex-wrap gap-2">
@@ -95,7 +132,50 @@ function StatementsWorkspace() {
             onClick={() => setTab(id)}>{label}</Button>
         ))}
       </div>
-      {report && (
+      {tab === "notes" && !notesPeriodLoaded && <p>Consultá el período para editar sus notas.</p>}
+      {tab === "notes" && report && notesPeriodLoaded && (
+        <div className="space-y-4">
+          <section className="overflow-auto rounded-lg border bg-white">
+            <table className="w-full border-collapse text-xs">
+              <thead className="bg-sky-100">
+                <tr>
+                  <th className="p-2 text-left">Referencias contables (Gs.)</th>
+                  <th className="p-2 text-right">{report.periods.current.to.slice(0, 4)}</th>
+                  <th className="p-2 text-right">{report.periods.previous.to.slice(0, 4)}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.notesAmounts.current.map(({ label, value }, index) => (
+                  <tr key={label} className="border-t">
+                    <td className="p-2">{label}</td>
+                    {[value, report.notesAmounts.previous[index].value].map((number, column) => (
+                      <td key={column} className={`p-2 text-right tabular-nums ${number < 0 ? "text-red-600" : ""}`}>{amount.format(number)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          <section className="grid gap-3 rounded-lg border bg-white p-3 sm:grid-cols-2">
+            {noteFields.map(([key, label, help]) => (
+              <label key={key} className="grid content-start gap-1">
+                <span className="font-medium">{label}</span>
+                <span className="text-xs text-slate-600">{help}</span>
+                <textarea className="min-h-24 rounded-md border bg-white p-2" value={draft[key] ?? ""}
+                  maxLength={maxNoteLength} disabled={busy} onChange={(event) => editNote(key, event.target.value)} />
+              </label>
+            ))}
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+              <Button disabled={busy || !notesDirty} onClick={() => void saveNotes()}>Guardar notas</Button>
+              <Button variant="outline" disabled={busy || !notesDirty} onClick={() => { setDraft(report.notes); setNoteStatus(""); }}>
+                Descartar cambios
+              </Button>
+              <span role="status">{notesDirty ? "Cambios sin guardar." : noteStatus}</span>
+            </div>
+          </section>
+        </div>
+      )}
+      {report && tab !== "notes" && (
         <>
           <div className="grid gap-1">
             {(["current", "previous"] as const).map((key) => {

@@ -6,6 +6,46 @@ import { hasPermission } from "@/lib/permissions";
 import { buildFinancialStatements, fiscalPeriods, type FiscalPeriod, type TrialRow } from "@/lib/financial-statements";
 import { buildFinancialStatementPdf, financialPdfNames, type FinancialReportKey } from "@/lib/financial-statements-pdf";
 import { reportPdfResponse } from "@/lib/report-pdf";
+import { maxNoteLength, noteFields, type FinancialNotes } from "@/lib/financial-notes";
+
+function notePeriod(companyId: string, period: FiscalPeriod) {
+  return { companyId, from: new Date(period.from), to: new Date(period.to) };
+}
+
+export async function PUT(request: NextRequest) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+  if (!hasPermission(user, "asientos")) return NextResponse.json({ error: "Sin permiso de asientos." }, { status: 403 });
+  const body = await request.json().catch(() => null);
+  const periods = body && typeof body.desde === "string" && typeof body.hasta === "string"
+    ? fiscalPeriods(body.desde, body.hasta) : null;
+  if (!periods || typeof body.companyId !== "string" || !body.sections ||
+      typeof body.sections !== "object" || Array.isArray(body.sections)) {
+    return NextResponse.json({ error: "Seleccioná una empresa y un período válido." }, { status: 400 });
+  }
+  const sections: FinancialNotes = {};
+  for (const [key, label] of noteFields) {
+    const value = body.sections[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || value.length > maxNoteLength ||
+        /[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(value)) {
+      return NextResponse.json({ error: `Revisá el texto de ${label} (máximo ${maxNoteLength} caracteres).` }, { status: 400 });
+    }
+    sections[key] = value.trim();
+  }
+  const company = await prisma.company.findFirst({
+    where: { id: body.companyId, subscriptionId: user.subscriptionId },
+    select: { id: true },
+  });
+  if (!company) return NextResponse.json({ error: "Empresa no encontrada." }, { status: 404 });
+  const key = notePeriod(company.id, periods.current);
+  await prisma.financialNote.upsert({
+    where: { companyId_from_to: key },
+    create: { ...key, sections },
+    update: { sections },
+  });
+  return NextResponse.json({ notes: sections });
+}
 import { buildFinancialStatementsXlsx } from "@/lib/financial-statements-xlsx";
 
 async function periodBalances(db: Prisma.TransactionClient, companyId: string, { from, to }: FiscalPeriod) {
@@ -105,14 +145,24 @@ export async function GET(request: NextRequest) {
     select: {
       legalName: true, ruc: true, representativeName: true, accountantName: true,
       accountantDocument: true, auditorName: true, auditorDocument: true,
+      activity: true, address: true, city: true,
     },
   });
   if (!company) return NextResponse.json({ error: "Empresa no encontrada." }, { status: 404 });
 
-  const report = await prisma.$transaction(async (db) => {
+  const { report, notes } = await prisma.$transaction(async (db) => {
     const current = await periodBalances(db, companyId, periods.current);
     const previous = await periodBalances(db, companyId, periods.previous);
-    return buildFinancialStatements(current, previous);
+    const saved = !reportKind || reportKind === "notes" || format === "xlsx"
+      ? await db.financialNote.findUnique({ where: { companyId_from_to: notePeriod(companyId, periods.current) } })
+      : null;
+    return {
+      report: buildFinancialStatements(current, previous),
+      notes: {
+        entity: [company.activity, company.address, company.city].filter(Boolean).join(" · "),
+        ...(saved?.sections as FinancialNotes | undefined),
+      },
+    };
   }, { isolationLevel: "RepeatableRead" });
   if (format === "pdf" && reportKind) {
     const header = {
@@ -123,11 +173,11 @@ export async function GET(request: NextRequest) {
       accountantDocument: company.accountantDocument ?? "",
       auditor: { name: company.auditorName ?? "", document: company.auditorDocument ?? "" },
     };
-    const pdf = buildFinancialStatementPdf(reportKind, header, periods, report);
+    const pdf = buildFinancialStatementPdf(reportKind, header, periods, report, notes);
     return reportPdfResponse(pdf, financialPdfNames[reportKind]);
   }
   if (format === "xlsx") {
-    return new NextResponse(new Uint8Array(buildFinancialStatementsXlsx(company, periods, report)), {
+    return new NextResponse(new Uint8Array(buildFinancialStatementsXlsx(company, periods, report, notes)), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": 'attachment; filename="estados-financieros.xlsx"',
@@ -135,5 +185,5 @@ export async function GET(request: NextRequest) {
       },
     });
   }
-  return NextResponse.json({ periods, ...report });
+  return NextResponse.json({ periods, ...report, notes });
 }

@@ -1,5 +1,6 @@
 import { cashFlowLayout } from "@/lib/cash-flow";
 import { equityTitle } from "@/lib/equity-statement";
+import { noteFields, noteLines, notesTitle, type FinancialNotes } from "@/lib/financial-notes";
 import XLSX from "@/lib/xlsx-vendor";
 import type { WorkSheet } from "xlsx";
 import { formatBookDate } from "@/lib/purchase-vat-book";
@@ -59,6 +60,7 @@ export function buildFinancialStatementsXlsx(
   company: Identity,
   { current, previous }: { current: FiscalPeriod; previous: FiscalPeriod },
   report: ReturnType<typeof buildFinancialStatements>,
+  notes: FinancialNotes = {},
 ) {
   const book = XLSX.utils.book_new();
   const sheetStyles: SheetStyle[] = [];
@@ -268,6 +270,43 @@ export function buildFinancialStatementsXlsx(
     sheet["!merges"] = merges.map(XLSX.utils.decode_range);
     XLSX.utils.book_append_sheet(book, sheet, "P. NETO");
     sheetStyles.push({ styles, extra, color: "FF1ABCBA", breaks: [], landscape: true });
+  }
+
+  {
+    const sheet = XLSX.utils.aoa_to_sheet(identityRows(notesTitle, 5));
+    const styles = Object.fromEntries(Object.entries(template.balance.styles).filter(([row]) => Number(row) < 13));
+    const merges = template.balance.merges.filter((range) => Number(range.match(/\d+$/)?.[0]) < 13);
+    const extra: Record<string, number> = status ? {} : { A3: 0 };
+    XLSX.utils.sheet_add_aoa(sheet, [[
+      "REFERENCIAS CONTABLES (Gs.)", null, null, null, null, null, current.to.slice(0, 4), previous.to.slice(0, 4),
+    ]], { origin: "A13" });
+    merges.push("A13:F13");
+    extra.A13 = extra.G13 = extra.H13 = 11;
+    let line = 14;
+    for (const [index, { label, value }] of report.notesAmounts.current.entries()) {
+      XLSX.utils.sheet_add_aoa(sheet, [[
+        label, null, null, null, null, null, value, report.notesAmounts.previous[index].value,
+      ]], { origin: `A${line}` });
+      merges.push(`A${line}:F${line}`);
+      extra[`G${line}`] = extra[`H${line}`] = 8;
+      line++;
+    }
+    for (const [key, label] of noteFields) {
+      XLSX.utils.sheet_add_aoa(sheet, [[label.toUpperCase()]], { origin: `A${++line}` });
+      merges.push(`A${line}:H${line}`);
+      extra[`A${line++}`] = 11;
+      for (const text of noteLines(notes[key], 85)) {
+        XLSX.utils.sheet_add_aoa(sheet, [[text]], { origin: `A${line}` });
+        merges.push(`A${line}:H${line}`);
+        line++;
+      }
+    }
+    XLSX.utils.sheet_add_aoa(sheet, [["Creado por SUMMA"]], { origin: `A${line + 1}` });
+    applyTemplateCells(sheet, styles);
+    sheet["!cols"] = template.balance.widths.map((width) => ({ width }));
+    sheet["!merges"] = merges.map(XLSX.utils.decode_range);
+    XLSX.utils.book_append_sheet(book, sheet, "NOTAS");
+    sheetStyles.push({ styles, extra, color: "FF7D5BBE", breaks: [], landscape: true });
   }
 
   const trial = XLSX.utils.aoa_to_sheet([

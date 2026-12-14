@@ -214,6 +214,18 @@ model Company {
   fixedAssets    FixedAsset[]
   assetRevaluations AssetRevaluation[]
   stamps         Stamp[]
+  financialNotes FinancialNote[]
+}
+
+model FinancialNote {
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  from      DateTime @db.Date
+  to        DateTime @db.Date
+  sections  Json
+  updatedAt DateTime @updatedAt
+
+  @@id([companyId, from, to])
 }
 
 /** Maestro: coeficiente de revalúo anual (diciembre / junio). */

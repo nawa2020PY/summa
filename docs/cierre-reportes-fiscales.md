@@ -1,7 +1,7 @@
 # Cierre de reportes fiscales de SUMMA
 
 1. **Anexo 4 · Cambios en el Patrimonio Neto.** Implementado en pantalla, PDF y Excel. Pendiente la validación del usuario con un ejercicio cerrado y un comparativo con movimientos. Conciliar capital, reservas y resultados con el patrimonio del Balance General de cada ejercicio.
-2. **Anexo 5 · Notas a los Estados Financieros.** Generar la base desde SUMMA y habilitar la edición de políticas, explicaciones y partidas relevantes por el contador. Incluir, cuando corresponda a la obligación 948, la conciliación y el destino de utilidades, reservas y resultados distribuibles de la RG DNIT 49/2026.
+2. **Anexo 5 · Notas a los Estados Financieros.** Implementado con referencias contables comparativas y notas guardadas por empresa y período, con salida PDF y Excel. Pendiente validar con el contador las políticas, partidas relevantes y el detalle de utilidades, distribuciones y reservas para la obligación 948, según corresponda.
 3. **Cuadro de Depreciación Fiscal.** Comparar la salida del módulo de Revalúo y Depreciación con el modelo fiscal aplicable. Conciliar costo, depreciación del ejercicio, depreciación acumulada y saldo neto con Bienes de Uso y el Mayor.
 4. **Balance General y Estado de Resultados.** Revisar un ejercicio cerrado y su comparativo con movimientos. Conciliar con el Balance de Comprobación y el Mayor y revisar las cuentas sin rubro.
 5. **Estado de Flujo de Efectivo.** Validar aperturas, inversiones y financiación. Revisar el efecto de diferencias de cambio de efectivo, actualmente sin fórmula, y conciliar apertura y cierre con Disponibilidades. Verificar el detalle de impuestos con el Mayor.

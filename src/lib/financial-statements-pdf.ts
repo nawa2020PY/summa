@@ -2,8 +2,9 @@ import { buildReportPdf, type ReportColumn, type ReportHeader } from "@/lib/repo
 import { formatBookDate } from "@/lib/purchase-vat-book";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
 import { equityTitle } from "@/lib/equity-statement";
+import { noteFields, noteLines, notesTitle, type FinancialNotes } from "@/lib/financial-notes";
 
-export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow" | "equity";
+export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow" | "equity" | "notes";
 
 export const financialPdfNames: Record<FinancialReportKey, string> = {
   trial: "balance-de-comprobacion.pdf",
@@ -12,6 +13,7 @@ export const financialPdfNames: Record<FinancialReportKey, string> = {
   cashAux: "hoja-auxiliar-de-flujo.pdf",
   cashFlow: "estado-de-flujo-de-efectivo.pdf",
   equity: "cambios-del-patrimonio-neto.pdf",
+  notes: "notas-a-los-estados-financieros.pdf",
 };
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -23,9 +25,33 @@ export function buildFinancialStatementPdf(
   identity: Omit<ReportHeader, "desde" | "hasta">,
   periods: { current: FiscalPeriod; previous: FiscalPeriod },
   report: ReturnType<typeof buildFinancialStatements>,
+  notes: FinancialNotes = {},
 ) {
   const header = { ...identity, desde: periods.current.from, hasta: periods.current.to };
   const status = !report.checks.current.closed ? " · Actual sin cierre contabilizado" : "";
+
+  if (kind === "notes") {
+    const columns = [
+      { label: "REFERENCIAS CONTABLES (Gs.)", weight: 575 },
+      valueColumn(periods.current.to.slice(0, 4)),
+      valueColumn(periods.previous.to.slice(0, 4)),
+    ];
+    return buildReportPdf({
+      title: notesTitle,
+      subtitle: `ANEXO Nº 5 · Comparativo: ${dateRange(periods.previous)}${status}`,
+      header, columns,
+      groups: columns.map(({ label }) => ({ label, span: 1 })),
+      rows: [
+        ...report.notesAmounts.current.map(({ label, value }, index) =>
+          [label, amount.format(value), amount.format(report.notesAmounts.previous[index].value)]),
+        ...noteFields.flatMap<Parameters<typeof buildReportPdf>[0]["rows"][number]>(([key, label]) => [
+          { cells: [label.toUpperCase()], span: 3, grid: false },
+          ...noteLines(notes[key], 75).map((line) => ({ cells: [line, "", ""], grid: false })),
+        ]),
+      ],
+      showTotal: false, totalSpan: 0, totalValues: [], footer: "Creado por SUMMA",
+    });
+  }
 
   if (kind === "trial") {
     const columns: ReportColumn[] = [
