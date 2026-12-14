@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -184,4 +185,4 @@ async function post(request: NextRequest) {
   return NextResponse.json(result);
 }
 
-export const POST = withAccountingPeriodError(post);
+export const POST = withCompanyAccess(withAccountingPeriodError(post));

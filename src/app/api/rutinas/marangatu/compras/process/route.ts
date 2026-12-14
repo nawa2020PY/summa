@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { closedAccountingPeriodMessage } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -262,7 +263,7 @@ async function ensureSupplier(
   return { party, created: true, upgraded: false };
 }
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -598,3 +599,5 @@ export async function POST(request: NextRequest) {
     results,
   });
 }
+
+export const POST = withCompanyAccess(handlePost);

@@ -530,8 +530,8 @@ function BienesUsoWorkspace() {
     setBusy(true);
     const [aRes, gRes, pRes] = await Promise.all([
       fetch(`/api/fixed-assets?companyId=${companyId}`),
-      fetch(`/api/asset-groups?companyId=${companyId}`),
-      fetch(`/api/parties?companyId=${companyId}`),
+      fetch(`/api/asset-groups?companyId=${companyId}&reference=1`),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`),
     ]);
     const aData = await aRes.json();
     const gData = await gRes.json();

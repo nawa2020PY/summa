@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -14,7 +15,7 @@ const patchSchema = z.object({
   imputable: z.boolean().optional(),
 });
 
-export async function PATCH(
+async function handlePatch(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -73,3 +74,5 @@ export async function PATCH(
     return NextResponse.json({ account });
   });
 }
+
+export const PATCH = withCompanyAccess(handlePatch);

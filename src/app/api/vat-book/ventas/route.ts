@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
@@ -32,7 +33,7 @@ function filtersFrom(params: URLSearchParams): SaleBookFilters {
   };
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!hasPermission(user, "libros_iva")) {
@@ -162,3 +163,5 @@ export async function GET(request: NextRequest) {
     establishments: company.establishments,
   });
 }
+
+export const GET = withCompanyAccess(handleGet);

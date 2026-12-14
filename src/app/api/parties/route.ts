@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -47,7 +48,7 @@ const schema = z.object({
   presets: z.array(presetLineSchema).optional(),
 });
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ parties });
 }
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -190,3 +191,6 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ party });
 }
+
+export const GET = withCompanyAccess(handleGet);
+export const POST = withCompanyAccess(handlePost);

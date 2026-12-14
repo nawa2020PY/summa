@@ -20,6 +20,7 @@ type Company = {
 export default function SeleccionarEmpresaPage() {
   const router = useRouter();
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [canCreateCompany, setCanCreateCompany] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
@@ -29,7 +30,10 @@ export default function SeleccionarEmpresaPage() {
       .then((r) => r.json())
       .then((d) => {
         if (d.error) setError(d.error);
-        else setCompanies(d.companies || []);
+        else {
+          setCompanies(d.companies || []);
+          setCanCreateCompany(Boolean(d.canCreateCompany));
+        }
       })
       .finally(() => setLoading(false));
   }, []);
@@ -72,13 +76,13 @@ export default function SeleccionarEmpresaPage() {
 
         {!loading && companies.length === 0 && (
           <div className="mt-8 space-y-4">
-            <p className="text-sm text-white/70">No hay empresas activas en la cuenta.</p>
-            <Button
+            <p className="text-sm text-white/70">No hay empresas activas disponibles.</p>
+            {canCreateCompany && <Button
               className="bg-teal-400 text-teal-950 hover:bg-teal-300"
               onClick={() => router.push("/app/empresas")}
             >
               Ir a crear empresa
-            </Button>
+            </Button>}
           </div>
         )}
 

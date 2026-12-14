@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -63,7 +64,7 @@ const includeRelations = {
   party: { select: { id: true, document: true, name: true, kind: true } },
 } as const;
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!hasPermission(user, "bienes_uso")) {
@@ -83,7 +84,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ assets: assets.map((a) => serializeAsset(a)) });
 }
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -181,3 +182,6 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ asset: serializeAsset(asset) });
 }
+
+export const GET = withCompanyAccess(handleGet);
+export const POST = withCompanyAccess(handlePost);

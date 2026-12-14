@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
@@ -40,7 +41,7 @@ async function authorize(companyId: string) {
   return { user };
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get("companyId") ?? "";
   const auth = await authorize(companyId);
   if ("error" in auth) return auth.error;
@@ -88,4 +89,6 @@ async function post(request: NextRequest) {
   }
 }
 
-export const POST = withAccountingPeriodError(post);
+export const POST = withCompanyAccess(withAccountingPeriodError(post));
+
+export const GET = withCompanyAccess(handleGet);

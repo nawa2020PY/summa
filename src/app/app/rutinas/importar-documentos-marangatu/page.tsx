@@ -126,7 +126,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     let cancelled = false;
     (async () => {
       const [partiesRes, purchasesRes] = await Promise.all([
-        fetch(`/api/parties?companyId=${companyId}`),
+        fetch(`/api/parties?companyId=${companyId}&reference=1`),
         fetch(`/api/purchases?companyId=${companyId}`),
       ]);
       const partiesData = await partiesRes.json().catch(() => ({}));
@@ -361,7 +361,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         { title: "Importación confirmada", tone: "success" },
       );
       const [partiesRes, purchasesRes] = await Promise.all([
-        fetch(`/api/parties?companyId=${companyId}`),
+        fetch(`/api/parties?companyId=${companyId}&reference=1`),
         fetch(`/api/purchases?companyId=${companyId}`),
       ]);
       const partiesData = await partiesRes.json().catch(() => ({}));

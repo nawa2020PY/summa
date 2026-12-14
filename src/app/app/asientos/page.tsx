@@ -848,8 +848,8 @@ function AsientosWorkspace() {
     setBusy(true);
     const [jRes, aRes, pRes] = await Promise.all([
       fetch(`/api/journals?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}`),
-      fetch(`/api/parties?companyId=${companyId}`),
+      fetch(`/api/accounts?companyId=${companyId}&reference=1`),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`),
     ]);
     const jData = await jRes.json();
     const aData = await aRes.json();

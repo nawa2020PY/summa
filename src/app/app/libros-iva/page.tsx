@@ -480,8 +480,8 @@ function LibrosWorkspace() {
   useEffect(() => {
     if (!companyId) return;
     void Promise.all([
-      fetch(`/api/accounts?companyId=${companyId}&imputable=1`).then((r) => r.json()),
-      fetch(`/api/parties?companyId=${companyId}`).then((r) => r.json()),
+      fetch(`/api/accounts?companyId=${companyId}&reference=1&imputable=1`).then((r) => r.json()),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`).then((r) => r.json()),
     ]).then(([a, p]) => {
       setAccounts(a.accounts || []);
       setParties(p.parties || []);

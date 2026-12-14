@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { companyPermissions, isSubscriptionAdmin } from "@/lib/operator-access";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getActiveCompany } from "@/lib/company";
 export default async function AppHome() {
   const user = await getSessionUser();
   if (!user) return null;
-  const company = await getActiveCompany(user.subscriptionId);
+  const company = await getActiveCompany(user);
+  const permissions = company ? companyPermissions(user, company.id) : [];
   const counts = company
     ? await prisma.company.findUnique({
         where: { id: company.id },
@@ -33,21 +35,21 @@ export default async function AppHome() {
         {!company ? (
           <div className="mt-10 rounded-2xl border border-white/10 bg-white/5 p-6">
             <p className="text-white/80">Todavía no hay empresas.</p>
-            <Link
+            {isSubscriptionAdmin(user) && <Link
               href="/app/empresas"
               className="mt-4 inline-flex rounded-lg bg-teal-400 px-4 py-2 text-sm font-medium text-teal-950 hover:bg-teal-300"
             >
               Crear primera empresa
-            </Link>
+            </Link>}
           </div>
         ) : (
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: "Cuentas", value: counts?._count.accounts ?? 0, href: "/app/plan-cuentas" },
-              { label: "Asientos", value: counts?._count.journals ?? 0, href: "/app/asientos" },
-              { label: "Personas", value: counts?._count.parties ?? 0, href: "/app/personas" },
-              { label: "Comprobantes", value: counts?._count.vouchers ?? 0, href: "/app/libros-iva" },
-            ].map((card) => (
+              { permission: "plan_cuentas" as const, label: "Cuentas", value: counts?._count.accounts ?? 0, href: "/app/plan-cuentas" },
+              { permission: "asientos" as const, label: "Asientos", value: counts?._count.journals ?? 0, href: "/app/asientos" },
+              { permission: "personas" as const, label: "Personas", value: counts?._count.parties ?? 0, href: "/app/personas" },
+              { permission: "iva_compras" as const, label: "Comprobantes", value: counts?._count.vouchers ?? 0, href: "/app/libros-iva/compras" },
+            ].filter((card) => permissions.includes(card.permission)).map((card) => (
               <Link
                 key={card.label}
                 href={card.href}

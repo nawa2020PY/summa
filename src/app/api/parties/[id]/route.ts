@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -60,7 +61,7 @@ const updateSchema = z.object({
   presets: z.array(presetLineSchema).optional(),
 });
 
-export async function GET(
+async function handleGet(
   _request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -77,7 +78,7 @@ export async function GET(
   return NextResponse.json({ party });
 }
 
-export async function PATCH(
+async function handlePatch(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -190,7 +191,7 @@ export async function PATCH(
   return NextResponse.json({ party });
 }
 
-export async function DELETE(
+async function handleDelete(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -231,3 +232,7 @@ export async function DELETE(
 
   return NextResponse.json({ ok: true });
 }
+
+export const GET = withCompanyAccess(handleGet);
+export const PATCH = withCompanyAccess(handlePatch);
+export const DELETE = withCompanyAccess(handleDelete);

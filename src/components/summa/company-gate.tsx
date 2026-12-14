@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 const ALLOW_WITHOUT_COMPANY = new Set([
   "/app/seleccionar-empresa",
   "/app/empresas",
+  "/app/operadores",
   "/app/mi-cuenta",
 ]);
 

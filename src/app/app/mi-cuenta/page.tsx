@@ -50,7 +50,7 @@ function MiCuentaForm({ info }: { info: AccountInfo }) {
             {info.email}
           </FormField>
           <FormField label="Tipo de usuario" width="md">
-            {info.kind === "SUBSCRIBER" ? "Suscriptor" : "Operador"}
+            {info.kind === "SUBSCRIBER" ? "Suscriptor" : info.kind === "ADMIN" ? "Administrador" : "Operador"}
           </FormField>
           <FormField label="Alta de cuenta" width="sm">
             {new Date(info.createdAt).toLocaleDateString("es-PY")}

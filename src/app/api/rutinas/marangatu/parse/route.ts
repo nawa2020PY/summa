@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -5,7 +6,7 @@ import { rowsFromWorkbookBuffer } from "@/lib/marangatu-sheet";
 
 const MAX_BYTES = 8 * 1024 * 1024; // 8 MB
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
@@ -71,3 +72,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
+
+export const POST = withCompanyAccess(handlePost);

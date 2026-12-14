@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
@@ -17,7 +18,7 @@ const createSchema = z.object({
   revalueBalance: z.boolean(),
 });
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   // Plan completo o catálogo imputable para ventanas de carga (empresa, persona, asientos…).
@@ -89,3 +90,6 @@ export async function GET(request: NextRequest) {
   });
   return NextResponse.json({ accounts });
 }
+
+export const POST = withCompanyAccess(handlePost);
+export const GET = withCompanyAccess(handleGet);

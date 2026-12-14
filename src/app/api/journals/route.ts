@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -19,7 +20,7 @@ const journalInclude = {
   voucher: true,
 } as const;
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!hasPermission(user, "asientos")) {
@@ -128,4 +129,6 @@ async function post(request: NextRequest) {
   return NextResponse.json({ journal });
 }
 
-export const POST = withAccountingPeriodError(post);
+export const POST = withCompanyAccess(withAccountingPeriodError(post));
+
+export const GET = withCompanyAccess(handleGet);

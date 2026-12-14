@@ -1,3 +1,4 @@
+import { permittedCompanyIds } from "@/lib/operator-access";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSessionUser } from "@/lib/auth";
@@ -11,6 +12,10 @@ export async function POST(request: NextRequest) {
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   const { companyId } = (await request.json()) as { companyId?: string };
   if (!companyId) return NextResponse.json({ error: "companyId requerido" }, { status: 400 });
+  const assigned = permittedCompanyIds(user);
+  if (assigned && !assigned.includes(companyId)) {
+    return NextResponse.json({ error: "Empresa no asignada." }, { status: 403 });
+  }
   const company = await prisma.company.findFirst({
     where: { id: companyId, subscriptionId: user.subscriptionId, active: true },
   });

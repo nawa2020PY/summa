@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isSubscriber } from "@/lib/auth";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -9,7 +9,7 @@ export async function GET() {
     account: {
       name: user.name,
       email: user.email,
-      kind: user.kind,
+      kind: user.kind === "OPERATOR" && isSubscriber(user) ? "ADMIN" : user.kind,
       planName: user.subscription.plan.name,
       planCode: user.subscription.plan.code,
       status: user.subscription.status,

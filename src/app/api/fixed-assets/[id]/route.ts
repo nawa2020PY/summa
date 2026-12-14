@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -57,7 +58,7 @@ const updateSchema = z.object({
   decommissionedAt: z.string().nullable().optional(),
 });
 
-export async function GET(
+async function handleGet(
   _request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -72,7 +73,7 @@ export async function GET(
   return NextResponse.json({ asset: serializeAsset(asset) });
 }
 
-export async function PATCH(
+async function handlePatch(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -221,7 +222,7 @@ export async function PATCH(
   return NextResponse.json({ asset: serializeAsset(asset) });
 }
 
-export async function DELETE(
+async function handleDelete(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -240,3 +241,7 @@ export async function DELETE(
   await prisma.fixedAsset.delete({ where: { id } });
   return NextResponse.json({ ok: true });
 }
+
+export const GET = withCompanyAccess(handleGet);
+export const PATCH = withCompanyAccess(handlePatch);
+export const DELETE = withCompanyAccess(handleDelete);

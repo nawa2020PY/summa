@@ -31,13 +31,13 @@ import {
   WindowManagerProvider,
 } from "@/components/summa/window-manager";
 import { cn } from "@/lib/utils";
-import type { PermissionKey } from "@/lib/permissions";
+import { ACCESS_OPTIONS, type AccessKey } from "@/lib/operator-access";
 
 type NavLeaf = {
   href: string;
   label: string;
   icon?: typeof LayoutDashboard;
-  permission?: PermissionKey | "subscriber";
+  permission?: AccessKey | "subscriber";
 };
 
 type NavGroup = {
@@ -48,6 +48,7 @@ type NavGroup = {
 
 const masters: NavLeaf[] = [
   { href: "/app/empresas", label: "Empresas", icon: Building2, permission: "subscriber" },
+  { href: "/app/operadores", label: "Operadores", icon: UserCog, permission: "subscriber" },
   { href: "/app/personas", label: "Personas", icon: Users, permission: "personas" },
   { href: "/app/plan-cuentas", label: "Plan de cuentas", icon: BookOpen, permission: "plan_cuentas" },
   {
@@ -86,46 +87,46 @@ const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
   {
     label: "Cierres",
     children: [
-      { href: "/app/movimientos/cierres/periodo-mensual", label: "Período Mensual", permission: "subscriber" },
-      { href: "/app/movimientos/cierres/ejercicio-fiscal", label: "Ejercicio Fiscal", permission: "subscriber" },
+      { href: "/app/movimientos/cierres/periodo-mensual", label: "Período Mensual", permission: "cierre_mensual" },
+      { href: "/app/movimientos/cierres/ejercicio-fiscal", label: "Ejercicio Fiscal", permission: "cierre_fiscal" },
     ],
   },
   { href: "/app/asientos", label: "Asientos", icon: NotebookPen, permission: "asientos" },
   {
     label: "Facturas",
     children: [
-      { href: "/app/movimientos/facturas/compras", label: "Compras", permission: "libros_iva" },
-      { href: "/app/movimientos/facturas/ventas", label: "Ventas", permission: "libros_iva" },
+      { href: "/app/movimientos/facturas/compras", label: "Compras", permission: "compras" },
+      { href: "/app/movimientos/facturas/ventas", label: "Ventas", permission: "ventas" },
     ],
   },
   {
     label: "Notas de crédito",
     children: [
-      { href: "/app/movimientos/nc/compras", label: "Compras", permission: "libros_iva" },
-      { href: "/app/movimientos/nc/ventas", label: "Ventas", permission: "libros_iva" },
+      { href: "/app/movimientos/nc/compras", label: "Compras", permission: "nc_compras" },
+      { href: "/app/movimientos/nc/ventas", label: "Ventas", permission: "nc_ventas" },
     ],
   },
-  { href: "/app/movimientos/nd/ventas", label: "Nota de débito ventas", permission: "libros_iva" },
+  { href: "/app/movimientos/nd/ventas", label: "Nota de débito ventas", permission: "nd_ventas" },
   {
     label: "Recibos",
     children: [
-      { href: "/app/movimientos/recibos/cobros", label: "Cobros", permission: "libros_iva" },
-      { href: "/app/movimientos/recibos/pagos", label: "Pagos", permission: "libros_iva" },
+      { href: "/app/movimientos/recibos/cobros", label: "Cobros", permission: "cobros" },
+      { href: "/app/movimientos/recibos/pagos", label: "Pagos", permission: "pagos" },
     ],
   },
   {
     label: "Retenciones",
     children: [
-      { href: "/app/movimientos/retenciones/emitidas", label: "Emitidas", permission: "libros_iva" },
-      { href: "/app/movimientos/retenciones/recibidas", label: "Recibidas", permission: "libros_iva" },
+      { href: "/app/movimientos/retenciones/emitidas", label: "Emitidas", permission: "ret_emitidas" },
+      { href: "/app/movimientos/retenciones/recibidas", label: "Recibidas", permission: "ret_recibidas" },
     ],
   },
   {
     href: "/app/movimientos/revaluo-depreciacion",
     label: "Revalúo y Depreciación",
-    permission: "bienes_uso",
+    permission: "revaluo_depreciacion",
   },
-  { href: "/app/movimientos/revaluo-moneda-extranjera", label: "Revalúo de moneda extranjera", permission: "asientos" },
+  { href: "/app/movimientos/revaluo-moneda-extranjera", label: "Revalúo de moneda extranjera", permission: "revaluo_moneda" },
 ];
 
 const routines: NavLeaf[] = [
@@ -133,27 +134,27 @@ const routines: NavLeaf[] = [
     href: "/app/rutinas/importar-documentos-marangatu",
     label: "Importar Documentos Marangatu",
     icon: Workflow,
-    permission: "libros_iva",
+    permission: "marangatu",
   },
 ];
 
 const reports: NavLeaf[] = [
-  { href: "/app/libros-contables/diario", label: "Libro Diario", icon: FileSpreadsheet, permission: "asientos" },
-  { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "asientos" },
-  { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "asientos" },
-  { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "libros_iva" },
-  { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "libros_iva" },
+  { href: "/app/libros-contables/diario", label: "Libro Diario", icon: FileSpreadsheet, permission: "diario" },
+  { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "mayor" },
+  { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
+  { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "iva_ventas" },
+  { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "iva_compras" },
 ];
 
 function canSee(
   isSubscriber: boolean,
-  perms: Record<string, boolean>,
-  permission?: PermissionKey | "subscriber",
+  perms: AccessKey[],
+  permission?: AccessKey | "subscriber",
 ) {
   if (!permission) return true;
   if (permission === "subscriber") return isSubscriber;
   if (isSubscriber) return true;
-  return Boolean(perms[permission]);
+  return perms.includes(permission);
 }
 
 function initials(name: string) {
@@ -171,16 +172,20 @@ export function AppShell({
   user: {
     name: string;
     email: string;
-    kind: string;
+    isSubscriber: boolean;
     planName: string;
     companyName?: string | null;
-    permissions?: Record<string, boolean> | null;
+    permissions: AccessKey[];
   };
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const isSubscriber = user.kind === "SUBSCRIBER";
-  const perms = (user.permissions || {}) as Record<string, boolean>;
+  const { isSubscriber, permissions: perms } = user;
+  const pagePermission = ACCESS_OPTIONS.find(([, , path]) => path === pathname)?.[0];
+  const adminPage = pathname === "/app/empresas" || pathname === "/app/operadores";
+  const oldPathPermission = pathname === "/app/libros-iva" ? "iva_compras"
+    : pathname === "/app/cierres-periodos" ? "cierre_mensual" : undefined;
+  const allowedPage = canSee(isSubscriber, perms, adminPage ? "subscriber" : pagePermission ?? oldPathPermission);
   const selectMode = pathname === "/app/seleccionar-empresa";
 
   const [collapsed, setCollapsed] = useState(false);
@@ -358,14 +363,7 @@ export function AppShell({
               </NavCapsule>
             )}
 
-            {isSubscriber && (
-              <NavLink
-                href="/app/operadores"
-                label="Operadores"
-                icon={UserCog}
-                pathname={pathname}
-              />
-            )}
+
           </nav>
         </aside>
 
@@ -439,7 +437,7 @@ export function AppShell({
 
           <main className="relative min-h-0 flex-1 overflow-hidden">
             <div className="relative h-full min-h-0 overflow-hidden">
-              {children}
+              {allowedPage ? children : <p className="p-8 text-sm text-white">Sin acceso a esta opción.</p>}
               <WindowLayer />
             </div>
           </main>

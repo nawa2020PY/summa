@@ -565,7 +565,7 @@ function CreditNoteEditor({
     const winId = `persona-nueva-desde-nc-venta-${Date.now()}`;
     let chartAccounts = accounts;
     try {
-      const res = await fetch(`/api/accounts?companyId=${companyId}`);
+      const res = await fetch(`/api/accounts?companyId=${companyId}&reference=1`);
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
         chartAccounts = data.accounts;
@@ -1972,8 +1972,8 @@ function SaleCreditNotesWorkspace() {
     if (!companyId) return;
     const [pRes, partyRes, accRes, invRes, stampRes] = await Promise.all([
       fetch(`/api/sale-credit-notes?companyId=${companyId}`),
-      fetch(`/api/parties?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}`),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`),
+      fetch(`/api/accounts?companyId=${companyId}&reference=1`),
       fetch(`/api/sale-credit-notes?companyId=${companyId}&invoicesFor=`),
       fetch(`/api/stamps?companyId=${companyId}&forSaleCreditNote=1`),
     ]);

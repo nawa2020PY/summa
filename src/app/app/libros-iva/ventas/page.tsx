@@ -67,7 +67,7 @@ function LibroIvaVentasWorkspace() {
   useEffect(() => {
     if (!companyId) return;
     void Promise.all([
-      fetch(`/api/parties?companyId=${companyId}`).then((res) => res.json()),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`).then((res) => res.json()),
       fetch(`/api/companies/${companyId}`).then((res) => res.json()),
     ]).then(([partyData, companyData]) => {
       setParties(partyData.parties || []);

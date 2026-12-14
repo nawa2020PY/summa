@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -23,7 +24,7 @@ const purchaseBookDocuments: Record<
   "extracto-tarjeta": { OR: [] },
 };
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!hasPermission(user, "libros_iva")) {
@@ -108,3 +109,5 @@ export async function GET(request: NextRequest) {
     totals,
   });
 }
+
+export const GET = withCompanyAccess(handleGet);

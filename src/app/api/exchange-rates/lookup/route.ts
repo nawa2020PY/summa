@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
@@ -22,7 +23,7 @@ const quoteCodes = new Set(QUOTE_CURRENCIES.map((c) => c.code));
  * GET ?companyId=&currency=&date=AAAA-MM-DD&side=buy|sell
  * Devuelve la tasa del día o, si falta, la anterior inmediata con valor.
  */
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!hasPermission(user, "libros_iva") && !hasPermission(user, "cotizaciones") && !hasPermission(user, "asientos")) {
@@ -117,3 +118,5 @@ export async function GET(request: NextRequest) {
     error: null,
   });
 }
+
+export const GET = withCompanyAccess(handleGet);

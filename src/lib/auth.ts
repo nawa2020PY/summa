@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
-import type { User, UserKind } from "@prisma/client";
+import type { User } from "@prisma/client";
+import { isSubscriptionAdmin } from "@/lib/operator-access";
 
 const COOKIE = "summa_session";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,7 +33,15 @@ export function signToken(value: string) {
 export async function createSession(userId: string) {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 14 * DAY_MS);
-  await prisma.session.create({ data: { token, userId, expiresAt } });
+  const created = await prisma.$transaction(async (tx) => {
+    const [user] = await tx.$queryRaw<{ active: boolean }[]>`
+      SELECT active FROM "User" WHERE id = ${userId} FOR SHARE
+    `;
+    if (!user?.active) return false;
+    await tx.session.create({ data: { token, userId, expiresAt } });
+    return true;
+  });
+  if (!created) return null;
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
@@ -83,9 +92,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return session.user as SessionUser;
 }
 
-export function isSubscriber(user: { kind: UserKind }) {
-  return user.kind === "SUBSCRIBER";
-}
+export const isSubscriber = isSubscriptionAdmin;
 
 export function safeEqual(a: string, b: string) {
   const ba = Buffer.from(a);

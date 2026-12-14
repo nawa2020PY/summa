@@ -1,317 +1,226 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
-import {
-  RecordsChrome,
-  RecordsSearch,
-  RecordsHint,
-  RecordsTable,
-  type ColumnDef,
-} from "@/components/summa/records-list";
-import {
-  FormField,
-  FormFieldGrid,
-  RecordFormShell,
-} from "@/components/summa/record-form";
+import { RecordsChrome, RecordsSearch, RecordsTable, type ColumnDef } from "@/components/summa/records-list";
+import { RecordFormShell } from "@/components/summa/record-form";
+import { useConfirmDialog } from "@/components/summa/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  ACCESS_GROUPS, ACCESS_LABELS, ACCESS_LEVELS, type AccessKey, type OperatorAccess,
+} from "@/lib/operator-access";
 
+type Company = { id: string; legalName: string; ruc: string; active: boolean };
 type Operator = {
-  id: string;
-  name: string;
-  email: string;
-  active: boolean;
-  permissions: Record<string, boolean> | null;
+  id: string; name: string; email: string; active: boolean;
+  access: OperatorAccess;
 };
-
-const LABELS: Record<string, string> = {
-  empresas: "Empresas",
-  personas: "Personas",
-  plan_cuentas: "Plan de cuentas",
-  cotizaciones: "Cotizaciones",
-  grupos_bienes: "Grupos de bienes",
-  coeficientes_revaluo: "Coeficiente de revalúo",
-  bienes_uso: "Bienes de uso",
-  timbrados: "Timbrados",
-  asientos: "Asientos",
-  libros_iva: "Libros IVA",
-};
-
-function permissionsText(permissions: Record<string, boolean> | null) {
-  return (
-    Object.entries(permissions || {})
-      .filter(([, v]) => v)
-      .map(([k]) => LABELS[k] || k)
-      .join(", ") || "—"
-  );
-}
+type Directory = { operators: Operator[]; companies: Company[] };
 
 const columns: ColumnDef<Operator>[] = [
-  {
-    key: "name",
-    header: "Nombre",
-    cell: (o) => o.name,
-    sortValue: (o) => o.name,
-    filterValue: (o) => o.name,
-  },
-  {
-    key: "email",
-    header: "Correo",
-    cell: (o) => o.email,
-    sortValue: (o) => o.email,
-    filterValue: (o) => o.email,
-  },
-  {
-    key: "active",
-    header: "Estado",
-    cell: (o) => (o.active ? "Activo" : "Inactivo"),
-    sortValue: (o) => (o.active ? "Activo" : "Inactivo"),
-    filterValue: (o) => (o.active ? "Activo" : "Inactivo"),
-  },
-  {
-    key: "permissions",
-    header: "Permisos",
-    cell: (o) => permissionsText(o.permissions),
-    sortValue: (o) => permissionsText(o.permissions),
-    filterValue: (o) => permissionsText(o.permissions),
-  },
+  { key: "name", header: "Nombre", cell: (operator) => operator.name, sortValue: (operator) => operator.name },
+  { key: "email", header: "Correo", cell: (operator) => operator.email, sortValue: (operator) => operator.email },
+  { key: "level", header: "Acceso", cell: (operator) => ACCESS_LABELS[operator.access.level] },
+  { key: "companies", header: "Empresas", cell: ({ access }) => access.allCompanies ? "Todas" : access.companyIds.length },
+  { key: "active", header: "Estado", cell: (operator) => operator.active ? "Activo" : "Inactivo" },
 ];
 
-function OperatorFormView({
-  operator,
-  onNew,
-}: {
-  operator: Operator;
-  onNew: () => void;
+const initialAccess: OperatorAccess = { level: "RESTRICTED", allCompanies: false, companyIds: [], grants: {} };
+const selectStyle = "h-9 w-full rounded-md border bg-white px-2 text-sm";
+
+function OperatorForm({ initial, companies, onClose, onSaved }: {
+  initial?: Operator;
+  companies: Company[];
+  onClose: () => void;
+  onSaved: () => void;
 }) {
-  const { closeWindow } = useWindowManager();
+  const [name, setName] = useState(initial?.name ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [password, setPassword] = useState("");
+  const [active, setActive] = useState(initial?.active ?? true);
+  const [access, setAccess] = useState(initial?.access ?? initialAccess);
   const [tab, setTab] = useState("datos");
+  const [selected, setSelected] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const { confirm, dialog } = useConfirmDialog();
+
+  const available = companies.filter((company) => access.allCompanies || access.companyIds.includes(company.id));
+  const companyId = available.some((company) => company.id === selected) ? selected : available[0]?.id;
+  const admin = access.level === "ADMIN";
+
+  function setCompany(id: string, checked: boolean) {
+    setAccess((previous) => ({
+      ...previous, companyIds: checked ? [...previous.companyIds, id] : previous.companyIds.filter((item) => item !== id),
+    }));
+  }
+
+  function setPermission(id: string, key: AccessKey, checked: boolean) {
+    setAccess((previous) => {
+      const keys = previous.grants[id] ?? [];
+      return { ...previous, grants: { ...previous.grants, [id]: checked ? [...keys, key] : keys.filter((item) => item !== key) } };
+    });
+  }
+
+  async function save() {
+    if (initial?.active && !active && !await confirm(
+      "Inactivar operador", "Se cerrarán sus sesiones abiertas y se conservarán sus permisos.",
+    )) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/operators", {
+        method: initial ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: initial?.id, name, email, password: password || undefined, active, access }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "No se pudo guardar el operador.");
+      onSaved();
+      onClose();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "No se pudo guardar el operador.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <RecordFormShell
-      badge={`Operador - ${operator.name}`}
+    <RecordFormShell onBack={saving ? undefined : onClose}
       tabs={[
         { id: "datos", label: "Datos" },
+        { id: "empresas", label: "Empresas" },
         { id: "permisos", label: "Permisos" },
-        { id: "auditoria", label: "Auditoría" },
       ]}
-      activeTab={tab}
-      onTabChange={setTab}
-      onBack={() => closeWindow(`operador-${operator.id}`)}
-      onNew={onNew}
-      onEdit={() => undefined}
-      onDelete={() => undefined}
-      deleteDisabled
+      activeTab={tab} onTabChange={setTab}
+      actions={<Button type="button" disabled={saving} onClick={() => void save()}>Guardar</Button>}
     >
-      {tab === "datos" && (
-        <FormFieldGrid>
-          <FormField label="Nombre" width="lg">
-            {operator.name}
-          </FormField>
-          <FormField label="Correo" width="lg">
-            {operator.email}
-          </FormField>
-          <FormField label="Estado" width="sm">
-            {operator.active ? "Activo" : "Inactivo"}
-          </FormField>
-        </FormFieldGrid>
-      )}
-      {tab === "permisos" && (
-        <FormFieldGrid>
-          {Object.keys(LABELS).map((key) => (
-            <FormField key={key} label={LABELS[key]} width="sm">
-              {operator.permissions?.[key] ? "Sí" : "No"}
-            </FormField>
-          ))}
-        </FormFieldGrid>
-      )}
-      {tab === "auditoria" && (
-        <p className="text-sm text-black/50">Historial de cambios: próximo avance.</p>
-      )}
+      <fieldset disabled={saving} className="m-4 space-y-4 rounded-xl border bg-white p-4 text-sm">
+        {tab === "datos" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Label className="grid gap-2">Nombre<Input value={name} onChange={(event) => setName(event.target.value)} /></Label>
+            <Label className="grid gap-2">Correo<Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></Label>
+            <Label className="grid gap-2">
+              {initial ? "Nueva contraseña (opcional)" : "Contraseña"}
+              <Input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+            </Label>
+            <Label className="grid gap-2">
+              Tipo de acceso
+              <select className={selectStyle} value={access.level} onChange={(event) => setAccess((previous) => ({
+                ...previous, level: event.target.value as OperatorAccess["level"],
+              }))}>
+                {ACCESS_LEVELS.map((level) => <option value={level} key={level}>{ACCESS_LABELS[level]}</option>)}
+              </select>
+            </Label>
+            <Label><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /> Operador activo</Label>
+          </div>
+        )}
+        {tab === "empresas" && (admin ? <p>El administrador tiene acceso a todas las empresas de la suscripción.</p> : (
+          <>
+            <Label className="grid max-w-sm gap-2">
+              Empresas asignadas
+              <select className={selectStyle} value={access.allCompanies ? "all" : "selected"}
+                onChange={(event) => setAccess((previous) => ({ ...previous, allCompanies: event.target.value === "all" }))}>
+                <option value="selected">Empresas seleccionadas</option>
+                <option value="all">Todas las empresas</option>
+              </select>
+            </Label>
+            {!access.allCompanies && <div className="space-y-2">
+              {companies.map((company) => <Label key={company.id}>
+                <input type="checkbox" checked={access.companyIds.includes(company.id)}
+                  onChange={(event) => setCompany(company.id, event.target.checked)} />
+                {company.legalName} · {company.ruc}{company.active ? "" : " (Inactiva)"}
+              </Label>)}
+              {!companies.length && <p>No hay empresas para asignar.</p>}
+            </div>}
+          </>
+        ))}
+        {tab === "permisos" && access.level !== "RESTRICTED" && (
+          <p>{admin ? "El administrador tiene los permisos del suscriptor." : "Acceso completo dentro de las empresas asignadas."}</p>
+        )}
+        {tab === "permisos" && access.level === "RESTRICTED" && (
+          companyId ? <>
+            <Label className="grid max-w-sm gap-2">
+              Empresa
+              <select className={selectStyle} value={companyId} onChange={(event) => setSelected(event.target.value)}>
+                {available.map((company) => <option value={company.id} key={company.id}>{company.legalName}</option>)}
+              </select>
+            </Label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {ACCESS_GROUPS.map(({ label, options }) => (
+                <fieldset key={label} className="space-y-2 rounded-md border p-3">
+                  <legend className="px-1 font-semibold">{label}</legend>
+                  {options.map(([key, option]) => <Label key={key}>
+                    <input type="checkbox" checked={access.grants[companyId]?.includes(key) ?? false}
+                      onChange={(event) => setPermission(companyId, key, event.target.checked)} />
+                    {option}
+                  </Label>)}
+                </fieldset>
+              ))}
+            </div>
+          </> : <p>Asigná empresas en la pestaña Empresas para configurar sus permisos.</p>
+        )}
+        {error && <p role="alert" className="text-red-700">{error}</p>}
+      </fieldset>
+      {dialog}
     </RecordFormShell>
   );
 }
 
-function OperatorForm({ onSaved }: { onSaved: () => void }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [permissions, setPermissions] = useState<Record<string, boolean>>({
-    empresas: false,
-    personas: true,
-    plan_cuentas: true,
-    cotizaciones: true,
-    grupos_bienes: true,
-    coeficientes_revaluo: true,
-    bienes_uso: true,
-    timbrados: true,
-    asientos: true,
-    libros_iva: true,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    const res = await fetch("/api/operators", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, email, password, permissions }),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) {
-      setError(data.error || "Error");
-      return;
-    }
-    onSaved();
-  }
-
-  return (
-    <form onSubmit={save} className="mx-auto max-w-lg space-y-4 p-6">
-      <p className="text-sm text-black/55">
-        El operador entra con su correo y solo ve los módulos marcados.
-      </p>
-      <div>
-        <Label>Nombre</Label>
-        <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} required />
-      </div>
-      <div>
-        <Label>Correo</Label>
-        <Input
-          className="mt-1"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-      </div>
-      <div>
-        <Label>Clave (mín. 10)</Label>
-        <Input
-          className="mt-1"
-          type="password"
-          minLength={10}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-      </div>
-      <div className="space-y-2">
-        <Label>Permisos</Label>
-        {Object.keys(LABELS).map((key) => (
-          <label key={key} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={Boolean(permissions[key])}
-              onChange={(e) =>
-                setPermissions((p) => ({ ...p, [key]: e.target.checked }))
-              }
-            />
-            {LABELS[key]}
-          </label>
-        ))}
-      </div>
-      {error && <p className="text-sm text-rose-600">{error}</p>}
-      <Button type="submit" disabled={saving} className="bg-teal-700 text-white hover:bg-teal-600">
-        {saving ? "Guardando…" : "Crear operador"}
-      </Button>
-    </form>
-  );
-}
-
-function OperadoresWorkspace() {
+function OperatorsWorkspace() {
   const { openWindow, closeWindow } = useWindowManager();
-  const [operators, setOperators] = useState<Operator[]>([]);
-  const [filter, setFilter] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
+  const [directory, setDirectory] = useState<Directory>();
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
 
-  async function load() {
-    setBusy(true);
-    const res = await fetch("/api/operators");
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) {
-      setError(data.error || "No se pudieron cargar operadores");
-      return;
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch("/api/operators", { signal });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "No se pudieron cargar los operadores.");
+      if (signal?.aborted) return;
+      setDirectory(body);
+      setError("");
+    } catch (failure) {
+      if (!signal?.aborted) setError(failure instanceof Error ? failure.message : "No se pudieron cargar los operadores.");
     }
-    setError(null);
-    setOperators(data.operators || []);
-  }
-
-  useEffect(() => {
-    void load();
   }, []);
 
-  function openForm() {
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => load(controller.signal));
+    return () => controller.abort();
+  }, [load]);
+
+  function open(operator?: Operator) {
+    if (!directory) return;
+    const id = `operador-${operator?.id ?? "nuevo"}`;
     openWindow({
-      id: "operador-nuevo",
-      title: "Nuevo operador",
-      kind: "form",
-      content: (
-        <OperatorForm
-          onSaved={() => {
-            closeWindow("operador-nuevo");
-            void load();
-          }}
-        />
-      ),
+      id, title: operator?.name ?? "Nuevo operador", kind: "form",
+      content: <OperatorForm initial={operator} companies={directory.companies}
+        onClose={() => closeWindow(id)} onSaved={() => void load()} />,
     });
   }
 
-  function openView(operator: Operator) {
-    openWindow({
-      id: `operador-${operator.id}`,
-      title: `Operador - ${operator.name}`,
-      kind: "form",
-      content: <OperatorFormView operator={operator} onNew={openForm} />,
-    });
-  }
-
-  const q = filter.toLowerCase();
-  const visible = operators.filter(
-    (o) =>
-      !q ||
-      o.name.toLowerCase().includes(q) ||
-      o.email.toLowerCase().includes(q),
+  const query = search.trim().toLowerCase();
+  const rows = (directory?.operators ?? []).filter((operator) =>
+    `${operator.name} ${operator.email}`.toLowerCase().includes(query),
   );
-
-  if (busy) return <div className="p-8 text-sm text-black/50">Cargando…</div>;
-
   return (
-    <RecordsChrome
-      title="Operadores"
-      onNew={openForm}
-      newLabel="+ Nuevo"
-      toolbar={
-        <RecordsSearch
-          placeholder="Nombre o correo…"
-          onSearch={setFilter}
-        />
-      }
-    >
-      {error && <p className="mb-3 text-sm text-rose-600">{error}</p>}
-      <RecordsHint>
-        Usuarios operadores de la suscripción. Solo el suscriptor gestiona este
-        listado.
-      </RecordsHint>
-      <RecordsTable columns={columns} rows={visible} onView={openView} canDelete={() => false} />
+    <RecordsChrome title="Operadores" newLabel="+ Nuevo" onNew={directory ? () => open() : undefined}
+      toolbar={<RecordsSearch placeholder="Nombre o correo…" onSearch={setSearch} />}>
+      {error && <p role="alert" className="p-3 text-sm text-red-700">{error}</p>}
+      <RecordsTable columns={columns} rows={rows} onView={open} />
     </RecordsChrome>
   );
 }
 
-export default function OperadoresPage() {
+export default function OperatorsPage() {
   useLaunchModule(() => ({
-    id: "operadores-list",
-    title: "Operadores",
-    kind: "list",
-    content: <OperadoresWorkspace />,
+    id: "operadores-list", title: "Operadores", kind: "list", content: <OperatorsWorkspace />,
   }));
   return null;
 }

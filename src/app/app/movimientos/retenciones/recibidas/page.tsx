@@ -477,7 +477,7 @@ function WithholdingEditor({
     const winId = `persona-nueva-desde-retencion-${Date.now()}`;
     let chartAccounts = accounts;
     try {
-      const res = await fetch(`/api/accounts?companyId=${companyId}`);
+      const res = await fetch(`/api/accounts?companyId=${companyId}&reference=1`);
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
         chartAccounts = data.accounts;
@@ -1636,8 +1636,8 @@ function ReceivedWithholdingsWorkspace() {
     if (!companyId) return;
     const [rRes, partyRes, accRes] = await Promise.all([
       fetch(`/api/received-withholdings?companyId=${companyId}`),
-      fetch(`/api/parties?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}`),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`),
+      fetch(`/api/accounts?companyId=${companyId}&reference=1`),
     ]);
     const rData = await rRes.json();
     const partyData = await partyRes.json();

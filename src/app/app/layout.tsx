@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
+import { companyPermissions, isSubscriptionAdmin, permittedCompanyIds } from "@/lib/operator-access";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { AppShell } from "@/components/summa/app-shell";
@@ -17,7 +18,8 @@ async function ProtectedShell({ children }: { children: React.ReactNode }) {
   const companyId = jar.get("summa_company")?.value;
   let companyName: string | null = null;
   let hasCompany = false;
-  if (companyId) {
+  const assigned = permittedCompanyIds(user);
+  if (companyId && (!assigned || assigned.includes(companyId))) {
     const company = await prisma.company.findFirst({
       where: { id: companyId, subscriptionId: user.subscriptionId, active: true },
     });
@@ -27,23 +29,21 @@ async function ProtectedShell({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const permissions =
-    user.permissions && typeof user.permissions === "object"
-      ? (user.permissions as Record<string, boolean>)
-      : null;
+  const permissions = hasCompany && companyId ? companyPermissions(user, companyId) : [];
+  const isSubscriber = isSubscriptionAdmin(user);
 
   return (
     <AppShell
       user={{
         name: user.name,
         email: user.email,
-        kind: user.kind,
+        isSubscriber,
         planName: user.subscription.plan.name,
         companyName,
         permissions,
       }}
     >
-      <CompanyGate hasCompany={hasCompany} isSubscriber={user.kind === "SUBSCRIBER"}>
+      <CompanyGate hasCompany={hasCompany} isSubscriber={isSubscriber}>
         {children}
       </CompanyGate>
     </AppShell>

@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
@@ -23,7 +24,7 @@ function download(bytes: Uint8Array, filename: string) {
   } });
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const companyId = params.get("companyId") ?? "";
   const forbidden = await authorize(companyId);
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
   return download(saved.file, `existencias-${saved.cutoff.toISOString().slice(0, 10)}.xlsx`);
 }
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const params = request.nextUrl.searchParams;
@@ -69,3 +70,6 @@ export async function POST(request: NextRequest) {
   });
   return NextResponse.json({ ...saved, rows }, { status: 201 });
 }
+
+export const GET = withCompanyAccess(handleGet);
+export const POST = withCompanyAccess(handlePost);

@@ -553,7 +553,7 @@ function PurchaseEditor({
     const winId = `persona-nueva-desde-compra-${Date.now()}`;
     let chartAccounts = accounts;
     try {
-      const res = await fetch(`/api/accounts?companyId=${companyId}`);
+      const res = await fetch(`/api/accounts?companyId=${companyId}&reference=1`);
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
         chartAccounts = data.accounts;
@@ -711,7 +711,7 @@ function PurchaseEditor({
     }
     let cancelled = false;
     void (async () => {
-      const res = await fetch(`/api/parties/${partyId}`);
+      const res = await fetch(`/api/parties/${partyId}?reference=1`);
       const data = await res.json().catch(() => ({}));
       if (cancelled) return;
       if (!res.ok) {
@@ -2081,8 +2081,8 @@ function PurchasesWorkspace() {
     if (!companyId) return;
     const [pRes, partyRes, accRes, invRes] = await Promise.all([
       fetch(`/api/purchase-credit-notes?companyId=${companyId}`),
-      fetch(`/api/parties?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}`),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`),
+      fetch(`/api/accounts?companyId=${companyId}&reference=1`),
       fetch(`/api/purchase-credit-notes?companyId=${companyId}&invoicesFor=`),
     ]);
     const pData = await pRes.json();

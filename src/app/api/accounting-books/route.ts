@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
@@ -25,7 +26,7 @@ const querySchema = z.object({
   activity: z.string().default(""),
 });
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   if (!hasPermission(user, "asientos")) {
@@ -138,3 +139,5 @@ export async function GET(request: NextRequest) {
     },
   });
 }
+
+export const GET = withCompanyAccess(handleGet);

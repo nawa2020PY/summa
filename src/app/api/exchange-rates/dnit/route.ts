@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -23,7 +24,7 @@ const querySchema = z.object({
 });
 
 /** Lee compra/venta publicadas por la DNIT para un mes/moneda. */
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!hasPermission(user, "cotizaciones")) {
@@ -82,3 +83,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: msg }, { status: 502 });
   }
 }
+
+export const GET = withCompanyAccess(handleGet);

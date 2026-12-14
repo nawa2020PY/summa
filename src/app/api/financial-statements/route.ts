@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
@@ -14,7 +15,7 @@ function notePeriod(companyId: string, period: FiscalPeriod) {
   return { companyId, from: new Date(period.from), to: new Date(period.to) };
 }
 
-export async function PUT(request: NextRequest) {
+async function handlePut(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -162,7 +163,7 @@ async function periodBalances(db: Prisma.TransactionClient, companyId: string, {
   };
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   if (!hasPermission(user, "asientos")) {
@@ -236,3 +237,6 @@ export async function GET(request: NextRequest) {
   }
   return NextResponse.json({ periods, ...report, notes, stock });
 }
+
+export const PUT = withCompanyAccess(handlePut);
+export const GET = withCompanyAccess(handleGet);

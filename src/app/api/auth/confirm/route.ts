@@ -16,6 +16,8 @@ export async function POST(request: NextRequest) {
     where: { id: user.id },
     data: { emailConfirmedAt: new Date(), emailConfirmToken: null },
   });
-  await createSession(user.id);
+  if (!await createSession(user.id)) {
+    return NextResponse.json({ error: "Usuario inactivo" }, { status: 403 });
+  }
   return NextResponse.json({ ok: true });
 }

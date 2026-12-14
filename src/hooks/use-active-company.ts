@@ -82,10 +82,7 @@ export function useActiveCompany() {
       return;
     }
     setCompanies(data.companies);
-    setCompanyId((prev) => {
-      if (prev && data.companies.some((c: CompanyRow) => c.id === prev)) return prev;
-      return data.companies[0]?.id ?? null;
-    });
+    setCompanyId(data.activeCompanyId ?? data.companies[0]?.id ?? null);
     setLoading(false);
   }, []);
 
@@ -94,12 +91,12 @@ export function useActiveCompany() {
   }, [reload]);
 
   const selectCompany = useCallback(async (id: string) => {
-    setCompanyId(id);
-    await fetch("/api/companies/active", {
+    const response = await fetch("/api/companies/active", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ companyId: id }),
     });
+    if (response.ok) setCompanyId(id);
   }, []);
 
   return { companies, companyId, setCompanyId: selectCompany, loading, error, reload };

@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
@@ -29,7 +30,7 @@ const schema = z.object({
   rounding: z.number().default(0),
 });
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -73,3 +74,5 @@ export async function POST(request: NextRequest) {
   }
   return NextResponse.json({ lines: built.lines });
 }
+
+export const POST = withCompanyAccess(handlePost);

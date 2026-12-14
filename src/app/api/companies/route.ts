@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { permittedCompanyIds } from "@/lib/operator-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -21,12 +23,15 @@ import { assignDefaultSaleCreditDiscountAccount } from "@/lib/sale-credit-discou
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  const assigned = permittedCompanyIds(user);
   const companies = await prisma.company.findMany({
-    where: { subscriptionId: user.subscriptionId, active: true },
+    where: { subscriptionId: user.subscriptionId, active: true, id: assigned && { in: assigned } },
     orderBy: { legalName: "asc" },
     include: { _count: { select: { accounts: true, journals: true } } },
   });
-  return NextResponse.json({ companies });
+  const selected = (await cookies()).get("summa_company")?.value;
+  const activeCompanyId = companies.find(({ id }) => id === selected)?.id ?? null;
+  return NextResponse.json({ companies, activeCompanyId, canCreateCompany: isSubscriber(user) });
 }
 
 const schema = z.object({

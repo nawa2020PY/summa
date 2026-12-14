@@ -433,7 +433,7 @@ function GruposBienesWorkspace() {
     setBusy(true);
     const [gRes, aRes] = await Promise.all([
       fetch(`/api/asset-groups?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}`),
+      fetch(`/api/accounts?companyId=${companyId}&reference=1`),
     ]);
     const gData = await gRes.json();
     const aData = await aRes.json();

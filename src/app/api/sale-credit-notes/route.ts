@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -83,7 +84,7 @@ async function companyOfUser(companyId: string, subscriptionId: string) {
   });
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!hasPermission(user, "libros_iva")) {
@@ -382,4 +383,6 @@ async function post(request: NextRequest) {
   return NextResponse.json({ creditNote: serializeCreditNote(result) });
 }
 
-export const POST = withAccountingPeriodError(post);
+export const POST = withCompanyAccess(withAccountingPeriodError(post));
+
+export const GET = withCompanyAccess(handleGet);

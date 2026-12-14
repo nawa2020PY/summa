@@ -34,7 +34,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Usuario inactivo" }, { status: 403 });
   }
 
-  await createSession(user.id);
+  if (!await createSession(user.id)) {
+    return NextResponse.json({ error: "Usuario inactivo" }, { status: 403 });
+  }
   // Forzar elección de empresa en cada login.
   const jar = await cookies();
   jar.delete("summa_company");

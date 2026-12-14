@@ -574,7 +574,7 @@ function SaleEditor({
     const winId = `persona-nueva-desde-venta-${Date.now()}`;
     let chartAccounts = accounts;
     try {
-      const res = await fetch(`/api/accounts?companyId=${companyId}`);
+      const res = await fetch(`/api/accounts?companyId=${companyId}&reference=1`);
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.accounts) && data.accounts.length) {
         chartAccounts = data.accounts;
@@ -1811,8 +1811,8 @@ function SalesWorkspace() {
     if (!companyId) return;
     const [pRes, partyRes, accRes, stampRes] = await Promise.all([
       fetch(`/api/sales?companyId=${companyId}`),
-      fetch(`/api/parties?companyId=${companyId}`),
-      fetch(`/api/accounts?companyId=${companyId}`),
+      fetch(`/api/parties?companyId=${companyId}&reference=1`),
+      fetch(`/api/accounts?companyId=${companyId}&reference=1`),
       fetch(`/api/stamps?companyId=${companyId}&forSale=1`),
     ]);
     const pData = await pRes.json();

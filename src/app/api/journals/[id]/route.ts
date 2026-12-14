@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -40,7 +41,7 @@ const actionSchema = z.object({
   action: z.enum(["post", "unpost", "void"]),
 });
 
-export async function GET(
+async function handleGet(
   _request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -236,5 +237,7 @@ async function post(
   return NextResponse.json({ journal });
 }
 
-export const PATCH = withAccountingPeriodError(patch);
-export const POST = withAccountingPeriodError(post);
+export const PATCH = withCompanyAccess(withAccountingPeriodError(patch));
+export const POST = withCompanyAccess(withAccountingPeriodError(post));
+
+export const GET = withCompanyAccess(handleGet);

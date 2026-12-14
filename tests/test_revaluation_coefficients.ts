@@ -90,7 +90,7 @@ function assertUiWiring() {
   const perms = readFileSync(join(root, "src/lib/permissions.ts"), "utf8");
   assert.ok(perms.includes('"coeficientes_revaluo"'), "PermissionKey");
 
-  const ops = readFileSync(join(root, "src/app/api/operators/route.ts"), "utf8");
+  const ops = readFileSync(join(root, "src/lib/operator-access.ts"), "utf8");
   assert.ok(ops.includes("coeficientes_revaluo"), "operators API");
 
   const schema = readFileSync(join(root, "prisma/schema.prisma"), "utf8");

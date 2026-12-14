@@ -1,3 +1,4 @@
+import { withCompanyAccess } from "@/lib/company-route-access";
 import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -73,7 +74,7 @@ async function authorize() {
   return { user };
 }
 
-export async function GET(
+async function handleGet(
   _request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -333,6 +334,8 @@ async function deleteRecord(
   return NextResponse.json({ ok: true });
 }
 
-export const PATCH = withAccountingPeriodError(patch);
-export const POST = withAccountingPeriodError(post);
-export const DELETE = withAccountingPeriodError(deleteRecord);
+export const PATCH = withCompanyAccess(withAccountingPeriodError(patch));
+export const POST = withCompanyAccess(withAccountingPeriodError(post));
+export const DELETE = withCompanyAccess(withAccountingPeriodError(deleteRecord));
+
+export const GET = withCompanyAccess(handleGet);
