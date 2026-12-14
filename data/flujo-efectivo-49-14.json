@@ -580,7 +580,8 @@
         "aux:87",
         "aux:88",
         "aux:89",
-        "aux:90"
+        "aux:90",
+        "aux:91"
       ],
       "value": true
     },
@@ -690,9 +691,12 @@
     },
     {
       "row": 91,
-      "name": "",
-      "terms": [],
-      "value": false
+      "name": "+ Variación de Retención de IVA Débito (saldo final menos inicial)",
+      "terms": [
+        "close:02.01.03.01.03",
+        "-open:02.01.03.01.03"
+      ],
+      "value": true
     },
     {
       "row": 92,
