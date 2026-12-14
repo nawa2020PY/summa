@@ -46,7 +46,7 @@ const bytes = buildFinancialStatementsXlsx({
   auditorDocument: null,
 }, periods, report);
 const workbook = XLSX.read(bytes, { type: "buffer" });
-assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "B. COMPROB."]);
+assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "B. COMPROB."]);
 const balance = workbook.Sheets["B. GRAL"];
 const resultRow = 264;
 assert.equal(balance[`G${resultRow}`].v, 170);
@@ -89,3 +89,14 @@ for (const [kind, title] of [
     assert.ok(body.split("/Type /Page ").length > 2);
   }
 }
+
+assert.deepEqual(report.cashChecks, { current: 0, previous: 0 });
+assert.equal(report.cashAux.find(({ code }) => code === "13")?.current, 250);
+assert.equal(report.cashFlow.find(({ code }) => code === "38")?.current, 270);
+assert.equal(report.cashFlow.find(({ code }) => code === "38")?.previous, 150);
+assert.equal(workbook.Sheets["F. EFECTIVO"].G14.f, "'H.A. FLUJO'!G13");
+assert.equal(workbook.Sheets["F. EFECTIVO"].G42.v, 0);
+assert.equal(workbook.Sheets["H.A. FLUJO"].G13.v, 250);
+const flowPdf = buildFinancialStatementPdf("cashFlow", identity, periods, report).toString("latin1");
+assert.ok(flowPdf.includes("ESTADO DE FLUJO DE EFECTIVO"));
+assert.ok(flowPdf.includes("DIFERENCIA DE EFECTIVO CON BALANCE GENERAL"));

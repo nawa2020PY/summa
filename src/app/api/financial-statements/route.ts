@@ -4,7 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/permissions";
 import { buildFinancialStatements, fiscalPeriods, type FiscalPeriod, type TrialRow } from "@/lib/financial-statements";
-import { buildFinancialStatementPdf, financialPdfNames } from "@/lib/financial-statements-pdf";
+import { buildFinancialStatementPdf, financialPdfNames, type FinancialReportKey } from "@/lib/financial-statements-pdf";
 import { reportPdfResponse } from "@/lib/report-pdf";
 import { buildFinancialStatementsXlsx } from "@/lib/financial-statements-xlsx";
 
@@ -62,12 +62,14 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const companyId = params.get("companyId");
   const format = params.get("format");
-  const reportKind = params.get("report");
+  const selectedReport = params.get("report");
+  const reportKind = selectedReport && Object.hasOwn(financialPdfNames, selectedReport)
+    ? selectedReport as FinancialReportKey : null;
   const periods = fiscalPeriods(params.get("desde") ?? "", params.get("hasta") ?? "");
   if (!companyId || !periods) {
     return NextResponse.json({ error: "Seleccioná una empresa y un período fiscal válido de hasta un año." }, { status: 400 });
   }
-  if (format === "pdf" && reportKind !== "trial" && reportKind !== "balance" && reportKind !== "results") {
+  if (format === "pdf" && !reportKind) {
     return NextResponse.json({ error: "Seleccioná el informe a imprimir." }, { status: 400 });
   }
   const company = await prisma.company.findFirst({
@@ -84,7 +86,7 @@ export async function GET(request: NextRequest) {
     const previous = await periodBalances(db, companyId, periods.previous);
     return buildFinancialStatements(current, previous);
   }, { isolationLevel: "RepeatableRead" });
-  if (format === "pdf" && (reportKind === "trial" || reportKind === "balance" || reportKind === "results")) {
+  if (format === "pdf" && reportKind) {
     const header = {
       legalName: company.legalName,
       ruc: company.ruc,

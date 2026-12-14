@@ -1,0 +1,1270 @@
+{
+  "aux": [
+    {
+      "row": 13,
+      "name": "VENTAS NETAS (COBRO NETO)",
+      "terms": [
+        "aux:14",
+        "aux:15",
+        "aux:16",
+        "aux:17",
+        "aux:18",
+        "aux:19",
+        "aux:20",
+        "aux:21"
+      ],
+      "value": true
+    },
+    {
+      "row": 14,
+      "name": "+ Saldo Inicial Clientes",
+      "terms": [
+        "open:01.01.03.01",
+        "open:01.02.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 15,
+      "name": "+ Ventas",
+      "terms": [
+        "result:04",
+        "-result:04.98",
+        "result:08",
+        "-result:04.99",
+        "result:07.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 16,
+      "name": "+ Descuentos Concedidos",
+      "terms": [
+        "result:04.98",
+        "result:04.99"
+      ],
+      "value": true
+    },
+    {
+      "row": 17,
+      "name": "+ Saldo Final Anticipo de Clientes",
+      "terms": [
+        "close:02.01.05.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 18,
+      "name": "+ Saldo Inicial Tarjetas de Créditos",
+      "terms": [
+        "open:01.02.01.02",
+        "open:01.01.03.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 19,
+      "name": "- Saldo Final Clientes",
+      "terms": [
+        "-close:01.01.03.01",
+        "-close:01.02.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 20,
+      "name": "- Saldo Inicial Anticipos de Clientes",
+      "terms": [
+        "-open:02.01.05.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 21,
+      "name": "- Saldo Final Tarjetas de Créditos",
+      "terms": [
+        "-close:01.02.01.02",
+        "-close:01.01.03.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 22,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 23,
+      "name": "PAGO A PROVEEDORES LOCALES (PAGO NETO)",
+      "terms": [
+        "aux:24",
+        "aux:25",
+        "aux:26",
+        "aux:27",
+        "aux:28",
+        "aux:29",
+        "aux:30",
+        "aux:31",
+        "aux:32",
+        "aux:33",
+        "aux:34"
+      ],
+      "value": true
+    },
+    {
+      "row": 24,
+      "name": "+ Saldo Inicial Anticipo a Proveedores",
+      "terms": [
+        "open:01.01.03.06.01",
+        "open:01.02.01.06.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 25,
+      "name": "+ Saldo Inicial Gastos Pagados por Adelantado",
+      "terms": [
+        "open:01.01.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 26,
+      "name": "+ Saldo Final Proveedores Locales",
+      "terms": [
+        "close:02.01.01.01",
+        "close:02.02.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 27,
+      "name": "+ Saldo Final Otros Acreedores",
+      "terms": [
+        "close:02.01.01.04",
+        "close:02.02.01.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 28,
+      "name": "+ Saldo Inicial Mercaderías",
+      "terms": [
+        "open:01.01.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 29,
+      "name": "- Saldo Final Anticipo a Proveedores",
+      "terms": [
+        "-close:01.01.03.06.01",
+        "-close:01.02.01.06.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 30,
+      "name": "- Saldo Inicial Proveedores Locales",
+      "terms": [
+        "-open:02.01.01.01",
+        "-open:02.02.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 31,
+      "name": "- Saldo Inicial Otros Acreedores",
+      "terms": [
+        "-open:02.01.01.04",
+        "-open:02.02.01.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 32,
+      "name": "- Saldo Final Gastos Pagados por Adelantado",
+      "terms": [
+        "-close:01.01.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 33,
+      "name": "- Saldo Final Mercaderías",
+      "terms": [
+        "-close:01.01.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 34,
+      "name": "- Costo de Ventas",
+      "terms": [
+        "-result:05",
+        "result:07.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 35,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 36,
+      "name": "PAGO A PROVEEDORES DEL EXTERIOR (PAGO NETO)",
+      "terms": [
+        "aux:37",
+        "aux:38",
+        "aux:39",
+        "aux:40",
+        "aux:41",
+        "aux:42",
+        "aux:43",
+        "aux:44",
+        "aux:45"
+      ],
+      "value": true
+    },
+    {
+      "row": 37,
+      "name": "+ Saldo Inicial Anticipo a Proveedores del Exterior",
+      "terms": [
+        "open:01.01.03.06.02",
+        "open:01.02.01.06.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 38,
+      "name": "+ Saldo Inicial Gastos Pagados por Adelantado",
+      "terms": [],
+      "value": true
+    },
+    {
+      "row": 39,
+      "name": "+ Saldo Final Proveedores del Exterior",
+      "terms": [
+        "close:02.01.01.02",
+        "close:02.02.01.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 40,
+      "name": "+ Saldo Inicial Mercaderías",
+      "terms": [],
+      "value": true
+    },
+    {
+      "row": 41,
+      "name": "- Saldo Final Anticipo a Proveedores del Exterior",
+      "terms": [
+        "-close:01.01.03.06.02",
+        "-close:01.02.01.06.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 42,
+      "name": "- Saldo Inicial Proveedores del Exterior",
+      "terms": [
+        "-open:02.01.01.02",
+        "-open:02.02.01.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 43,
+      "name": "- Saldo Final Gastos Pagados por Adelantado",
+      "terms": [],
+      "value": true
+    },
+    {
+      "row": 44,
+      "name": "- Saldo Final Mercaderias",
+      "terms": [],
+      "value": true
+    },
+    {
+      "row": 45,
+      "name": "- Costo de Ventas",
+      "terms": [],
+      "value": true
+    },
+    {
+      "row": 46,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 47,
+      "name": "EFECTIVO PAGADO A EMPLEADOS",
+      "terms": [
+        "aux:48",
+        "aux:49",
+        "aux:50",
+        "aux:51",
+        "aux:52"
+      ],
+      "value": true
+    },
+    {
+      "row": 48,
+      "name": "+ Saldo Final Obligaciones Laborales y Cargas Sociales",
+      "terms": [
+        "close:02.01.03.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 49,
+      "name": "- Saldo Inicial Obligaciones Laborales y Cargas Sociales",
+      "terms": [
+        "-open:02.01.03.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 50,
+      "name": "- Sueldos y Jornales",
+      "terms": [
+        "-result:10.01.01",
+        "-result:11.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 51,
+      "name": "- Aporte Patronal",
+      "terms": [
+        "-result:10.01.02",
+        "-result:11.01.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 52,
+      "name": "- Aguinaldos e Indemnizaciones",
+      "terms": [
+        "-result:10.01.03",
+        "-result:11.01.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 53,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 54,
+      "name": "EFECTIVO GENERADO (USADO) POR OTRAS ACTIVIDADES OPERATIVAS",
+      "terms": [
+        "aux:55",
+        "aux:56",
+        "aux:57",
+        "aux:58",
+        "aux:59",
+        "aux:60",
+        "aux:61",
+        "aux:62",
+        "aux:63",
+        "aux:64",
+        "aux:65",
+        "aux:66",
+        "aux:67",
+        "aux:68",
+        "aux:69",
+        "aux:70",
+        "aux:71",
+        "aux:72",
+        "aux:73",
+        "aux:74",
+        "aux:75"
+      ],
+      "value": true
+    },
+    {
+      "row": 55,
+      "name": "- Agua, Luz, Teléfono e Internet",
+      "terms": [
+        "-result:11.06"
+      ],
+      "value": true
+    },
+    {
+      "row": 56,
+      "name": "- Alquileres Pagados",
+      "terms": [
+        "-result:11.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 57,
+      "name": "- Combustibles y Lubricantes",
+      "terms": [
+        "-result:11.08"
+      ],
+      "value": true
+    },
+    {
+      "row": 58,
+      "name": "- Comisiones y Gastos Bancarios",
+      "terms": [
+        "-result:11.16"
+      ],
+      "value": true
+    },
+    {
+      "row": 59,
+      "name": "- Comisiones Pagadas sobre Ventas",
+      "terms": [
+        "-result:10.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 60,
+      "name": "- Donaciones y Contribuciones",
+      "terms": [
+        "-result:11.15"
+      ],
+      "value": true
+    },
+    {
+      "row": 61,
+      "name": "- Fletes Pagados",
+      "terms": [
+        "-result:10.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 62,
+      "name": "- Gastos de Cobranzas",
+      "terms": [
+        "-result:11.14"
+      ],
+      "value": true
+    },
+    {
+      "row": 63,
+      "name": "- Gastos de Representación",
+      "terms": [
+        "-result:11.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 64,
+      "name": "- Gastos Pagados en Exterior",
+      "terms": [
+        "-result:11.12"
+      ],
+      "value": true
+    },
+    {
+      "row": 65,
+      "name": "- Honorarios Profesionales",
+      "terms": [
+        "-result:11.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 66,
+      "name": "- Juicios y Gastos Judiciales",
+      "terms": [
+        "-result:11.13"
+      ],
+      "value": true
+    },
+    {
+      "row": 67,
+      "name": "- Movilidad",
+      "terms": [
+        "-result:11.07"
+      ],
+      "value": true
+    },
+    {
+      "row": 68,
+      "name": "- Otros Gastos de Ventas",
+      "terms": [
+        "-result:10.99"
+      ],
+      "value": true
+    },
+    {
+      "row": 69,
+      "name": "- Publicidad y Propaganda",
+      "terms": [
+        "-result:10.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 70,
+      "name": "- Remuneración de Personal Superior",
+      "terms": [
+        "-result:11.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 71,
+      "name": "- Reparación y Mantenimiento",
+      "terms": [
+        "-result:11.09"
+      ],
+      "value": true
+    },
+    {
+      "row": 72,
+      "name": "- Seguros Pagados",
+      "terms": [
+        "-result:11.10"
+      ],
+      "value": true
+    },
+    {
+      "row": 73,
+      "name": "- Útiles de Oficina",
+      "terms": [
+        "-result:11.11"
+      ],
+      "value": true
+    },
+    {
+      "row": 74,
+      "name": "- Viáticos a Vendedores",
+      "terms": [
+        "-result:10.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 75,
+      "name": "- Gastos no Deducibles",
+      "terms": [
+        "-result:15.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 76,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 77,
+      "name": "PAGO DE IMPUESTOS",
+      "terms": [
+        "aux:78",
+        "aux:79",
+        "aux:80",
+        "aux:81",
+        "aux:82",
+        "aux:83",
+        "aux:84",
+        "aux:85",
+        "aux:86",
+        "aux:87",
+        "aux:88",
+        "aux:89",
+        "aux:90"
+      ],
+      "value": true
+    },
+    {
+      "row": 78,
+      "name": "+ Saldo Inicial Anticipos y Retenciones",
+      "terms": [
+        "open:01.01.03.05.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 79,
+      "name": "+ Saldo Final SSET (Impuesto a la Renta a Pagar)",
+      "terms": [
+        "close:02.01.03.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 80,
+      "name": "+ Saldo Final IVA a Pagar",
+      "terms": [
+        "close:02.01.03.01.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 81,
+      "name": "+ Saldo Inicial IVA Crédito Fiscal",
+      "terms": [
+        "open:01.01.03.05.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 82,
+      "name": "+ Saldo Inicial Retención IVA (Crédito)",
+      "terms": [
+        "open:01.01.03.05.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 83,
+      "name": "- Saldo Inicial IVA a Pagar",
+      "terms": [
+        "-open:02.01.03.01.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 84,
+      "name": "- Saldo Final IVA Crédito Fiscal",
+      "terms": [
+        "-close:01.01.03.05.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 85,
+      "name": "- Saldo Final Retención IVA (Crédito)",
+      "terms": [
+        "-close:01.01.03.05.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 86,
+      "name": "- Impuesto del Ejercicio",
+      "terms": [
+        "-result:11.17"
+      ],
+      "value": true
+    },
+    {
+      "row": 87,
+      "name": "- Pago de Impuesto a la Renta",
+      "terms": [
+        "-result:19"
+      ],
+      "value": true
+    },
+    {
+      "row": 88,
+      "name": "- Saldo Final Anticipos y Retenciones",
+      "terms": [
+        "-close:01.01.03.05.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 89,
+      "name": "- Saldo Inicial SSET (Impuesto a la Renta a Pagar)",
+      "terms": [
+        "-open:02.01.03.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 90,
+      "name": "- Multas",
+      "terms": [
+        "-result:11.18"
+      ],
+      "value": true
+    },
+    {
+      "row": 91,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 92,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE INVERSIONES TEMPORARIAS",
+      "terms": [
+        "aux:93",
+        "aux:94",
+        "aux:95",
+        "aux:96"
+      ],
+      "value": true
+    },
+    {
+      "row": 93,
+      "name": "+ Saldo Inicial Inversiones Temporarias",
+      "terms": [
+        "open:01.01.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 94,
+      "name": "+ Saldo Incial Otros Activos a Corto Plazo",
+      "terms": [
+        "open:01.01.06"
+      ],
+      "value": true
+    },
+    {
+      "row": 95,
+      "name": "- Saldo Final Inversiones Temporarias",
+      "terms": [
+        "-close:01.01.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 96,
+      "name": "- Saldo Final Otros Activos a Corto Plazo",
+      "terms": [
+        "-close:01.01.06"
+      ],
+      "value": true
+    },
+    {
+      "row": 97,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 98,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE INVERSIONES A LARGO PLAZO",
+      "terms": [
+        "aux:99",
+        "aux:100",
+        "aux:101",
+        "aux:102"
+      ],
+      "value": true
+    },
+    {
+      "row": 99,
+      "name": "+ Saldo Inicial Inversiones a Largo Plazo",
+      "terms": [
+        "open:01.02.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 100,
+      "name": "+ Saldo Incial Otros Activos a Largo Plazo",
+      "terms": [
+        "open:01.02.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 101,
+      "name": "- Saldo Final Inversiones a Largo Plazo",
+      "terms": [
+        "-close:01.02.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 102,
+      "name": "- Saldo Final Otros Activos a Largo Plazo",
+      "terms": [
+        "-close:01.02.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 103,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 104,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE PROPIEDAD, PLANTA Y EQUIPO",
+      "terms": [
+        "aux:105",
+        "aux:106",
+        "aux:107",
+        "aux:108",
+        "aux:109",
+        "aux:110",
+        "aux:111",
+        "aux:112",
+        "aux:113",
+        "aux:114",
+        "aux:115"
+      ],
+      "value": true
+    },
+    {
+      "row": 105,
+      "name": "+ Saldo Inicial Propiedad, Planta y Equipo",
+      "terms": [
+        "open:01.02.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 106,
+      "name": "+ Saldo Inicial Activos Intangibles",
+      "terms": [
+        "open:01.02.07"
+      ],
+      "value": true
+    },
+    {
+      "row": 107,
+      "name": "+ Saldo Final Reservas de Revalúo",
+      "terms": [
+        "close:03.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 108,
+      "name": "+ Utilidad/Pérdida en Venta de Activos Fijos",
+      "terms": [
+        "result:17.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 109,
+      "name": "+ Saldo Inicial Cargos Diferidos",
+      "terms": [
+        "open:01.02.06"
+      ],
+      "value": true
+    },
+    {
+      "row": 110,
+      "name": "- Depreciaciones del Ejercicio",
+      "terms": [
+        "-result:15.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 111,
+      "name": "- Saldo Inicial Reservas de Revalúo",
+      "terms": [
+        "-open:03.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 112,
+      "name": "- Amortización del Ejercicio",
+      "terms": [
+        "-result:15.02"
+      ],
+      "value": true
+    },
+    {
+      "row": 113,
+      "name": "- Saldo Final Propiedad, Planta y Equipo",
+      "terms": [
+        "-close:01.02.04"
+      ],
+      "value": true
+    },
+    {
+      "row": 114,
+      "name": "- Saldo Final Cargos Diferidos",
+      "terms": [
+        "-close:01.02.06"
+      ],
+      "value": true
+    },
+    {
+      "row": 115,
+      "name": "- Saldo Final Activos Intangibles",
+      "terms": [
+        "-close:01.02.07"
+      ],
+      "value": true
+    },
+    {
+      "row": 116,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 117,
+      "name": "APORTE DE CAPITAL",
+      "terms": [
+        "aux:118",
+        "aux:119"
+      ],
+      "value": true
+    },
+    {
+      "row": 118,
+      "name": "+ Saldo Final Capital",
+      "terms": [
+        "close:03.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 119,
+      "name": "- Saldo Inicial Capital",
+      "terms": [
+        "-open:03.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 120,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 121,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE PRÉSTAMOS",
+      "terms": [
+        "aux:122",
+        "aux:123"
+      ],
+      "value": true
+    },
+    {
+      "row": 122,
+      "name": "+ Saldo Final Préstamos",
+      "terms": [
+        "close:02.01.02",
+        "close:02.02.02",
+        "-close:02.01.02.05",
+        "-close:02.02.02.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 123,
+      "name": "- Saldo Inicial Préstamos",
+      "terms": [
+        "-open:02.01.02",
+        "-open:02.02.02",
+        "open:02.01.02.05",
+        "open:02.02.02.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 124,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 125,
+      "name": "DIVIDENDOS PAGADOS",
+      "terms": [
+        "aux:126",
+        "aux:127",
+        "aux:128",
+        "aux:129"
+      ],
+      "value": true
+    },
+    {
+      "row": 126,
+      "name": "+ Saldo Final Dividendos a Pagar",
+      "terms": [
+        "close:02.01.03.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 127,
+      "name": "+ Saldo Final Resultado Acumulado",
+      "terms": [
+        "close:03.03.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 128,
+      "name": "- Saldo Inicial Resultado Acumulado",
+      "terms": [
+        "-open:03.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 129,
+      "name": "- Saldo Inicial Dividendos a Pagar",
+      "terms": [
+        "-open:02.01.03.03"
+      ],
+      "value": true
+    },
+    {
+      "row": 130,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 131,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE INTERESES",
+      "terms": [
+        "aux:132",
+        "aux:133",
+        "aux:134"
+      ],
+      "value": true
+    },
+    {
+      "row": 132,
+      "name": "+ Saldo Final Intereses a Pagar",
+      "terms": [
+        "close:02.01.02.05",
+        "close:02.02.02.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 133,
+      "name": "- Saldo Inicial Intereses a Pagar",
+      "terms": [
+        "-open:02.01.02.05",
+        "-open:02.02.02.05"
+      ],
+      "value": true
+    },
+    {
+      "row": 134,
+      "name": "- Otros Intereses Bancarios",
+      "terms": [
+        "-result:13"
+      ],
+      "value": true
+    }
+  ],
+  "flow": [
+    {
+      "row": 13,
+      "name": "FLUJO DE EFECTIVO POR ACTIVIDADES OPERATIVAS",
+      "terms": [],
+      "value": true
+    },
+    {
+      "row": 14,
+      "name": "VENTAS NETAS (COBRO NETO)",
+      "terms": [
+        "aux:13"
+      ],
+      "value": true
+    },
+    {
+      "row": 15,
+      "name": "PAGO A PROVEEDORES LOCALES (PAGO NETO)",
+      "terms": [
+        "aux:23"
+      ],
+      "value": true
+    },
+    {
+      "row": 16,
+      "name": "PAGO A PROVEEDORES DEL EXTERIOR (PAGO NETO)",
+      "terms": [
+        "aux:36"
+      ],
+      "value": true
+    },
+    {
+      "row": 17,
+      "name": "EFECTIVO PAGADO A EMPLEADOS",
+      "terms": [
+        "aux:47"
+      ],
+      "value": true
+    },
+    {
+      "row": 18,
+      "name": "EFECTIVO GENERADO (USADO) POR OTRAS ACTIVIDADES OPERATIVAS",
+      "terms": [
+        "aux:54"
+      ],
+      "value": true
+    },
+    {
+      "row": 19,
+      "name": "PAGO DE IMPUESTOS",
+      "terms": [
+        "aux:77"
+      ],
+      "value": true
+    },
+    {
+      "row": 20,
+      "name": "EFECTIVO NETO POR ACTIVIDADES OPERATIVAS",
+      "terms": [
+        "flow:14",
+        "flow:15",
+        "flow:16",
+        "flow:17",
+        "flow:18",
+        "flow:19"
+      ],
+      "value": true
+    },
+    {
+      "row": 21,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 22,
+      "name": "FLUJO DE EFECTIVO POR ACTIVIDADES DE INVERSIÓN",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 23,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE INVERSIONES TEMPORARIAS",
+      "terms": [
+        "aux:92"
+      ],
+      "value": true
+    },
+    {
+      "row": 24,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE INVERSIONES A LARGO PLAZO",
+      "terms": [
+        "aux:98"
+      ],
+      "value": true
+    },
+    {
+      "row": 25,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE PROPIEDAD, PLANTA Y EQUIPO",
+      "terms": [
+        "aux:104"
+      ],
+      "value": true
+    },
+    {
+      "row": 26,
+      "name": "EFECTIVO NETO POR ACTIVIDADES DE INVERSIÓN",
+      "terms": [
+        "flow:23",
+        "flow:24",
+        "flow:25"
+      ],
+      "value": true
+    },
+    {
+      "row": 27,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 28,
+      "name": "FLUJO DE EFECTIVO POR ACTIVIDADES DE FINANCIAMIENTO",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 29,
+      "name": "APORTE DE CAPITAL",
+      "terms": [
+        "aux:117"
+      ],
+      "value": true
+    },
+    {
+      "row": 30,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE PRÉSTAMOS",
+      "terms": [
+        "aux:121"
+      ],
+      "value": true
+    },
+    {
+      "row": 31,
+      "name": "DIVIDENDOS PAGADOS",
+      "terms": [
+        "aux:125"
+      ],
+      "value": true
+    },
+    {
+      "row": 32,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE INTERESES",
+      "terms": [
+        "aux:131"
+      ],
+      "value": true
+    },
+    {
+      "row": 33,
+      "name": "EFECTIVO NETO POR ACTIVIDADES DE FINANCIAMIENTO",
+      "terms": [
+        "flow:29",
+        "flow:30",
+        "flow:31",
+        "flow:32"
+      ],
+      "value": true
+    },
+    {
+      "row": 34,
+      "name": "",
+      "terms": [],
+      "value": false
+    },
+    {
+      "row": 35,
+      "name": "EFECTO DE LAS GANANCIAS O PÉRDIDAS POR DIFERENCIAS DE TIPO DE CAMBIO",
+      "terms": [],
+      "value": true
+    },
+    {
+      "row": 36,
+      "name": "AUMENTO/DISMINUCIÓN NETO/A DE EFECTIVOS Y SUS EQUIVALENTES",
+      "terms": [
+        "flow:20",
+        "flow:26",
+        "flow:33"
+      ],
+      "value": true
+    },
+    {
+      "row": 37,
+      "name": "EFECTIVO Y SUS EQUIVALENTES AL COMIENZO DEL PERIODO",
+      "terms": [
+        "open:01.01.01"
+      ],
+      "value": true
+    },
+    {
+      "row": 38,
+      "name": "EFECTIVO Y SUS EQUIVALENTES AL CIERRE DEL PERIODO",
+      "terms": [
+        "flow:36",
+        "flow:37"
+      ],
+      "value": true
+    }
+  ]
+}

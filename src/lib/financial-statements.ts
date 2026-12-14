@@ -1,3 +1,4 @@
+import { calculateCashFlow, cashFlowLayout } from "./cash-flow";
 import catalog from "../../data/plan-cuentas-49-14.json";
 import layouts from "../../data/estados-financieros-49-14.json";
 
@@ -90,10 +91,31 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     current: (now.values.get(code) ?? 0) / 100,
     previous: (prior.values.get(code) ?? 0) / 100,
   }));
+  const cash = (period: PeriodBalances, closing: Map<string, number>) => calculateCashFlow({
+    open: computePeriod({ ...period, rows: period.rows.map((row) => ({ ...row, debit: 0, credit: 0 })) }).values,
+    close: closing,
+    result: closing,
+  });
+  const nowCash = cash(current, now.values);
+  const priorCash = cash(previous, prior.values);
+  const cashRows = (key: "aux" | "flow"): ReportRow[] => cashFlowLayout[key]
+    .filter(({ name }) => name)
+    .map(({ row, name }) => ({
+      code: String(row), name,
+      current: (nowCash[key].get(row) ?? 0) / 100,
+      previous: (priorCash[key].get(row) ?? 0) / 100,
+    }));
   return {
     trial: current.rows.map((row) => ({ ...row, closing: closingBalance(row) })),
     balance: toRows(balanceLayout),
     results: toRows(resultsLayout),
+    cashAux: cashRows("aux"),
+    cashFlow: cashRows("flow"),
+    cashChecks: {
+      current: nowCash.difference / 100,
+      previous: priorCash.difference / 100,
+    },
+    cashOpening: { current: nowCash.openingByCode, previous: priorCash.openingByCode },
     checks: {
       current: { closed: now.closed, difference: now.equation / 100, unmapped: now.unmapped },
       previous: { closed: prior.closed, difference: prior.equation / 100, unmapped: prior.unmapped },

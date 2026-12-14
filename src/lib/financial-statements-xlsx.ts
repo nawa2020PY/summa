@@ -1,3 +1,4 @@
+import { cashFlowLayout } from "@/lib/cash-flow";
 import XLSX from "@/lib/xlsx-vendor";
 import type { WorkSheet } from "xlsx";
 import { formatBookDate } from "@/lib/purchase-vat-book";
@@ -157,6 +158,61 @@ export function buildFinancialStatementsXlsx(
     for (const [row, hpt] of Object.entries(model.height)) sheet["!rows"][Number(row) - 1] = { hpt };
     XLSX.utils.book_append_sheet(book, sheet, name);
     sheetStyles.push({ color: model.color, breaks: model.breaks, styles: model.styles, extra });
+  }
+
+  for (const [section, name, title, color] of [
+    ["aux", "H.A. FLUJO", "HOJA AUXILIAR FLUJO EFECTIVO", "FFE7DF1E"],
+    ["flow", "F. EFECTIVO", "ESTADO DE FLUJO DE EFECTIVO", "FFFF851A"],
+  ] as const) {
+    const sheet = XLSX.utils.aoa_to_sheet(identityRows(title, section === "flow" ? 3 : null));
+    if (section === "aux") {
+      sheet.A1.v = "HOJA AUXILIAR";
+      sheet.A2.v = title;
+    }
+    const rowStyles = Object.fromEntries(Object.entries(template.balance.styles).filter(([row]) => Number(row) <= 13));
+    const merges = template.balance.merges.filter((range) => Number(range.match(/\d+$/)?.[0]) < 13);
+    const extra: Record<string, number> = status ? {} : { A3: 0 };
+    XLSX.utils.sheet_add_aoa(sheet, [[Number(current.to.slice(0, 4)), Number(previous.to.slice(0, 4))]], { origin: "G13" });
+    const rows = new Map((section === "aux" ? report.cashAux : report.cashFlow).map((row) => [row.code, row]));
+    for (const item of cashFlowLayout[section]) {
+      const row = rows.get(String(item.row));
+      if (!row) continue;
+      merges.push(`A${item.row}:F${item.row}`);
+      const subtotal = /^[A-ZÁÉÍÓÚÜÑ]/.test(item.name) && item.name === item.name.toUpperCase();
+      extra[`A${item.row}`] = subtotal ? 6 : 0;
+      XLSX.utils.sheet_add_aoa(sheet, [[row.name]], { origin: `A${item.row}` });
+      if (!item.value) continue;
+      for (const [col, period] of [["G", "current"], ["H", "previous"]] as const) {
+        const address = `${col}${item.row}`;
+        XLSX.utils.sheet_add_aoa(sheet, [[row[period]]], { origin: address });
+        extra[address] = subtotal ? 7 : 8;
+        if (!item.terms.length) continue;
+        sheet[address].f = item.terms.map((term, i) => {
+          const negative = term.startsWith("-");
+          const [source, key] = (negative ? term.slice(1) : term).split(":");
+          const value = source === "open"
+            ? `(${(report.cashOpening[period][key] ?? 0) / 100})`
+            : source === "close" ? `'B. GRAL'!${col}${(template.balance.slots as Record<string, number>)[key]}`
+              : source === "result" ? `'E. RESUL.'!${col}${(template.results.slots as Record<string, number>)[key]}`
+                : source === "aux" && section === "flow" ? `'H.A. FLUJO'!${col}${key}` : `${col}${key}`;
+          return `${negative ? "-" : i ? "+" : ""}${value}`;
+        }).join("");
+      }
+    }
+    if (section === "flow") {
+      XLSX.utils.sheet_add_aoa(sheet, [["DIFERENCIA DE EFECTIVO CON BALANCE GENERAL"]], { origin: "A42" });
+      merges.push("A42:F42");
+      for (const [col, period] of [["G", "current"], ["H", "previous"]] as const) {
+        XLSX.utils.sheet_add_aoa(sheet, [[report.cashChecks[period]]], { origin: `${col}42` });
+        sheet[`${col}42`].f = `${col}38-'B. GRAL'!${col}${template.balance.slots["01.01.01"]}`;
+        extra[`${col}42`] = 7;
+      }
+    }
+    applyTemplateCells(sheet, rowStyles);
+    sheet["!cols"] = template.balance.widths.map((width) => ({ width }));
+    sheet["!merges"] = merges.map(XLSX.utils.decode_range);
+    XLSX.utils.book_append_sheet(book, sheet, name);
+    sheetStyles.push({ styles: rowStyles, extra, color, breaks: [] });
   }
 
   const trial = XLSX.utils.aoa_to_sheet([

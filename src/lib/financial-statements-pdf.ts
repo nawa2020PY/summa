@@ -2,12 +2,14 @@ import { buildReportPdf, type ReportColumn, type ReportHeader } from "@/lib/repo
 import { formatBookDate } from "@/lib/purchase-vat-book";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
 
-export type FinancialReportKey = "trial" | "balance" | "results";
+export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow";
 
 export const financialPdfNames: Record<FinancialReportKey, string> = {
   trial: "balance-de-comprobacion.pdf",
   balance: "balance-general.pdf",
   results: "estado-de-resultados.pdf",
+  cashAux: "hoja-auxiliar-de-flujo.pdf",
+  cashFlow: "estado-de-flujo-de-efectivo.pdf",
 };
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -40,6 +42,24 @@ export function buildFinancialStatementPdf(
       totalLabel: "TOTALES",
       totalSpan: 2,
       totalValues: keys.map((key) => amount.format(report.trial.reduce((sum, row) => sum + row[key], 0))),
+    });
+  }
+
+  if (kind === "cashAux" || kind === "cashFlow") {
+    const columns: ReportColumn[] = [
+      { label: "CONCEPTO", weight: 575 },
+      valueColumn(periods.current.to.slice(0, 4)),
+      valueColumn(periods.previous.to.slice(0, 4)),
+    ];
+    return buildReportPdf({
+      title: kind === "cashFlow" ? "ESTADO DE FLUJO DE EFECTIVO" : "HOJA AUXILIAR DE FLUJO",
+      subtitle: `${kind === "cashFlow" ? "ANEXO Nº 3 · " : ""}Comparativo: ${dateRange(periods.previous)}${status}`,
+      header, columns,
+      groups: [{ label: "CONCEPTO", span: 1 }, { label: "EJERCICIOS COMPARATIVOS", span: 2 }],
+      rows: report[kind].map((row) => [row.name, amount.format(row.current), amount.format(row.previous)]),
+      totalLabel: "DIFERENCIA DE EFECTIVO CON BALANCE GENERAL",
+      totalSpan: 1,
+      totalValues: [report.cashChecks.current, report.cashChecks.previous].map((value) => amount.format(value)),
     });
   }
 

@@ -16,6 +16,8 @@ const tabs = [
   ["trial", "Balance de comprobación"],
   ["balance", "Balance general"],
   ["results", "Estado de resultados"],
+  ["cashAux", "Hoja auxiliar de flujo"],
+  ["cashFlow", "Estado de flujo de efectivo"],
 ] as const;
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -101,6 +103,8 @@ function StatementsWorkspace() {
                 <p key={key} className="text-xs text-slate-700">
                   {period.from} a {period.to} · {check.closed ? "Cierre registrado" : "Sin cierre contabilizado"}
                   {check.difference !== 0 && ` · Diferencia del Balance: ${amount.format(check.difference)}`}
+                  {(tab === "cashAux" || tab === "cashFlow") &&
+                    ` · Diferencia de efectivo con Balance General: ${amount.format(report.cashChecks[key])}`}
                   {check.unmapped.length > 0 && ` · Cuentas sin rubro: ${check.unmapped.join(", ")}`}
                 </p>
               );
@@ -120,7 +124,7 @@ function StatementsWorkspace() {
               <tbody>
                 {report[tab].map((row) => (
                   <tr key={row.code} className="border-t border-slate-100 even:bg-slate-50">
-                    <td className="p-2 tabular-nums">{row.code}</td><td className="p-2">{row.name}</td>
+                    <td className="p-2 tabular-nums">{tab === "cashAux" || tab === "cashFlow" ? "" : row.code}</td><td className="p-2">{row.name}</td>
                     {("opening" in row ? [row.opening, row.debit, row.credit, row.closing] : [row.current, row.previous])
                       .map((value, index) => <td className="whitespace-nowrap p-2 text-right tabular-nums"
                         key={index}>{amount.format(value)}</td>)}
