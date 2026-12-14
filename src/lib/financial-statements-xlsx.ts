@@ -24,23 +24,24 @@ type SheetStyle = {
   styles: Record<string, string>;
   extra?: Record<string, number>;
   landscape?: boolean;
+  paperSize?: number;
 };
 
-function writeFormattedWorkbook(book: ReturnType<typeof XLSX.utils.book_new>, styles: SheetStyle[]) {
+export function writeFormattedWorkbook(book: ReturnType<typeof XLSX.utils.book_new>, styles: SheetStyle[]) {
   const archive = XLSX.CFB.read(XLSX.write(book, { type: "buffer", bookType: "xlsx" }), { type: "buffer" });
   const replace = (entry: { content: Uint8Array; size: number }, xml: string) => {
     entry.content = Buffer.from(xml);
     entry.size = entry.content.length;
   };
   replace(XLSX.CFB.find(archive, "/xl/styles.xml"), financialXlsxStyles);
-  styles.forEach(({ color, breaks, styles: rowStyles, extra, landscape }, index) => {
+  styles.forEach(({ color, breaks, styles: rowStyles, extra, landscape, paperSize = 9 }, index) => {
     const entry = XLSX.CFB.find(archive, `/xl/worksheets/sheet${index + 1}.xml`);
     const pageBreaks = breaks.length
       ? `<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">${breaks.map((row) =>
         `<brk id="${row}" min="0" max="16383" man="1"/>`).join("")}</rowBreaks>`
       : "";
     const print = '<pageMargins left="0.88582677165354" right="0.39370078740157" top="0.39370078740157" bottom="0.39370078740157" header="0.3" footer="0.3"/>'
-      + `<pageSetup paperSize="9" orientation="${landscape ? "landscape" : "portrait"}" fitToWidth="1" fitToHeight="0"/>`
+      + `<pageSetup paperSize="${paperSize}" orientation="${landscape ? "landscape" : "portrait"}" fitToWidth="1" fitToHeight="0"/>`
       + pageBreaks;
     const xml = Buffer.from(entry.content).toString("utf8")
       .replace(/(<worksheet[^>]*>)/, `$1<sheetPr><tabColor rgb="${color}"/><pageSetUpPr fitToPage="1"/></sheetPr>`)

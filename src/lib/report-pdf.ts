@@ -48,7 +48,7 @@ export type ReportPdfInput = {
     transportCents?: readonly [number, number];
   })[];
   transport?: { formatCents: (value: number) => string };
-  orientation?: "portrait";
+  orientation?: "portrait" | "landscape-a3";
   bodyGrid?: boolean;
   headerRuleOnly?: boolean;
   footer?: string;
@@ -61,8 +61,10 @@ export type ReportPdfInput = {
 
 const PAGE_W = 841.89;
 const PAGE_H = 595.28;
-const pageWidth = (input: ReportPdfInput) => input.orientation === "portrait" ? PAGE_H : PAGE_W;
-const pageHeight = (input: ReportPdfInput) => input.orientation === "portrait" ? PAGE_W : PAGE_H;
+const pageWidth = (input: ReportPdfInput) =>
+  input.orientation === "landscape-a3" ? 1190.55 : input.orientation === "portrait" ? PAGE_H : PAGE_W;
+const pageHeight = (input: ReportPdfInput) =>
+  input.orientation === "landscape-a3" ? PAGE_W : input.orientation === "portrait" ? PAGE_W : PAGE_H;
 const MARGIN_X = 22;
 const MARGIN_TOP = 20;
 const MARGIN_BOTTOM = 24;

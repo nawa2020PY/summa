@@ -13,7 +13,7 @@ import {
 import { RecordFormShell } from "@/components/summa/record-form";
 import { JournalStatusChecks } from "@/components/summa/status-checks";
 import { useConfirmDialog } from "@/components/summa/confirm-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useActiveCompany } from "@/hooks/use-active-company";
@@ -394,6 +394,18 @@ function RevaluationEditor({
       tabExtras={<JournalStatusChecks status={status} />}
       actions={
         <>
+          {viewMode && initial?.id && (
+            <>
+              <a className={buttonVariants({ variant: "outline" })}
+                href={`/api/asset-revaluations/${initial.id}?format=pdf`} target="_blank" rel="noopener">
+                Cuadro fiscal PDF
+              </a>
+              <a className={buttonVariants({ variant: "outline" })}
+                href={`/api/asset-revaluations/${initial.id}?format=xlsx`}>
+                Cuadro fiscal XLS
+              </a>
+            </>
+          )}
           {!readOnly && (
             <>
               <Button
