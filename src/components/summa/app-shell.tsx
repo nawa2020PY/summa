@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import {
   BookOpen,
   Building2,
-  CalendarDays,
   Home,
   ChevronDown,
   ChevronRight,
@@ -51,7 +50,6 @@ const masters: NavLeaf[] = [
   { href: "/app/empresas", label: "Empresas", icon: Building2, permission: "subscriber" },
   { href: "/app/personas", label: "Personas", icon: Users, permission: "personas" },
   { href: "/app/plan-cuentas", label: "Plan de cuentas", icon: BookOpen, permission: "plan_cuentas" },
-  { href: "/app/cierres-periodos", label: "Cierre de períodos", icon: CalendarDays, permission: "subscriber" },
   {
     href: "/app/cotizaciones",
     label: "Cotizaciones",
@@ -88,6 +86,7 @@ const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
   {
     label: "Cierres",
     children: [
+      { href: "/app/movimientos/cierres/periodo-mensual", label: "Período Mensual", permission: "subscriber" },
       { href: "/app/movimientos/cierres/ejercicio-fiscal", label: "Ejercicio Fiscal", permission: "subscriber" },
     ],
   },
