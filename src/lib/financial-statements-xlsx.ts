@@ -1,4 +1,5 @@
 import { cashFlowLayout } from "@/lib/cash-flow";
+import { equityTitle } from "@/lib/equity-statement";
 import XLSX from "@/lib/xlsx-vendor";
 import type { WorkSheet } from "xlsx";
 import { formatBookDate } from "@/lib/purchase-vat-book";
@@ -21,6 +22,7 @@ type SheetStyle = {
   breaks: number[];
   styles: Record<string, string>;
   extra?: Record<string, number>;
+  landscape?: boolean;
 };
 
 function writeFormattedWorkbook(book: ReturnType<typeof XLSX.utils.book_new>, styles: SheetStyle[]) {
@@ -30,14 +32,14 @@ function writeFormattedWorkbook(book: ReturnType<typeof XLSX.utils.book_new>, st
     entry.size = entry.content.length;
   };
   replace(XLSX.CFB.find(archive, "/xl/styles.xml"), financialXlsxStyles);
-  styles.forEach(({ color, breaks, styles: rowStyles, extra }, index) => {
+  styles.forEach(({ color, breaks, styles: rowStyles, extra, landscape }, index) => {
     const entry = XLSX.CFB.find(archive, `/xl/worksheets/sheet${index + 1}.xml`);
     const pageBreaks = breaks.length
       ? `<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">${breaks.map((row) =>
         `<brk id="${row}" min="0" max="16383" man="1"/>`).join("")}</rowBreaks>`
       : "";
     const print = '<pageMargins left="0.88582677165354" right="0.39370078740157" top="0.39370078740157" bottom="0.39370078740157" header="0.3" footer="0.3"/>'
-      + '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>'
+      + `<pageSetup paperSize="9" orientation="${landscape ? "landscape" : "portrait"}" fitToWidth="1" fitToHeight="0"/>`
       + pageBreaks;
     const xml = Buffer.from(entry.content).toString("utf8")
       .replace(/(<worksheet[^>]*>)/, `$1<sheetPr><tabColor rgb="${color}"/><pageSetUpPr fitToPage="1"/></sheetPr>`)
@@ -213,6 +215,59 @@ export function buildFinancialStatementsXlsx(
     sheet["!merges"] = merges.map(XLSX.utils.decode_range);
     XLSX.utils.book_append_sheet(book, sheet, name);
     sheetStyles.push({ styles: rowStyles, extra, color, breaks: [] });
+  }
+
+  {
+    const sheet = XLSX.utils.aoa_to_sheet(identityRows(equityTitle, 4));
+    const styles = Object.fromEntries(Object.entries(template.balance.styles).filter(([row]) => Number(row) < 13));
+    const merges = template.balance.merges.filter((range) => Number(range.match(/\d+$/)?.[0]) < 13);
+    const extra: Record<string, number> = status ? {} : { A3: 0 };
+    XLSX.utils.sheet_add_aoa(sheet, [
+      ["CONCEPTO", "CAPITAL INTEGRADO", "RESERVAS", null, null, "RESULTADOS", null, "PATRIMONIO NETO"],
+      [null, null, "LEGAL", "DE REVALÚO", "OTRAS RESERVAS", "ACUMULADOS", "DEL EJERCICIO"],
+    ], { origin: "A13" });
+    merges.push("A13:A14", "B13:B14", "C13:E13", "F13:G13", "H13:H14");
+    for (const address of ["A13", "B13", "C13", "F13", "H13", "C14", "D14", "E14", "F14", "G14"]) extra[address] = 11;
+
+    let line = 15;
+    for (const key of ["previous", "current"] as const) {
+      const balanceColumn = key === "previous" ? "H" : "G";
+      const period = key === "previous" ? previous : current;
+      const year = period.to.slice(0, 4);
+      XLSX.utils.sheet_add_aoa(sheet, [[`MOVIMIENTOS DEL EJERCICIO ${year}`]], { origin: `A${line}` });
+      merges.push(`A${line}:H${line}`);
+      extra[`A${line++}`] = 11;
+      const first = line;
+      for (const row of report.equity[key]) {
+        const check = row.code === "check";
+        const closing = row.code === "closing";
+        XLSX.utils.sheet_add_aoa(sheet, [[row.name, ...row.values.map((value, index) =>
+          check && index < 6 ? null : value)]], { origin: `A${line}` });
+        extra[`A${line}`] = closing || check || row.code === "opening" ? 6 : 0;
+        for (const column of "BCDEFGH") {
+          const address = `${column}${line}`;
+          if (!sheet[address]) continue;
+          extra[address] = closing || check || row.code === "opening" ? 7 : 8;
+          if (check) {
+            sheet[address].f = `ROUND(H${line - 1}-'B. GRAL'!${balanceColumn}${template.balance.slots["03"]},2)`;
+          } else if (column === "H") {
+            sheet[address].f = `ROUND(SUM(B${line}:G${line}),2)`;
+          } else if (closing) {
+            sheet[address].f = `ROUND(SUM(${column}${first}:${column}${line - 1}),2)`;
+          } else if (row.code === "income" && column === "G") {
+            sheet[address].f = `'E. RESUL.'!${balanceColumn}${template.results.slots["20"]}`;
+          }
+        }
+        line++;
+      }
+      line++;
+    }
+    XLSX.utils.sheet_add_aoa(sheet, [["Creado por SUMMA"]], { origin: `A${line}` });
+    applyTemplateCells(sheet, styles);
+    sheet["!cols"] = [60, 20, 18, 18, 20, 19, 19, 22].map((wch) => ({ wch }));
+    sheet["!merges"] = merges.map(XLSX.utils.decode_range);
+    XLSX.utils.book_append_sheet(book, sheet, "P. NETO");
+    sheetStyles.push({ styles, extra, color: "FF1ABCBA", breaks: [], landscape: true });
   }
 
   const trial = XLSX.utils.aoa_to_sheet([

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
+import { equityColumns } from "@/lib/equity-statement";
 
 type Payload = ReturnType<typeof buildFinancialStatements> & {
   periods: { current: FiscalPeriod; previous: FiscalPeriod };
@@ -18,6 +19,7 @@ const tabs = [
   ["results", "Estado de resultados"],
   ["cashAux", "Hoja auxiliar de flujo"],
   ["cashFlow", "Estado de flujo de efectivo"],
+  ["equity", "Cambios del patrimonio neto"],
 ] as const;
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -112,6 +114,33 @@ function StatementsWorkspace() {
           </div>
           <div className="min-h-0 overflow-auto rounded-lg border bg-white">
             <table className="w-full border-collapse text-xs">
+              {tab === "equity" ? <>
+                <thead className="sticky top-0 bg-sky-100 text-left">
+                  <tr>
+                    <th className="p-2">Concepto</th>
+                    {equityColumns.map((heading) => <th className="p-2 text-right" key={heading}>{heading}</th>)}
+                  </tr>
+                </thead>
+                {(["previous", "current"] as const).map((key) => (
+                  <tbody key={key}>
+                    <tr className="bg-sky-50 font-semibold">
+                      <th colSpan={8} className="p-2 text-left">
+                        {report.periods[key].from} a {report.periods[key].to}
+                      </th>
+                    </tr>
+                    {report.equity[key].map((row) => (
+                      <tr key={row.code} className={row.code === "closing" ? "border-t font-semibold" : "border-t border-slate-100"}>
+                        <td className="p-2">{row.name}</td>
+                        {row.values.map((value, index) => (
+                          <td key={index} className={`whitespace-nowrap p-2 text-right tabular-nums ${value < 0 ? "text-red-600" : ""}`}>
+                            {row.code === "check" && index < 6 ? "" : amount.format(value)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </> : <>
               <thead className="sticky top-0 bg-sky-100 text-left">
                 <tr>
                   <th className="p-2">Código</th><th className="p-2">Cuenta o rubro</th>
@@ -131,6 +160,7 @@ function StatementsWorkspace() {
                   </tr>
                 ))}
               </tbody>
+              </>}
             </table>
           </div>
         </>

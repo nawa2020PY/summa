@@ -46,7 +46,7 @@ const bytes = buildFinancialStatementsXlsx({
   auditorDocument: null,
 }, periods, report);
 const workbook = XLSX.read(bytes, { type: "buffer" });
-assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "B. COMPROB."]);
+assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "P. NETO", "B. COMPROB."]);
 const balance = workbook.Sheets["B. GRAL"];
 const resultRow = 264;
 assert.equal(balance[`G${resultRow}`].v, 170);
@@ -100,3 +100,30 @@ assert.equal(workbook.Sheets["H.A. FLUJO"].G13.v, 250);
 const flowPdf = buildFinancialStatementPdf("cashFlow", identity, periods, report).toString("latin1");
 assert.ok(flowPdf.includes("ESTADO DE FLUJO DE EFECTIVO"));
 assert.ok(flowPdf.includes("DIFERENCIA DE EFECTIVO CON BALANCE GENERAL"));
+
+const equity = workbook.Sheets["P. NETO"];
+assert.equal(equity.H26.v, 0);
+assert.equal(equity.H39.v, 0);
+assert.equal(equity.H25.v, 150);
+assert.equal(equity.H38.v, 270);
+assert.equal(equity.B38.f, "ROUND(SUM(B29:B37),2)");
+assert.match(equity.H39.f ?? "", /^ROUND\(H38-'B\. GRAL'!G\d+,2\)$/);
+const equityPdf = buildFinancialStatementPdf("equity", identity, periods, report).toString("latin1");
+assert.ok(equityPdf.includes("ESTADO DE CAMBIOS DEL PATRIMONIO NETO"));
+assert.ok(equityPdf.includes("DIFERENCIA CON BALANCE GENERAL"));
+
+const movements = buildFinancialStatements({
+  closed: true,
+  equityTransfers: { dividends: 20, accumulated: 70 },
+  rows: [
+    { code: "03.01.01.01", name: "Capital", opening: -100, debit: 0, credit: 25 },
+    { code: "03.02.01", name: "Reserva legal", opening: 0, debit: 0, credit: 5 },
+    { code: "03.03.01", name: "Acumulados", opening: -30, debit: 25, credit: 70 },
+    { code: "03.03.02", name: "Resultado", opening: -70, debit: 70, credit: 0 },
+    { code: "19", name: "Impuesto a la renta", opening: 0, debit: 10, credit: 0 },
+  ],
+}, { closed: false, rows: [] }).equity.current;
+assert.deepEqual(movements.find(({ code }) => code === "dividends")?.values, [0, 0, 0, 0, -20, 0, -20]);
+assert.deepEqual(movements.find(({ code }) => code === "transfer")?.values, [0, 0, 0, 0, 70, -70, 0]);
+assert.deepEqual(movements.find(({ code }) => code === "income")?.values, [0, 0, 0, 0, 0, -10, -10]);
+assert.deepEqual(movements.find(({ code }) => code === "closing")?.values, [125, 5, 0, 0, 75, -10, 195]);

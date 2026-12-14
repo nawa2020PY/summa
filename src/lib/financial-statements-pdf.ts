@@ -1,8 +1,9 @@
 import { buildReportPdf, type ReportColumn, type ReportHeader } from "@/lib/report-pdf";
 import { formatBookDate } from "@/lib/purchase-vat-book";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
+import { equityTitle } from "@/lib/equity-statement";
 
-export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow";
+export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow" | "equity";
 
 export const financialPdfNames: Record<FinancialReportKey, string> = {
   trial: "balance-de-comprobacion.pdf",
@@ -10,6 +11,7 @@ export const financialPdfNames: Record<FinancialReportKey, string> = {
   results: "estado-de-resultados.pdf",
   cashAux: "hoja-auxiliar-de-flujo.pdf",
   cashFlow: "estado-de-flujo-de-efectivo.pdf",
+  equity: "cambios-del-patrimonio-neto.pdf",
 };
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -60,6 +62,33 @@ export function buildFinancialStatementPdf(
       totalLabel: "DIFERENCIA DE EFECTIVO CON BALANCE GENERAL",
       totalSpan: 1,
       totalValues: [report.cashChecks.current, report.cashChecks.previous].map((value) => amount.format(value)),
+    });
+  }
+
+  if (kind === "equity") {
+    return buildReportPdf({
+      title: equityTitle,
+      subtitle: `ANEXO Nº 4 · Comparativo: ${dateRange(periods.previous)}${status}`,
+      header,
+      showTotal: false,
+      totalSpan: 0,
+      totalValues: [],
+      footer: "Creado por SUMMA",
+      columns: [
+        { label: "CONCEPTO", weight: 270 },
+        valueColumn("CAPITAL"), valueColumn("LEGAL"), valueColumn("REVALÚO"), valueColumn("OTRAS"),
+        valueColumn("ACUMULADOS"), valueColumn("DEL EJERCICIO"), valueColumn("PATRIMONIO"),
+      ],
+      groups: [
+        { label: "CONCEPTO", span: 1 }, { label: "CAPITAL INTEGRADO", span: 1 },
+        { label: "RESERVAS", span: 3 }, { label: "RESULTADOS", span: 2 },
+        { label: "PATRIMONIO NETO", span: 1 },
+      ],
+      rows: (["previous", "current"] as const).flatMap<Parameters<typeof buildReportPdf>[0]["rows"][number]>((key) => [
+        { cells: [`EJERCICIO ${dateRange(periods[key])}${report.checks[key].closed ? "" : " · SIN CIERRE"}`], span: 8 },
+        ...report.equity[key].map((row) => [row.name, ...row.values.map((value, index) =>
+          row.code === "check" && index < 6 ? "" : amount.format(value))]),
+      ]),
     });
   }
 

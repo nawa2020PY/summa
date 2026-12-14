@@ -1,4 +1,5 @@
 import { calculateCashFlow, cashFlowLayout } from "./cash-flow";
+import { equityPeriod, type EquityTransfers } from "./equity-statement";
 import catalog from "../../data/plan-cuentas-49-14.json";
 import layouts from "../../data/estados-financieros-49-14.json";
 
@@ -13,7 +14,7 @@ export type TrialRow = {
 export type ReportRow = { code: string; name: string; current: number; previous: number };
 
 type ReportLayout = { codes: string[]; formulas: Record<string, string[]> };
-type PeriodBalances = { rows: TrialRow[]; closed: boolean };
+type PeriodBalances = { rows: TrialRow[]; closed: boolean; equityTransfers?: EquityTransfers };
 
 function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -91,13 +92,18 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     current: (now.values.get(code) ?? 0) / 100,
     previous: (prior.values.get(code) ?? 0) / 100,
   }));
-  const cash = (period: PeriodBalances, closing: Map<string, number>) => calculateCashFlow({
-    open: computePeriod({ ...period, rows: period.rows.map((row) => ({ ...row, debit: 0, credit: 0 })) }).values,
+  const opening = (period: PeriodBalances) =>
+    computePeriod({ ...period, rows: period.rows.map((row) => ({ ...row, debit: 0, credit: 0 })) }).values;
+  const nowOpening = opening(current);
+  const priorOpening = opening(previous);
+  const cash = (open: Map<string, number>, closing: Map<string, number>) => calculateCashFlow({
+    open,
     close: closing,
     result: closing,
   });
-  const nowCash = cash(current, now.values);
-  const priorCash = cash(previous, prior.values);
+  const nowCash = cash(nowOpening, now.values);
+  const priorCash = cash(priorOpening, prior.values);
+  const noTransfers = { dividends: 0, accumulated: 0 };
   const cashRows = (key: "aux" | "flow"): ReportRow[] => cashFlowLayout[key]
     .filter(({ name }) => name)
     .map(({ row, name }) => ({
@@ -111,6 +117,10 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     results: toRows(resultsLayout),
     cashAux: cashRows("aux"),
     cashFlow: cashRows("flow"),
+    equity: {
+      previous: equityPeriod(priorOpening, prior.values, previous.equityTransfers ?? noTransfers),
+      current: equityPeriod(nowOpening, now.values, current.equityTransfers ?? noTransfers),
+    },
     cashChecks: {
       current: nowCash.difference / 100,
       previous: priorCash.difference / 100,

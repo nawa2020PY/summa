@@ -9,7 +9,7 @@ import { reportPdfResponse } from "@/lib/report-pdf";
 import { buildFinancialStatementsXlsx } from "@/lib/financial-statements-xlsx";
 
 async function periodBalances(db: Prisma.TransactionClient, companyId: string, { from, to }: FiscalPeriod) {
-  const [balances, closing] = await Promise.all([
+  const [balances, closing, transfers] = await Promise.all([
     db.$queryRaw<(Omit<TrialRow, "opening" | "debit" | "credit"> & {
       opening: Prisma.Decimal; debit: Prisma.Decimal; credit: Prisma.Decimal;
     })[]>`
@@ -43,9 +43,37 @@ async function periodBalances(db: Prisma.TransactionClient, companyId: string, {
       where: { companyId, status: "POSTED", kind: "CIERRE", date: new Date(to) },
       select: { id: true },
     }),
+    db.$queryRaw<{ dividends: Prisma.Decimal; accumulated: Prisma.Decimal }[]>`
+      WITH candidates AS (
+        SELECT DISTINCT j.id
+        FROM "JournalEntry" j
+        JOIN "JournalLine" l ON l."journalId" = j.id
+        JOIN "Account" a ON a.id = l."accountId" AND a."companyId" = j."companyId"
+        WHERE j."companyId" = ${companyId} AND j.status = 'POSTED'
+          AND j."date" BETWEEN ${from}::date AND ${to}::date
+          AND j.kind <> 'CIERRE'
+          AND (j."date" <> ${from}::date OR j.kind <> 'APERTURA')
+          AND a.code = '03.03.01'
+      ), counterparties AS (
+        SELECT l."journalId",
+          SUM(l.credit - l.debit) FILTER (WHERE a.code = '03.03.01') AS accumulated,
+          SUM(l.credit - l.debit) FILTER (WHERE a.code = '03.03.02') AS result,
+          SUM(l.credit - l.debit) FILTER (WHERE a.code = '02.01.03.03') AS dividends,
+          COUNT(DISTINCT a.code) FILTER (WHERE l.credit <> l.debit) AS accounts
+        FROM candidates c
+        JOIN "JournalLine" l ON l."journalId" = c.id
+        JOIN "Account" a ON a.id = l."accountId" AND a."companyId" = ${companyId}
+        GROUP BY l."journalId"
+      )
+      SELECT
+        COALESCE(SUM(dividends) FILTER (WHERE accounts = 2 AND dividends = -accumulated), 0) AS dividends,
+        COALESCE(SUM(accumulated) FILTER (WHERE accounts = 2 AND result = -accumulated), 0) AS accumulated
+      FROM counterparties
+    `,
   ]);
   return {
     closed: Boolean(closing),
+    equityTransfers: { dividends: Number(transfers[0].dividends), accumulated: Number(transfers[0].accumulated) },
     rows: balances.map((row) => ({
       ...row, opening: Number(row.opening), debit: Number(row.debit), credit: Number(row.credit),
     })),
