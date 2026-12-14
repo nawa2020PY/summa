@@ -8,7 +8,8 @@ import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
 import { equityColumns } from "@/lib/equity-statement";
-import { maxNoteLength, noteFields, type FinancialNotes, type NoteKey } from "@/lib/financial-notes";
+import { inventoryNoteField, maxNoteLength, noteFields, type FinancialNotes, type NoteKey } from "@/lib/financial-notes";
+import { inventoryBookRows } from "@/lib/inventory-book";
 
 type Payload = ReturnType<typeof buildFinancialStatements> & {
   periods: { current: FiscalPeriod; previous: FiscalPeriod };
@@ -24,6 +25,7 @@ const tabs = [
   ["equity", "Cambios del patrimonio neto"],
   ["notes", "Notas a los estados financieros"],
   ["reconciliation", "Conciliación"],
+  ["inventory", "Libro Inventario"],
 ] as const;
 
 const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
@@ -41,7 +43,7 @@ function StatementsWorkspace() {
   const [noteStatus, setNoteStatus] = useState("");
   const report = result?.companyId === companyId ? result?.data : undefined;
   const notesPeriodLoaded = report?.periods.current.from === from && report?.periods.current.to === to;
-  const notesDirty = notesPeriodLoaded && noteFields.some(([key]) => (draft[key] ?? "") !== (report.notes[key] ?? ""));
+  const notesDirty = notesPeriodLoaded && [...noteFields, inventoryNoteField].some(([key]) => (draft[key] ?? "") !== (report.notes[key] ?? ""));
 
   function editNote(key: NoteKey, value: string) {
     setDraft((sections) => ({ ...sections, [key]: value }));
@@ -54,15 +56,18 @@ function StatementsWorkspace() {
     setError("");
     setNoteStatus("");
     try {
+      const sections = Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
+        value !== report.notes[key as NoteKey]));
       const response = await fetch("/api/financial-statements", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId, desde: from, hasta: to, sections: draft }),
+        body: JSON.stringify({ companyId, desde: from, hasta: to, sections }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "No se pudieron guardar las notas.");
-      setResult({ companyId, data: { ...report, notes: payload.notes } });
-      setDraft(payload.notes);
-      setNoteStatus("Notas guardadas.");
+      const saved = { entity: report.notes.entity, ...payload.notes };
+      setResult({ companyId, data: { ...report, notes: saved } });
+      setDraft(saved);
+      setNoteStatus(tab === "inventory" ? "Detalle de inventario guardado." : "Notas guardadas.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudieron guardar las notas.");
     } finally {
@@ -121,7 +126,7 @@ function StatementsWorkspace() {
           <Input type="date" value={to} disabled={busy || notesDirty} onChange={(event) => setTo(event.target.value)} />
         </label>
         <Button disabled={busy || notesDirty || !from || !to} onClick={() => void run(false)}>Consultar</Button>
-        <Button variant="outline" disabled={busy || !from || !to || (tab === "notes" && (!notesPeriodLoaded || notesDirty)) ||
+        <Button variant="outline" disabled={busy || !from || !to || ((tab === "notes" || tab === "inventory") && (!notesPeriodLoaded || notesDirty)) ||
           (tab === "reconciliation" && !notesPeriodLoaded)} onClick={printReport}>
           <Printer className="mr-1.5 size-4" aria-hidden="true" /> Imprimir PDF
         </Button>
@@ -135,6 +140,42 @@ function StatementsWorkspace() {
         ))}
       </div>
       {tab === "notes" && !notesPeriodLoaded && <p>Consultá el período para editar sus notas.</p>}
+      {tab === "inventory" && !notesPeriodLoaded && <p>Consultá el ejercicio para ver el Libro Inventario.</p>}
+      {tab === "inventory" && report && notesPeriodLoaded && (
+        <section className="space-y-3 rounded-lg border bg-white p-3">
+          {!report.checks.current.closed && <p className="text-sm text-amber-800">Ejercicio sin cierre contabilizado.</p>}
+          <label className="grid gap-1">
+            <span className="font-medium">{inventoryNoteField[1]}</span>
+            <span className="text-xs text-slate-600">Cargá el detalle de existencias al corte o identificá el registro donde consta. Si no hay existencias, podés dejar constancia aquí.</span>
+            <textarea className="min-h-24 rounded-md border p-2" value={draft.inventory ?? ""}
+              disabled={busy} maxLength={maxNoteLength} onChange={(event) => editNote("inventory", event.target.value)} />
+          </label>
+          <div className="flex items-center gap-2">
+            <Button disabled={busy || !notesDirty} onClick={() => void saveNotes()}>Guardar detalle</Button>
+            <Button variant="outline" disabled={busy || !notesDirty} onClick={() => { setDraft(report.notes); setNoteStatus(""); }}>Descartar cambios</Button>
+            <span role="status">{notesDirty ? "Cambios sin guardar." : noteStatus}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead className="bg-sky-100 text-left">
+                <tr><th className="p-2">Código</th><th className="p-2">Concepto</th>
+                  <th className="p-2 text-right">Al inicio (Gs.)</th><th className="p-2 text-right">Al cierre (Gs.)</th></tr>
+              </thead>
+              <tbody>
+                {inventoryBookRows(report, report.notes.inventory).map((row, index) => row.section ? (
+                  <tr key={index} className="border-t bg-sky-50"><th colSpan={4} scope="rowgroup" className="p-2 text-left">{row.label}</th></tr>
+                ) : (
+                  <tr key={index} className="border-t">
+                    <td className="p-2">{row.code}</td><td className="p-2">{row.label}</td>
+                    <td className="p-2 text-right tabular-nums">{row.opening === null ? "" : amount.format(row.opening)}</td>
+                    <td className="p-2 text-right tabular-nums">{row.closing === null ? "" : amount.format(row.closing)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {tab === "reconciliation" && !notesPeriodLoaded && <p>Consultá el período para ver la conciliación.</p>}
       {tab === "reconciliation" && report && notesPeriodLoaded && (
         <section className="space-y-3 overflow-auto rounded-lg border bg-white p-3">
@@ -225,7 +266,7 @@ function StatementsWorkspace() {
           </section>
         </div>
       )}
-      {report && tab !== "notes" && tab !== "reconciliation" && (
+      {report && tab !== "notes" && tab !== "reconciliation" && tab !== "inventory" && (
         <>
           <div className="grid gap-1">
             {(["current", "previous"] as const).map((key) => {

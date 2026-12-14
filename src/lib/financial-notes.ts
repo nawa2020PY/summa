@@ -11,7 +11,8 @@ export const noteFields = [
   ["reserves", "Composición y detalle societario de las reservas", "Separá reserva legal, facultativas, estatutarias y otras. Por cada una indicá saldo inicial, aumentos, disminuciones, saldo final, objeto, origen, ejercicio de generación, cuenta de uso, órgano que aprobó y posibilidad de distribución."],
 ] as const;
 
-export type NoteKey = typeof noteFields[number][0];
+export const inventoryNoteField = ["inventory", "Detalle de inventario o referencia al registro auxiliar"] as const;
+export type NoteKey = typeof noteFields[number][0] | typeof inventoryNoteField[0];
 export type FinancialNotes = Partial<Record<NoteKey, string>>;
 
 export const missingNote = "Pendiente de completar";

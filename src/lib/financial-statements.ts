@@ -212,6 +212,14 @@ export function buildFinancialStatements(current: PeriodBalances, previous: Peri
     trial: current.rows.map((row) => ({ ...row, closing: closingBalance(row) })),
     balance: toRows(balanceLayout),
     results: toRows(resultsLayout),
+    inventory: {
+      balance: balanceLayout.codes.map((code) => ({
+        code, name: names.get(code) ?? code,
+        opening: (nowOpening.get(code) ?? 0) / 100,
+        closing: (now.values.get(code) ?? 0) / 100,
+      })).filter((row) => row.opening || row.closing || ["01", "02", "03"].includes(row.code)),
+      results: toRows(resultsLayout).filter((row) => row.current || row.code === "20"),
+    },
     reconciliation: { current: reconcilePeriod(current, now), previous: reconcilePeriod(previous, prior) },
     cashAux: cashRows("aux"),
     cashFlow: cashRows("flow"),

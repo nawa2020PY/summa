@@ -1,13 +1,15 @@
+import { inventoryBookRows, inventoryBookTitle } from "@/lib/inventory-book";
 import { buildReportPdf, type ReportColumn, type ReportHeader } from "@/lib/report-pdf";
 import { formatBookDate } from "@/lib/purchase-vat-book";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
 import { equityTitle } from "@/lib/equity-statement";
 import { noteFields, noteLines, notesTitle, type FinancialNotes } from "@/lib/financial-notes";
 
-export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow" | "equity" | "notes" | "reconciliation";
+export type FinancialReportKey = "trial" | "balance" | "results" | "cashAux" | "cashFlow" | "equity" | "notes" | "reconciliation" | "inventory";
 
 export const financialPdfNames: Record<FinancialReportKey, string> = {
   trial: "balance-de-comprobacion.pdf",
+  inventory: "libro-inventario.pdf",
   balance: "balance-general.pdf",
   results: "estado-de-resultados.pdf",
   cashAux: "hoja-auxiliar-de-flujo.pdf",
@@ -30,6 +32,21 @@ export function buildFinancialStatementPdf(
 ) {
   const header = { ...identity, desde: periods.current.from, hasta: periods.current.to };
   const status = !report.checks.current.closed ? " · Actual sin cierre contabilizado" : "";
+
+  if (kind === "inventory") {
+    const columns: ReportColumn[] = [
+      { label: "CÓDIGO", weight: 95 }, { label: "CONCEPTO", weight: 550 },
+      valueColumn("AL INICIO (Gs.)"), valueColumn("AL CIERRE (Gs.)"),
+    ];
+    return buildReportPdf({
+      title: inventoryBookTitle, subtitle: `Ejercicio: ${dateRange(periods.current)}${status}`,
+      header, columns, groups: columns.map(({ label }) => ({ label, span: 1 })),
+      rows: inventoryBookRows(report, notes.inventory).map((row) => row.section
+        ? { cells: [row.label], span: 4 }
+        : [row.code, row.label, ...[row.opening, row.closing].map((value) => value === null ? "" : amount.format(value))]),
+      showTotal: false, totalSpan: 0, totalValues: [], footer: "Creado por SUMMA",
+    });
+  }
 
   if (kind === "reconciliation") {
     const columns: ReportColumn[] = [

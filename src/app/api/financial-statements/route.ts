@@ -3,16 +3,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/permissions";
+import { guardMutation } from "@/lib/security";
 import { balanceLayout, buildFinancialStatements, fiscalPeriods, type FiscalPeriod, type TrialRow } from "@/lib/financial-statements";
 import { buildFinancialStatementPdf, financialPdfNames, type FinancialReportKey } from "@/lib/financial-statements-pdf";
 import { reportPdfResponse } from "@/lib/report-pdf";
-import { maxNoteLength, noteFields, type FinancialNotes } from "@/lib/financial-notes";
+import { inventoryNoteField, maxNoteLength, noteFields, type FinancialNotes } from "@/lib/financial-notes";
 
 function notePeriod(companyId: string, period: FiscalPeriod) {
   return { companyId, from: new Date(period.from), to: new Date(period.to) };
 }
 
 export async function PUT(request: NextRequest) {
+  const blocked = await guardMutation(request);
+  if (blocked) return blocked;
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   if (!hasPermission(user, "asientos")) return NextResponse.json({ error: "Sin permiso de asientos." }, { status: 403 });
@@ -24,7 +27,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Seleccioná una empresa y un período válido." }, { status: 400 });
   }
   const sections: FinancialNotes = {};
-  for (const [key, label] of noteFields) {
+  for (const [key, label] of [...noteFields, inventoryNoteField]) {
     const value = body.sections[key];
     if (value === undefined) continue;
     if (typeof value !== "string" || value.length > maxNoteLength ||
@@ -39,12 +42,14 @@ export async function PUT(request: NextRequest) {
   });
   if (!company) return NextResponse.json({ error: "Empresa no encontrada." }, { status: 404 });
   const key = notePeriod(company.id, periods.current);
-  await prisma.financialNote.upsert({
-    where: { companyId_from_to: key },
-    create: { ...key, sections },
-    update: { sections },
-  });
-  return NextResponse.json({ notes: sections });
+  const [saved] = await prisma.$queryRaw<{ sections: FinancialNotes }[]>`
+    INSERT INTO "FinancialNote" ("companyId", "from", "to", "sections", "updatedAt")
+    VALUES (${key.companyId}, ${periods.current.from}::date, ${periods.current.to}::date, ${JSON.stringify(sections)}::jsonb, CURRENT_TIMESTAMP)
+    ON CONFLICT ("companyId", "from", "to") DO UPDATE
+    SET sections = "FinancialNote".sections::jsonb || EXCLUDED.sections::jsonb, "updatedAt" = CURRENT_TIMESTAMP
+    RETURNING sections
+  `;
+  return NextResponse.json({ notes: saved.sections });
 }
 import { buildFinancialStatementsXlsx } from "@/lib/financial-statements-xlsx";
 
@@ -189,7 +194,7 @@ export async function GET(request: NextRequest) {
   const { report, notes } = await prisma.$transaction(async (db) => {
     const current = await periodBalances(db, companyId, periods.current);
     const previous = await periodBalances(db, companyId, periods.previous);
-    const saved = !reportKind || reportKind === "notes" || format === "xlsx"
+    const saved = !reportKind || reportKind === "notes" || reportKind === "inventory" || format === "xlsx"
       ? await db.financialNote.findUnique({ where: { companyId_from_to: notePeriod(companyId, periods.current) } })
       : null;
     return {

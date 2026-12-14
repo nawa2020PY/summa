@@ -1,3 +1,4 @@
+import { inventoryBookRows, inventoryBookTitle } from "@/lib/inventory-book";
 import { cashFlowLayout } from "@/lib/cash-flow";
 import { equityTitle } from "@/lib/equity-statement";
 import { noteFields, noteLines, notesTitle, type FinancialNotes } from "@/lib/financial-notes";
@@ -363,6 +364,40 @@ export function buildFinancialStatementsXlsx(
     sheet["!merges"] = merges.map(XLSX.utils.decode_range);
     XLSX.utils.book_append_sheet(book, sheet, "CONCILIACIÓN");
     sheetStyles.push({ styles, extra, color: "FF427EAE", breaks: [], landscape: true });
+  }
+
+  {
+    const identity = identityRows(inventoryBookTitle, null);
+    identity[1] = [`Ejercicio del ${formatBookDate(current.from)} al ${formatBookDate(current.to)}`];
+    identity[3][6] = "2. Ejercicio fiscal";
+    identity[6] = [];
+    identity[2] = [report.checks.current.closed ? "" : "Ejercicio sin cierre contabilizado."];
+    const sheet = XLSX.utils.aoa_to_sheet(identity);
+    const styles = Object.fromEntries(Object.entries(template.balance.styles).filter(([row]) => Number(row) < 13));
+    const merges = template.balance.merges.filter((range) => Number(range.match(/\d+$/)?.[0]) < 13);
+    const extra: Record<string, number> = report.checks.current.closed ? { A3: 0 } : {};
+    XLSX.utils.sheet_add_aoa(sheet, [["CÓDIGO", "CONCEPTO", null, null, null, null, "AL INICIO (Gs.)", "AL CIERRE (Gs.)"]], { origin: "A13" });
+    merges.push("B13:F13");
+    extra.A13 = extra.B13 = extra.G13 = extra.H13 = 11;
+    let line = 14;
+    for (const row of inventoryBookRows(report, notes.inventory)) {
+      if (row.section) {
+        XLSX.utils.sheet_add_aoa(sheet, [[row.label]], { origin: `A${line}` });
+        merges.push(`A${line}:H${line}`);
+        extra[`A${line}`] = 11;
+      } else {
+        XLSX.utils.sheet_add_aoa(sheet, [[row.code, row.label, null, null, null, null, row.opening, row.closing]], { origin: `A${line}` });
+        merges.push(`B${line}:F${line}`);
+        extra[`G${line}`] = extra[`H${line}`] = 23;
+      }
+      line++;
+    }
+    XLSX.utils.sheet_add_aoa(sheet, [["Creado por SUMMA"]], { origin: `A${line + 1}` });
+    applyTemplateCells(sheet, styles);
+    sheet["!merges"] = merges.map(XLSX.utils.decode_range);
+    sheet["!cols"] = template.balance.widths.map((width) => ({ width }));
+    XLSX.utils.book_append_sheet(book, sheet, "LIBRO INVENTARIO");
+    sheetStyles.push({ color: "FF205C67", breaks: [], styles, extra, landscape: true });
   }
 
   const trial = XLSX.utils.aoa_to_sheet([

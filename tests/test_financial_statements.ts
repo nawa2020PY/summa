@@ -44,10 +44,14 @@ const bytes = buildFinancialStatementsXlsx({
   accountantDocument: null,
   auditorName: null,
   auditorDocument: null,
-}, periods, report, { policies: "Inventarios medidos al costo." });
+}, periods, report, { policies: "Inventarios medidos al costo.", inventory: "Auxiliar de existencias al 31/12/2026." });
 const workbook = XLSX.read(bytes, { type: "buffer" });
-assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "P. NETO", "NOTAS", "CONCILIACIÓN", "B. COMPROB."]);
+assert.deepEqual(workbook.SheetNames, ["B. GRAL", "E. RESUL.", "H.A. FLUJO", "F. EFECTIVO", "P. NETO", "NOTAS", "CONCILIACIÓN", "LIBRO INVENTARIO", "B. COMPROB."]);
 const balance = workbook.Sheets["B. GRAL"];
+const inventory = workbook.Sheets["LIBRO INVENTARIO"];
+assert.equal(inventory.G15.v, 100);
+assert.equal(inventory.H15.v, 270);
+assert.ok(Object.values(inventory).some((cell) => cell?.v === "Auxiliar de existencias al 31/12/2026."));
 const resultRow = 264;
 assert.equal(balance[`G${resultRow}`].v, 170);
 assert.match(balance[`G${resultRow}`].f ?? "", /^'E\. RESUL\.'!G\d+$/);
@@ -73,6 +77,12 @@ const identity = {
   accountantDocument: "",
   auditor: { name: "AUDITOR FICTICIO", document: "" },
 };
+const inventoryPdf = buildFinancialStatementPdf("inventory", identity, periods, report, {
+  inventory: "Auxiliar de existencias al 31/12/2026.",
+}).toString("latin1");
+assert.match(inventoryPdf, /LIBRO INVENTARIO/);
+assert.match(inventoryPdf, /Auxiliar de existencias al 31\/12\/2026/);
+assert.equal(report.inventory.results.find(({ code }) => code === "20")?.current, 170);
 for (const [kind, title] of [
   ["trial", "BALANCE DE COMPROBACIÓN"],
   ["balance", "BALANCE GENERAL"],

@@ -6,6 +6,7 @@
 4. **Balance General y Estado de Resultados.** Implementada la conciliación comparativa contra el Balance de Comprobación en pantalla, Excel y PDF. Se identifican los importes fuera del modelo o imputados a rubros calculados. Queda revisar un ejercicio cerrado de la empresa y rastrear las cuentas excluidas en el Mayor.
 5. **Estado de Flujo de Efectivo.** Implementado el efecto de reexpresión de efectivo en pantalla, PDF y Excel. Proviene del registro contabilizado de **Movimientos → Revalúo de moneda extranjera**. Solo el detalle de Caja y Bancos alimenta la línea de diferencias de cambio de efectivo. Los ajustes de facturas y otros saldos monetarios se excluyen del efectivo y de las variaciones de saldos que usa el auxiliar. Queda validar aperturas, inversiones, financiación e impuestos con el Mayor de un ejercicio cerrado.
 6. **Prueba de cierre y entrega.** Reexportar PDF y Excel con el mismo corte y verificar totales, signos, formatos y las conciliaciones cruzadas. Los Libros IVA Compras y Ventas, Diario y Mayor ya fueron validados por el usuario. Verificar el circuito de presentación en Marangatu cuando aplique la obligación 948.
+7. **Libro Inventario.** Disponible en Estados financieros, con situación patrimonial inicial y final, cuadro de ganancias y pérdidas y un campo para consignar el detalle de existencias o su registro auxiliar. Verificar el contenido y las formalidades de teneduría aplicables antes de usar la exportación como libro.
 
 ## Revalúo de moneda extranjera
 
