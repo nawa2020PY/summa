@@ -204,6 +204,7 @@ model Company {
   createdAt      DateTime        @default(now())
   accounts       Account[]
   parties        Party[]
+  accountingPeriods AccountingPeriod[]
   journals       JournalEntry[]
   vouchers       FiscalVoucher[]
   receiptBooks   ReceiptBook[]
@@ -544,6 +545,18 @@ model PartyPresetLine {
 
   @@unique([partyId, mode, role])
   @@index([partyId, mode])
+}
+
+model AccountingPeriod {
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  year      Int
+  month     Int
+  closed    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@id([companyId, year, month])
 }
 
 model JournalEntry {

@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -48,7 +49,7 @@ const KIND_LABEL: Record<string, string> = {
   SALE_CREDIT_NOTE: "NC venta",
 };
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -182,3 +183,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json(result);
 }
+
+export const POST = withAccountingPeriodError(post);

@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -153,7 +154,7 @@ export async function GET(
   });
 }
 
-export async function PATCH(
+async function patch(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -230,7 +231,7 @@ export async function PATCH(
   });
 }
 
-export async function POST(
+async function post(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -355,7 +356,7 @@ export async function POST(
   });
 }
 
-export async function DELETE(
+async function deleteRecord(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -375,3 +376,7 @@ export async function DELETE(
   await prisma.assetRevaluation.delete({ where: { id } });
   return NextResponse.json({ ok: true });
 }
+
+export const PATCH = withAccountingPeriodError(patch);
+export const POST = withAccountingPeriodError(post);
+export const DELETE = withAccountingPeriodError(deleteRecord);

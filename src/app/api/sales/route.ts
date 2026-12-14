@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -289,7 +290,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ sales: rows.map(serializeSale) });
 }
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -496,3 +497,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ sale: serializeSale(result) });
 }
+
+export const POST = withAccountingPeriodError(post);

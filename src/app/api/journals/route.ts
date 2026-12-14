@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -70,7 +71,7 @@ const schema = z.object({
   lines: z.array(lineSchema).min(2),
 });
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -126,3 +127,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ journal });
 }
+
+export const POST = withAccountingPeriodError(post);

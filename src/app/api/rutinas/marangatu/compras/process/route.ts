@@ -1,3 +1,4 @@
+import { closedAccountingPeriodMessage } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -583,7 +584,7 @@ export async function POST(request: NextRequest) {
       results.push({
         rowNumber: row.rowNumber,
         status: "error",
-        message: e instanceof Error ? e.message : "Error al procesar la fila.",
+        message: closedAccountingPeriodMessage(e) ?? (e instanceof Error ? e.message : "Error al procesar la fila."),
       });
     }
   }

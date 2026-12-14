@@ -129,11 +129,11 @@ Eso también genera el cliente Prisma (`postinstall`).
 Con Postgres **encendido** y el `.env` correcto:
 
 ```bash
-npx prisma db push
+npm run db:push
 npm run db:seed
 ```
 
-- `db push` crea/actualiza el esquema.
+- `npm run db:push` actualiza el esquema e instala el bloqueo de períodos contables.
 - `db:seed` carga planes (Trial, etc.). Con `SEED_DEMO_PASSWORD` también crea/actualiza la cuenta demo y el plan de cuentas de prueba.
 
 Si el seed ya corrió antes, no duplica la empresa demo; sí puede actualizar el hash de la clave demo según tu `.env`.
@@ -203,7 +203,7 @@ Debe imprimir: `OK tests aislamiento comprobantes + registro solo Trial`.
 | `Authentication failed` | Usuario/clave de Postgres distintos a los del `.env` |
 | Puerto en uso | Cambiá el puerto en `package.json` (`-p 8090`) o liberá el 8090 |
 | `SUMMA_SESSION_SECRET` | En local hace falta en `.env`; sin eso en producción la app no debe arrancar |
-| Página en blanco / error al entrar | Corré de nuevo `npx prisma db push` y `npm run db:seed` |
+| Página en blanco / error al entrar | Corré de nuevo `npm run db:push` y `npm run db:seed` |
 
 ---
 
@@ -212,7 +212,7 @@ Debe imprimir: `OK tests aislamiento comprobantes + registro solo Trial`.
 | Comando | Acción |
 |---------|--------|
 | `npm run dev` | Servidor de desarrollo |
-| `npx prisma db push` | Aplicar esquema |
+| `npm run db:push` | Aplicar esquema |
 | `npm run db:seed` | Datos iniciales / demo |
 | `npm run test:api` | Pruebas de API (servidor arriba) |
 | `npm run build` / `npm start` | Build y modo “producción” local |

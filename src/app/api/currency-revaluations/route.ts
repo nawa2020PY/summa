@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ records: rows.map(serializeCurrencyRevaluation), accounts, parties });
 }
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const parsed = mutation.safeParse(await request.json().catch(() => null));
@@ -86,3 +87,5 @@ export async function POST(request: NextRequest) {
     throw error;
   }
 }
+
+export const POST = withAccountingPeriodError(post);

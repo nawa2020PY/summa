@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { hasPostedInvoiceRevaluation } from "@/lib/currency-revaluation-server";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
@@ -129,7 +130,7 @@ export async function GET(
   return NextResponse.json({ creditNote: serializeCreditNote(note) });
 }
 
-export async function PATCH(
+async function patch(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -353,7 +354,7 @@ export async function PATCH(
   return NextResponse.json({ creditNote: serializeCreditNote(result) });
 }
 
-export async function POST(
+async function post(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -547,7 +548,7 @@ export async function POST(
   return NextResponse.json({ creditNote: serializeCreditNote(note!) });
 }
 
-export async function DELETE(
+async function deleteRecord(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -587,3 +588,7 @@ export async function DELETE(
 
   return NextResponse.json({ ok: true });
 }
+
+export const PATCH = withAccountingPeriodError(patch);
+export const POST = withAccountingPeriodError(post);
+export const DELETE = withAccountingPeriodError(deleteRecord);

@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { CurrencyRevaluationError } from "@/lib/currency-revaluation-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ receipts: rows.map(serializeReceipt) });
 }
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   const blocked = await guardMutation(request);
   if (blocked) return blocked;
   const user = await getSessionUser();
@@ -153,3 +154,5 @@ export async function POST(request: NextRequest) {
     throw error;
   }
 }
+
+export const POST = withAccountingPeriodError(post);

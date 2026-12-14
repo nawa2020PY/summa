@@ -1,3 +1,4 @@
+import { withAccountingPeriodError } from "@/lib/accounting-period-errors";
 import { assertReceiptDoesNotChangeRevaluedCutoff, CurrencyRevaluationError, lockCurrencyRevaluation } from "@/lib/currency-revaluation-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -85,7 +86,7 @@ export async function GET(
   return NextResponse.json({ receipt: serializeReceipt(row) });
 }
 
-export async function PATCH(
+async function patch(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -182,7 +183,7 @@ export async function PATCH(
   return NextResponse.json({ receipt: serializeReceipt(updated) });
 }
 
-export async function POST(
+async function post(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -317,7 +318,7 @@ export async function POST(
   return NextResponse.json({ receipt: serializeReceipt(row!) });
 }
 
-export async function DELETE(
+async function deleteRecord(
   request: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
@@ -346,3 +347,7 @@ export async function DELETE(
   });
   return NextResponse.json({ ok: true });
 }
+
+export const PATCH = withAccountingPeriodError(patch);
+export const POST = withAccountingPeriodError(post);
+export const DELETE = withAccountingPeriodError(deleteRecord);

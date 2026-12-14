@@ -17,7 +17,7 @@ if [[ ! -d node_modules ]]; then
   npm install
 fi
 
-npx prisma db push
+npm run db:push
 npm run db:seed
 echo ""
 echo "SUMMA en http://127.0.0.1:8090"
