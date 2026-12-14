@@ -14,6 +14,8 @@ import { formatBookDate } from "@/lib/purchase-vat-book";
 import { formatMoneyDisplay, parseMoneyInput } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
 import { valuationPosting } from "@/lib/currency-revaluation";
+import { parseIsoDate } from "@/lib/exchange-rate-lookup";
+import { QUOTE_CURRENCIES } from "@/lib/currencies";
 
 const title = "Revalúo de moneda extranjera";
 const endpoint = "/api/currency-revaluations";
@@ -43,6 +45,7 @@ type RecordRow = {
 };
 type AccountInput = { key: number; accountId: string; partyId: string; reference: string; foreignBalance: string };
 type Catalog = { accounts: Account[]; parties: Party[] };
+type Quote = { rate: number | null; asOfDate: string | null; fallback: boolean };
 
 const columns: ColumnDef<RecordRow>[] = [
   { key: "date", header: "Fecha", cell: (row) => formatBookDate(row.date), sortValue: (row) => row.date },
@@ -79,9 +82,47 @@ function Editor({ companyId, initial, catalog, onBack, onChanged }: {
   const [issues, setIssues] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [lookup, setLookup] = useState<{ key: string; message: string }>();
   const { confirm, dialog } = useConfirmDialog();
   const status = record?.journal?.status ?? "DRAFT";
   const accounts = catalog.accounts.filter(({ originCurrency }) => originCurrency === currency);
+  const savedContext = record?.date === date && record?.currency === currency;
+  const quoteKey = editing && !savedContext && parseIsoDate(date) &&
+    QUOTE_CURRENCIES.some(({ code }) => code === currency) ? `${date}:${currency}` : "";
+  const lookingUp = Boolean(quoteKey && lookup?.key !== quoteKey);
+
+  useEffect(() => {
+    if (!quoteKey) return;
+    const controller = new AbortController();
+    async function getQuote(side: "buy" | "sell"): Promise<Quote | null> {
+      const params = new URLSearchParams({ companyId, currency, date, side });
+      const response = await fetch(`/api/exchange-rates/lookup?${params}`, { signal: controller.signal });
+      return response.ok ? response.json() : null;
+    }
+    void Promise.allSettled([getQuote("buy"), getQuote("sell")]).then(([purchase, sale]) => {
+      if (controller.signal.aborted) return;
+      const quotes = [purchase, sale].map((result) => result.status === "fulfilled" ? result.value : null);
+      const [buyQuote, sellQuote] = quotes;
+      setBuy(buyQuote?.rate == null ? "" : String(buyQuote.rate).replace(".", ","));
+      setSell(sellQuote?.rate == null ? "" : String(sellQuote.rate).replace(".", ","));
+      const labels = ["Compra", "Venta"];
+      const message = quotes.map((quote, index) => quote?.rate != null && quote.asOfDate
+        ? `${labels[index]} del ${formatBookDate(quote.asOfDate)}${quote.fallback ? " (anterior)" : ""}`
+        : `Sin cotización de ${labels[index].toLowerCase()} disponible. Ingresá la tasa.`).join(" · ");
+      setLookup({ key: quoteKey, message });
+    });
+    return () => controller.abort();
+  }, [companyId, currency, date, quoteKey]);
+
+  function changeQuoteContext(nextDate: string, nextCurrency: string) {
+    const original = record?.date === nextDate && record?.currency === nextCurrency ? record : null;
+    setDate(nextDate);
+    setCurrency(nextCurrency);
+    setLookup(undefined);
+    setBuy(original ? String(original.buyRate).replace(".", ",") : "");
+    setSell(original ? String(original.sellRate).replace(".", ",") : "");
+    dirty();
+  }
 
   function dirty() {
     setPreview(false);
@@ -148,8 +189,7 @@ function Editor({ companyId, initial, catalog, onBack, onChanged }: {
     activeTab={tab} onTabChange={setTab} tabExtras={<JournalStatusChecks status={status} />}
     onBack={onBack} onEdit={!editing && status === "DRAFT" ? () => setEditing(true) : undefined}
     actions={<>
-      {editing && <><Button variant="outline" disabled={busy} onClick={() => void run("preview")}>Calcular</Button>
-        <Button disabled={busy || !preview || issues.length > 0} onClick={() => void run("save")}>Guardar</Button></>}
+      {editing && <Button disabled={busy || !preview || issues.length > 0} onClick={() => void run("save")}>Guardar</Button>}
       {record && !editing && status === "DRAFT" && <Button disabled={busy} onClick={() => void run("post")}>Contabilizar</Button>}
       {status === "POSTED" && <>
         <Button variant="outline" disabled={busy} onClick={() => void run("unpost")}>Descontabilizar</Button>
@@ -163,16 +203,19 @@ function Editor({ companyId, initial, catalog, onBack, onChanged }: {
       {tab === "datos" && <>
         <div className="grid gap-3 rounded-md border bg-white p-3 sm:grid-cols-4">
           <label className="grid gap-1 text-sm">Fecha de corte
-            <Input type="date" value={date} disabled={!editable} onChange={(event) => { setDate(event.target.value); dirty(); }} /></label>
+            <Input type="date" value={date} disabled={!editable} onChange={(event) => changeQuoteContext(event.target.value, currency)} /></label>
           <label className="grid gap-1 text-sm">Moneda
             <Input value={currency} maxLength={3} disabled={!editable} onChange={(event) => {
-              setCurrency(event.target.value.toUpperCase().replace(/[^A-Z]/g, "")); setInputs([]); setBuy(""); setSell(""); dirty();
+              changeQuoteContext(date, event.target.value.toUpperCase().replace(/[^A-Z]/g, ""));
+              setInputs([]);
             }} /></label>
           <label className="grid gap-1 text-sm">Tasa compra
-            <Input inputMode="decimal" value={buy} disabled={!editable} onChange={(event) => { setBuy(event.target.value); dirty(); }} /></label>
+            <Input inputMode="decimal" value={buy} disabled={!editable || lookingUp} onChange={(event) => { setBuy(event.target.value); setLookup({ key: quoteKey, message: "" }); dirty(); }} /></label>
           <label className="grid gap-1 text-sm">Tasa venta
-            <Input inputMode="decimal" value={sell} disabled={!editable} onChange={(event) => { setSell(event.target.value); dirty(); }} /></label>
+            <Input inputMode="decimal" value={sell} disabled={!editable || lookingUp} onChange={(event) => { setSell(event.target.value); setLookup({ key: quoteKey, message: "" }); dirty(); }} /></label>
         </div>
+        {quoteKey && (lookingUp || lookup?.message) && <p role="status" className="text-sm">{lookingUp ? "Buscando cotizaciones…" : lookup?.message}</p>}
+        {editing && <Button variant="outline" disabled={busy || lookingUp} onClick={() => void run("preview")}>Calcular</Button>}
         {preview && <p className="text-sm">Compras {lines.filter((line) => line.kind === "PURCHASE").length} · Ventas {lines.filter((line) => line.kind === "SALE").length} · Cuentas {lines.filter((line) => !line.invoiceId).length}</p>}
       </>}
       {tab === "cuentas" && <>

@@ -25,7 +25,7 @@ const quoteCodes = new Set(QUOTE_CURRENCIES.map((c) => c.code));
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  if (!hasPermission(user, "libros_iva") && !hasPermission(user, "cotizaciones")) {
+  if (!hasPermission(user, "libros_iva") && !hasPermission(user, "cotizaciones") && !hasPermission(user, "asientos")) {
     return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   }
 
