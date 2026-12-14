@@ -3,6 +3,7 @@
 import { CurrencySelect } from "@/components/summa/currency-select";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DocumentDateInput } from "@/components/summa/document-date-input";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { Minus, Pencil, Plus, QrCode } from "lucide-react";
 import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
@@ -459,7 +460,6 @@ function PurchaseEditor({
     date,
     kind: "PURCHASE",
     readOnly,
-    keepInitialRate: Boolean(initial?.id),
     skipLookup: rateTouched || keepSavedRate,
     setExchangeRate,
   });
@@ -1497,15 +1497,14 @@ function PurchaseEditor({
                 </div>
                 <div className="shrink-0">
                   <Label>Fecha</Label>
-                  <Input
-                    className="mt-1 w-36"
-                    type="date"
+                  <DocumentDateInput
                     disabled={readOnly}
                     value={date}
-                    onChange={(e) => {
+                    onCommit={(nextDate) => {
+                      if (nextDate === date) return;
                       setRateTouched(false);
-                      setDate(e.target.value);
-                      if (!cash && !dueDate) setDueDate(e.target.value);
+                      setDate(nextDate);
+                      if (!cash && !dueDate) setDueDate(nextDate);
                     }}
                   />
                 </div>

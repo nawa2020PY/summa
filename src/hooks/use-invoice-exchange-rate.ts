@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { showAppAlert } from "@/components/summa/app-alert";
 import {
   invoiceExchangeSide,
+  parseIsoDate,
   type ExchangeRateSide,
 } from "@/lib/exchange-rate-lookup";
 
@@ -14,7 +15,7 @@ type Args = {
   kind: "PURCHASE" | "SALE";
   readOnly: boolean;
   /** Si true, no sobrescribe la tasa guardada en el primer render. */
-  keepInitialRate: boolean;
+  keepInitialRate?: boolean;
   /** Si true, no consulta ni pisa la tasa (tasa guardada o editada por el usuario). */
   skipLookup?: boolean;
   setExchangeRate: (value: string) => void;
@@ -41,7 +42,7 @@ export function useInvoiceExchangeRate({
   const side: ExchangeRateSide = invoiceExchangeSide(kind);
 
   useEffect(() => {
-    if (readOnly || !companyId || skipLookup) return;
+    if (readOnly || !companyId || skipLookup || !parseIsoDate(date)) return;
 
     if (currency === "PYG") {
       setExchangeRate("1");

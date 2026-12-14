@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Pencil, Plus, QrCode } from "lucide-react";
+import { DocumentDateInput } from "@/components/summa/document-date-input";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
@@ -421,7 +422,6 @@ function SaleEditor({
     kind: "SALE",
     readOnly:
       Boolean(initial?.id && initial.status !== "DRAFT") || viewMode,
-    keepInitialRate: Boolean(initial?.id),
     skipLookup: rateTouched || keepSavedRate,
     setExchangeRate,
   });
@@ -1582,15 +1582,14 @@ function SaleEditor({
                 </div>
                 <div>
                   <Label>Fecha</Label>
-                  <Input
-                    className="mt-1 w-36"
-                    type="date"
+                  <DocumentDateInput
                     disabled={readOnly}
                     value={date}
-                    onChange={(e) => {
+                    onCommit={(nextDate) => {
+                      if (nextDate === date) return;
                       setRateTouched(false);
-                      setDate(e.target.value);
-                      if (!cash && !dueDate) setDueDate(e.target.value);
+                      setDate(nextDate);
+                      if (!cash && !dueDate) setDueDate(nextDate);
                     }}
                   />
                 </div>

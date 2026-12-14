@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DocumentDateInput } from "@/components/summa/document-date-input";
 import { useInvoiceExchangeRate } from "@/hooks/use-invoice-exchange-rate";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { showAppAlert, useAppAlert } from "@/components/summa/app-alert";
@@ -397,7 +398,6 @@ function ReceiptEditor({
     date,
     kind: "SALE",
     readOnly,
-    keepInitialRate: Boolean(initial?.id),
     skipLookup: rateTouched || keepSavedRate,
     setExchangeRate,
   });
@@ -1348,14 +1348,13 @@ function ReceiptEditor({
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
                 <div>
                   <Label>Fecha</Label>
-                  <Input
-                    className="mt-1 w-36"
-                    type="date"
+                  <DocumentDateInput
                     disabled={readOnly}
                     value={date}
-                    onChange={(e) => {
+                    onCommit={(nextDate) => {
+                      if (nextDate === date) return;
                       setRateTouched(false);
-                      setDate(e.target.value);
+                      setDate(nextDate);
                     }}
                   />
                 </div>
