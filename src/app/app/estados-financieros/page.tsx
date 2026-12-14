@@ -10,10 +10,12 @@ import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-sta
 import { equityColumns } from "@/lib/equity-statement";
 import { inventoryNoteField, maxNoteLength, noteFields, type FinancialNotes, type NoteKey } from "@/lib/financial-notes";
 import { inventoryBookRows } from "@/lib/inventory-book";
+import { inventoryStockTotals, type InventoryStockFile } from "@/lib/inventory-stock";
 
 type Payload = ReturnType<typeof buildFinancialStatements> & {
   periods: { current: FiscalPeriod; previous: FiscalPeriod };
   notes: FinancialNotes;
+  stock: InventoryStockFile | null;
 };
 
 const tabs = [
@@ -41,9 +43,32 @@ function StatementsWorkspace() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<FinancialNotes>({});
   const [noteStatus, setNoteStatus] = useState("");
+  const [stockFile, setStockFile] = useState<{ file: File; cutoff: string; companyId: string } | null>(null);
+  const [stockStatus, setStockStatus] = useState("");
   const report = result?.companyId === companyId ? result?.data : undefined;
   const notesPeriodLoaded = report?.periods.current.from === from && report?.periods.current.to === to;
   const notesDirty = notesPeriodLoaded && [...noteFields, inventoryNoteField].some(([key]) => (draft[key] ?? "") !== (report.notes[key] ?? ""));
+  const stockDraft = stockFile?.cutoff === to && stockFile?.companyId === companyId ? stockFile.file : null;
+  const stockEndpoint = `/api/inventory-stock?companyId=${encodeURIComponent(companyId ?? "")}`;
+
+  async function importStock() {
+    if (!companyId || !report || !notesPeriodLoaded || !stockDraft) return;
+    setBusy(true);
+    setError("");
+    setStockStatus("");
+    try {
+      const form = new FormData();
+      form.append("file", stockDraft);
+      const response = await fetch(`${stockEndpoint}&cutoff=${encodeURIComponent(to)}`, { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "No se pudo importar la planilla.");
+      setResult({ companyId, data: { ...report, stock: data } });
+      setStockFile(null);
+      setStockStatus("Planilla guardada.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo importar la planilla.");
+    } finally { setBusy(false); }
+  }
 
   function editNote(key: NoteKey, value: string) {
     setDraft((sections) => ({ ...sections, [key]: value }));
@@ -98,6 +123,7 @@ function StatementsWorkspace() {
         setResult({ companyId, data });
         setDraft(data.notes);
         setNoteStatus("");
+        setStockStatus("");
         return;
       }
       const url = URL.createObjectURL(await response.blob());
@@ -140,10 +166,46 @@ function StatementsWorkspace() {
         ))}
       </div>
       {tab === "notes" && !notesPeriodLoaded && <p>Consultá el período para editar sus notas.</p>}
+      {tab === "inventory" && (
+        <a className="self-start text-sm font-medium text-sky-800 underline" href={`${stockEndpoint}&template=1`}>
+          Descargar plantilla XLSX
+        </a>
+      )}
       {tab === "inventory" && !notesPeriodLoaded && <p>Consultá el ejercicio para ver el Libro Inventario.</p>}
       {tab === "inventory" && report && notesPeriodLoaded && (
         <section className="space-y-3 rounded-lg border bg-white p-3">
           {!report.checks.current.closed && <p className="text-sm text-amber-800">Ejercicio sin cierre contabilizado.</p>}
+          <div className="space-y-2 rounded-md border border-slate-200 p-3">
+            <p className="font-medium">Planilla de mercaderías al cierre</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1 text-xs">Planilla completada
+                <Input type="file" accept=".xlsx" key={`${companyId}:${to}:${report.stock?.id ?? ""}`} disabled={busy}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    setStockFile(file ? { file, cutoff: to, companyId } : null);
+                    setStockStatus("");
+                  }} />
+              </label>
+              <Button disabled={busy || !stockDraft} onClick={() => void importStock()}>
+                {report.stock ? "Importar nueva versión" : "Importar planilla"}
+              </Button>
+              <span role="status">{stockStatus}</span>
+            </div>
+            {report.stock ? <>
+              <a className="block text-sm text-sky-800 underline" href={`${stockEndpoint}&id=${encodeURIComponent(report.stock.id)}`}>
+                Descargar original · {report.stock.filename}
+              </a>
+              <p className="text-xs text-slate-700">{report.stock.rows.length} artículos. El detalle completo se incluye en PDF y Excel.</p>
+              <dl className="grid gap-2 sm:grid-cols-3">
+                {inventoryStockTotals(report.stock, report.trial).map(({ label, value }) => (
+                  <div className="rounded-md bg-slate-50 p-2" key={label}>
+                    <dt className="text-xs text-slate-700">{label}</dt>
+                    <dd className="font-medium tabular-nums">Gs. {amount.format(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </> : <p className="text-xs text-slate-700">Sin planilla importada para este cierre.</p>}
+          </div>
           <label className="grid gap-1">
             <span className="font-medium">{inventoryNoteField[1]}</span>
             <span className="text-xs text-slate-600">Cargá el detalle de existencias al corte o identificá el registro donde consta. Si no hay existencias, podés dejar constancia aquí.</span>
@@ -162,7 +224,7 @@ function StatementsWorkspace() {
                   <th className="p-2 text-right">Al inicio (Gs.)</th><th className="p-2 text-right">Al cierre (Gs.)</th></tr>
               </thead>
               <tbody>
-                {inventoryBookRows(report, report.notes.inventory).map((row, index) => row.section ? (
+                {inventoryBookRows(report, report.notes.inventory || report.stock?.filename).map((row, index) => row.section ? (
                   <tr key={index} className="border-t bg-sky-50"><th colSpan={4} scope="rowgroup" className="p-2 text-left">{row.label}</th></tr>
                 ) : (
                   <tr key={index} className="border-t">

@@ -216,6 +216,7 @@ model Company {
   assetRevaluations AssetRevaluation[]
   stamps         Stamp[]
   financialNotes FinancialNote[]
+  inventoryStockFiles InventoryStockFile[]
   currencyRevaluations CurrencyRevaluation[]
 }
 
@@ -228,6 +229,19 @@ model FinancialNote {
   updatedAt DateTime @updatedAt
 
   @@id([companyId, from, to])
+}
+
+model InventoryStockFile {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  cutoff    DateTime @db.Date
+  filename  String
+  file      Bytes
+  rows      Json
+  createdAt DateTime @default(now())
+
+  @@index([companyId, cutoff, createdAt])
 }
 
 /** Maestro: coeficiente de revalúo anual (diciembre / junio). */

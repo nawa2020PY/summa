@@ -7,6 +7,7 @@ import { guardMutation } from "@/lib/security";
 import { balanceLayout, buildFinancialStatements, fiscalPeriods, type FiscalPeriod, type TrialRow } from "@/lib/financial-statements";
 import { buildFinancialStatementPdf, financialPdfNames, type FinancialReportKey } from "@/lib/financial-statements-pdf";
 import { reportPdfResponse } from "@/lib/report-pdf";
+import type { InventoryStockFile } from "@/lib/inventory-stock";
 import { inventoryNoteField, maxNoteLength, noteFields, type FinancialNotes } from "@/lib/financial-notes";
 
 function notePeriod(companyId: string, period: FiscalPeriod) {
@@ -191,14 +192,21 @@ export async function GET(request: NextRequest) {
   });
   if (!company) return NextResponse.json({ error: "Empresa no encontrada." }, { status: 404 });
 
-  const { report, notes } = await prisma.$transaction(async (db) => {
+  const { report, notes, stock } = await prisma.$transaction(async (db) => {
     const current = await periodBalances(db, companyId, periods.current);
     const previous = await periodBalances(db, companyId, periods.previous);
     const saved = !reportKind || reportKind === "notes" || reportKind === "inventory" || format === "xlsx"
       ? await db.financialNote.findUnique({ where: { companyId_from_to: notePeriod(companyId, periods.current) } })
       : null;
+    const inventory = !reportKind || reportKind === "inventory" || format === "xlsx"
+      ? await db.inventoryStockFile.findFirst({
+        where: { companyId, cutoff: new Date(periods.current.to) },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, filename: true, rows: true },
+      }) : null;
     return {
       report: buildFinancialStatements(current, previous),
+      stock: inventory && { ...inventory, rows: inventory.rows as InventoryStockFile["rows"] },
       notes: {
         entity: [company.activity, company.address, company.city].filter(Boolean).join(" · "),
         ...(saved?.sections as FinancialNotes | undefined),
@@ -214,11 +222,11 @@ export async function GET(request: NextRequest) {
       accountantDocument: company.accountantDocument ?? "",
       auditor: { name: company.auditorName ?? "", document: company.auditorDocument ?? "" },
     };
-    const pdf = buildFinancialStatementPdf(reportKind, header, periods, report, notes);
+    const pdf = buildFinancialStatementPdf(reportKind, header, periods, report, notes, stock);
     return reportPdfResponse(pdf, financialPdfNames[reportKind]);
   }
   if (format === "xlsx") {
-    return new NextResponse(new Uint8Array(buildFinancialStatementsXlsx(company, periods, report, notes)), {
+    return new NextResponse(new Uint8Array(buildFinancialStatementsXlsx(company, periods, report, notes, stock)), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": 'attachment; filename="estados-financieros.xlsx"',
@@ -226,5 +234,5 @@ export async function GET(request: NextRequest) {
       },
     });
   }
-  return NextResponse.json({ periods, ...report, notes });
+  return NextResponse.json({ periods, ...report, notes, stock });
 }

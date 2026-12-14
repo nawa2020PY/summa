@@ -1,4 +1,5 @@
 import { inventoryBookRows, inventoryBookTitle } from "@/lib/inventory-book";
+import { inventoryStockTotals, type InventoryStockFile } from "@/lib/inventory-stock";
 import { cashFlowLayout } from "@/lib/cash-flow";
 import { equityTitle } from "@/lib/equity-statement";
 import { noteFields, noteLines, notesTitle, type FinancialNotes } from "@/lib/financial-notes";
@@ -63,6 +64,7 @@ export function buildFinancialStatementsXlsx(
   { current, previous }: { current: FiscalPeriod; previous: FiscalPeriod },
   report: ReturnType<typeof buildFinancialStatements>,
   notes: FinancialNotes = {},
+  stock: InventoryStockFile | null = null,
 ) {
   const book = XLSX.utils.book_new();
   const sheetStyles: SheetStyle[] = [];
@@ -380,7 +382,7 @@ export function buildFinancialStatementsXlsx(
     merges.push("B13:F13");
     extra.A13 = extra.B13 = extra.G13 = extra.H13 = 11;
     let line = 14;
-    for (const row of inventoryBookRows(report, notes.inventory)) {
+    for (const row of inventoryBookRows(report, notes.inventory || stock?.filename)) {
       if (row.section) {
         XLSX.utils.sheet_add_aoa(sheet, [[row.label]], { origin: `A${line}` });
         merges.push(`A${line}:H${line}`);
@@ -391,6 +393,33 @@ export function buildFinancialStatementsXlsx(
         extra[`G${line}`] = extra[`H${line}`] = 23;
       }
       line++;
+    }
+    if (stock) {
+      XLSX.utils.sheet_add_aoa(sheet, [[`Planilla de mercaderías · ${stock.filename}`]], { origin: `A${++line}` });
+      merges.push(`A${line}:H${line}`);
+      extra[`A${line++}`] = 11;
+      XLSX.utils.sheet_add_aoa(sheet, [["Código", "Descripción", null, null, "Unidad", "Cantidad", "Costo unitario Gs.", "Importe Gs."]],
+        { origin: `A${line}` });
+      merges.push(`B${line}:D${line}`);
+      for (const col of "ABEFGH") extra[`${col}${line}`] = 11;
+      line++;
+      const first = line;
+      for (const row of stock.rows) {
+        XLSX.utils.sheet_add_aoa(sheet, [[row.code, row.description, null, null, row.unit, row.quantity, row.unitCost, row.amount]],
+          { origin: `A${line}` });
+        merges.push(`B${line}:D${line}`);
+        extra[`H${line}`] = 23;
+        sheet[`H${line}`].f = `ROUND(F${line}*G${line},2)`;
+        line++;
+      }
+      const summaryLine = line;
+      for (const { label, value } of inventoryStockTotals(stock, report.trial)) {
+        XLSX.utils.sheet_add_aoa(sheet, [[label, null, null, null, null, null, null, value]], { origin: `A${line}` });
+        merges.push(`A${line}:G${line}`);
+        extra[`H${line++}`] = 23;
+      }
+      if (line > first + 3) sheet[`H${summaryLine}`].f = `ROUND(SUM(H${first}:H${summaryLine - 1}),2)`;
+      sheet[`H${summaryLine + 2}`].f = `ROUND(H${summaryLine}-H${summaryLine + 1},2)`;
     }
     XLSX.utils.sheet_add_aoa(sheet, [["Creado por SUMMA"]], { origin: `A${line + 1}` });
     applyTemplateCells(sheet, styles);

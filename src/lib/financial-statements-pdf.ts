@@ -1,4 +1,5 @@
 import { inventoryBookRows, inventoryBookTitle } from "@/lib/inventory-book";
+import { inventoryStockTotals, type InventoryStockFile } from "@/lib/inventory-stock";
 import { buildReportPdf, type ReportColumn, type ReportHeader } from "@/lib/report-pdf";
 import { formatBookDate } from "@/lib/purchase-vat-book";
 import type { buildFinancialStatements, FiscalPeriod } from "@/lib/financial-statements";
@@ -29,21 +30,37 @@ export function buildFinancialStatementPdf(
   periods: { current: FiscalPeriod; previous: FiscalPeriod },
   report: ReturnType<typeof buildFinancialStatements>,
   notes: FinancialNotes = {},
+  stock: InventoryStockFile | null = null,
 ) {
   const header = { ...identity, desde: periods.current.from, hasta: periods.current.to };
   const status = !report.checks.current.closed ? " · Actual sin cierre contabilizado" : "";
 
   if (kind === "inventory") {
     const columns: ReportColumn[] = [
-      { label: "CÓDIGO", weight: 95 }, { label: "CONCEPTO", weight: 550 },
-      valueColumn("AL INICIO (Gs.)"), valueColumn("AL CIERRE (Gs.)"),
+      { label: "CÓDIGO", weight: 105 }, { label: "CONCEPTO", weight: 440 },
+      { label: "UNIDAD", weight: 72 }, valueColumn("CANTIDAD"),
+      valueColumn("INICIO / COSTO"), valueColumn("CIERRE / IMPORTE"),
     ];
+    const numeric = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 8 });
+    const rows: Parameters<typeof buildReportPdf>[0]["rows"] = inventoryBookRows(report, notes.inventory || stock?.filename).map((row) => row.section
+      ? { cells: [row.label], span: 6 }
+      : [row.code, row.label, "", "", ...[row.opening, row.closing].map((value) => value === null ? "" : amount.format(value))]);
+    if (stock) {
+      rows.push({ cells: ["PLANILLA DE MERCADERÍAS IMPORTADA (Gs.)"], span: 6 });
+      for (const line of noteLines(stock.filename, 92)) rows.push({ cells: [line], span: 6 });
+      for (const line of stock.rows) {
+        const [description, ...continuation] = noteLines(line.description, 58);
+        rows.push([line.code, description, line.unit, numeric.format(line.quantity), numeric.format(line.unitCost), amount.format(line.amount)]);
+        for (const text of continuation) rows.push(["", text, "", "", "", ""]);
+      }
+      for (const { label, value } of inventoryStockTotals(stock, report.trial)) {
+        rows.push({ cells: [label, amount.format(value)], span: 5 });
+      }
+    }
     return buildReportPdf({
       title: inventoryBookTitle, subtitle: `Ejercicio: ${dateRange(periods.current)}${status}`,
       header, columns, groups: columns.map(({ label }) => ({ label, span: 1 })),
-      rows: inventoryBookRows(report, notes.inventory).map((row) => row.section
-        ? { cells: [row.label], span: 4 }
-        : [row.code, row.label, ...[row.opening, row.closing].map((value) => value === null ? "" : amount.format(value))]),
+      rows,
       showTotal: false, totalSpan: 0, totalValues: [], footer: "Creado por SUMMA",
     });
   }
