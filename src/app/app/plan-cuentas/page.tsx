@@ -83,6 +83,7 @@ function AccountFormView({
 }) {
   const { closeWindow } = useWindowManager();
   const [account, setAccount] = useState(initial);
+  const [name, setName] = useState(initial.name);
   const [tab, setTab] = useState("datos");
   const creating = !initial.id;
   const [editing, setEditing] = useState(creating);
@@ -106,7 +107,8 @@ function AccountFormView({
         method: creating ? "POST" : "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          ...(creating ? { companyId, code: account.code, name: account.name } : {}),
+          ...(creating ? { companyId, code: account.code } : {}),
+          name: name.trim(),
           ...(initial.type !== "FORMULADO" ? { imputable } : {}),
           requiresAuxiliary: imputable && requiresAuxiliary,
           originCurrency: imputable ? originCurrency || null : null,
@@ -145,6 +147,7 @@ function AccountFormView({
       onNew={!editing ? () => onNewAccount(account.type === "MAYORIZADOR" ? account : undefined) : undefined}
       onCopy={!editing && account.type !== "FORMULADO" ? () => onCopyAccount(account) : undefined}
       onEdit={!editing ? () => {
+        setName(account.name);
         setRequiresAuxiliary(Boolean(account.requiresAuxiliary));
         setOriginCurrency(account.originCurrency ?? "");
         setRevalueBalance(Boolean(account.revalueBalance));
@@ -185,7 +188,10 @@ function AccountFormView({
                 {creating ? <input className="w-full" value={account.code} onChange={(event) => setAccount({ ...account, code: event.target.value })} /> : account.code}
               </FormField>
               <FormField label="Nombre" width="xl">
-                {creating ? <input className="w-full" value={account.name} onChange={(event) => setAccount({ ...account, name: event.target.value })} /> : account.name}
+                {editing ? (
+                  <input aria-label="Nombre" className="w-full" maxLength={180} disabled={saving}
+                    value={name} onChange={(event) => setName(event.target.value)} />
+                ) : account.name}
               </FormField>
               <FormField label="Código padre" width="lg">
                 {parent ? `${parent}${parentName ? ` - ${parentName}` : ""}` : "—"}

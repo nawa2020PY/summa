@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { guardMutation } from "@/lib/security";
 
 const patchSchema = z.object({
+  name: z.string().trim().min(1).max(180).optional(),
   requiresAuxiliary: z.boolean().optional(),
   active: z.boolean().optional(),
   originCurrency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
@@ -58,6 +59,7 @@ export async function PATCH(
       where: { id: existing.id },
       data: {
         type,
+        ...(body.data.name !== undefined ? { name: body.data.name } : {}),
         ...(body.data.requiresAuxiliary !== undefined
           ? { requiresAuxiliary: body.data.requiresAuxiliary }
           : {}),
