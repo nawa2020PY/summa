@@ -18,6 +18,7 @@ const routeAccess: Record<string, AccessKey> = {
   "currency-revaluations": "revaluo_moneda", "accounting-periods": "cierre_mensual",
   "fiscal-year-closings": "cierre_fiscal", rutinas: "marangatu",
   "financial-statements": "estados_financieros", "inventory-stock": "estados_financieros",
+  "chart-report": "informe_plan_cuentas",
 };
 
 const readReferenceAccess: Record<string, readonly AccessKey[]> = {

@@ -37,6 +37,8 @@ export type ReportPdfInput = {
   title: string;
   header: ReportHeader;
   encabezado?: string;
+  omitFiscalPeriod?: boolean;
+  alternateRows?: boolean;
   columns: ReportColumn[];
   groups: ReportGroup[];
   rows: (string[] | {
@@ -88,6 +90,7 @@ const HELVETICA_BOLD = [
 ];
 
 const WINANSI: Record<string, number> = {
+  "\u00a0": 0xa0,
   "Á": 0xc1, "É": 0xc9, "Í": 0xcd, "Ó": 0xd3, "Ú": 0xda, "Ñ": 0xd1, "Ü": 0xdc,
   "á": 0xe1, "é": 0xe9, "í": 0xed, "ó": 0xf3, "ú": 0xfa, "ñ": 0xf1, "ü": 0xfc,
   "ª": 0xaa, "º": 0xba, "¿": 0xbf, "¡": 0xa1, "°": 0xb0,
@@ -196,12 +199,6 @@ function drawIdentity(page: PageCanvas, input: ReportPdfInput, top: number): num
   if (encabezado === "SIN_ENCABEZADO") return top;
   const showRest = encabezado !== "SOLO_IDENTIFICACION";
   const gap = 6;
-  const weights = showRest
-    ? input.header.auditor ? [1.7, 0.9, 1.05, 1.3, 1.3] : [1.7, 0.9, 1.05, 1.4]
-    : [1];
-  const totalWeight = weights.reduce((sum, item) => sum + item, 0);
-  const available = pageWidth(input) - MARGIN_X * 2 - gap * (weights.length - 1);
-  const widths = weights.map((weight) => (available * weight) / totalWeight);
   const boxes = showRest
     ? [
         {
@@ -238,6 +235,17 @@ function drawIdentity(page: PageCanvas, input: ReportPdfInput, top: number): num
         },
       ];
 
+  const weights = showRest
+    ? input.header.auditor ? [1.7, 0.9, 1.05, 1.3, 1.3] : [1.7, 0.9, 1.05, 1.4]
+    : [1];
+  if (showRest && input.omitFiscalPeriod) {
+    boxes.splice(1, 1);
+    weights.splice(1, 1);
+    boxes.forEach((box, index) => { box.title = box.title.replace(/^\d+/, String(index + 1)); });
+  }
+  const totalWeight = weights.reduce((sum, item) => sum + item, 0);
+  const available = pageWidth(input) - MARGIN_X * 2 - gap * (weights.length - 1);
+  const widths = weights.map((weight) => (available * weight) / totalWeight);
   let x = MARGIN_X;
   const labelH = 12;
   const headH = 12;
@@ -425,7 +433,11 @@ function renderPage(
   };
   if (transport.opening) top = drawTransport(transport.opening, top);
   top = drawTableHeader(canvas, input, widths, top);
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
+    if (input.alternateRows && index % 2 === 1) {
+      const width = pageWidth(input) - MARGIN_X * 2;
+      canvas.parts.push(`q 0.97 0.94 0.94 rg ${MARGIN_X} ${top - 12} ${width} 12 re f Q`);
+    }
     if (Array.isArray(row) || !row.span) {
       top = drawRow(canvas, input.columns, widths, Array.isArray(row) ? row : row.cells,
         top, false, input.bodyGrid !== false);
