@@ -39,6 +39,9 @@ const recordTables: Record<string, string> = {
 };
 
 function requiredPermissions(request: NextRequest, resource: string, section: string, kind: unknown): readonly AccessKey[] {
+  if (resource === "receipt-report") {
+    return [request.nextUrl.searchParams.get("tipo") === "pagos" ? "informe_pagos" : "informe_cobros"];
+  }
   if (resource === "open-invoices") {
     return [request.nextUrl.searchParams.get("tipo") === "pagar" ? "cuentas_pagar" : "cuentas_cobrar"];
   }
