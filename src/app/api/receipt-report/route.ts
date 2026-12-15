@@ -93,31 +93,37 @@ async function handleGet(request: NextRequest) {
   if (filters.order === "recibo") selected.sort((a, b) => collate(a.number ?? "", b.number ?? ""));
   if (filters.order === "nombre") selected.sort((a, b) => collate(a.name, b.name));
 
-  const headings = ["RECIBO", "FECHA", "RUC", sale ? "CLIENTE" : "PROVEEDOR", "SUCURSAL", "MON.",
-    "IMPORTE", "OTRAS FACTURAS", "IMPORTE GS."];
-  const weights = [75, 58, 65, 155, 82, 40, 62, 72, 68];
+  const detailed = filters.mode === "detallado";
+  const headings = [detailed ? "DOCUMENTO" : "RECIBO", "FECHA", "RUC", sale ? "CLIENTE" : "PROVEEDOR",
+    "SUCURSAL", "MONEDA", "IMPORTE RECIBO", detailed ? "IMPORTE APLICADO" : "OTRAS FACTURAS", "IMPORTE GS."];
+  const weights = [80, 58, 65, 147, 75, 46, 65, 78, 66];
   const rows: OpenInvoiceRow[] = [];
   let grand = new Prisma.Decimal(0);
   const totals = new Map<string, Prisma.Decimal[]>();
   for (const receipt of selected) {
-    rows.push({ currency: receipt.currency, cells: [
+    const hasDetail = detailed && (receipt.receiptApplications.length > 0 || receipt.otherInvoicesAmount.gt(0));
+    rows.push({ currency: receipt.currency, band: detailed, keepWithNext: hasDetail, cells: [
       receipt.number ?? "", dateLabel(receipt.date), receipt.ruc, receipt.name, receipt.branch, receipt.currency,
-      receipt.total.toNumber(), receipt.otherInvoicesAmount.toNumber(), receipt.pyg.toNumber(),
+      receipt.total.toNumber(), detailed ? "" : receipt.otherInvoicesAmount.toNumber(), receipt.pyg.toNumber(),
     ] });
-    for (const { invoice, amount } of filters.mode === "detallado" ? receipt.receiptApplications : []) {
-      rows.push({ currency: invoice.currency, cells: [invoice.number ?? "", dateLabel(invoice.date), "",
-        "Factura aplicada", "", invoice.currency, amount.toNumber(), "", ""] });
-    }
-    if (filters.mode === "detallado" && receipt.otherInvoicesAmount.gt(0)) {
-      rows.push({ currency: receipt.currency, cells: ["", "", "", "Otras facturas", "", receipt.currency,
-        receipt.otherInvoicesAmount.toNumber(), "", ""] });
+    if (detailed) {
+      for (const { invoice, amount } of receipt.receiptApplications) {
+        rows.push({ currency: invoice.currency, cells: [invoice.number ?? "", dateLabel(invoice.date), "",
+          "Factura aplicada", "", invoice.currency, "", amount.toNumber(), ""] });
+      }
+      if (receipt.otherInvoicesAmount.gt(0)) {
+        rows.push({ currency: receipt.currency, cells: ["", "", "", "Otras facturas", "", receipt.currency,
+          "", receipt.otherInvoicesAmount.toNumber(), ""] });
+      }
     }
     const amounts = totals.get(receipt.currency) ?? [new Prisma.Decimal(0), new Prisma.Decimal(0), new Prisma.Decimal(0)];
     totals.set(receipt.currency, [amounts[0].plus(receipt.total), amounts[1].plus(receipt.otherInvoicesAmount), amounts[2].plus(receipt.pyg)]);
     grand = grand.plus(receipt.pyg);
   }
-  for (const [currency, amounts] of totals) {
-    rows.push({ currency, span: 6, band: true, cells: [`TOTAL ${currency}`, ...amounts.map((amount) => amount.toNumber())] });
+  for (const [currency, [total, other, pyg]] of totals) {
+    rows.push({ currency, span: 6, band: true, cells: [
+      `TOTAL ${currency}`, total.toNumber(), detailed ? "" : other.toNumber(), pyg.toNumber(),
+    ] });
   }
   const report = { headings, weights, rows, total: grand.toNumber() };
   const header = {

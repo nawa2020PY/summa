@@ -78,7 +78,7 @@ export async function loadOpenInvoices(
 
 type Invoice = Awaited<ReturnType<typeof loadOpenInvoices>>[number];
 type Cell = string | number;
-export type OpenInvoiceRow = { cells: Cell[]; span?: number; band?: boolean; currency?: string };
+export type OpenInvoiceRow = { cells: Cell[]; span?: number; band?: boolean; currency?: string; keepWithNext?: boolean };
 
 export function buildOpenInvoices(rows: Invoice[], kind: OpenInvoiceKind, filters: OpenInvoiceFilters) {
   const detailed = filters.mode === "detallado";

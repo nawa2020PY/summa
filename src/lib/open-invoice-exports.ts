@@ -15,10 +15,10 @@ export function openInvoicesPdf(title: string, subtitle: string, header: ReportH
       label, weight: report.weights[index], align: index >= report.headings.length - 3 ? "right" : "left",
     })),
     groups: report.headings.map((label) => ({ label, span: 1 })),
-    rows: report.rows.map(({ cells, span, band, currency }) => ({
+    rows: report.rows.map(({ cells, span, band, currency, keepWithNext }) => ({
       cells: cells.map((cell, index) => typeof cell === "number"
         ? (index === cells.length - 1 || currency === "PYG" ? whole : foreign).format(cell) : cell),
-      span, grid: band, separator: span === report.headings.length,
+      span, grid: band, keepWithNext, separator: span === report.headings.length,
     })),
     totalLabel: "TOTAL GENERAL", totalSpan: report.headings.length - 1, totalValues: [whole.format(report.total)],
   });

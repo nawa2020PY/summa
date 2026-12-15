@@ -47,6 +47,7 @@ export type ReportPdfInput = {
     separator?: boolean;
     center?: boolean;
     grid?: boolean;
+    keepWithNext?: boolean;
     transportCents?: readonly [number, number];
   })[];
   transport?: { formatCents: (value: number) => string };
@@ -441,8 +442,13 @@ function renderPage(
       canvas.parts.push(`q 0.97 0.94 0.94 rg ${MARGIN_X} ${top - 12} ${width} 12 re f Q`);
     }
     if (Array.isArray(row) || !row.span) {
+      const grid = Array.isArray(row) ? undefined : row.grid;
+      if (grid) {
+        const width = pageWidth(input) - MARGIN_X * 2;
+        canvas.parts.push(`q 0.94 0.94 0.94 rg ${MARGIN_X} ${top - 12} ${width} 12 re f Q`);
+      }
       top = drawRow(canvas, input.columns, widths, Array.isArray(row) ? row : row.cells,
-        top, false, input.bodyGrid !== false);
+        top, grid === true, grid ?? (input.bodyGrid !== false));
       continue;
     }
     const firstWidth = widths.slice(0, row.span).reduce((sum, width) => sum + width, 0);
@@ -487,8 +493,12 @@ function paginate(input: ReportPdfInput): ReportPdfInput["rows"][] {
     return pages;
   }
 
-  for (let index = 0; index < input.rows.length; index += rowsPerPage) {
-    pages.push(input.rows.slice(index, index + rowsPerPage));
+  for (let index = 0; index < input.rows.length;) {
+    let end = Math.min(index + rowsPerPage, input.rows.length);
+    const lastRow = input.rows[end - 1];
+    if (end < input.rows.length && end > index + 1 && !Array.isArray(lastRow) && lastRow.keepWithNext) end--;
+    pages.push(input.rows.slice(index, end));
+    index = end;
   }
   const last = pages[pages.length - 1];
   if (last.length === rowsPerPage && input.showTotal !== false) pages.push([]);
