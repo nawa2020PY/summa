@@ -170,7 +170,12 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
       { href: "/app/hojas-rubricadas", label: "Hojas rubricadas", icon: FileSpreadsheet, permission: "hojas_rubricadas" },
     ],
   },
-  { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
+  {
+    label: "Fiscales",
+    children: [
+      { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
+    ],
+  },
 ];
 
 function canSee(
