@@ -138,14 +138,24 @@ const routines: NavLeaf[] = [
   },
 ];
 
-const reports: NavLeaf[] = [
-  { href: "/app/cuentas-pendientes/cobrar", label: "Cuentas a Cobrar", icon: FileSpreadsheet, permission: "cuentas_cobrar" },
-  { href: "/app/cuentas-pendientes/pagar", label: "Cuentas a Pagar", icon: FileSpreadsheet, permission: "cuentas_pagar" },
-  { href: "/app/libros-contables/diario", label: "Libro Diario", icon: FileSpreadsheet, permission: "diario" },
-  { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "mayor" },
+const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
+  {
+    label: "Libros",
+    children: [
+      { href: "/app/libros-contables/diario", label: "Libro Diario", icon: FileSpreadsheet, permission: "diario" },
+      { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "mayor" },
+      { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "iva_ventas" },
+      { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "iva_compras" },
+    ],
+  },
+  {
+    label: "Deudas",
+    children: [
+      { href: "/app/cuentas-pendientes/cobrar", label: "Cuentas a Cobrar", icon: FileSpreadsheet, permission: "cuentas_cobrar" },
+      { href: "/app/cuentas-pendientes/pagar", label: "Cuentas a Pagar", icon: FileSpreadsheet, permission: "cuentas_pagar" },
+    ],
+  },
   { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
-  { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "iva_ventas" },
-  { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "iva_compras" },
 ];
 
 function canSee(
@@ -242,7 +252,11 @@ export function AppShell({
     })
     .filter(Boolean) as typeof movements;
   const routineItems = routines.filter(filterLeaf);
-  const reportItems = reports.filter(filterLeaf);
+  const reportItems = reports.flatMap<(typeof reports)[number]>((item) => {
+    if ("href" in item) return filterLeaf(item) ? [item] : [];
+    const children = item.children.filter(filterLeaf);
+    return children.length ? [{ ...item, children }] : [];
+  });
 
   if (selectMode) {
     return <WindowManagerProvider>{children}</WindowManagerProvider>;
@@ -359,9 +373,13 @@ export function AppShell({
                   }))
                 }
               >
-                {reportItems.map((item) => (
-                  <NavLink key={item.href} {...item} pathname={pathname} nested />
-                ))}
+                {reportItems.map((item) =>
+                  "href" in item ? (
+                    <NavLink key={item.href} {...item} pathname={pathname} nested />
+                  ) : (
+                    <SubGroup key={item.label} label={item.label} items={item.children} pathname={pathname} />
+                  ),
+                )}
               </NavCapsule>
             )}
 
