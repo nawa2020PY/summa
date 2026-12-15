@@ -146,8 +146,6 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
       { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "mayor" },
       { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "iva_ventas" },
       { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "iva_compras" },
-      { href: "/app/hojas-rubricadas", label: "Hojas rubricadas", icon: FileSpreadsheet, permission: "hojas_rubricadas" },
-      { href: "/app/informe-plan-cuentas", label: "Plan de Cuentas", icon: FileSpreadsheet, permission: "informe_plan_cuentas" },
     ],
   },
   {
@@ -155,6 +153,13 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
     children: [
       { href: "/app/cuentas-pendientes/cobrar", label: "Cuentas a Cobrar", icon: FileSpreadsheet, permission: "cuentas_cobrar" },
       { href: "/app/cuentas-pendientes/pagar", label: "Cuentas a Pagar", icon: FileSpreadsheet, permission: "cuentas_pagar" },
+    ],
+  },
+  {
+    label: "Gestión",
+    children: [
+      { href: "/app/informe-plan-cuentas", label: "Plan de Cuentas", icon: FileSpreadsheet, permission: "informe_plan_cuentas" },
+      { href: "/app/hojas-rubricadas", label: "Hojas rubricadas", icon: FileSpreadsheet, permission: "hojas_rubricadas" },
     ],
   },
   { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
