@@ -146,6 +146,7 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
       { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "mayor" },
       { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "iva_ventas" },
       { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "iva_compras" },
+      { href: "/app/hojas-rubricadas", label: "Hojas rubricadas", icon: FileSpreadsheet, permission: "hojas_rubricadas" },
     ],
   },
   {

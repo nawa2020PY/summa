@@ -35,6 +35,7 @@ export const ACCESS_GROUPS = [
     ["estados_financieros", "Estados financieros", "/app/estados-financieros"],
     ["iva_ventas", "Libro IVA ventas", "/app/libros-iva/ventas"],
     ["iva_compras", "Libro IVA compras", "/app/libros-iva/compras"],
+    ["hojas_rubricadas", "Hojas rubricadas", "/app/hojas-rubricadas"],
   ] },
 ] as const;
 
