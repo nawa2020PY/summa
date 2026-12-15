@@ -87,16 +87,12 @@ export function validateFiscalRules(rules: AssetGroupFiscalRuleInput[]): string 
  * Elige la regla vigente del grupo según la fecha de factura
  * (o, si no hay, la de incorporación).
  */
-export function pickFiscalRuleForDate(
-  rules: Array<{
-    activity: string;
-    enabled: boolean;
-    validFrom: Date | string | null;
-    validTo: Date | string | null;
-  }>,
-  activity: string,
-  referenceDate: Date,
-): (typeof rules)[number] | null {
+export function pickFiscalRuleForDate<T extends {
+  activity: string;
+  enabled: boolean;
+  validFrom: Date | string | null;
+  validTo: Date | string | null;
+}>(rules: readonly T[], activity: string, referenceDate: Date): T | null {
   const day = Date.UTC(
     referenceDate.getUTCFullYear(),
     referenceDate.getUTCMonth(),
