@@ -108,14 +108,16 @@ function ReportFilters({ companyId, kind }: { companyId: string; kind: OpenInvoi
           <Field label="Facturas desde"><Input type="date" className={control} value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
           <Field label="Hasta"><Input type="date" className={control} value={to} onChange={(event) => setTo(event.target.value)} /></Field>
         </div>
-        <Field label={partyLabel}>
-          <SearchableSelect value={party} onChange={setParty} placeholder={kind === "cobrar" ? "Todos los clientes" : "Todos los proveedores"}
-            options={(options?.parties ?? []).map(({ id, name, document }) => ({ value: id, label: `${name} · ${document}` }))} />
-        </Field>
-        <Field label="Cuenta">
-          <SearchableSelect value={account} onChange={setAccount} placeholder="Todas las cuentas"
-            options={(options?.accounts ?? []).map(({ id, code, name }) => ({ value: id, label: `${code} · ${name}` }))} />
-        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={partyLabel}>
+            <SearchableSelect value={party} onChange={setParty} placeholder={kind === "cobrar" ? "Todos los clientes" : "Todos los proveedores"}
+              options={(options?.parties ?? []).map(({ id, name, document }) => ({ value: id, label: `${name} · ${document}` }))} />
+          </Field>
+          <Field label="Cuenta">
+            <SearchableSelect value={account} onChange={setAccount} placeholder="Todas las cuentas"
+              options={(options?.accounts ?? []).map(({ id, code, name }) => ({ value: id, label: `${code} · ${name}` }))} />
+          </Field>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Moneda"><select className={control} value={currency} onChange={(event) => setCurrency(event.target.value)}>
             <option value="">Todas</option>{options?.currencies.map((code) => <option key={code}>{code}</option>)}
