@@ -89,41 +89,43 @@ const HELVETICA_BOLD = [
   611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
 ];
 
-const WINANSI: Record<string, number> = {
-  "\u00a0": 0xa0,
-  "Á": 0xc1, "É": 0xc9, "Í": 0xcd, "Ó": 0xd3, "Ú": 0xda, "Ñ": 0xd1, "Ü": 0xdc,
-  "á": 0xe1, "é": 0xe9, "í": 0xed, "ó": 0xf3, "ú": 0xfa, "ñ": 0xf1, "ü": 0xfc,
-  "ª": 0xaa, "º": 0xba, "¿": 0xbf, "¡": 0xa1, "°": 0xb0,
-};
+const WINANSI_EXTENDED = "€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ";
 
 function winAnsi(char: string): number {
-  const code = char.charCodeAt(0);
-  if (code >= 32 && code <= 126) return code;
-  return WINANSI[char] ?? 63;
+  const code = char.codePointAt(0) ?? 32;
+  if ((code >= 32 && code <= 126) || (code >= 0xa0 && code <= 0xff)) return code;
+  const extended = code >= 0x100 ? WINANSI_EXTENDED.indexOf(char) : -1;
+  if (extended >= 0) return 0x80 + extended;
+  const plain = char.normalize("NFKD").replace(/\p{M}/gu, "").codePointAt(0) ?? 32;
+  return plain >= 32 && plain <= 126 ? plain : 32;
 }
 
-function baseWidthCode(code: number): number {
-  if (code >= 32 && code <= 126) return code;
-  const found = Object.entries(WINANSI).find(([, value]) => value === code)?.[0];
-  if (!found) return 63;
-  const plain = found.normalize("NFD").replace(/\p{M}/gu, "");
-  const base = plain.charCodeAt(0);
-  return base >= 32 && base <= 126 ? base : 63;
+const EXTENDED_WIDTHS: Record<number, number> = {
+  0x80: 556, 0x85: 1000, 0x91: 222, 0x92: 222, 0x93: 333, 0x94: 333,
+  0x95: 350, 0x96: 556, 0x97: 1000, 0xa0: 278, 0xb7: 278,
+};
+
+function glyphWidth(code: number, table: number[]): number {
+  if (code >= 32 && code <= 126) return table[code - 32] ?? 556;
+  const known = EXTENDED_WIDTHS[code];
+  if (known !== undefined) return known;
+  const char = code < 0xa0 ? WINANSI_EXTENDED[code - 0x80] : String.fromCharCode(code);
+  const plain = char?.normalize("NFD").replace(/\p{M}/gu, "").charCodeAt(0) ?? 0;
+  return table[plain - 32] ?? 556;
 }
 
 function textWidth(text: string, size: number, bold: boolean): number {
   const table = bold ? HELVETICA_BOLD : HELVETICA;
   let width = 0;
-  for (const char of text) {
-    const code = baseWidthCode(winAnsi(char));
-    width += table[code - 32] ?? 556;
+  for (const char of text.normalize("NFC")) {
+    width += glyphWidth(winAnsi(char), table);
   }
   return (width * size) / 1000;
 }
 
 function pdfLiteral(text: string): string {
   let out = "(";
-  for (const char of text) {
+  for (const char of text.normalize("NFC")) {
     const code = winAnsi(char);
     if (code === 0x28 || code === 0x29 || code === 0x5c) out += `\\${String.fromCharCode(code)}`;
     else if (code < 32 || code > 126) out += `\\${code.toString(8).padStart(3, "0")}`;
