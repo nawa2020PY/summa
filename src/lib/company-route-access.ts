@@ -38,6 +38,9 @@ const recordTables: Record<string, string> = {
 };
 
 function requiredPermissions(request: NextRequest, resource: string, section: string, kind: unknown): readonly AccessKey[] {
+  if (resource === "open-invoices") {
+    return [request.nextUrl.searchParams.get("tipo") === "pagar" ? "cuentas_pagar" : "cuentas_cobrar"];
+  }
   if (resource === "accounting-books") {
     return [request.nextUrl.searchParams.get("libro") === "mayor" ? "mayor" : "diario"];
   }

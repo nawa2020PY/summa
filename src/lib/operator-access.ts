@@ -28,6 +28,8 @@ export const ACCESS_GROUPS = [
     ["marangatu", "Importar Documentos Marangatu", "/app/rutinas/importar-documentos-marangatu"],
   ] },
   { label: "Informes", options: [
+    ["cuentas_cobrar", "Cuentas a Cobrar", "/app/cuentas-pendientes/cobrar"],
+    ["cuentas_pagar", "Cuentas a Pagar", "/app/cuentas-pendientes/pagar"],
     ["diario", "Libro Diario", "/app/libros-contables/diario"],
     ["mayor", "Libro Mayor", "/app/libros-contables/mayor"],
     ["estados_financieros", "Estados financieros", "/app/estados-financieros"],

@@ -139,6 +139,8 @@ const routines: NavLeaf[] = [
 ];
 
 const reports: NavLeaf[] = [
+  { href: "/app/cuentas-pendientes/cobrar", label: "Cuentas a Cobrar", icon: FileSpreadsheet, permission: "cuentas_cobrar" },
+  { href: "/app/cuentas-pendientes/pagar", label: "Cuentas a Pagar", icon: FileSpreadsheet, permission: "cuentas_pagar" },
   { href: "/app/libros-contables/diario", label: "Libro Diario", icon: FileSpreadsheet, permission: "diario" },
   { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "mayor" },
   { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
