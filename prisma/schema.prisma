@@ -194,6 +194,8 @@ model Company {
    * Default RG 49/14: 01.02.04 PROPIEDAD, PLANTA Y EQUIPO.
    */
   fixedAssetsBranchCode  String?
+  fixedAssetCodePrefix String @default("AF")
+  fixedAssetCodeDigits Int @default(8)
   /** Cuenta de descuento para notas de crédito de compras con causa Descuento. */
   purchaseCreditDiscountAccountId String?
   purchaseCreditDiscountAccount   Account? @relation("CompanyPurchaseCreditDiscount", fields: [purchaseCreditDiscountAccountId], references: [id], onDelete: SetNull)
@@ -216,6 +218,7 @@ model Company {
   assetGroups    AssetGroup[]
   revaluationCoefficients RevaluationCoefficient[]
   fixedAssets    FixedAsset[]
+  fixedAssetSequences FixedAssetSequence[]
   assetRevaluations AssetRevaluation[]
   stamps         Stamp[]
   financialNotes FinancialNote[]
@@ -280,6 +283,15 @@ model AssetGroup {
   @@unique([companyId, code])
   @@index([companyId, active])
   @@index([accountId])
+}
+
+model FixedAssetSequence {
+  companyId  String
+  prefix     String
+  lastNumber BigInt
+  company    Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, prefix])
 }
 
 /** Maestro: bienes de uso (activo fijo). */

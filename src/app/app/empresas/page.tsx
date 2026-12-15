@@ -188,6 +188,8 @@ function CompanyEditor({
     auditorName: initial?.auditorName || "",
     dnitCotizacionesUrl: initial?.dnitCotizacionesUrl || "",
     fixedAssetsBranchCode: initial?.fixedAssetsBranchCode || "01.02.04",
+    fixedAssetCodePrefix: initial?.fixedAssetCodePrefix ?? "AF",
+    fixedAssetCodeDigits: String(initial?.fixedAssetCodeDigits ?? 8),
     purchaseCreditDiscountAccountId: initial?.purchaseCreditDiscountAccountId || "",
     saleCreditDiscountAccountId: initial?.saleCreditDiscountAccountId || "",
   });
@@ -304,12 +306,20 @@ function CompanyEditor({
   async function save() {
     setSaving(true);
     setError(null);
+    const digits = Number(form.fixedAssetCodeDigits);
+    if (!/^[a-z0-9]{1,16}$/i.test(form.fixedAssetCodePrefix.trim()) || !Number.isInteger(digits) || digits < 1 || digits > 12) {
+      setError("Indicá un prefijo alfanumérico y entre 1 y 12 dígitos para los códigos de bienes de uso.");
+      setSaving(false);
+      return;
+    }
     const payload = {
       ...form,
       tradeName: form.tradeName || null,
       email: form.email || "",
       logoDataUrl: form.logoDataUrl || null,
       dnitCotizacionesUrl: form.dnitCotizacionesUrl.trim() || null,
+      fixedAssetCodePrefix: form.fixedAssetCodePrefix.trim().toUpperCase(),
+      fixedAssetCodeDigits: digits,
       fixedAssetsBranchCode: form.fixedAssetsBranchCode.trim() || "01.02.04",
       purchaseCreditDiscountAccountId: form.purchaseCreditDiscountAccountId || null,
       saleCreditDiscountAccountId: form.saleCreditDiscountAccountId || null,
@@ -590,6 +600,18 @@ function CompanyEditor({
                     Mayorizador RG 49/14: 01.02.04 PROPIEDAD, PLANTA Y EQUIPO. Filtra las
                     cuentas del maestro Grupos de bienes.
                   </p>
+                </div>
+                <div>
+                  <Label htmlFor="fixedAssetCodePrefix">Prefijo de bienes de uso</Label>
+                  <Input id="fixedAssetCodePrefix" className="mt-1 w-40 font-mono" maxLength={16}
+                    value={form.fixedAssetCodePrefix}
+                    onChange={(event) => setForm((previous) => ({ ...previous, fixedAssetCodePrefix: event.target.value.toUpperCase() }))} />
+                </div>
+                <div>
+                  <Label htmlFor="fixedAssetCodeDigits">Dígitos de bienes de uso</Label>
+                  <Input id="fixedAssetCodeDigits" className="mt-1 w-24" type="number" min={1} max={12} step={1}
+                    value={form.fixedAssetCodeDigits}
+                    onChange={(event) => setForm((previous) => ({ ...previous, fixedAssetCodeDigits: event.target.value }))} />
                 </div>
                 <div>
                   <Label>Cuenta descuento N.C. compras</Label>
@@ -1205,6 +1227,12 @@ function CompanyFormView({
                 </FormField>
                 <FormField label="Rama activos fijos" width="sm">
                   {company.fixedAssetsBranchCode || "01.02.04"}
+                </FormField>
+                <FormField label="Prefijo de bienes de uso" width="sm">
+                  {company.fixedAssetCodePrefix ?? "AF"}
+                </FormField>
+                <FormField label="Dígitos de bienes de uso" width="sm">
+                  {company.fixedAssetCodeDigits ?? 8}
                 </FormField>
                 <FormField label="Cuenta descuento N.C. compras" width="xl">
                   {company.purchaseCreditDiscountAccount

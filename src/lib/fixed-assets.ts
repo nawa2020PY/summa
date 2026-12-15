@@ -64,10 +64,10 @@ export type FixedAssetInput = {
 
 export function validateFixedAssetInput(
   data: FixedAssetInput,
-  { requireDecommissionDate }: { requireDecommissionDate: boolean },
+  { requireDecommissionDate, generatedCode }: { requireDecommissionDate: boolean; generatedCode?: boolean },
 ): string | null {
   if (!data.groupId?.trim()) return "Seleccioná un grupo de bienes.";
-  if (!data.code?.trim()) return "El código es obligatorio.";
+  if (!generatedCode && !data.code?.trim()) return "El código es obligatorio.";
   if (!data.description?.trim()) return "La descripción es obligatoria.";
   if (!Number.isInteger(data.quantity) || data.quantity < 1) {
     return "La cantidad debe ser un entero mayor o igual a 1.";

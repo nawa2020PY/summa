@@ -148,20 +148,6 @@ async function handlePatch(
     return NextResponse.json({ error: validationError }, { status: 400 });
   }
 
-  if (input.code !== existing.code) {
-    const clash = await prisma.fixedAsset.findUnique({
-      where: {
-        companyId_code: { companyId: existing.companyId, code: input.code },
-      },
-    });
-    if (clash) {
-      return NextResponse.json(
-        { error: "Ya existe un bien de uso con ese código." },
-        { status: 409 },
-      );
-    }
-  }
-
   if (input.groupId !== existing.groupId) {
     const group = await prisma.assetGroup.findFirst({
       where: {
@@ -195,29 +181,39 @@ async function handlePatch(
     }
   }
 
-  const asset = await prisma.fixedAsset.update({
-    where: { id },
-    data: {
-      groupId: input.groupId,
-      code: input.code,
-      description: input.description,
-      partyId: input.partyId,
-      invoiceNumber: input.invoiceNumber,
-      invoiceDate: parseDateOnly(input.invoiceDate),
-      stampNumber: input.stampNumber,
-      stampExpiry: parseDateOnly(input.stampExpiry),
-      quantity: input.quantity,
-      fiscalCostWithoutVat: input.fiscalCostWithoutVat,
-      accountingUsefulLifeYears: input.accountingUsefulLifeYears,
-      accountingCostWithoutVat: input.accountingCostWithoutVat,
-      computeFrom: input.computeFrom,
-      decommissioned: input.decommissioned,
-      decommissionedAt: input.decommissioned
-        ? parseDateOnly(input.decommissionedAt)
-        : null,
-    },
-    include: includeRelations,
+  const asset = await prisma.$transaction(async (tx) => {
+    if (body.data.code !== undefined) {
+      await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${existing.companyId} FOR NO KEY UPDATE`;
+      const clash = await tx.fixedAsset.findUnique({
+        where: { companyId_code: { companyId: existing.companyId, code: input.code } },
+      });
+      if (clash && clash.id !== id) return null;
+    }
+    return tx.fixedAsset.update({
+      where: { id },
+      data: {
+        groupId: input.groupId,
+        code: body.data.code === undefined ? undefined : input.code,
+        description: input.description,
+        partyId: input.partyId,
+        invoiceNumber: input.invoiceNumber,
+        invoiceDate: parseDateOnly(input.invoiceDate),
+        stampNumber: input.stampNumber,
+        stampExpiry: parseDateOnly(input.stampExpiry),
+        quantity: input.quantity,
+        fiscalCostWithoutVat: input.fiscalCostWithoutVat,
+        accountingUsefulLifeYears: input.accountingUsefulLifeYears,
+        accountingCostWithoutVat: input.accountingCostWithoutVat,
+        computeFrom: input.computeFrom,
+        decommissioned: input.decommissioned,
+        decommissionedAt: input.decommissioned
+          ? parseDateOnly(input.decommissionedAt)
+          : null,
+      },
+      include: includeRelations,
+    });
   });
+  if (!asset) return NextResponse.json({ error: "Ya existe un bien de uso con ese código." }, { status: 409 });
 
   return NextResponse.json({ asset: serializeAsset(asset) });
 }

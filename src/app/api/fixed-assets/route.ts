@@ -1,3 +1,4 @@
+import { nextFixedAssetCode } from "@/lib/fixed-asset-sequence";
 import { withCompanyAccess } from "@/lib/company-route-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -45,7 +46,6 @@ function serializeAsset<
 const createSchema = z.object({
   companyId: z.string().min(1),
   groupId: z.string().min(1),
-  code: z.string().min(1).max(64),
   description: z.string().min(1).max(300),
   partyId: z.string().nullable().optional(),
   invoiceNumber: z.string().nullable().optional(),
@@ -75,6 +75,11 @@ async function handleGet(request: NextRequest) {
   const company = await companyOfUser(companyId, user.subscriptionId);
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
+  if (request.nextUrl.searchParams.get("nextCode") === "1") {
+    const next = await nextFixedAssetCode(prisma, company);
+    return next ? NextResponse.json({ code: next.code }) : sequenceExhausted();
+  }
+
   const assets = await prisma.fixedAsset.findMany({
     where: { companyId },
     orderBy: [{ decommissioned: "asc" }, { code: "asc" }],
@@ -82,6 +87,12 @@ async function handleGet(request: NextRequest) {
   });
 
   return NextResponse.json({ assets: assets.map((a) => serializeAsset(a)) });
+}
+
+function sequenceExhausted() {
+  return NextResponse.json({
+    error: "La numeración de bienes de uso llegó al límite. Aumentá la cantidad de dígitos o cambiá el prefijo en la empresa.",
+  }, { status: 409 });
 }
 
 async function handlePost(request: NextRequest) {
@@ -98,7 +109,7 @@ async function handlePost(request: NextRequest) {
 
   const input = {
     groupId: body.data.groupId,
-    code: body.data.code.trim(),
+    code: "",
     description: body.data.description.trim(),
     partyId: body.data.partyId || null,
     invoiceNumber: body.data.invoiceNumber?.trim() || null,
@@ -116,6 +127,7 @@ async function handlePost(request: NextRequest) {
 
   const validationError = validateFixedAssetInput(input, {
     requireDecommissionDate: false,
+    generatedCode: true,
   });
   if (validationError) {
     return NextResponse.json({ error: validationError }, { status: 400 });
@@ -148,37 +160,28 @@ async function handlePost(request: NextRequest) {
     }
   }
 
-  const exists = await prisma.fixedAsset.findUnique({
-    where: { companyId_code: { companyId: company.id, code: input.code } },
+  const asset = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${company.id} FOR NO KEY UPDATE`;
+    const config = await tx.company.findUniqueOrThrow({ where: { id: company.id } });
+    const next = await nextFixedAssetCode(tx, config);
+    if (!next) return null;
+    await tx.fixedAssetSequence.upsert({
+      where: { companyId_prefix: { companyId: company.id, prefix: config.fixedAssetCodePrefix } },
+      create: { companyId: company.id, prefix: config.fixedAssetCodePrefix, lastNumber: next.number },
+      update: { lastNumber: next.number },
+    });
+    return tx.fixedAsset.create({
+      data: {
+        ...input,
+        companyId: company.id,
+        code: next.code,
+        invoiceDate: parseDateOnly(input.invoiceDate),
+        stampExpiry: parseDateOnly(input.stampExpiry),
+      },
+      include: includeRelations,
+    });
   });
-  if (exists) {
-    return NextResponse.json(
-      { error: "Ya existe un bien de uso con ese código." },
-      { status: 409 },
-    );
-  }
-
-  const asset = await prisma.fixedAsset.create({
-    data: {
-      companyId: company.id,
-      groupId: input.groupId,
-      code: input.code,
-      description: input.description,
-      partyId: input.partyId,
-      invoiceNumber: input.invoiceNumber,
-      invoiceDate: parseDateOnly(input.invoiceDate),
-      stampNumber: input.stampNumber,
-      stampExpiry: parseDateOnly(input.stampExpiry),
-      quantity: input.quantity,
-      fiscalCostWithoutVat: input.fiscalCostWithoutVat,
-      accountingUsefulLifeYears: input.accountingUsefulLifeYears,
-      accountingCostWithoutVat: input.accountingCostWithoutVat,
-      computeFrom: input.computeFrom,
-      decommissioned: false,
-      decommissionedAt: null,
-    },
-    include: includeRelations,
-  });
+  if (!asset) return sequenceExhausted();
 
   return NextResponse.json({ asset: serializeAsset(asset) });
 }

@@ -127,6 +127,21 @@ function AssetEditor({
     initial ? initial.groupId : activeGroups[0]?.id || "",
   );
   const [code, setCode] = useState(initial?.code || "");
+  const [codeError, setCodeError] = useState("");
+  useEffect(() => {
+    if (isExisting) return;
+    const controller = new AbortController();
+    fetch(`/api/fixed-assets?${new URLSearchParams({ companyId, nextCode: "1" })}`, { signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "No se pudo consultar el próximo código.");
+        if (!controller.signal.aborted) setCode(result.code);
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setCodeError(cause instanceof Error ? cause.message : "No se pudo consultar el próximo código.");
+      });
+    return () => controller.abort();
+  }, [companyId, isExisting]);
   const [description, setDescription] = useState(initial?.description || "");
   const [partyId, setPartyId] = useState(initial?.partyId || "");
   const [invoiceNumber, setInvoiceNumber] = useState(initial?.invoiceNumber || "");
@@ -179,9 +194,9 @@ function AssetEditor({
       setError("Seleccioná un grupo de bienes.");
       return;
     }
-    if (!code.trim() || !description.trim()) {
+    if (!description.trim() || (isExisting && !code.trim())) {
       setSaving(false);
-      setError("Código y descripción son obligatorios.");
+      setError(isExisting ? "Código y descripción son obligatorios." : "La descripción es obligatoria.");
       return;
     }
     if (!Number.isInteger(qty) || qty < 1) {
@@ -208,7 +223,7 @@ function AssetEditor({
     const payload = {
       companyId,
       groupId,
-      code: code.trim(),
+      code: isExisting ? code.trim() : undefined,
       description: description.trim(),
       partyId: partyId || null,
       invoiceNumber: invoiceNumber.trim() || null,
@@ -316,8 +331,11 @@ function AssetEditor({
                 <Input
                   className="mt-1 w-28 font-mono text-[12px]"
                   value={code}
+                  readOnly={!isExisting}
+                  placeholder={isExisting ? undefined : "Automático"}
                   onChange={(e) => setCode(e.target.value)}
                 />
+                {!isExisting && codeError && <p role="alert" className="mt-1 text-xs text-red-700">{codeError}</p>}
               </div>
               <div>
                 <Label>Descripción</Label>

@@ -27,6 +27,8 @@ export type CompanyRow = {
   dnitCotizacionesUrl?: string | null;
   /** Rama del plan para activos fijos (ej. 01.02.04). */
   fixedAssetsBranchCode?: string | null;
+  fixedAssetCodePrefix?: string;
+  fixedAssetCodeDigits?: number;
   /** Cuenta de ganancia para N.C. de compras por descuento. */
   purchaseCreditDiscountAccountId?: string | null;
   purchaseCreditDiscountAccount?: { id: string; code: string; name: string } | null;

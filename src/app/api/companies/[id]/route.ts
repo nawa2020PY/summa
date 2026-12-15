@@ -100,6 +100,8 @@ const updateSchema = z.object({
   auditorName: z.string().optional().nullable(),
   dnitCotizacionesUrl: z.union([z.string().url(), z.literal("")]).optional().nullable(),
   fixedAssetsBranchCode: z.string().max(64).optional().nullable(),
+  fixedAssetCodePrefix: z.string().trim().regex(/^[a-z0-9]{1,16}$/i).transform((value) => value.toUpperCase()).optional(),
+  fixedAssetCodeDigits: z.number().int().min(1).max(12).optional(),
   purchaseCreditDiscountAccountId: z.string().optional().nullable(),
   saleCreditDiscountAccountId: z.string().optional().nullable(),
   presets: z.array(presetSchema).optional(),
@@ -315,6 +317,8 @@ export async function PATCH(
             ? undefined
             : body.data.auditorName?.trim() || null,
         dnitCotizacionesUrl: dnitUrl,
+        fixedAssetCodePrefix: body.data.fixedAssetCodePrefix,
+        fixedAssetCodeDigits: body.data.fixedAssetCodeDigits,
         fixedAssetsBranchCode:
           body.data.fixedAssetsBranchCode === undefined
             ? undefined
