@@ -13,7 +13,6 @@ const filtersSchema = z.object({
   from: z.iso.date(), to: z.iso.date(), party: z.string().optional(), branch: z.string().optional(),
   activity: z.string().optional(),
   order: z.enum(["fecha", "documento", "nombre"]).default("fecha"),
-  mode: z.enum(["resumido", "detallado"]).default("resumido"),
   voidOnly: z.enum(["0", "1"]).default("0"),
 });
 const dateLabel = (date: Date) => formatBookDate(date.toISOString());
@@ -63,10 +62,11 @@ async function handleGet(request: NextRequest) {
     },
     select: {
       date: true, number: true, timbrado: true, currency: true, exchangeRate: true, withheldAmount: true,
+      base10: true, vat10: true, base5: true, vat5: true, exempt: true, retentionPercent: true,
       party: { select: { name: true, document: true, companyId: true } },
       withholdingApplications: {
         where: { invoice: { companyId, kind: received ? "SALE" : "PURCHASE" } },
-        select: { amount: true, invoice: { select: { number: true, date: true, currency: true } } },
+        select: { invoice: { select: { number: true, date: true, timbrado: true, currency: true } } },
         orderBy: [{ invoice: { date: "asc" } }, { invoice: { number: "asc" } }],
       },
     },
@@ -94,36 +94,36 @@ async function handleGet(request: NextRequest) {
   if (filters.order === "documento") selected.sort((a, b) => collate(a.number ?? "", b.number ?? ""));
   if (filters.order === "nombre") selected.sort((a, b) => collate(a.name, b.name));
 
-  const detailed = filters.mode === "detallado";
-  const headings = ["DOCUMENTO", "FECHA", "TIMBRADO", "RUC", received ? "CLIENTE" : "PROVEEDOR",
-    "SUCURSAL", "MONEDA", "RETENIDO", "APLICADO", "RETENIDO GS."];
-  const weights = [85, 58, 64, 63, 140, 77, 43, 65, 65, 72];
+  const headings = ["RETENCIÓN", "FECHA RET.", "TIMBRADO RET.", "RUC", received ? "CLIENTE" : "PROVEEDOR",
+    "SUCURSAL", "FACTURA", "FECHA FACT.", "TIMBRADO FACT.", "MON. FACT.", "GRAVADO 10%", "IVA 10%", "GRAVADO 5%", "IVA 5%",
+    "EXENTO", "% RET.", "MON. RET.", "RETENIDO", "RETENIDO GS."];
+  const weights = [84, 54, 67, 59, 117, 66, 84, 54, 67, 48, 68, 60, 68, 60, 62, 44, 48, 66, 72];
+  const percent = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 4 });
   const rows: OpenInvoiceRow[] = [];
   let grand = new Prisma.Decimal(0);
   const totals = new Map<string, { original: Prisma.Decimal; pyg: Prisma.Decimal }>();
   for (const voucher of selected) {
-    rows.push({ currency: voucher.currency, band: detailed,
-      keepWithNext: detailed && voucher.withholdingApplications.length > 0, cells: [
-        voucher.number ?? "", dateLabel(voucher.date), voucher.timbrado ?? "", voucher.ruc,
-        voucher.name, voucher.branch, voucher.currency, voucher.withheldAmount.toNumber(), "", voucher.pyg.toNumber(),
-      ] });
-    if (detailed) {
-      for (const { invoice, amount } of voucher.withholdingApplications) {
-        rows.push({ currency: invoice.currency, cells: [invoice.number ?? "", dateLabel(invoice.date), "", "",
-          "Factura vinculada", "", invoice.currency, "", amount.toNumber(), ""] });
-      }
-    }
+    const invoices = voucher.withholdingApplications.map(({ invoice }) => invoice);
+    rows.push({ currency: voucher.currency, cells: [
+      voucher.number ?? "", dateLabel(voucher.date), voucher.timbrado ?? "", voucher.ruc,
+      voucher.name, voucher.branch,
+      invoices.map((invoice) => invoice.number ?? "—").join(" / "),
+      invoices.map((invoice) => dateLabel(invoice.date)).join(" / "),
+      invoices.map((invoice) => invoice.timbrado ?? "—").join(" / "),
+      [...new Set(invoices.map((invoice) => invoice.currency))].join(" / "),
+      voucher.base10.toNumber(), voucher.vat10.toNumber(), voucher.base5.toNumber(),
+      voucher.vat5.toNumber(), voucher.exempt.toNumber(),
+      `${percent.format(voucher.retentionPercent.toNumber())}%`,
+      voucher.currency, voucher.withheldAmount.toNumber(), voucher.pyg.toNumber(),
+    ] });
     const previous = totals.get(voucher.currency);
     totals.set(voucher.currency, { original: voucher.withheldAmount.plus(previous?.original ?? 0), pyg: voucher.pyg.plus(previous?.pyg ?? 0) });
     grand = grand.plus(voucher.pyg);
   }
   for (const [currency, total] of totals) {
-    rows.push({ currency, span: 7, band: true, cells: [`TOTAL ${currency}`, total.original.toNumber(), "", total.pyg.toNumber()] });
-  }
-  if (!detailed) {
-    headings.splice(8, 1);
-    weights.splice(8, 1);
-    for (const row of rows) row.cells.splice(row.span ? 2 : 8, 1);
+    rows.push({ currency, span: headings.length - 2, band: true, cells: [
+      `TOTAL ${currency}`, total.original.toNumber(), total.pyg.toNumber(),
+    ] });
   }
   const report = { headings, weights, rows, total: grand.toNumber() };
   const header = {
@@ -131,9 +131,9 @@ async function handleGet(request: NextRequest) {
     accountantDocument: company.accountantDocument ?? "", desde: filters.from, hasta: filters.to,
   };
   const title = received ? "RETENCIONES RECIBIDAS" : "RETENCIONES EMITIDAS";
-  const subtitle = `ACTIVIDAD: ${filters.activity || "TODAS"} · ${filters.mode.toUpperCase()}${filters.voidOnly === "1" ? " · SOLO ANULADAS" : ""}`;
+  const subtitle = `ACTIVIDAD: ${filters.activity || "TODAS"}${filters.voidOnly === "1" ? " · SOLO ANULADAS" : ""}`;
   const filename = `retenciones-${kind}`;
-  if (format === "pdf") return reportPdfResponse(openInvoicesPdf(title, subtitle, header, report, pageModeFrom(query.get("paginas"))), `${filename}.pdf`);
+  if (format === "pdf") return reportPdfResponse(openInvoicesPdf(title, subtitle, header, report, pageModeFrom(query.get("paginas")), { wide: true, amountStart: 10 }), `${filename}.pdf`);
   return new NextResponse(new Uint8Array(openInvoicesXlsx(title, subtitle, header, report)), {
     headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${filename}.xlsx"` },

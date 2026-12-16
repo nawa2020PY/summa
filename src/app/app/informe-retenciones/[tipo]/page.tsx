@@ -40,7 +40,6 @@ function ReportFilters({ companyId, kind }: { companyId: string; kind: Withholdi
   const [activity, setActivity] = useState("");
   const [branch, setBranch] = useState("");
   const [order, setOrder] = useState("fecha");
-  const [mode, setMode] = useState("resumido");
   const [voidOnly, setVoidOnly] = useState(false);
   const [paginas, setPaginas] = useState("pages");
   const [error, setError] = useState("");
@@ -68,7 +67,7 @@ function ReportFilters({ companyId, kind }: { companyId: string; kind: Withholdi
   function exportUrl(format: "pdf" | "xlsx") {
     const query = new URLSearchParams({
       companyId, tipo: kind, format, from, to, party, activity, branch, order,
-      mode, voidOnly: voidOnly ? "1" : "0", paginas,
+      voidOnly: voidOnly ? "1" : "0", paginas,
     });
     return `/api/withholding-report?${query}`;
   }
@@ -115,13 +114,6 @@ function ReportFilters({ companyId, kind }: { companyId: string; kind: Withholdi
           <Field label="Actividad"><select className={control} value={activity} onChange={(event) => setActivity(event.target.value)}>
             <option value="">Todas</option>{options?.activities.map((item) => <option key={item}>{item}</option>)}
           </select></Field>
-          <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded border border-sky-900/15 px-3 pb-2 text-xs">
-            <legend className="px-1">Tipo</legend>
-            {["Resumido", "Detallado"].map((label) => <label key={label} className="flex items-center gap-1">
-              <input type="radio" name={`mode-${kind}`} checked={mode === label.toLowerCase()}
-                onChange={() => setMode(label.toLowerCase())} />{label}
-            </label>)}
-          </fieldset>
           <Field label="Ordenar por"><select className={control} value={order} onChange={(event) => setOrder(event.target.value)}>
             <option value="fecha">Fecha</option><option value="documento">Número de retención</option><option value="nombre">{partyLabel}</option>
           </select></Field>

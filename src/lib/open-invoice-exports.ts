@@ -8,11 +8,14 @@ type Report = ReturnType<typeof buildOpenInvoices>;
 const whole = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 0 });
 const foreign = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 4 });
 
-export function openInvoicesPdf(title: string, subtitle: string, header: ReportHeader, report: Report, pageMode: ReportPageMode) {
+export function openInvoicesPdf(
+  title: string, subtitle: string, header: ReportHeader, report: Report, pageMode: ReportPageMode,
+  layout?: { wide?: boolean; amountStart?: number },
+) {
   return buildReportPdf({
-    title, subtitle, header, pageMode, bodyGrid: false,
+    title, subtitle, header, pageMode, bodyGrid: false, orientation: layout?.wide ? "landscape-a3" : undefined,
     columns: report.headings.map((label, index) => ({
-      label, weight: report.weights[index], align: index >= report.headings.length - 3 ? "right" : "left",
+      label, weight: report.weights[index], align: index >= (layout?.amountStart ?? report.headings.length - 3) ? "right" : "left",
     })),
     groups: report.headings.map((label) => ({ label, span: 1 })),
     rows: report.rows.map(({ cells, span, band, currency, keepWithNext }) => ({
