@@ -183,6 +183,7 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
     label: "Fiscales",
     children: [
       { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
+      { href: "/app/informe-rg55", label: "Compra-Venta IRE-IRP (RG 55/2020)", icon: FileSpreadsheet, permission: "informe_rg55" },
     ],
   },
 ];
