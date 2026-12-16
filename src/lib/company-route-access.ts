@@ -22,6 +22,7 @@ const routeAccess: Record<string, AccessKey> = {
   "fixed-asset-report": "informe_bienes_uso",
   "used-stamps-report": "informe_timbrados_utilizados",
   "stamp-expiry-report": "informe_vencimientos_timbrados",
+  "form-120": "formulario_120",
   "rg55-report": "informe_rg55",
 };
 

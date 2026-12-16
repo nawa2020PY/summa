@@ -33,6 +33,7 @@ export const ACCESS_GROUPS = [
     ["diario", "Libro Diario", "/app/libros-contables/diario"],
     ["mayor", "Libro Mayor", "/app/libros-contables/mayor"],
     ["estados_financieros", "Estados financieros", "/app/estados-financieros"],
+    ["formulario_120", "Formulario 120 – IVA General", "/app/formulario-120"],
     ["informe_rg55", "Compra-Venta IRE-IRP (RG 55/2020)", "/app/informe-rg55"],
     ["iva_ventas", "Libro IVA ventas", "/app/libros-iva/ventas"],
     ["iva_compras", "Libro IVA compras", "/app/libros-iva/compras"],

@@ -180,6 +180,12 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
     ],
   },
   {
+    label: "Formularios",
+    children: [
+      { href: "/app/formulario-120", label: "F120", icon: FileSpreadsheet, permission: "formulario_120" },
+    ],
+  },
+  {
     label: "Fiscales",
     children: [
       { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
