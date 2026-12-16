@@ -1,6 +1,6 @@
+import { formatCurrencyReportAmount, reportCurrencyDecimals } from "@/lib/money";
 import {
   buildReportPdf,
-  formatReportAmount,
   pageModeFrom,
   type ReportHeader,
   type ReportPageMode,
@@ -41,9 +41,12 @@ export function buildSaleBookPdf(args: {
   header: ReportHeader;
   rows: SaleBookRow[];
   totals: SaleTotals;
+  fiscalCurrency?: boolean;
   encabezado?: string;
   pageMode?: ReportPageMode | string | null;
 }) {
+  const totalCurrency = args.fiscalCurrency === false
+    ? args.rows.find((row) => reportCurrencyDecimals(row.currency) === 2)?.currency : undefined;
   return buildReportPdf({
     title: "LIBRO VENTAS",
     subtitle: args.header.activity ? `ACTIVIDAD: ${args.header.activity}` : undefined,
@@ -81,21 +84,21 @@ export function buildSaleBookPdf(args: {
       row.customerRuc,
       row.customerDv,
       row.condition,
-      formatReportAmount(row.taxed10),
-      formatReportAmount(row.taxed5),
-      formatReportAmount(row.vat10),
-      formatReportAmount(row.vat5),
-      formatReportAmount(row.exempt),
-      formatReportAmount(row.total),
+      formatCurrencyReportAmount(row.taxed10, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.taxed5, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.vat10, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.vat5, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.exempt, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.total, args.fiscalCurrency === false ? row.currency : "PYG"),
     ]),
     totalSpan: 7,
     totalValues: [
-      formatReportAmount(args.totals.taxed10),
-      formatReportAmount(args.totals.taxed5),
-      formatReportAmount(args.totals.vat10),
-      formatReportAmount(args.totals.vat5),
-      formatReportAmount(args.totals.exempt),
-      formatReportAmount(args.totals.total),
+      formatCurrencyReportAmount(args.totals.taxed10, totalCurrency),
+      formatCurrencyReportAmount(args.totals.taxed5, totalCurrency),
+      formatCurrencyReportAmount(args.totals.vat10, totalCurrency),
+      formatCurrencyReportAmount(args.totals.vat5, totalCurrency),
+      formatCurrencyReportAmount(args.totals.exempt, totalCurrency),
+      formatCurrencyReportAmount(args.totals.total, totalCurrency),
     ],
   });
 }
@@ -104,9 +107,12 @@ export function buildPurchaseBookPdf(args: {
   header: ReportHeader;
   rows: PurchaseBookRow[];
   totals: PurchaseTotals;
+  fiscalCurrency?: boolean;
   encabezado?: string;
   pageMode?: ReportPageMode | string | null;
 }) {
+  const totalCurrency = args.fiscalCurrency === false
+    ? args.rows.find((row) => reportCurrencyDecimals(row.currency) === 2)?.currency : undefined;
   return buildReportPdf({
     title: "LIBRO COMPRAS",
     header: args.header,
@@ -144,23 +150,23 @@ export function buildPurchaseBookPdf(args: {
       row.supplierRuc,
       row.supplierDv,
       row.condition,
-      formatReportAmount(row.taxed10),
-      formatReportAmount(row.taxed5),
-      formatReportAmount(row.vat10),
-      formatReportAmount(row.vat5),
-      formatReportAmount(row.exempt),
-      formatReportAmount(row.taxableBase),
-      formatReportAmount(row.total),
+      formatCurrencyReportAmount(row.taxed10, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.taxed5, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.vat10, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.vat5, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.exempt, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.taxableBase, args.fiscalCurrency === false ? row.currency : "PYG"),
+      formatCurrencyReportAmount(row.total, args.fiscalCurrency === false ? row.currency : "PYG"),
     ]),
     totalSpan: 7,
     totalValues: [
-      formatReportAmount(args.totals.taxed10),
-      formatReportAmount(args.totals.taxed5),
-      formatReportAmount(args.totals.vat10),
-      formatReportAmount(args.totals.vat5),
-      formatReportAmount(args.totals.exempt),
-      formatReportAmount(args.totals.taxableBase),
-      formatReportAmount(args.totals.total),
+      formatCurrencyReportAmount(args.totals.taxed10, totalCurrency),
+      formatCurrencyReportAmount(args.totals.taxed5, totalCurrency),
+      formatCurrencyReportAmount(args.totals.vat10, totalCurrency),
+      formatCurrencyReportAmount(args.totals.vat5, totalCurrency),
+      formatCurrencyReportAmount(args.totals.exempt, totalCurrency),
+      formatCurrencyReportAmount(args.totals.taxableBase, totalCurrency),
+      formatCurrencyReportAmount(args.totals.total, totalCurrency),
     ],
   });
 }

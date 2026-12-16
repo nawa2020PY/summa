@@ -16,26 +16,24 @@ export function formatPyg(n: number) {
   }).format(n);
 }
 
-/** Importe de lista según la moneda del comprobante. PYG usa Gs.; el resto, el código de moneda. */
-export function formatInvoiceListAmount(
-  n: number,
-  currency: string | null | undefined,
-) {
-  const code = String(currency || "PYG").trim().toUpperCase() || "PYG";
-  if (code === "PYG") return formatPyg(n);
-  try {
-    return new Intl.NumberFormat("es-PY", {
-      style: "currency",
-      currency: code,
-      currencyDisplay: "code",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: moneyDecimalsForCurrency(code),
-    }).format(n);
-  } catch {
-    return `${code} ${formatMoneyDisplay(n, {
-      decimals: moneyDecimalsForCurrency(code),
-    })}`;
-  }
+export function reportCurrencyDecimals(currency: string | null | undefined): 0 | 2 {
+  const code = currency?.trim().toUpperCase();
+  return !code || code === "PYG" ? 0 : 2;
+}
+
+const reportAmounts = [
+  new Intl.NumberFormat("es-PY", { maximumFractionDigits: 0 }),
+  new Intl.NumberFormat("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+];
+
+export function formatCurrencyReportAmount(value: number, currency?: string | null) {
+  return reportAmounts[reportCurrencyDecimals(currency) === 0 ? 0 : 1].format(value);
+}
+
+/** Importe de lista según la moneda del comprobante. */
+export function formatInvoiceListAmount(n: number, currency: string | null | undefined) {
+  const code = currency?.trim().toUpperCase() || "PYG";
+  return code === "PYG" ? formatPyg(n) : `${code} ${formatCurrencyReportAmount(n, code)}`;
 }
 
 /** Guaraníes: sin decimales. Otras monedas: hasta 4 decimales (coma). */

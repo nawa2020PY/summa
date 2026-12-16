@@ -16,6 +16,7 @@ import { RecordFinderModal } from "@/components/summa/record-finder-modal";
 import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatCurrencyReportAmount } from "@/lib/money";
 import { Label } from "@/components/ui/label";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import {
@@ -88,9 +89,9 @@ const columns: ColumnDef<AssetRow>[] = [
   {
     key: "fiscal",
     header: "Costo fiscal s/IVA",
-    cell: (a) => formatMoneyPy(a.fiscalCostWithoutVat),
+    cell: (a) => formatCurrencyReportAmount(a.fiscalCostWithoutVat),
     sortValue: (a) => a.fiscalCostWithoutVat,
-    filterValue: (a) => formatMoneyPy(a.fiscalCostWithoutVat),
+    filterValue: (a) => formatCurrencyReportAmount(a.fiscalCostWithoutVat),
   },
   {
     key: "status",

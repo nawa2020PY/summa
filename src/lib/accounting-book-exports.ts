@@ -7,7 +7,7 @@ import XLSX from "@/lib/xlsx-vendor";
 
 type Report = ReturnType<typeof buildAccountingBook>;
 const titleOf = (kind: AccountingBook) => kind === "diario" ? "LIBRO DIARIO" : "LIBRO MAYOR";
-const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
+const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 0 });
 
 const footerDate = new Intl.DateTimeFormat("es-PY", {
   timeZone: "America/Asuncion", day: "2-digit", month: "2-digit", year: "numeric",

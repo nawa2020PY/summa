@@ -20,7 +20,7 @@ export const financialPdfNames: Record<FinancialReportKey, string> = {
   reconciliation: "conciliacion-de-estados-financieros.pdf",
 };
 
-const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
+const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 0 });
 const valueColumn = (label: string): ReportColumn => ({ label, weight: 112, align: "right" });
 const dateRange = (period: FiscalPeriod) => `${formatBookDate(period.from)} al ${formatBookDate(period.to)}`;
 

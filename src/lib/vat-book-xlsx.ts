@@ -1,5 +1,6 @@
 import { formatBookDate } from "@/lib/purchase-vat-book";
-import { purchaseBookXlsxStyles } from "@/lib/purchase-book-xlsx-styles";
+import { reportCurrencyDecimals } from "@/lib/money";
+import { currencyBookXlsxStyles } from "@/lib/purchase-book-xlsx-styles";
 import type { ReportHeader } from "@/lib/report-pdf";
 import XLSX from "@/lib/xlsx-vendor";
 
@@ -27,7 +28,7 @@ export function formatBookCurrency(currency: string) {
 }
 
 export function buildVatBookXlsx({
-  header, title, widths, amountEnd, installmentsColumn, firstHeader, secondHeader, rows,
+  header, title, widths, amountEnd, installmentsColumn, firstHeader, secondHeader, rows, currencies = [],
 }: {
   header: ReportHeader;
   title: string;
@@ -37,6 +38,7 @@ export function buildVatBookXlsx({
   firstHeader: string[];
   secondHeader: string[];
   rows: (string | number)[][];
+  currencies?: string[];
 }) {
   const sheet = XLSX.utils.aoa_to_sheet([
     [title],
@@ -49,6 +51,7 @@ export function buildVatBookXlsx({
   ]);
 
   const totalRow = rows.length + 7;
+  const hasForeign = currencies.some((code) => reportCurrencyDecimals(code) === 2);
   const footerRow = totalRow + 2;
   const lastColumn = XLSX.utils.encode_col(widths.length - 1);
   const installmentsLetter = XLSX.utils.encode_col(installmentsColumn);
@@ -94,13 +97,15 @@ export function buildVatBookXlsx({
     /<c r="([A-Z]+)(\d+)"/g,
     (tag, col: string, index: string) => {
       const row = Number(index);
-      const isAmount = col.length === 1 && col >= "K" && col <= lastAmount;
+      const amountColumn = XLSX.utils.decode_col(col);
+      const isAmount = amountColumn >= 10 && amountColumn <= amountEnd;
+      const foreign = isAmount && reportCurrencyDecimals(currencies[row - 7]) === 2;
       const style = row === 1 ? 2
         : row <= 3 ? 3
         : row === 4 ? 1
         : row <= 6 ? 4
-        : row < totalRow ? (isAmount || col === installmentsLetter ? 7 : 6)
-        : row === totalRow ? (isAmount ? 9 : col === installmentsLetter ? 10 : 8)
+        : row < totalRow ? (foreign ? 13 : isAmount || col === installmentsLetter ? 7 : 6)
+        : row === totalRow ? (isAmount ? (hasForeign ? 14 : 9) : col === installmentsLetter ? 10 : 8)
         : row < footerRow ? 11 : 12;
       return `${tag} s="${style}"`;
     },
@@ -108,7 +113,7 @@ export function buildVatBookXlsx({
   // Actualizar las partes existentes evita rutas duplicadas en el ZIP.
   sheetEntry.content = Buffer.from(xml);
   sheetEntry.size = sheetEntry.content.length;
-  stylesEntry.content = Buffer.from(purchaseBookXlsxStyles);
+  stylesEntry.content = Buffer.from(currencyBookXlsxStyles);
   stylesEntry.size = stylesEntry.content.length;
   return XLSX.CFB.write(archive, { type: "buffer", fileType: "zip", compression: true }) as Buffer;
 }

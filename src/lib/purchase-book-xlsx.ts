@@ -27,6 +27,7 @@ export function buildPurchaseBookXlsx(
     ],
     secondHeader: ["", "", "", "", "", "", "", "RAZÓN SOCIAL", "RUC", "DV", "GRAV. 10%", "GRAV. 5%",
       "IVA 10%", "IVA 5%", "EXENTAS", "BASE IMP.", "REDONDEO", "TOTAL"],
+    currencies: rows.map((row) => fiscalCurrency ? "PYG" : row.currency),
     rows: rows.map((row) => {
       return [
         formatBookDate(row.date), formatBookStamp(row.stampType),

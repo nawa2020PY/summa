@@ -13,7 +13,7 @@ import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import { formatBookDate } from "@/lib/purchase-vat-book";
-import { formatMoneyDisplay, parseMoneyInput } from "@/lib/money";
+import { formatCurrencyReportAmount, formatMoneyDisplay, parseMoneyInput } from "@/lib/money";
 import { journalStatusLabel } from "@/lib/journal-kinds";
 import { valuationPosting } from "@/lib/currency-revaluation";
 import { parseIsoDate } from "@/lib/exchange-rate-lookup";
@@ -22,7 +22,7 @@ import { QUOTE_CURRENCIES } from "@/lib/currencies";
 const title = "Revalúo de moneda extranjera";
 const endpoint = "/api/currency-revaluations";
 const selectClass = "h-8 min-w-0 rounded-md border border-black/15 bg-white px-2 text-sm";
-const format = (value: number, decimals = 2) => formatMoneyDisplay(value, { decimals });
+const format = (value: number, decimals = 0) => formatMoneyDisplay(value, { decimals });
 
 type Account = { id: string; code: string; name: string; originCurrency: string; requiresAuxiliary: boolean };
 type Party = { id: string; name: string; document: string };
@@ -254,7 +254,7 @@ function Editor({ companyId, initial, catalog, onBack, onChanged }: {
           <tbody>{group.map((line, index) => <tr key={index} className="border-t">
             <td className="p-2">{line.reference}</td><td className="p-2">{line.account?.code}</td>
             {[
-              format(line.foreignBalance, 4), line.previousRate === null ? "—" : format(line.previousRate, 6), format(line.rate, 6),
+              formatCurrencyReportAmount(line.foreignBalance, currency), line.previousRate === null ? "—" : format(line.previousRate, 6), format(line.rate, 6),
               format(line.carryingAmount), format(line.targetAmount), format(line.targetAmount - line.carryingAmount),
             ].map((value, col) => <td className="p-2 text-right tabular-nums" key={col}>{value}</td>)}</tr>)}</tbody>
         </table>

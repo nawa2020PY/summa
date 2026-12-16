@@ -190,3 +190,13 @@ export const purchaseBookXlsxStyles = String.raw`<styleSheet xmlns="http://schem
 <cellStyle builtinId="5" customBuiltin="false" name="Percent" xfId="19"/>
 </cellStyles>
 </styleSheet>`;
+
+// Anexar variantes conserva los índices que usan los otros informes.
+export const currencyBookXlsxStyles = purchaseBookXlsxStyles
+  .replace('<numFmts count="3">', '<numFmts count="4">')
+  .replace('</numFmts>', '<numFmt numFmtId="167" formatCode="#,##0.00;[RED]-#,##0.00" /></numFmts>')
+  .replace(/<cellXfs count="13">([\s\S]*?)<\/cellXfs>/, (_, body: string) => {
+    const formats = body.match(/<xf\b[\s\S]*?<\/xf>/g) ?? [];
+    const foreign = [7, 9].map((index) => formats[index].replace('numFmtId="166"', 'numFmtId="167"'));
+    return `<cellXfs count="15">${body}${foreign.join("")}</cellXfs>`;
+  });

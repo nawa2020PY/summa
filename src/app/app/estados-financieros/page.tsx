@@ -30,7 +30,7 @@ const tabs = [
   ["inventory", "Libro Inventario"],
 ] as const;
 
-const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
+const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 0 });
 
 function StatementsWorkspace() {
   const { companyId, loading } = useActiveCompany();

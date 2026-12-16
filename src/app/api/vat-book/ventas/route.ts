@@ -100,6 +100,7 @@ async function handleGet(request: NextRequest) {
       header,
       rows,
       totals,
+      fiscalCurrency,
       encabezado: params.get("encabezado") || "MOSTRAR_TODO",
       pageMode: params.get("paginas") || "pages",
     });

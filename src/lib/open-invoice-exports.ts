@@ -1,12 +1,11 @@
 import type { buildOpenInvoices } from "@/lib/open-invoices";
 import { buildReportPdf, type ReportHeader, type ReportPageMode } from "@/lib/report-pdf";
 import { formatBookDate } from "@/lib/purchase-vat-book";
-import { purchaseBookXlsxStyles } from "@/lib/purchase-book-xlsx-styles";
+import { formatCurrencyReportAmount, reportCurrencyDecimals } from "@/lib/money";
+import { currencyBookXlsxStyles } from "@/lib/purchase-book-xlsx-styles";
 import XLSX from "@/lib/xlsx-vendor";
 
 type Report = ReturnType<typeof buildOpenInvoices>;
-const whole = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 0 });
-const foreign = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 4 });
 
 export function openInvoicesPdf(
   title: string, subtitle: string, header: ReportHeader, report: Report, pageMode: ReportPageMode,
@@ -20,10 +19,10 @@ export function openInvoicesPdf(
     groups: report.headings.map((label) => ({ label, span: 1 })),
     rows: report.rows.map(({ cells, span, band, currency, keepWithNext }) => ({
       cells: cells.map((cell, index) => typeof cell === "number"
-        ? (index === cells.length - 1 || currency === "PYG" ? whole : foreign).format(cell) : cell),
+        ? formatCurrencyReportAmount(cell, index === cells.length - 1 ? "PYG" : currency) : cell),
       span, grid: band, keepWithNext, separator: span === report.headings.length,
     })),
-    totalLabel: "TOTAL GENERAL", totalSpan: report.headings.length - 1, totalValues: [whole.format(report.total)],
+    totalLabel: "TOTAL GENERAL", totalSpan: report.headings.length - 1, totalValues: [formatCurrencyReportAmount(report.total)],
   });
 }
 
@@ -60,14 +59,17 @@ export function openInvoicesXlsx(title: string, subtitle: string, header: Report
     /<c r="([A-Z]+)(\d+)"/g, (tag, column: string, index: string) => {
       const row = Number(index);
       const numeric = typeof sheet[`${column}${row}`]?.v === "number";
+      const foreign = numeric && column !== lastColumn &&
+        reportCurrencyDecimals(report.rows[row - 8]?.currency) === 2;
+      const numberStyle = bands.has(row) ? (foreign ? 14 : 9) : (foreign ? 13 : 7);
       const style = row === 1 ? 2 : row === 2 ? 3 : row < 7 ? 6
-        : row === 7 ? 4 : bands.has(row) ? (numeric ? 9 : 8) : numeric ? 7 : 6;
+        : row === 7 ? 4 : numeric ? numberStyle : bands.has(row) ? 8 : 6;
       return `${tag} s="${style}"`;
     },
   );
   entry.content = Buffer.from(xml);
   entry.size = entry.content.length;
-  styles.content = Buffer.from(purchaseBookXlsxStyles.replaceAll("#,##0", "#,##0.####"));
+  styles.content = Buffer.from(currencyBookXlsxStyles);
   styles.size = styles.content.length;
   return XLSX.CFB.write(zip, { type: "buffer", fileType: "zip", compression: true }) as Buffer;
 }

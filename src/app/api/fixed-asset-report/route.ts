@@ -18,7 +18,7 @@ const groups = [
   { label: "CANT.", span: 1 }, { label: "COSTO", span: 2 }, { label: "VIDA ÚTIL", span: 2 },
   { label: "COMP. DESDE", span: 1 }, { label: "GRUPO", span: 1 },
 ];
-const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 2 });
+const amount = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 0 });
 const filters = z.object({
   from: z.iso.date().optional(), to: z.iso.date().optional(), group: z.string().optional(),
   activity: z.enum(COMPANY_ACTIVITIES).optional(),
@@ -97,6 +97,9 @@ async function handleGet(request: NextRequest) {
   ]);
   sheet["!merges"] = ["A1:J1", "A2:J2", "A6:A7", "B6:B7", "C6:C7", "D6:D7", "E6:F6", "G6:H6", "I6:I7", "J6:J7"].map(XLSX.utils.decode_range);
   sheet["!cols"] = widths.map((width) => ({ wch: Math.max(8, Math.round(width / 5)) }));
+  for (let index = 0; index < rows.length; index++) {
+    for (const column of ["E", "F"]) sheet[`${column}${index + 8}`].z = "#,##0";
+  }
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "Bienes de uso");
   return new NextResponse(new Uint8Array(XLSX.write(book, { type: "buffer", bookType: "xlsx" })), {

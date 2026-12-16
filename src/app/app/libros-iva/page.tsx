@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PURCHASE_BOOK_DOCUMENT_TYPES } from "@/lib/purchase-book-filters";
-import { formatPyg } from "@/lib/money";
+import { formatInvoiceListAmount, formatPyg } from "@/lib/money";
 import { useActiveCompany } from "@/hooks/use-active-company";
 
 type Account = { id: string; code: string; name: string };
@@ -34,6 +34,7 @@ type VatRow = {
   number: string | null;
   document: string | null;
   partyName: string | null;
+  currency?: string;
   base10: number;
   vat10: number;
   base5: number;
@@ -95,42 +96,42 @@ const columns: ColumnDef<VatRow>[] = [
   {
     key: "base10",
     header: "Base 10%",
-    cell: (r) => formatPyg(r.base10),
+    cell: (r) => formatInvoiceListAmount(r.base10, r.currency),
     sortValue: (r) => r.base10,
     filterValue: (r) => String(r.base10),
   },
   {
     key: "vat10",
     header: "IVA 10%",
-    cell: (r) => formatPyg(r.vat10),
+    cell: (r) => formatInvoiceListAmount(r.vat10, r.currency),
     sortValue: (r) => r.vat10,
     filterValue: (r) => String(r.vat10),
   },
   {
     key: "base5",
     header: "Base 5%",
-    cell: (r) => formatPyg(r.base5),
+    cell: (r) => formatInvoiceListAmount(r.base5, r.currency),
     sortValue: (r) => r.base5,
     filterValue: (r) => String(r.base5),
   },
   {
     key: "vat5",
     header: "IVA 5%",
-    cell: (r) => formatPyg(r.vat5),
+    cell: (r) => formatInvoiceListAmount(r.vat5, r.currency),
     sortValue: (r) => r.vat5,
     filterValue: (r) => String(r.vat5),
   },
   {
     key: "exempt",
     header: "Exento",
-    cell: (r) => formatPyg(r.exempt),
+    cell: (r) => formatInvoiceListAmount(r.exempt, r.currency),
     sortValue: (r) => r.exempt,
     filterValue: (r) => String(r.exempt),
   },
   {
     key: "total",
     header: "Total",
-    cell: (r) => formatPyg(r.total),
+    cell: (r) => formatInvoiceListAmount(r.total, r.currency),
     sortValue: (r) => r.total,
     filterValue: (r) => String(r.total),
   },
@@ -207,22 +208,22 @@ function VoucherFormView({
       {tab === "importes" && (
         <FormFieldGrid>
           <FormField label="Base 10%" width="sm">
-            {formatPyg(row.base10)}
+            {formatInvoiceListAmount(row.base10, row.currency)}
           </FormField>
           <FormField label="IVA 10%" width="sm">
-            {formatPyg(row.vat10)}
+            {formatInvoiceListAmount(row.vat10, row.currency)}
           </FormField>
           <FormField label="Base 5%" width="sm">
-            {formatPyg(row.base5)}
+            {formatInvoiceListAmount(row.base5, row.currency)}
           </FormField>
           <FormField label="IVA 5%" width="sm">
-            {formatPyg(row.vat5)}
+            {formatInvoiceListAmount(row.vat5, row.currency)}
           </FormField>
           <FormField label="Exento" width="sm">
-            {formatPyg(row.exempt)}
+            {formatInvoiceListAmount(row.exempt, row.currency)}
           </FormField>
           <FormField label="Total" width="sm">
-            {formatPyg(row.total)}
+            {formatInvoiceListAmount(row.total, row.currency)}
           </FormField>
         </FormFieldGrid>
       )}
