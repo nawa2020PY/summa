@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { FileSpreadsheet, Printer } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { useLaunchModule } from "@/components/summa/use-launch-module";
+import { useActiveCompany } from "@/hooks/use-active-company";
+
+type Series = { id: string; label: string; from: number; to: number };
+
+function Filters({ companyId }: { companyId: string }) {
+  const [options, setOptions] = useState<Series[]>([]);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [source, setSource] = useState("");
+  const [paginas, setPaginas] = useState("pages");
+  const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ companyId, format: "options" });
+    fetch(`/api/used-stamps-report?${query}`, { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "No se pudieron cargar los timbrados y talonarios.");
+        setOptions(data.options);
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "No se pudieron cargar los timbrados y talonarios.");
+      });
+    return () => controller.abort();
+  }, [companyId]);
+
+  function choose(id: string) {
+    setSource(id);
+    setError("");
+    const series = options.find((item) => item.id === id);
+    setFrom(series ? String(series.from) : "");
+    setTo(series ? String(series.to) : "");
+  }
+  const invalid = Boolean(from && to && (Number(from) < 1 || Number(from) > Number(to) ||
+    Number(to) - Number(from) >= 10_000 || Number(to) > 9_999_999 ||
+    !Number.isInteger(Number(from)) || !Number.isInteger(Number(to))));
+  const ready = Boolean(source && from && to && !invalid);
+  function url(format: "pdf" | "xlsx") {
+    return `/api/used-stamps-report?${new URLSearchParams({ companyId, source, from, to, format, paginas })}`;
+  }
+  async function download() {
+    setExporting(true);
+    setError("");
+    try {
+      const response = await fetch(url("xlsx"));
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "No se pudo exportar el informe.");
+      }
+      const target = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = target;
+      link.download = "documentos-utilizados.xlsx";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(target), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo exportar el informe.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <div className="h-full overflow-auto bg-slate-50 p-3">
+      <div className="mx-auto max-w-3xl space-y-3 rounded-lg border border-sky-900/20 bg-gradient-to-br from-white to-sky-100 p-3 text-slate-800">
+        <label className="grid gap-1 text-xs">Timbrado o talonario
+          <select value={source} onChange={(event) => choose(event.target.value)} className="h-8 rounded border border-sky-900/25 bg-white px-2">
+            <option value="">Seleccioná un timbrado o talonario</option>
+            {options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs">Nro. inicial
+            <Input type="number" min={1} max={9_999_999} step={1} value={from} onChange={(event) => setFrom(event.target.value)} />
+          </label>
+          <label className="grid gap-1 text-xs">Nro. final
+            <Input type="number" min={1} max={9_999_999} step={1} value={to} onChange={(event) => setTo(event.target.value)} />
+          </label>
+        </div>
+        <fieldset className="flex flex-wrap gap-5 rounded border border-sky-900/15 px-3 pb-2 text-xs">
+          <legend className="px-1">N.º de página</legend>
+          {[["pages", "#/#"], ["number", "#"], ["hide", "No mostrar"]].map(([value, label]) => (
+            <label key={value} className="flex items-center gap-1">
+              <input type="radio" name="paginas-timbrados" checked={paginas === value} onChange={() => setPaginas(value)} />{label}
+            </label>
+          ))}
+        </fieldset>
+        {(error || invalid) && <p role="alert" className="text-sm text-red-700">{error || "Indicá un rango en orden de hasta 10.000 números."}</p>}
+        <div className="flex justify-center gap-2">
+          <Button type="button" disabled={!ready} onClick={() => window.open(url("pdf"), "_blank", "noopener,noreferrer")} className="bg-sky-700 hover:bg-sky-800">
+            <Printer /> Imprimir
+          </Button>
+          <Button type="button" disabled={!ready || exporting} onClick={() => void download()} className="bg-emerald-700 hover:bg-emerald-800">
+            <FileSpreadsheet /> {exporting ? "Exportando…" : "Exportar XLSX"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Workspace() {
+  const { companyId, loading } = useActiveCompany();
+  if (loading) return <p className="p-4 text-sm">Cargando…</p>;
+  return companyId ? <Filters key={companyId} companyId={companyId} /> : <p className="p-4 text-sm">Elegí una empresa primero.</p>;
+}
+
+export default function UsedStampsReportPage() {
+  useLaunchModule(() => ({ id: "informe-timbrados", title: "Timbrados utilizados", kind: "form", content: <Workspace /> }));
+  return null;
+}

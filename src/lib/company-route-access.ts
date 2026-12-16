@@ -20,6 +20,7 @@ const routeAccess: Record<string, AccessKey> = {
   "financial-statements": "estados_financieros", "inventory-stock": "estados_financieros",
   "chart-report": "informe_plan_cuentas",
   "fixed-asset-report": "informe_bienes_uso",
+  "used-stamps-report": "informe_timbrados_utilizados",
 };
 
 const readReferenceAccess: Record<string, readonly AccessKey[]> = {

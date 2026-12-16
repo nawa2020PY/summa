@@ -174,6 +174,7 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
     children: [
       { href: "/app/informe-plan-cuentas", label: "Plan de Cuentas", icon: FileSpreadsheet, permission: "informe_plan_cuentas" },
       { href: "/app/informe-bienes-uso", label: "Bienes de Uso", icon: FileSpreadsheet, permission: "informe_bienes_uso" },
+      { href: "/app/informe-timbrados", label: "Timbrados utilizados", icon: FileSpreadsheet, permission: "informe_timbrados_utilizados" },
       { href: "/app/hojas-rubricadas", label: "Hojas rubricadas", icon: FileSpreadsheet, permission: "hojas_rubricadas" },
     ],
   },
