@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { formatCurrencyReportAmount, reportCurrencyDecimals } from "@/lib/money";
 import { formatBookDate } from "@/lib/purchase-vat-book";
 import { buildReportPdf, pageModeFrom, reportPdfResponse, type ReportColumn } from "@/lib/report-pdf";
-import { isSaleCreditNoteStamp, isSaleInvoiceStamp } from "@/lib/stamps";
+import { stampDocument, stampSeries } from "@/lib/stamp-report-series";
 import XLSX from "@/lib/xlsx-vendor";
 
 const title = "DOCUMENTOS UTILIZADOS";
@@ -18,18 +18,6 @@ const range = z.object({
   from: z.coerce.number().int().min(1).max(maxNumber),
   to: z.coerce.number().int().min(1).max(maxNumber),
 });
-
-function stampDocument(code: string): Prisma.FiscalVoucherWhereInput | undefined {
-  if (isSaleInvoiceStamp(code)) return { kind: "SALE" };
-  if (isSaleCreditNoteStamp(code)) return { kind: "SALE_CREDIT_NOTE" };
-  if (["8", "16"].includes(code)) return { kind: "ISSUED_WITHHOLDING" };
-  if (["12", "21", "15020"].includes(code)) return { kind: "PURCHASE", documentType: "AUTOFACTURA" };
-  return undefined;
-}
-
-function prefix(establishment: string, point: string) {
-  return `${establishment.padStart(3, "0")}-${point.padStart(3, "0")}`;
-}
 
 async function handleGet(request: NextRequest) {
   const user = await getSessionUser();
@@ -51,7 +39,7 @@ async function handleGet(request: NextRequest) {
       prisma.receiptBook.findMany({ where: { companyId }, orderBy: [{ kind: "asc" }, { name: "asc" }] }),
     ]);
     const stampOptions = await Promise.all(stamps.filter((stamp) => stampDocument(stamp.documentTypeCode)).map(async (stamp) => {
-      const series = prefix(stamp.establishmentNumber, stamp.expeditionPointCode);
+      const series = stampSeries(stamp.establishmentNumber, stamp.expeditionPointCode);
       let end = stamp.finalNumber;
       if (end === null) {
         const last = await prisma.fiscalVoucher.findFirst({
@@ -67,7 +55,7 @@ async function handleGet(request: NextRequest) {
     }));
     return NextResponse.json({ options: [...stampOptions, ...books.map((book) => ({
       id: `book:${book.id}`, from: 1, to: Math.max(1, book.nextNumber - 1),
-      label: `${book.kind === "PAGOS" ? "Pagos" : "Cobros"} · ${book.name} · ${prefix(book.establishment, book.expeditionPoint)}`,
+      label: `${book.kind === "PAGOS" ? "Pagos" : "Cobros"} · ${book.name} · ${stampSeries(book.establishment, book.expeditionPoint)}`,
     }))] });
   }
 
@@ -91,13 +79,13 @@ async function handleGet(request: NextRequest) {
     if (from < stamp.initialNumber || (stamp.finalNumber !== null && to > stamp.finalNumber)) {
       return NextResponse.json({ error: "El rango debe estar dentro de la numeración autorizada del timbrado." }, { status: 400 });
     }
-    series = prefix(stamp.establishmentNumber, stamp.expeditionPointCode);
+    series = stampSeries(stamp.establishmentNumber, stamp.expeditionPointCode);
     document = { ...kind, timbrado: stamp.number };
     sheetLabel = `${stamp.documentTypeLabel.toUpperCase()} ${stamp.number}`;
   } else {
     const book = await prisma.receiptBook.findFirst({ where: { id, companyId } });
     if (!book) return NextResponse.json({ error: "Talonario no encontrado." }, { status: 404 });
-    series = prefix(book.establishment, book.expeditionPoint);
+    series = stampSeries(book.establishment, book.expeditionPoint);
     document = { receiptBookId: book.id, kind: book.kind === "PAGOS" ? "PURCHASE_PAYMENT" : "SALE_RECEIPT" };
     sheetLabel = book.name.toUpperCase();
   }

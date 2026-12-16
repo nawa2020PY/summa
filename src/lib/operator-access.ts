@@ -43,6 +43,7 @@ export const ACCESS_GROUPS = [
     ["informe_plan_cuentas", "Plan de Cuentas", "/app/informe-plan-cuentas"],
     ["informe_bienes_uso", "Bienes de Uso", "/app/informe-bienes-uso"],
     ["informe_timbrados_utilizados", "Timbrados utilizados", "/app/informe-timbrados"],
+    ["informe_vencimientos_timbrados", "Vencimientos de timbrados", "/app/informe-vencimientos-timbrados"],
   ] },
 ] as const;
 
