@@ -13,6 +13,7 @@ import {
 } from "@/components/summa/records-list";
 import { RecordFormShell } from "@/components/summa/record-form";
 import { RecordFinderModal } from "@/components/summa/record-finder-modal";
+import { MoneyInput } from "@/components/summa/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -151,7 +152,7 @@ function AssetEditor({
   const [quantity, setQuantity] = useState(String(initial?.quantity ?? 1));
   const [fiscalCost, setFiscalCost] = useState(
     initial?.fiscalCostWithoutVat != null
-      ? String(initial.fiscalCostWithoutVat)
+      ? formatMoneyPy(initial.fiscalCostWithoutVat)
       : "",
   );
   const [usefulLife, setUsefulLife] = useState(
@@ -159,7 +160,7 @@ function AssetEditor({
   );
   const [accountingCost, setAccountingCost] = useState(
     initial?.accountingCostWithoutVat != null
-      ? String(initial.accountingCostWithoutVat)
+      ? formatMoneyPy(initial.accountingCostWithoutVat)
       : "",
   );
   const [computeFrom, setComputeFrom] = useState<FixedAssetComputeFromValue>(
@@ -461,11 +462,11 @@ function AssetEditor({
               </div>
               <div>
                 <Label>Costo Total Fiscal sin IVA</Label>
-                <Input
-                  className="mt-1 w-40 font-mono text-[12px]"
-                  inputMode="decimal"
+                <MoneyInput
+                  className="mt-1 w-40"
+                  decimals={2}
                   value={fiscalCost}
-                  onChange={(e) => setFiscalCost(e.target.value)}
+                  onChange={setFiscalCost}
                 />
               </div>
               <div>
@@ -479,11 +480,11 @@ function AssetEditor({
               </div>
               <div>
                 <Label>Costo Total Contable sin IVA</Label>
-                <Input
-                  className="mt-1 w-40 font-mono text-[12px]"
-                  inputMode="decimal"
+                <MoneyInput
+                  className="mt-1 w-40"
+                  decimals={2}
                   value={accountingCost}
-                  onChange={(e) => setAccountingCost(e.target.value)}
+                  onChange={setAccountingCost}
                 />
               </div>
               <div>
