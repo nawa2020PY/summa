@@ -40,6 +40,9 @@ const recordTables: Record<string, string> = {
 };
 
 function requiredPermissions(request: NextRequest, resource: string, section: string, kind: unknown): readonly AccessKey[] {
+  if (resource === "withholding-report") {
+    return [request.nextUrl.searchParams.get("tipo") === "emitidas" ? "informe_ret_emitidas" : "informe_ret_recibidas"];
+  }
   if (resource === "receipt-report") {
     return [request.nextUrl.searchParams.get("tipo") === "pagos" ? "informe_pagos" : "informe_cobros"];
   }

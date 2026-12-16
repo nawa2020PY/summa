@@ -163,6 +163,13 @@ const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
     ],
   },
   {
+    label: "Retenciones",
+    children: [
+      { href: "/app/informe-retenciones/recibidas", label: "Recibidas", icon: FileSpreadsheet, permission: "informe_ret_recibidas" },
+      { href: "/app/informe-retenciones/emitidas", label: "Emitidas", icon: FileSpreadsheet, permission: "informe_ret_emitidas" },
+    ],
+  },
+  {
     label: "Gestión",
     children: [
       { href: "/app/informe-plan-cuentas", label: "Plan de Cuentas", icon: FileSpreadsheet, permission: "informe_plan_cuentas" },
