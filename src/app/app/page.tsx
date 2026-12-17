@@ -1,6 +1,6 @@
 import Form from "next/form";
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, CalendarDays, FileText, ReceiptText, ShoppingBag, Tags, Truck, UsersRound } from "lucide-react";
+import { ArrowUpRight, BookOpen, Boxes, CalendarDays, FileText, ReceiptText, ShoppingBag, Tags, UsersRound } from "lucide-react";
 import { ACCESS_OPTIONS, companyPermissions, isSubscriptionAdmin, type AccessKey } from "@/lib/operator-access";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -112,17 +112,18 @@ export default async function AppHome({
   const showAccounts = permissions.has("plan_cuentas");
   const showPeople = permissions.has("personas");
   const showJournals = permissions.has("asientos");
-  const showShipments = permissions.has("compras") || permissions.has("ventas");
-  const showMovements = groups.length > 0 || showJournals || showShipments;
+  const showAssets = permissions.has("bienes_uso");
+  const showMaster = showAccounts || showPeople || showAssets;
+  const showMovements = groups.length > 0 || showJournals;
 
   const [vouchers, journals, master] = await Promise.all([
     !invalid && kinds.length ? prisma.fiscalVoucher.groupBy({
       by: ["kind"], where: { companyId: company.id, date, kind: { in: kinds } }, _count: { _all: true },
     }) : [],
     !invalid && showJournals ? prisma.journalEntry.count({ where: { companyId: company.id, date } }) : 0,
-    showAccounts || showPeople ? prisma.company.findUnique({
+    showMaster ? prisma.company.findUnique({
       where: { id: company.id },
-      select: { _count: { select: { accounts: showAccounts, parties: showPeople } } },
+      select: { _count: { select: { accounts: showAccounts, parties: showPeople, fixedAssets: showAssets } } },
     }) : null,
   ]);
   const counts = new Map(vouchers.map(({ kind, _count }) => [kind, _count._all]));
@@ -175,15 +176,6 @@ export default async function AppHome({
                     </div>
                   </article>
                 ))}
-                {showShipments && (
-                  <article className={movementCard}>
-                    <h3 className="mb-3 flex items-center gap-3 font-semibold text-white">
-                      <span className="rounded-xl bg-emerald-400/10 p-2.5 text-emerald-200"><Truck aria-hidden="true" className="size-5" /></span>
-                      Remisiones
-                    </h3>
-                    <p className="px-3 py-3 text-sm text-white/65">Emitidas y recibidas · Módulo pendiente</p>
-                  </article>
-                )}
                 {showJournals && (
                   <article className={movementCard}>
                     <h3 className="mb-3 flex items-center gap-3 font-semibold text-white">
@@ -198,13 +190,17 @@ export default async function AppHome({
           </section>
         )}
 
-        {(showAccounts || showPeople) && (
+        {showMaster && (
           <section aria-labelledby="workspace-master" className="space-y-4">
             <h2 id="workspace-master" className="text-lg font-semibold text-white">Datos maestros</h2>
             <div className={cardGrid}>
               {showAccounts && <div className={`flex items-center gap-2 ${movementCard}`}>
                 <BookOpen aria-hidden="true" className="size-5 shrink-0 text-teal-200" />
                 <div className="min-w-0 flex-1"><RecordLink permission="plan_cuentas" label="Plan de cuentas" count={master?._count.accounts ?? 0} /></div>
+              </div>}
+              {showAssets && <div className={`flex items-center gap-2 ${movementCard}`}>
+                <Boxes aria-hidden="true" className="size-5 shrink-0 text-amber-200" />
+                <div className="min-w-0 flex-1"><RecordLink permission="bienes_uso" label="Bienes de Uso" count={master?._count.fixedAssets ?? 0} /></div>
               </div>}
               {showPeople && <div className={`flex items-center gap-2 ${movementCard}`}>
                 <UsersRound aria-hidden="true" className="size-5 shrink-0 text-sky-200" />
