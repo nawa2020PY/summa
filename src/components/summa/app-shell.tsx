@@ -222,7 +222,7 @@ export function AppShell({
   const allowedPage = canSee(isSubscriber, perms, adminPage ? "subscriber" : pagePermission ?? oldPathPermission);
   const selectMode = pathname === "/app/seleccionar-empresa";
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     maestros: false,
     movimientos: false,
@@ -232,14 +232,8 @@ export function AppShell({
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("summa_sidebar_collapsed");
-    if (saved === "1") setCollapsed(true);
-  }, []);
-
-  useEffect(() => {
     function hideSystemMenu() {
       setCollapsed(true);
-      window.localStorage.setItem("summa_sidebar_collapsed", "1");
     }
     window.addEventListener(HIDE_SYSTEM_MENU_EVENT, hideSystemMenu);
     return () =>
@@ -247,11 +241,7 @@ export function AppShell({
   }, []);
 
   function toggleSidebar() {
-    setCollapsed((v) => {
-      const next = !v;
-      window.localStorage.setItem("summa_sidebar_collapsed", next ? "1" : "0");
-      return next;
-    });
+    setCollapsed((value) => !value);
   }
 
   async function logout() {
@@ -290,6 +280,7 @@ export function AppShell({
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,oklch(0.35_0.08_210_/0.35),transparent_55%),radial-gradient(ellipse_at_bottom_right,oklch(0.28_0.06_40_/0.25),transparent_50%)]" />
 
         <aside
+          inert={collapsed}
           className={cn(
             "relative z-50 flex h-full min-h-0 shrink-0 flex-col border-r border-white/10 bg-[oklch(0.12_0.02_250)] backdrop-blur-xl transition-[width] duration-200",
             collapsed ? "w-0 overflow-hidden border-0" : "w-64 overflow-hidden",

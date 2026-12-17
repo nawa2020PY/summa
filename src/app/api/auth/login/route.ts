@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { getActiveCompany } from "@/lib/company";
 import { createSession, verifyPassword } from "@/lib/auth";
 import { guardMutation } from "@/lib/security";
 
@@ -37,8 +38,17 @@ export async function POST(request: NextRequest) {
   if (!await createSession(user.id)) {
     return NextResponse.json({ error: "Usuario inactivo" }, { status: 403 });
   }
-  // Forzar elección de empresa en cada login.
+  const company = await getActiveCompany(user);
   const jar = await cookies();
-  jar.delete("summa_company");
-  return NextResponse.json({ ok: true, next: "/app/seleccionar-empresa" });
+  if (!company) {
+    jar.delete("summa_company");
+    return NextResponse.json({ ok: true, next: "/app/seleccionar-empresa" });
+  }
+  jar.set("summa_company", company.id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+  return NextResponse.json({ ok: true, next: "/app" });
 }

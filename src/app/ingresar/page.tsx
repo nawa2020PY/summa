@@ -68,7 +68,7 @@ export default function LoginPage() {
     }
     const list = rememberRecentEmail(nextEmail) || readRecentEmails();
     setRecentEmails(list);
-    router.push("/app/seleccionar-empresa");
+    router.replace(data.next === "/app" ? "/app" : "/app/seleccionar-empresa");
     router.refresh();
   }
 

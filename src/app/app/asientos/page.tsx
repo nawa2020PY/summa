@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useLaunchModule } from "@/components/summa/use-launch-module";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
@@ -834,7 +835,7 @@ function JournalFormView({
   );
 }
 
-function AsientosWorkspace() {
+function AsientosWorkspace({ query, title }: { query: string; title: string }) {
   const { companyId, loading } = useActiveCompany();
   const { openWindow, closeWindow } = useWindowManager();
   const [journals, setJournals] = useState<Journal[]>([]);
@@ -846,8 +847,10 @@ function AsientosWorkspace() {
   async function load() {
     if (!companyId) return;
     setBusy(true);
+    const params = new URLSearchParams(query);
+    params.set("companyId", companyId);
     const [jRes, aRes, pRes] = await Promise.all([
-      fetch(`/api/journals?companyId=${companyId}`),
+      fetch(`/api/journals?${params}`),
       fetch(`/api/accounts?companyId=${companyId}&reference=1`),
       fetch(`/api/parties?companyId=${companyId}&reference=1`),
     ]);
@@ -863,7 +866,7 @@ function AsientosWorkspace() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId]);
+  }, [companyId, query]);
 
   function openView(j: Journal) {
     if (!companyId) return;
@@ -924,7 +927,7 @@ function AsientosWorkspace() {
 
   return (
     <RecordsChrome
-      title="Asientos"
+      title={title}
       onNew={openNew}
       newLabel="+ Nuevo"
       toolbar={
@@ -946,11 +949,23 @@ function AsientosWorkspace() {
 }
 
 export default function AsientosPage() {
+  const search = useSearchParams();
+  const origin = search.get("origen");
+  const params = new URLSearchParams();
+  const title = origin === "manuales" ? "Asientos manuales" : origin === "generados" ? "Asientos generados" : "Asientos";
+  if (origin === "manuales" || origin === "generados") {
+    params.set("origen", origin);
+    for (const key of ["desde", "hasta"]) {
+      const value = search.get(key);
+      if (value) params.set(key, value);
+    }
+  }
+  const query = params.toString();
   useLaunchModule(() => ({
-    id: "asientos-list",
-    title: "Asientos",
+    id: origin === "manuales" || origin === "generados" ? `asientos-list-${origin}` : "asientos-list",
+    title,
     kind: "list",
-    content: <AsientosWorkspace />,
+    content: <AsientosWorkspace key={query} query={query} title={title} />,
   }));
   return null;
 }

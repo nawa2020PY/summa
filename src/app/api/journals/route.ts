@@ -31,8 +31,23 @@ async function handleGet(request: NextRequest) {
   const company = await companyOfUser(companyId, user.subscriptionId);
   if (!company) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
+  const filters = z.object({
+    origen: z.enum(["manuales", "generados"]).optional(),
+    desde: z.iso.date().optional(),
+    hasta: z.iso.date().optional(),
+  }).safeParse({
+    origen: request.nextUrl.searchParams.get("origen") ?? undefined,
+    desde: request.nextUrl.searchParams.get("desde") ?? undefined,
+    hasta: request.nextUrl.searchParams.get("hasta") ?? undefined,
+  });
+  if (!filters.success || (filters.data.desde && filters.data.hasta && filters.data.desde > filters.data.hasta)) {
+    return NextResponse.json({ error: "Filtros de asientos inválidos" }, { status: 400 });
+  }
+  const { origen, desde, hasta } = filters.data;
+  const origin = origen === "manuales" ? "ASIENTO" : origen === "generados" ? { not: "ASIENTO" as const } : undefined;
+  const date = desde || hasta ? { gte: desde ? new Date(desde) : undefined, lte: hasta ? new Date(hasta) : undefined } : undefined;
   const journals = await prisma.journalEntry.findMany({
-    where: { companyId },
+    where: { companyId, origin, date },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     include: journalInclude,
     take: 200,

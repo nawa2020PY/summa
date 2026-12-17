@@ -58,11 +58,11 @@ function currentMonth() {
   };
 }
 
-function RecordLink({ permission, label, count }: { permission: AccessKey; label: string; count: number }) {
+function RecordLink({ permission, label, count, query }: { permission: AccessKey; label: string; count: number; query?: string }) {
   const href = ACCESS_OPTIONS.find(([key]) => key === permission)?.[2];
   if (!href) return null;
   return (
-    <Link href={href} className="group flex items-center justify-between gap-2 rounded-xl px-2 py-3 text-sm transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-teal-300">
+    <Link href={query ? `${href}?${query}` : href} className="group flex items-center justify-between gap-2 rounded-xl px-2 py-3 text-sm transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-teal-300">
       <span className="text-white/80">{label}</span>
       <span className="flex shrink-0 items-center gap-2">
         <span className="text-base font-semibold tabular-nums text-white">{amount.format(count)}</span>
@@ -120,13 +120,21 @@ export default async function AppHome({
     !invalid && kinds.length ? prisma.fiscalVoucher.groupBy({
       by: ["kind"], where: { companyId: company.id, date, kind: { in: kinds } }, _count: { _all: true },
     }) : [],
-    !invalid && showJournals ? prisma.journalEntry.count({ where: { companyId: company.id, date } }) : 0,
+    !invalid && showJournals ? prisma.journalEntry.groupBy({
+      by: ["origin"], where: { companyId: company.id, date }, _count: { _all: true },
+    }) : [],
     showMaster ? prisma.company.findUnique({
       where: { id: company.id },
       select: { _count: { select: { accounts: showAccounts, parties: showPeople, fixedAssets: showAssets } } },
     }) : null,
   ]);
   const counts = new Map(vouchers.map(({ kind, _count }) => [kind, _count._all]));
+
+  const manualJournals = journals.find(({ origin }) => origin === "ASIENTO")?._count._all ?? 0;
+  const generatedJournals = journals.reduce((total, { origin, _count }) =>
+    origin === "ASIENTO" ? total : total + _count._all, 0);
+  const journalQuery = (origin: "manuales" | "generados") =>
+    new URLSearchParams({ origen: origin, desde: from, hasta: to }).toString();
 
   return (
     <div className="h-full overflow-auto px-4 py-6 sm:px-8 sm:py-9">
@@ -182,7 +190,10 @@ export default async function AppHome({
                       <span className="rounded-xl bg-indigo-400/10 p-2.5 text-indigo-200"><BookOpen aria-hidden="true" className="size-5" /></span>
                       Asientos
                     </h3>
-                    <RecordLink permission="asientos" label="Asientos del período" count={journals} />
+                    <div className="divide-y divide-white/10">
+                      <RecordLink permission="asientos" label="Manuales" count={manualJournals} query={journalQuery("manuales")} />
+                      <RecordLink permission="asientos" label="Generados" count={generatedJournals} query={journalQuery("generados")} />
+                    </div>
                   </article>
                 )}
               </div>
