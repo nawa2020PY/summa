@@ -1,68 +1,213 @@
+import Form from "next/form";
 import Link from "next/link";
-import { companyPermissions, isSubscriptionAdmin } from "@/lib/operator-access";
+import { ArrowUpRight, BookOpen, CalendarDays, FileText, ReceiptText, ShoppingBag, Tags, Truck, UsersRound } from "lucide-react";
+import { ACCESS_OPTIONS, companyPermissions, isSubscriptionAdmin, type AccessKey } from "@/lib/operator-access";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getActiveCompany } from "@/lib/company";
-export default async function AppHome() {
+
+const movementGroups = [
+  {
+    label: "Compras", icon: ShoppingBag, accent: "bg-teal-400/10 text-teal-200",
+    rows: [
+      { label: "Facturas", permission: "compras", kind: "PURCHASE" },
+      { label: "Notas de crédito", permission: "nc_compras", kind: "PURCHASE_CREDIT_NOTE" },
+    ],
+  },
+  {
+    label: "Ventas", icon: Tags, accent: "bg-sky-400/10 text-sky-200",
+    rows: [
+      { label: "Facturas", permission: "ventas", kind: "SALE" },
+      { label: "Notas de crédito", permission: "nc_ventas", kind: "SALE_CREDIT_NOTE" },
+    ],
+  },
+  {
+    label: "Recibos", icon: ReceiptText, accent: "bg-violet-400/10 text-violet-200",
+    rows: [
+      { label: "Cobros", permission: "cobros", kind: "SALE_RECEIPT" },
+      { label: "Pagos", permission: "pagos", kind: "PURCHASE_PAYMENT" },
+    ],
+  },
+  {
+    label: "Retenciones", icon: FileText, accent: "bg-amber-400/10 text-amber-200",
+    rows: [
+      { label: "Emitidas", permission: "ret_emitidas", kind: "ISSUED_WITHHOLDING" },
+      { label: "Recibidas", permission: "ret_recibidas", kind: "RECEIVED_WITHHOLDING" },
+    ],
+  },
+] as const;
+
+const amount = new Intl.NumberFormat("es-PY");
+const dayFormat = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Asuncion", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const movementCard = "rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.075] to-white/[0.025] p-5 shadow-sm shadow-black/20";
+
+function validDate(value: string | string[] | undefined): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function currentMonth() {
+  const [year, month] = dayFormat.format(new Date()).split("-").map(Number);
+  return {
+    from: new Date(Date.UTC(year, month - 1, 1)).toISOString().slice(0, 10),
+    to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+  };
+}
+
+function RecordLink({ permission, label, count }: { permission: AccessKey; label: string; count: number }) {
+  const href = ACCESS_OPTIONS.find(([key]) => key === permission)?.[2];
+  if (!href) return null;
+  return (
+    <Link href={href} className="group flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-teal-300">
+      <span className="text-white/80">{label}</span>
+      <span className="flex items-center gap-3">
+        <span className="text-base font-semibold tabular-nums text-white">{amount.format(count)}</span>
+        <ArrowUpRight aria-hidden="true" className="size-4 text-white/45 group-hover:text-teal-200" />
+      </span>
+    </Link>
+  );
+}
+
+export default async function AppHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ desde?: string | string[]; hasta?: string | string[] }>;
+}) {
   const user = await getSessionUser();
   if (!user) return null;
-  const company = await getActiveCompany(user);
-  const permissions = company ? companyPermissions(user, company.id) : [];
-  const counts = company
-    ? await prisma.company.findUnique({
-        where: { id: company.id },
-        include: {
-          _count: { select: { accounts: true, journals: true, parties: true, vouchers: true } },
-        },
-      })
-    : null;
+  const [company, query] = await Promise.all([getActiveCompany(user), searchParams]);
+
+  if (!company) {
+    return (
+      <div className="mx-auto max-w-6xl p-5 sm:p-8">
+        <h1 className="font-[family-name:var(--font-display)] text-4xl text-white">Espacio de trabajo</h1>
+        <div className={`mt-6 ${movementCard}`}>
+          <p className="text-white/80">Todavía no hay empresas.</p>
+          {isSubscriptionAdmin(user) && (
+            <Link href="/app/empresas" className="mt-4 inline-flex rounded-lg bg-teal-300 px-4 py-2 text-sm font-semibold text-teal-950">
+              Crear primera empresa
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const defaults = currentMonth();
+  const from = validDate(query.desde) ? query.desde : defaults.from;
+  const to = validDate(query.hasta) ? query.hasta : defaults.to;
+  const invalid = (query.desde !== undefined && !validDate(query.desde)) ||
+    (query.hasta !== undefined && !validDate(query.hasta)) || from > to;
+  const date = { gte: new Date(from), lte: new Date(to) };
+  const permissions = new Set(companyPermissions(user, company.id));
+  const groups = movementGroups.map((group) => ({
+    ...group,
+    rows: group.rows.filter(({ permission }) => permissions.has(permission)),
+  })).filter((group) => group.rows.length > 0);
+  const kinds = groups.flatMap(({ rows }) => rows.map(({ kind }) => kind));
+  const showAccounts = permissions.has("plan_cuentas");
+  const showPeople = permissions.has("personas");
+  const showJournals = permissions.has("asientos");
+  const showShipments = permissions.has("compras") || permissions.has("ventas");
+
+  const [vouchers, journals, master] = await Promise.all([
+    !invalid && kinds.length ? prisma.fiscalVoucher.groupBy({
+      by: ["kind"], where: { companyId: company.id, date, kind: { in: kinds } }, _count: { _all: true },
+    }) : [],
+    !invalid && showJournals ? prisma.journalEntry.count({ where: { companyId: company.id, date } }) : 0,
+    showAccounts || showPeople ? prisma.company.findUnique({
+      where: { id: company.id },
+      select: { _count: { select: { accounts: showAccounts, parties: showPeople } } },
+    }) : null,
+  ]);
+  const counts = new Map(vouchers.map(({ kind, _count }) => [kind, _count._all]));
 
   return (
-    <div className="relative h-full overflow-auto p-8">
-      <div className="mx-auto max-w-5xl">
-        <p className="text-sm uppercase tracking-[0.18em] text-teal-200/70">Espacio de trabajo</p>
-        <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-white">
-          Hola, {user.name.split(" ")[0]}
-        </h1>
-        <p className="mt-2 max-w-2xl text-white/60">
-          Plan {user.subscription.plan.name}
-          {user.subscription.trialEndsAt
-            ? ` · Trial hasta ${user.subscription.trialEndsAt.toLocaleDateString("es-PY")}`
-            : ""}
-          . Abrí listados y fichas como ventanas; minimizá en el dock inferior.
-        </p>
+    <div className="h-full overflow-auto px-4 py-6 sm:px-8 sm:py-9">
+      <div className="mx-auto max-w-6xl space-y-8">
+        <header className="border-b border-white/10 pb-6">
+          <p className="mb-2 text-xs font-semibold tracking-[0.18em] uppercase text-teal-200">{company.legalName}</p>
+          <h1 className="font-[family-name:var(--font-display)] text-3xl text-white sm:text-4xl">Espacio de trabajo</h1>
+        </header>
 
-        {!company ? (
-          <div className="mt-10 rounded-2xl border border-white/10 bg-white/5 p-6">
-            <p className="text-white/80">Todavía no hay empresas.</p>
-            {isSubscriptionAdmin(user) && <Link
-              href="/app/empresas"
-              className="mt-4 inline-flex rounded-lg bg-teal-400 px-4 py-2 text-sm font-medium text-teal-950 hover:bg-teal-300"
-            >
-              Crear primera empresa
-            </Link>}
-          </div>
-        ) : (
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { permission: "plan_cuentas" as const, label: "Cuentas", value: counts?._count.accounts ?? 0, href: "/app/plan-cuentas" },
-              { permission: "asientos" as const, label: "Asientos", value: counts?._count.journals ?? 0, href: "/app/asientos" },
-              { permission: "personas" as const, label: "Personas", value: counts?._count.parties ?? 0, href: "/app/personas" },
-              { permission: "iva_compras" as const, label: "Comprobantes", value: counts?._count.vouchers ?? 0, href: "/app/libros-iva/compras" },
-            ].filter((card) => permissions.includes(card.permission)).map((card) => (
-              <Link
-                key={card.label}
-                href={card.href}
-                className="rounded-2xl border border-white/10 bg-gradient-to-br from-white/10 to-white/[0.03] p-5 transition hover:border-teal-300/30"
-              >
-                <div className="text-sm text-white/50">{card.label}</div>
-                <div className="mt-2 font-[family-name:var(--font-display)] text-3xl text-white">
-                  {card.value}
-                </div>
-                <div className="mt-1 text-xs text-teal-200/70">{company.legalName}</div>
-              </Link>
-            ))}
-          </div>
+        {(groups.length > 0 || showJournals || showShipments) && (
+          <section aria-labelledby="workspace-movements" className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h2 id="workspace-movements" className="text-lg font-semibold text-white">Movimientos</h2>
+              <Form action="/app" className="flex flex-wrap items-end gap-2 rounded-2xl border border-white/10 bg-white/5 p-2.5">
+                <CalendarDays aria-hidden="true" className="mb-2 ml-1 hidden size-4 text-teal-200 sm:block" />
+                <label className="grid gap-1 text-xs font-medium text-white/75">
+                  Desde
+                  <input key={from} type="date" name="desde" defaultValue={from} required className="h-9 rounded-lg border border-white/15 bg-slate-950/60 px-2 text-sm text-white [color-scheme:dark]" />
+                </label>
+                <label className="grid gap-1 text-xs font-medium text-white/75">
+                  Hasta
+                  <input key={to} type="date" name="hasta" defaultValue={to} required className="h-9 rounded-lg border border-white/15 bg-slate-950/60 px-2 text-sm text-white [color-scheme:dark]" />
+                </label>
+                <button type="submit" className="h-9 rounded-lg bg-teal-300 px-3 text-sm font-semibold text-teal-950 hover:bg-teal-200">
+                  Aplicar
+                </button>
+              </Form>
+            </div>
+            {invalid ? (
+              <p role="alert" className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">
+                Ingresá un período válido. La fecha desde debe ser anterior o igual a la fecha hasta.
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {groups.map(({ label, icon: Icon, accent, rows }) => (
+                  <article key={label} className={movementCard}>
+                    <h3 className="mb-3 flex items-center gap-3 font-semibold text-white">
+                      <span className={`rounded-xl p-2.5 ${accent}`}><Icon aria-hidden="true" className="size-5" /></span>
+                      {label}
+                    </h3>
+                    <div className="divide-y divide-white/10">
+                      {rows.map(({ label: rowLabel, permission, kind }) => (
+                        <RecordLink key={kind} permission={permission} label={rowLabel} count={counts.get(kind) ?? 0} />
+                      ))}
+                    </div>
+                  </article>
+                ))}
+                {showShipments && (
+                  <article className={movementCard}>
+                    <h3 className="mb-3 flex items-center gap-3 font-semibold text-white">
+                      <span className="rounded-xl bg-emerald-400/10 p-2.5 text-emerald-200"><Truck aria-hidden="true" className="size-5" /></span>
+                      Remisiones
+                    </h3>
+                    <p className="px-3 py-3 text-sm text-white/65">Emitidas y recibidas · Módulo pendiente</p>
+                  </article>
+                )}
+                {showJournals && (
+                  <article className={movementCard}>
+                    <h3 className="mb-3 flex items-center gap-3 font-semibold text-white">
+                      <span className="rounded-xl bg-indigo-400/10 p-2.5 text-indigo-200"><BookOpen aria-hidden="true" className="size-5" /></span>
+                      Asientos
+                    </h3>
+                    <RecordLink permission="asientos" label="Asientos del período" count={journals} />
+                  </article>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {(showAccounts || showPeople) && (
+          <section aria-labelledby="workspace-master" className="space-y-4">
+            <h2 id="workspace-master" className="text-lg font-semibold text-white">Datos maestros</h2>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {showAccounts && <div className={`flex items-center gap-2 ${movementCard}`}>
+                <BookOpen aria-hidden="true" className="size-5 shrink-0 text-teal-200" />
+                <div className="min-w-0 flex-1"><RecordLink permission="plan_cuentas" label="Plan de cuentas" count={master?._count.accounts ?? 0} /></div>
+              </div>}
+              {showPeople && <div className={`flex items-center gap-2 ${movementCard}`}>
+                <UsersRound aria-hidden="true" className="size-5 shrink-0 text-sky-200" />
+                <div className="min-w-0 flex-1"><RecordLink permission="personas" label="Personas" count={master?._count.parties ?? 0} /></div>
+              </div>}
+            </div>
+          </section>
         )}
       </div>
     </div>

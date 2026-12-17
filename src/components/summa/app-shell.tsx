@@ -199,13 +199,6 @@ function canSee(
   return perms.includes(permission);
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "SU";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
-
 export function AppShell({
   children,
   user,
@@ -215,7 +208,6 @@ export function AppShell({
     name: string;
     email: string;
     isSubscriber: boolean;
-    planName: string;
     companyName?: string | null;
     permissions: AccessKey[];
   };
@@ -437,10 +429,13 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
-                className="flex size-9 items-center justify-center rounded-full bg-[oklch(0.78_0.14_70)] text-sm font-bold text-[oklch(0.22_0.04_60)]"
-                aria-label="Menú de cuenta"
+                className="flex h-9 max-w-[44vw] items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 text-sm font-medium text-white transition hover:bg-white/15 sm:max-w-64"
+                aria-label={`Menú de cuenta de ${user.name}`}
+                aria-expanded={menuOpen}
+                title={user.name}
               >
-                {initials(user.name)}
+                <User aria-hidden="true" className="size-4 shrink-0 text-teal-200" />
+                <span className="truncate">{user.name}</span>
               </button>
               {menuOpen && (
                 <>

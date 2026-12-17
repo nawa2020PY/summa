@@ -38,7 +38,6 @@ async function ProtectedShell({ children }: { children: React.ReactNode }) {
         name: user.name,
         email: user.email,
         isSubscriber,
-        planName: user.subscription.plan.name,
         companyName,
         permissions,
       }}
