@@ -138,6 +138,11 @@ model Subscription {
   companies      Company[]
 }
 
+enum MenuView {
+  LATERAL
+  SUPERIOR
+}
+
 model User {
   id                 String        @id @default(cuid())
   subscriptionId     String
@@ -147,6 +152,7 @@ model User {
   passwordHash       String
   kind               UserKind      @default(SUBSCRIBER)
   permissions        Json?
+  menuView           MenuView      @default(LATERAL)
   emailConfirmedAt   DateTime?
   emailConfirmToken  String?
   active             Boolean       @default(true)

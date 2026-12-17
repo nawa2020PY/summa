@@ -36,7 +36,7 @@ async function ProtectedShell({ children }: { children: React.ReactNode }) {
     <AppShell
       user={{
         name: user.name,
-        email: user.email,
+        menuView: user.menuView,
         isSubscriber,
         companyName,
         permissions,

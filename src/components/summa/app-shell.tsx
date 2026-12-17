@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { MenuView } from "@prisma/client";
 import {
   BookOpen,
   Building2,
@@ -208,7 +209,7 @@ export function AppShell({
   children: React.ReactNode;
   user: {
     name: string;
-    email: string;
+    menuView: MenuView;
     isSubscriber: boolean;
     companyName?: string | null;
     permissions: AccessKey[];
@@ -232,13 +233,14 @@ export function AppShell({
     informes: false,
   });
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuView, setMenuView] = useState<"lateral" | "superior">("lateral");
+  const [menuView, setMenuView] = useState(user.menuView);
+  const [savingMenu, setSavingMenu] = useState(false);
+  const [menuError, setMenuError] = useState("");
   const [topGroup, setTopGroup] = useState<string | null>(null);
-  const menuPreference = `summa_menu_view:${user.email}`;
 
   useEffect(() => {
-    setMenuView(window.localStorage.getItem(menuPreference) === "superior" ? "superior" : "lateral");
-  }, [menuPreference]);
+    setMenuView(user.menuView);
+  }, [user.menuView]);
 
   useEffect(() => {
     if (!topGroup) return;
@@ -252,12 +254,27 @@ export function AppShell({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [topGroup]);
 
-  function changeMenuView(view: typeof menuView) {
-    setMenuView(view);
-    setCollapsed(true);
-    setTopGroup(null);
-    setMenuOpen(false);
-    window.localStorage.setItem(menuPreference, view);
+  async function changeMenuView(view: MenuView) {
+    if (savingMenu || view === menuView) return;
+    setSavingMenu(true);
+    setMenuError("");
+    try {
+      const response = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ menuView: view }),
+      });
+      if (!response.ok) throw new Error("No se pudo guardar la preferencia.");
+      setMenuView(view);
+      setCollapsed(true);
+      setTopGroup(null);
+      setMenuOpen(false);
+      router.refresh();
+    } catch {
+      setMenuError("No se pudo guardar la preferencia. Volvé a intentar.");
+    } finally {
+      setSavingMenu(false);
+    }
   }
 
   useEffect(() => {
@@ -317,7 +334,7 @@ export function AppShell({
       <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-[oklch(0.14_0.02_250)] text-white">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,oklch(0.35_0.08_210_/0.35),transparent_55%),radial-gradient(ellipse_at_bottom_right,oklch(0.28_0.06_40_/0.25),transparent_50%)]" />
 
-        {menuView === "lateral" && <aside
+        {menuView === "LATERAL" && <aside
           inert={collapsed}
           className={cn(
             "relative z-50 flex h-full min-h-0 shrink-0 flex-col border-r border-white/10 bg-[oklch(0.12_0.02_250)] backdrop-blur-xl transition-[width] duration-200",
@@ -440,7 +457,7 @@ export function AppShell({
 
         <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="relative z-[60] flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-black/30 px-3 backdrop-blur-xl">
-            {menuView === "lateral" && (
+            {menuView === "LATERAL" && (
               <button
                 type="button"
                 onClick={toggleSidebar}
@@ -453,11 +470,11 @@ export function AppShell({
               </button>
             )}
             <div className={cn("min-w-0 truncate text-sm text-white/55",
-              menuView === "superior" ? "max-w-[22vw] shrink" : "flex-1")}>
+              menuView === "SUPERIOR" ? "max-w-[22vw] shrink" : "flex-1")}>
               {user.companyName || "Sin empresa activa"}
             </div>
 
-            {menuView === "superior" && (
+            {menuView === "SUPERIOR" && (
               <nav aria-label="Menú principal superior" className="min-w-0 flex-1">
                 {openedGroup && (
                   <button type="button" aria-label="Cerrar menú principal"
@@ -545,17 +562,18 @@ export function AppShell({
                     <div role="group" aria-label="Preferencia del menú" className="border-y border-slate-200 px-3 py-2">
                       <p className="mb-1 text-xs font-medium text-slate-600">Preferencia del menú</p>
                       <div className="grid grid-cols-2 gap-1">
-                        <button type="button" aria-pressed={menuView === "lateral"}
-                          onClick={() => changeMenuView("lateral")}
-                          className={cn("flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-teal-50", menuView === "lateral" && "bg-teal-100 font-semibold text-teal-900")}>
+                        <button type="button" aria-pressed={menuView === "LATERAL"}
+                          disabled={savingMenu} onClick={() => void changeMenuView("LATERAL")}
+                          className={cn("flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-teal-50", menuView === "LATERAL" && "bg-teal-100 font-semibold text-teal-900")}>
                           <PanelLeft aria-hidden="true" className="size-3.5" /> Lateral
                         </button>
-                        <button type="button" aria-pressed={menuView === "superior"}
-                          onClick={() => changeMenuView("superior")}
-                          className={cn("flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-teal-50", menuView === "superior" && "bg-teal-100 font-semibold text-teal-900")}>
+                        <button type="button" aria-pressed={menuView === "SUPERIOR"}
+                          disabled={savingMenu} onClick={() => void changeMenuView("SUPERIOR")}
+                          className={cn("flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-teal-50", menuView === "SUPERIOR" && "bg-teal-100 font-semibold text-teal-900")}>
                           <PanelTop aria-hidden="true" className="size-3.5" /> Superior
                         </button>
                       </div>
+                      {menuError && <p role="alert" className="mt-1 text-xs text-red-700">{menuError}</p>}
                     </div>
                     <button
                       type="button"
