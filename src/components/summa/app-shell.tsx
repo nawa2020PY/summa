@@ -12,6 +12,8 @@ import {
   ChevronRight,
   FileSpreadsheet,
   LayoutDashboard,
+  PanelLeft,
+  PanelTop,
   LogOut,
   Menu,
   NotebookPen,
@@ -230,10 +232,38 @@ export function AppShell({
     informes: false,
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuView, setMenuView] = useState<"lateral" | "superior">("lateral");
+  const [topGroup, setTopGroup] = useState<string | null>(null);
+  const menuPreference = `summa_menu_view:${user.email}`;
+
+  useEffect(() => {
+    setMenuView(window.localStorage.getItem(menuPreference) === "superior" ? "superior" : "lateral");
+  }, [menuPreference]);
+
+  useEffect(() => {
+    if (!topGroup) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setTopGroup(null);
+      document.getElementById(`summa-top-menu-${topGroup}`)?.focus();
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [topGroup]);
+
+  function changeMenuView(view: typeof menuView) {
+    setMenuView(view);
+    setCollapsed(true);
+    setTopGroup(null);
+    setMenuOpen(false);
+    window.localStorage.setItem(menuPreference, view);
+  }
 
   useEffect(() => {
     function hideSystemMenu() {
       setCollapsed(true);
+      setTopGroup(null);
     }
     window.addEventListener(HIDE_SYSTEM_MENU_EVENT, hideSystemMenu);
     return () =>
@@ -270,6 +300,14 @@ export function AppShell({
     return children.length ? [{ ...item, children }] : [];
   });
 
+  const topGroups: NavGroup[] = [
+    { id: "maestros", label: "Maestros", children: masterItems },
+    { id: "movimientos", label: "Movimientos", children: movementItems },
+    { id: "rutinas", label: "Rutinas", children: routineItems },
+    { id: "informes", label: "Informes", children: reportItems },
+  ].filter(({ children }) => children.length > 0);
+  const openedGroup = topGroups.find(({ id }) => id === topGroup);
+
   if (selectMode) {
     return <WindowManagerProvider>{children}</WindowManagerProvider>;
   }
@@ -279,7 +317,7 @@ export function AppShell({
       <div className="relative flex h-dvh max-h-dvh overflow-hidden bg-[oklch(0.14_0.02_250)] text-white">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,oklch(0.35_0.08_210_/0.35),transparent_55%),radial-gradient(ellipse_at_bottom_right,oklch(0.28_0.06_40_/0.25),transparent_50%)]" />
 
-        <aside
+        {menuView === "lateral" && <aside
           inert={collapsed}
           className={cn(
             "relative z-50 flex h-full min-h-0 shrink-0 flex-col border-r border-white/10 bg-[oklch(0.12_0.02_250)] backdrop-blur-xl transition-[width] duration-200",
@@ -398,28 +436,74 @@ export function AppShell({
 
 
           </nav>
-        </aside>
+        </aside>}
 
         <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="relative z-[60] flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-black/30 px-3 backdrop-blur-xl">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              className="flex size-9 items-center justify-center rounded-xl border border-teal-200/55 bg-[oklch(0.22_0.03_210)] text-white shadow-[0_0_12px_rgba(125,211,192,0.18)] transition hover:border-teal-100/80 hover:bg-[oklch(0.26_0.035_210)]"
-              aria-label={collapsed ? "Mostrar menú" : "Ocultar menú"}
-              title={collapsed ? "Mostrar menú" : "Ocultar menú"}
-              aria-expanded={!collapsed}
-            >
-              <MenuToggleIcon open={!collapsed} />
-            </button>
-            <div className="min-w-0 flex-1 truncate text-sm text-white/55">
+            {menuView === "lateral" && (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                className="flex size-9 items-center justify-center rounded-xl border border-teal-200/55 bg-[oklch(0.22_0.03_210)] text-white shadow-[0_0_12px_rgba(125,211,192,0.18)] transition hover:border-teal-100/80 hover:bg-[oklch(0.26_0.035_210)]"
+                aria-label={collapsed ? "Mostrar menú" : "Ocultar menú"}
+                title={collapsed ? "Mostrar menú" : "Ocultar menú"}
+                aria-expanded={!collapsed}
+              >
+                <MenuToggleIcon open={!collapsed} />
+              </button>
+            )}
+            <div className={cn("min-w-0 truncate text-sm text-white/55",
+              menuView === "superior" ? "max-w-[22vw] shrink" : "flex-1")}>
               {user.companyName || "Sin empresa activa"}
             </div>
 
-            <div className="relative">
+            {menuView === "superior" && (
+              <nav aria-label="Menú principal superior" className="min-w-0 flex-1">
+                {openedGroup && (
+                  <button type="button" aria-label="Cerrar menú principal"
+                    className="absolute inset-x-0 top-full z-10 h-[calc(100dvh-3rem)] cursor-default bg-black/20"
+                    onClick={() => setTopGroup(null)} />
+                )}
+                <div className="relative z-20 flex items-center gap-1 overflow-x-auto px-1 whitespace-nowrap">
+                  <Link href="/app" onClick={() => setTopGroup(null)}
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-white/75 hover:bg-white/10">
+                    <Home aria-hidden="true" className="size-4" /> Inicio
+                  </Link>
+                  {topGroups.map(({ id, label }) => (
+                    <button key={id} id={`summa-top-menu-${id}`} type="button"
+                      aria-expanded={topGroup === id}
+                      aria-controls={topGroup === id ? "summa-top-menu-panel" : undefined}
+                      onClick={() => { setMenuOpen(false); setTopGroup((current) => current === id ? null : id); }}
+                      className={cn("flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-white/10",
+                        topGroup === id ? "bg-teal-400/15 text-teal-100" : "text-white/75")}>
+                      {label} <ChevronDown aria-hidden="true" className={cn("size-3", topGroup === id && "rotate-180")} />
+                    </button>
+                  ))}
+                </div>
+                {openedGroup && (
+                  <div id="summa-top-menu-panel" aria-labelledby={`summa-top-menu-${openedGroup.id}`}
+                    className="absolute inset-x-2 top-full z-20 mt-2 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[oklch(0.19_0.035_245)] p-3 shadow-2xl shadow-black/60 sm:inset-x-4">
+                    <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {openedGroup.children.map((item) => "href" in item ? (
+                        <NavLink key={item.href} {...item} pathname={pathname} onNavigate={() => setTopGroup(null)} />
+                      ) : (
+                        <section key={item.label} className="rounded-xl border border-white/10 bg-white/[0.04] p-2">
+                          <h2 className="px-2 py-1 text-xs font-semibold text-teal-200">{item.label}</h2>
+                          {item.children.map((entry) => (
+                            <NavLink key={entry.href} {...entry} pathname={pathname} nested onNavigate={() => setTopGroup(null)} />
+                          ))}
+                        </section>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </nav>
+            )}
+
+            <div className="relative z-30 shrink-0">
               <button
                 type="button"
-                onClick={() => setMenuOpen((v) => !v)}
+                onClick={() => { setTopGroup(null); setMenuOpen((v) => !v); }}
                 className="flex h-9 max-w-[44vw] items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 text-sm font-medium text-white transition hover:bg-white/15 sm:max-w-64"
                 aria-label={`Menú de cuenta de ${user.name}`}
                 aria-expanded={menuOpen}
@@ -458,6 +542,21 @@ export function AppShell({
                     >
                       <Home className="size-4 opacity-70" /> Página principal
                     </Link>
+                    <div role="group" aria-label="Preferencia del menú" className="border-y border-slate-200 px-3 py-2">
+                      <p className="mb-1 text-xs font-medium text-slate-600">Preferencia del menú</p>
+                      <div className="grid grid-cols-2 gap-1">
+                        <button type="button" aria-pressed={menuView === "lateral"}
+                          onClick={() => changeMenuView("lateral")}
+                          className={cn("flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-teal-50", menuView === "lateral" && "bg-teal-100 font-semibold text-teal-900")}>
+                          <PanelLeft aria-hidden="true" className="size-3.5" /> Lateral
+                        </button>
+                        <button type="button" aria-pressed={menuView === "superior"}
+                          onClick={() => changeMenuView("superior")}
+                          className={cn("flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-teal-50", menuView === "superior" && "bg-teal-100 font-semibold text-teal-900")}>
+                          <PanelTop aria-hidden="true" className="size-3.5" /> Superior
+                        </button>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => void logout()}
@@ -471,7 +570,7 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="relative min-h-0 flex-1 overflow-hidden">
+          <main className="relative isolate min-h-0 flex-1 overflow-hidden">
             <div className="relative h-full min-h-0 overflow-hidden">
               {allowedPage ? children : <p className="p-8 text-sm text-white">Sin acceso a esta opción.</p>}
               <WindowLayer />
@@ -589,13 +688,15 @@ function NavLink({
   pathname,
   nested,
   deep,
-}: NavLeaf & { pathname: string; nested?: boolean; deep?: boolean }) {
+  onNavigate,
+}: NavLeaf & { pathname: string; nested?: boolean; deep?: boolean; onNavigate?: () => void }) {
   const pathOnly = href.split("?")[0];
   const active =
     pathname === pathOnly || (pathOnly !== "/app" && pathname.startsWith(pathOnly));
   return (
     <Link
       href={href}
+      onClick={onNavigate}
       className={cn(
         "relative flex items-center gap-2 rounded-lg text-sm transition",
         deep ? "px-2 py-1.5 text-[12px]" : nested ? "px-2.5 py-2 text-[13px]" : "px-3 py-2.5",
