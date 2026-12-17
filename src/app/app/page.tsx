@@ -41,7 +41,8 @@ const amount = new Intl.NumberFormat("es-PY");
 const dayFormat = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Asuncion", year: "numeric", month: "2-digit", day: "2-digit",
 });
-const movementCard = "rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.075] to-white/[0.025] p-5 shadow-sm shadow-black/20";
+const cardGrid = "grid gap-3 @min-[34rem]:grid-cols-2 @min-[50rem]:grid-cols-3 @min-[66rem]:grid-cols-5";
+const movementCard = "rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.075] to-white/[0.025] p-4 shadow-sm shadow-black/20";
 
 function validDate(value: string | string[] | undefined): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
@@ -61,9 +62,9 @@ function RecordLink({ permission, label, count }: { permission: AccessKey; label
   const href = ACCESS_OPTIONS.find(([key]) => key === permission)?.[2];
   if (!href) return null;
   return (
-    <Link href={href} className="group flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-teal-300">
+    <Link href={href} className="group flex items-center justify-between gap-2 rounded-xl px-2 py-3 text-sm transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-teal-300">
       <span className="text-white/80">{label}</span>
-      <span className="flex items-center gap-3">
+      <span className="flex shrink-0 items-center gap-2">
         <span className="text-base font-semibold tabular-nums text-white">{amount.format(count)}</span>
         <ArrowUpRight aria-hidden="true" className="size-4 text-white/45 group-hover:text-teal-200" />
       </span>
@@ -112,6 +113,7 @@ export default async function AppHome({
   const showPeople = permissions.has("personas");
   const showJournals = permissions.has("asientos");
   const showShipments = permissions.has("compras") || permissions.has("ventas");
+  const showMovements = groups.length > 0 || showJournals || showShipments;
 
   const [vouchers, journals, master] = await Promise.all([
     !invalid && kinds.length ? prisma.fiscalVoucher.groupBy({
@@ -127,37 +129,39 @@ export default async function AppHome({
 
   return (
     <div className="h-full overflow-auto px-4 py-6 sm:px-8 sm:py-9">
-      <div className="mx-auto max-w-6xl space-y-8">
-        <header className="border-b border-white/10 pb-6">
-          <p className="mb-2 text-xs font-semibold tracking-[0.18em] uppercase text-teal-200">{company.legalName}</p>
-          <h1 className="font-[family-name:var(--font-display)] text-3xl text-white sm:text-4xl">Espacio de trabajo</h1>
+      <div className="@container mx-auto max-w-screen-2xl space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-white/10 pb-5">
+          <div>
+            <p className="mb-2 text-xs font-semibold tracking-[0.18em] uppercase text-teal-200">{company.legalName}</p>
+            <h1 className="font-[family-name:var(--font-display)] text-3xl text-white sm:text-4xl">Espacio de trabajo</h1>
+          </div>
+          {showMovements && (
+            <Form action="/app" className="flex max-w-full flex-wrap items-end gap-2 rounded-2xl border border-white/10 bg-white/5 p-2.5">
+              <CalendarDays aria-hidden="true" className="mb-2 ml-1 hidden size-4 text-teal-200 sm:block" />
+              <label className="grid gap-1 text-xs font-medium text-white/75">
+                Desde
+                <input key={from} type="date" name="desde" defaultValue={from} required className="h-9 rounded-lg border border-white/15 bg-slate-950/60 px-2 text-sm text-white [color-scheme:dark]" />
+              </label>
+              <label className="grid gap-1 text-xs font-medium text-white/75">
+                Hasta
+                <input key={to} type="date" name="hasta" defaultValue={to} required className="h-9 rounded-lg border border-white/15 bg-slate-950/60 px-2 text-sm text-white [color-scheme:dark]" />
+              </label>
+              <button type="submit" className="h-9 rounded-lg bg-teal-300 px-3 text-sm font-semibold text-teal-950 hover:bg-teal-200">
+                Aplicar
+              </button>
+            </Form>
+          )}
         </header>
 
-        {(groups.length > 0 || showJournals || showShipments) && (
+        {showMovements && (
           <section aria-labelledby="workspace-movements" className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <h2 id="workspace-movements" className="text-lg font-semibold text-white">Movimientos</h2>
-              <Form action="/app" className="flex flex-wrap items-end gap-2 rounded-2xl border border-white/10 bg-white/5 p-2.5">
-                <CalendarDays aria-hidden="true" className="mb-2 ml-1 hidden size-4 text-teal-200 sm:block" />
-                <label className="grid gap-1 text-xs font-medium text-white/75">
-                  Desde
-                  <input key={from} type="date" name="desde" defaultValue={from} required className="h-9 rounded-lg border border-white/15 bg-slate-950/60 px-2 text-sm text-white [color-scheme:dark]" />
-                </label>
-                <label className="grid gap-1 text-xs font-medium text-white/75">
-                  Hasta
-                  <input key={to} type="date" name="hasta" defaultValue={to} required className="h-9 rounded-lg border border-white/15 bg-slate-950/60 px-2 text-sm text-white [color-scheme:dark]" />
-                </label>
-                <button type="submit" className="h-9 rounded-lg bg-teal-300 px-3 text-sm font-semibold text-teal-950 hover:bg-teal-200">
-                  Aplicar
-                </button>
-              </Form>
-            </div>
+            <h2 id="workspace-movements" className="text-lg font-semibold text-white">Movimientos</h2>
             {invalid ? (
               <p role="alert" className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">
                 Ingresá un período válido. La fecha desde debe ser anterior o igual a la fecha hasta.
               </p>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className={cardGrid}>
                 {groups.map(({ label, icon: Icon, accent, rows }) => (
                   <article key={label} className={movementCard}>
                     <h3 className="mb-3 flex items-center gap-3 font-semibold text-white">
@@ -197,7 +201,7 @@ export default async function AppHome({
         {(showAccounts || showPeople) && (
           <section aria-labelledby="workspace-master" className="space-y-4">
             <h2 id="workspace-master" className="text-lg font-semibold text-white">Datos maestros</h2>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={cardGrid}>
               {showAccounts && <div className={`flex items-center gap-2 ${movementCard}`}>
                 <BookOpen aria-hidden="true" className="size-5 shrink-0 text-teal-200" />
                 <div className="min-w-0 flex-1"><RecordLink permission="plan_cuentas" label="Plan de cuentas" count={master?._count.accounts ?? 0} /></div>
