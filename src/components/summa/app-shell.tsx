@@ -243,6 +243,10 @@ export function AppShell({
   }, [user.menuView]);
 
   useEffect(() => {
+    setTopGroup(null);
+  }, [pathname]);
+
+  useEffect(() => {
     if (!topGroup) return;
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
@@ -482,34 +486,22 @@ export function AppShell({
                     onClick={() => setTopGroup(null)} />
                 )}
                 <div className="relative z-20 flex items-center gap-1 overflow-x-auto px-1 whitespace-nowrap">
-                  <Link href="/app" onClick={() => setTopGroup(null)}
-                    className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-white/75 hover:bg-white/10">
-                    <Home aria-hidden="true" className="size-4" /> Inicio
-                  </Link>
+                  <NavLink href="/app" label="Inicio" icon={LayoutDashboard} pathname={pathname} onNavigate={() => setTopGroup(null)} />
                   {topGroups.map(({ id, label }) => (
-                    <button key={id} id={`summa-top-menu-${id}`} type="button"
-                      aria-expanded={topGroup === id}
-                      aria-controls={topGroup === id ? "summa-top-menu-panel" : undefined}
-                      onClick={() => { setMenuOpen(false); setTopGroup((current) => current === id ? null : id); }}
-                      className={cn("flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-white/10",
-                        topGroup === id ? "bg-teal-400/15 text-teal-100" : "text-white/75")}>
-                      {label} <ChevronDown aria-hidden="true" className={cn("size-3", topGroup === id && "rotate-180")} />
-                    </button>
+                    <NavCapsule key={id} buttonId={`summa-top-menu-${id}`} label={label} open={topGroup === id}
+                      controls="summa-top-menu-panel" compact
+                      onToggle={() => { setMenuOpen(false); setTopGroup((current) => current === id ? null : id); }} />
                   ))}
                 </div>
                 {openedGroup && (
-                  <div id="summa-top-menu-panel" aria-labelledby={`summa-top-menu-${openedGroup.id}`}
-                    className="absolute inset-x-2 top-full z-20 mt-2 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[oklch(0.19_0.035_245)] p-3 shadow-2xl shadow-black/60 sm:inset-x-4">
+                  <div key={openedGroup.id} id="summa-top-menu-panel" aria-labelledby={`summa-top-menu-${openedGroup.id}`}
+                    className="absolute inset-x-2 top-full z-20 mt-2 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[oklch(0.12_0.02_250)] p-3 shadow-2xl shadow-black/60 sm:inset-x-4">
                     <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                       {openedGroup.children.map((item) => "href" in item ? (
                         <NavLink key={item.href} {...item} pathname={pathname} onNavigate={() => setTopGroup(null)} />
                       ) : (
-                        <section key={item.label} className="rounded-xl border border-white/10 bg-white/[0.04] p-2">
-                          <h2 className="px-2 py-1 text-xs font-semibold text-teal-200">{item.label}</h2>
-                          {item.children.map((entry) => (
-                            <NavLink key={entry.href} {...entry} pathname={pathname} nested onNavigate={() => setTopGroup(null)} />
-                          ))}
-                        </section>
+                        <SubGroup key={item.label} label={item.label} items={item.children}
+                          pathname={pathname} startClosed onNavigate={() => setTopGroup(null)} />
                       ))}
                     </div>
                   </div>
@@ -632,11 +624,17 @@ function NavCapsule({
   open,
   onToggle,
   children,
+  buttonId,
+  controls,
+  compact,
 }: {
   label: string;
   open: boolean;
   onToggle: () => void;
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  buttonId?: string;
+  controls?: string;
+  compact?: boolean;
 }) {
   return (
     <div
@@ -646,9 +644,12 @@ function NavCapsule({
       )}
     >
       <button
+        id={buttonId}
         type="button"
+        aria-expanded={open}
+        aria-controls={open ? controls : undefined}
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-[12px] font-semibold text-white/55 transition hover:text-white/80"
+        className={cn("flex w-full items-center justify-between gap-2 px-3 text-left text-[12px] font-semibold text-white/55 transition hover:text-white/80", compact ? "py-1.5" : "py-2.5")}
       >
         <span>{label}</span>
         {open ? (
@@ -657,7 +658,7 @@ function NavCapsule({
           <ChevronRight className="size-3.5 shrink-0 opacity-70" />
         )}
       </button>
-      {open ? (
+      {open && children ? (
         <div className="space-y-0.5 border-t border-white/10 px-1.5 pb-1.5 pt-1">{children}</div>
       ) : null}
     </div>
@@ -668,20 +669,25 @@ function SubGroup({
   label,
   items,
   pathname,
+  startClosed = false,
+  onNavigate,
 }: {
   label: string;
   items: NavLeaf[];
   pathname: string;
+  startClosed?: boolean;
+  onNavigate?: () => void;
 }) {
   const childActive = items.some((item) => {
     const pathOnly = item.href.split("?")[0];
     return pathname === pathOnly || pathname.startsWith(pathOnly);
   });
-  const [open, setOpen] = useState(childActive);
+  const [open, setOpen] = useState(!startClosed && childActive);
   return (
     <div className="mt-1 shrink-0 rounded-lg bg-black/25 px-1.5 py-1">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/40 hover:text-white/65"
       >
@@ -691,7 +697,7 @@ function SubGroup({
       {open ? (
         <div className="ml-2 space-y-0.5 border-l border-sky-400/35 pb-1 pl-2">
           {items.map((item) => (
-            <NavLink key={item.href} {...item} pathname={pathname} nested deep />
+            <NavLink key={item.href} {...item} pathname={pathname} nested deep onNavigate={onNavigate} />
           ))}
         </div>
       ) : null}
