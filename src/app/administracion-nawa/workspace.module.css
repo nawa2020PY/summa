@@ -1,0 +1,14 @@
+.workspace {
+  color-scheme: dark;
+  --background: #1e293b;
+  --foreground: #f1f5f9;
+  --border: #64748b;
+  --input: #64748b;
+  --muted: #334155;
+  --muted-foreground: #cbd5e1;
+  --accent: #334155;
+  --accent-foreground: #f8fafc;
+  --primary: #115e59;
+  --primary-foreground: #f0fdfa;
+  --ring: #5eead4;
+}

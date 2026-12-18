@@ -5,6 +5,7 @@ import { Building2, CreditCard, History, LogOut, ShieldCheck } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authOptions, billingCycles, paymentOptions } from "@/lib/platform-options";
+import styles from "./workspace.module.css";
 
 type Plan = {
   code: string; name: string; price: string | null; currency: string; billingCycle: string;
@@ -162,7 +163,7 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white">
+    <main className={`${styles.workspace} min-h-screen bg-slate-950 text-white`}>
       <header className="border-b border-white/10 bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div><p className="text-xs font-semibold uppercase tracking-widest text-teal-300">SUMMA</p>
