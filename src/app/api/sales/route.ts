@@ -232,6 +232,7 @@ const createSchema = z.object({
   observation: z.string().nullable().optional(),
   lines: z.array(lineSchema).min(2).optional(),
   post: z.boolean().optional(),
+  marangatuImport: z.boolean().optional(),
 });
 
 async function resolvePresetsForCompany(companyId: string, cash: boolean) {
@@ -353,6 +354,7 @@ async function post(request: NextRequest) {
     number: input.number,
     date: input.date,
     stampId: body.data.stampId,
+    requireStampRange: body.data.marangatuImport,
   });
   if (stampErr) {
     return NextResponse.json({ error: stampErr }, { status: 400 });
@@ -409,6 +411,18 @@ async function post(request: NextRequest) {
   const total = saleTotal(input);
 
   const result = await prisma.$transaction(async (tx) => {
+    if (body.data.marangatuImport) {
+      const key = `marangatu-sales:${company.id}`;
+      await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS locked`;
+      const duplicate = await tx.fiscalVoucher.findFirst({
+        where: { companyId: company.id, kind: "SALE", OR: [
+          { timbrado: input.timbrado, number: input.number },
+          ...(input.cdc ? [{ cdc: input.cdc }] : []),
+        ] },
+        select: { id: true },
+      });
+      if (duplicate) return null;
+    }
     const voucher = await tx.fiscalVoucher.create({
       data: {
         companyId: company.id,
@@ -496,6 +510,7 @@ async function post(request: NextRequest) {
     });
   });
 
+  if (!result) return NextResponse.json({ error: "La factura ya está registrada." }, { status: 409 });
   return NextResponse.json({ sale: serializeSale(result) });
 }
 

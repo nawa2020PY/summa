@@ -267,7 +267,7 @@ export function isSaleInvoiceStamp(documentTypeCode: string): boolean {
 /** Tipos de documento de timbrado compatibles con el tipo de timbrado de la venta. */
 export function documentCodesForSaleStampType(stampType: string): string[] {
   if (stampType === "VIRTUAL") return ["15"];
-  if (stampType === "MANUAL") return ["1"];
+  if (["MANUAL", "AUTOIMPRESO", "PREIMPRESO"].includes(stampType)) return ["1"];
   return ["60"];
 }
 

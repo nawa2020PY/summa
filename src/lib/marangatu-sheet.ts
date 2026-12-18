@@ -109,7 +109,7 @@ export function rowsFromWorkbookBuffer(
   return byHeader.map((row, i) => {
     const rawRow = (matrix[i + 1] || []) as unknown[];
     const acText = acFromRow(rawRow, headerRow, row);
-    const normalized: Record<string, unknown> = { __COL_AC: acText };
+    const normalized: Record<string, unknown> = { __COL_AC: acText, __ROW_NUMBER: Number(row.__rowNum ?? (i + 1)) + 1 };
     for (const [k, v] of Object.entries(row)) {
       if (k === "__COL_AC") continue;
       normalized[k] = cellToJsonValue(v) ?? "";

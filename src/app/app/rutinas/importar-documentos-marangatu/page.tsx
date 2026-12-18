@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import { formatMoneyDisplay } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import type { MarangatuSalePreviewRow } from "@/lib/marangatu-sales";
 import { previewMarangatuWithholdings } from "@/lib/marangatu-retenciones";
 import {
   MARANGATU_DOC_TYPES,
@@ -171,8 +172,49 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   const enabledType = MARANGATU_DOC_TYPES.find((t) => t.code === docType)?.enabled;
 
   const showLoadType = docType === "FACTURA_COMPRA";
-  const retentionPreview = useMemo(() => showLoadType || !sheetRows
-    ? [] : previewMarangatuWithholdings(sheetRows, { from, to }), [showLoadType, sheetRows, from, to]);
+  const salesMode = docType === "FACTURA_VENTA";
+  const [salesPreview, setSalesPreview] = useState<MarangatuSalePreviewRow[]>([]);
+  const [salesPending, setSalesPending] = useState(false);
+  const [salesError, setSalesError] = useState("");
+  const [defaultDueDate, setDefaultDueDate] = useState("");
+  const retentionPreview = useMemo(() => docType !== "RETENCION_RECIBIDA" || !sheetRows
+    ? [] : previewMarangatuWithholdings(sheetRows, { from, to }), [docType, sheetRows, from, to]);
+
+  const salesRequest = useCallback(async (action: "preview" | "process", signal?: AbortSignal) => {
+    const response = await fetch("/api/rutinas/marangatu/ventas", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ companyId, from, to, rows: sheetRows, defaultDueDate, action, processAs }),
+      signal,
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "No se pudieron cargar las facturas de venta.");
+    return data.rows as MarangatuSalePreviewRow[];
+  }, [companyId, from, to, sheetRows, defaultDueDate, processAs]);
+
+  useEffect(() => {
+    if (!salesMode || !sheetRows || !from || !to || from > to) return;
+    const controller = new AbortController();
+    void salesRequest("preview", controller.signal).then((rows) => {
+      if (!controller.signal.aborted) {
+        setSalesPreview(rows);
+        setSalesPending(false);
+      }
+    }).catch((error: Error) => {
+      if (!controller.signal.aborted) {
+        setSalesError(error.message);
+        setSalesPending(false);
+      }
+    });
+    return () => controller.abort();
+  }, [salesMode, sheetRows, from, to, salesRequest]);
+
+  function invalidateSalesPreview() {
+    if (!salesMode) return;
+    setSalesPending(true);
+    setSalesError("");
+    setSalesPreview([]);
+  }
   const retentionResult = useMemo(() => new Map(results?.map((row) => [row.rowNumber, row])), [results]);
 
   const rebuildPreview = useCallback(
@@ -243,6 +285,9 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   function clearSheet() {
     setFileName(null);
     setSheetRows(null);
+    setSalesPreview([]);
+    setSalesPending(false);
+    setSalesError("");
     setPreview([]);
     setResults(null);
     setSummary(null);
@@ -275,6 +320,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     try {
       const parsedFile = await rowsFromFile(file);
       setFileName(parsedFile.fileName);
+      invalidateSalesPreview();
       setSheetRows(parsedFile.rows);
       if (!showLoadType) return;
       const parsed = parseMarangatuPurchaseSheet(parsedFile.rows);
@@ -313,6 +359,19 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         title: "Periodo inválido",
         tone: "error",
       });
+      return;
+    }
+    if (salesMode) {
+      if (salesPending || !salesPreview.some((row) => row.status === "ok")) return;
+      setProcessing(true);
+      setSalesError("");
+      try {
+        setSalesPreview(await salesRequest("process"));
+      } catch (cause) {
+        setSalesError(cause instanceof Error ? cause.message : "No se pudo importar la planilla.");
+      } finally {
+        setProcessing(false);
+      }
       return;
     }
     if (!showLoadType) {
@@ -442,7 +501,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           className="h-8 w-auto text-[12px]"
           value={from}
           disabled={processing || loadingFile}
-          onChange={(e) => setFrom(e.target.value)}
+          onChange={(e) => { invalidateSalesPreview(); setFrom(e.target.value); }}
         />
       </label>
       <label className="flex items-center gap-1.5 text-[12px] text-black/55">
@@ -452,7 +511,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           className="h-8 w-auto text-[12px]"
           value={to}
           disabled={processing || loadingFile}
-          onChange={(e) => setTo(e.target.value)}
+          onChange={(e) => { invalidateSalesPreview(); setTo(e.target.value); }}
         />
       </label>
       <label className="flex items-center gap-1.5 text-[12px] text-black/55">
@@ -508,15 +567,22 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       >
         {loadingFile ? "Leyendo…" : "Seleccionar planilla"}
       </Button>
+      {salesMode && <label className="flex items-center gap-1.5 text-[12px] text-black/55">
+        Vencimiento para créditos sin fecha
+        <Input type="date" className="h-8 w-auto" value={defaultDueDate}
+          disabled={processing || loadingFile}
+          onChange={(event) => { invalidateSalesPreview(); setDefaultDueDate(event.target.value); }} />
+      </label>}
       <label className="flex items-center gap-1.5 text-[12px] text-black/55">
         <span className="whitespace-nowrap">Procesar como</span>
         <select
           className="h-8 max-w-[12rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
           value={processAs}
           disabled={processing}
-          onChange={(e) =>
-            setProcessAs(e.target.value === "POSTED" ? "POSTED" : "DRAFT")
-          }
+          onChange={(e) => {
+            invalidateSalesPreview();
+            setProcessAs(e.target.value === "POSTED" ? "POSTED" : "DRAFT");
+          }}
         >
           <option value="DRAFT">Borrador</option>
           <option value="POSTED">Contabilizado</option>
@@ -525,7 +591,9 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       <Button
         type="button"
         className="h-8 bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-40"
-        disabled={processing || loadingFile || (showLoadType ? counts.ok === 0 : !retentionPreview.some((row) => row.status === "ok"))}
+        disabled={processing || loadingFile || (salesMode
+          ? salesPending || !salesPreview.some((row) => row.status === "ok")
+          : showLoadType ? counts.ok === 0 : !retentionPreview.some((row) => row.status === "ok"))}
         onClick={() => void processOk()}
       >
         {processing ? "Procesando…" : "Procesar"}
@@ -549,6 +617,43 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       ) : null}
     </div>
   );
+
+  if (salesMode) {
+    return (
+      <RecordsChrome title="Importar Documentos Marangatu" paginated={false} toolbar={toolbar}>
+        <RecordsHint>
+          Cargá el reporte de ventas de Marangatu. Se incluyen las facturas del período seleccionado.
+          Las operaciones marcadas en moneda extranjera quedan en borrador, en guaraníes y con una observación.
+        </RecordsHint>
+        {salesError && <p role="alert" className="mb-2 text-sm text-rose-700">{salesError}</p>}
+        <div className="min-h-0 overflow-auto rounded-md border border-black/10 bg-white">
+          <table className="w-full text-left text-[12px]">
+            <thead className="sticky top-0 bg-[oklch(0.97_0.005_95)] text-black/70">
+              <tr>{["Fila", "Fecha", "Documento", "Cliente", "Timbrado", "Factura", "Condición", "Total (Gs.)", "Estado", "Detalle"].map((label) =>
+                <th key={label} scope="col" className="whitespace-nowrap px-2 py-2">{label}</th>)}</tr>
+            </thead>
+            <tbody>
+              {!salesPreview.length && <tr><td colSpan={10} className="p-8 text-center text-black/50">
+                {!sheetRows ? "Seleccioná una planilla de Facturas de Venta."
+                  : !from || !to || from > to ? "Revisá el período seleccionado."
+                  : salesPending ? "Validando facturas…"
+                  : salesError ? "No se pudo generar la vista previa." : "No hay facturas de venta para el período seleccionado."}
+              </td></tr>}
+              {salesPreview.map((row) => <tr key={row.rowNumber} className="border-t border-black/10">
+                {[row.rowNumber, row.date, row.customerDocument, row.customerName, row.timbrado, row.number,
+                  row.cash ? "Contado" : "Crédito", row.total === null ? "—" : formatMoneyDisplay(row.total)]
+                  .map((value, index) => <td key={index} className="px-2 py-1.5">{value || "—"}</td>)}
+                <td className="whitespace-nowrap px-2 py-1.5">
+                  <span className={cn("rounded-full px-2 py-0.5 ring-1 ring-inset", statusTone(row.status))}>{STATUS_LABEL[row.status]}</span>
+                </td>
+                <td className="min-w-48 px-2 py-1.5">{row.message || "—"}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+      </RecordsChrome>
+    );
+  }
 
   if (!showLoadType) {
     return (

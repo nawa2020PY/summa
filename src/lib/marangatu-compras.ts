@@ -17,6 +17,7 @@ export const MARANGATU_DOC_TYPES = [
     label: "Facturas de Compra",
     enabled: true,
   },
+  { code: "FACTURA_VENTA", label: "Facturas de Venta", enabled: true },
   {
     code: "RETENCION_RECIBIDA",
     label: "Retenciones Recibidas",

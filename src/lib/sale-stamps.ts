@@ -12,6 +12,14 @@ import {
 
 export { documentCodesForSaleStampType };
 
+export const saleStampTypeByMedium: Readonly<Record<string, string>> = {
+  "1": "AUTOIMPRESO", "3": "PREIMPRESO", "6": "VIRTUAL", "7": "ELECTRONICO",
+};
+
+export function stampCoversSaleNumber(stamp: { initialNumber: number; finalNumber: number | null }, serial: number) {
+  return serial >= stamp.initialNumber && (stamp.finalNumber === null || serial <= stamp.finalNumber);
+}
+
 export async function saleStampError(args: {
   companyId: string;
   stampType: string;
@@ -19,10 +27,11 @@ export async function saleStampError(args: {
   number: string;
   date: string;
   stampId?: string | null;
+  requireStampRange?: boolean;
 }): Promise<string | null> {
   const number = normalizeInvoiceNumber(args.number);
   if (!number) return null;
-  const [est, point] = number.split("-");
+  const [est, point, serial] = number.split("-");
   const codes = documentCodesForSaleStampType(args.stampType);
   const stamps = await prisma.stamp.findMany({
     where: {
@@ -35,6 +44,8 @@ export async function saleStampError(args: {
   const match = stamps.find(
     (s) =>
       isSaleInvoiceStamp(s.documentTypeCode) &&
+      (!args.requireStampRange || (saleStampTypeByMedium[s.generationMedium] === args.stampType &&
+        stampCoversSaleNumber(s, Number(serial)))) &&
       isStampActiveOn(s, args.date) &&
       padStampPart(s.establishmentNumber) === est &&
       padStampPart(s.expeditionPointCode) === point,
