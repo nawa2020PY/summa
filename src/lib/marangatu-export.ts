@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 
 export type MarangatuType = "compras" | "ventas";
 
@@ -15,7 +15,7 @@ export const marangatuStamps = {
 
 export const marangatuSelect = {
   id: true, companyId: true, kind: true, date: true, stampType: true,
-  documentType: true, timbrado: true, number: true, currency: true, cash: true,
+  documentType: true, timbrado: true, number: true, currency: true, exchangeRate: true, cash: true,
   base10: true, vat10: true, base5: true, vat5: true, exempt: true, total: true,
   party: { select: { companyId: true, name: true, document: true, docType: true } },
   journals: { select: { companyId: true, status: true } },
@@ -45,14 +45,20 @@ export function prepareMarangatuRow(voucher: Voucher, type: MarangatuType, taxes
     j.companyId === voucher.companyId && j.status === "POSTED");
   const stamp = voucher.timbrado?.trim() ?? "";
   const number = voucher.number?.trim() ?? "";
-  const currency = voucher.currency;
+  const currency = voucher.currency.trim().toUpperCase();
+  const foreign = currency !== "PYG";
+  const exchangeRate = foreign ? voucher.exchangeRate : null;
+  const validRate = !exchangeRate || (exchangeRate.isFinite() && exchangeRate.gt(0));
   const docType = voucher.documentType ?? "FACTURA";
-  const amounts = voided ? [0, 0, 0, 0] : [
-    Number(voucher.base10.plus(voucher.vat10)), Number(voucher.base5.plus(voucher.vat5)),
-    Number(voucher.exempt), Number(voucher.total),
-  ];
+  const taxable10 = voucher.base10.plus(voucher.vat10);
+  const taxable5 = voucher.base5.plus(voucher.vat5);
+  const sourceAmounts = [taxable10, taxable5, voucher.exempt, voucher.total];
+  const amounts = voided ? [0, 0, 0, 0] : sourceAmounts.map((amount) =>
+    exchangeRate && validRate ? amount.times(exchangeRate).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP).toNumber() : amount.toNumber(),
+  );
   const preview = {
     id: voucher.id, date, number, stamp, currency, amounts, voided,
+    exchangeRate: exchangeRate?.toString() ?? null, amountsInPyg: validRate || voided,
     stampType: voucher.stampType,
     party: party?.name ?? "", document: party?.document ?? "",
     label: voucher.kind === "SALE_CREDIT_NOTE" ? "NC de venta"
@@ -70,7 +76,17 @@ export function prepareMarangatuRow(voucher: Voucher, type: MarangatuType, taxes
   if (!stampPattern.test(stamp) || !numberPattern.test(number)) {
     return invalid("Revisá el número legal y el timbrado.");
   }
-  if (currency !== "PYG") return invalid("La exportación requiere importes en guaraníes.");
+  if (!validRate) return invalid("Revisá la tasa de cambio del comprobante.");
+  if (sourceAmounts.some((amount) => amount.lt(0))
+      || !taxable10.plus(taxable5).plus(voucher.exempt).eq(voucher.total)) {
+    return invalid("El total debe ser igual a la suma de gravadas y exentas.");
+  }
+  if (foreign && amounts.every(Number.isSafeInteger)) {
+    // Absorbe la diferencia del redondeo al guaraní en el mayor rubro.
+    const largest = amounts.slice(0, 3).reduce((index, amount, current) =>
+      amount > amounts[index] ? current : index, 0);
+    amounts[largest] += amounts[3] - amounts[0] - amounts[1] - amounts[2];
+  }
   if (amounts.some((amount) => !Number.isSafeInteger(amount) || amount < 0)
       || amounts[3] === 0 || amounts[0] + amounts[1] + amounts[2] !== amounts[3]) {
     return invalid("El total debe ser positivo e igual a la suma de gravadas y exentas.");
@@ -99,7 +115,7 @@ export function prepareMarangatuRow(voucher: Voucher, type: MarangatuType, taxes
     preview,
     columns: [
       purchases ? 2 : 1, idType, ruc ?? ci ?? (unnamed ? "0" : ""), "", code,
-      date, stamp, number, ...amounts, credit ? "" : voucher.cash ? 1 : 2, "N", ...taxes,
+      date, stamp, number, ...amounts, credit ? "" : voucher.cash ? 1 : 2, foreign ? "S" : "N", ...taxes,
       ...(purchases ? ["N"] : []), preview.originalNumber, preview.originalStamp,
     ],
   };

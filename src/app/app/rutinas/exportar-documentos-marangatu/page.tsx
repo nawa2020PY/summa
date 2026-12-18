@@ -12,7 +12,8 @@ import type { MarangatuPreviewRow } from "@/lib/marangatu-export";
 const title = "Exportar Documentos Marangatu";
 const endpoint = "/api/rutinas/marangatu/exportar";
 const field = "h-9 w-full rounded-md border border-border bg-background px-2 text-foreground";
-const money = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 4 });
+const money = new Intl.NumberFormat("es-PY");
+const rate = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 6 });
 const stampLabels: Record<string, string> = {
   MANUAL: "Manual", AUTOIMPRESO: "Autoimpreso", PREIMPRESO: "Preimpreso",
 };
@@ -143,9 +144,10 @@ function ExportWorkspace({ companyId }: { companyId: string }) {
               <>
                 <div className="overflow-x-auto rounded-lg border">
                   <table className="w-full text-left">
+                    <caption className="p-2 text-left text-muted-foreground">Importes en guaraníes (PYG)</caption>
                     <thead className="bg-muted/40">
                       <tr>
-                        {["Fecha", "Comprobante", "Número", "Timbrado", "Tercero", "Factura asociada", "Moneda", "Grav. 10%", "Grav. 5%", "Exentas", "Total", "Control"].map((heading) => (
+                        {["Fecha", "Comprobante", "Número", "Timbrado", "Tercero", "Factura asociada", "Moneda de origen", "Grav. 10%", "Grav. 5%", "Exentas", "Total", "Control"].map((heading) => (
                           <th key={heading} className="whitespace-nowrap p-2">{heading}</th>
                         ))}
                       </tr>
@@ -159,8 +161,13 @@ function ExportWorkspace({ companyId }: { companyId: string }) {
                           <td className="p-2">{row.stamp}<span className="block text-xs text-muted-foreground">{stampLabels[row.stampType ?? ""]}</span></td>
                           <td className="p-2">{row.party}<span className="block text-xs text-muted-foreground">{row.document}</span></td>
                           <td className="whitespace-nowrap p-2">{row.originalNumber}<span className="block text-xs text-muted-foreground">{row.originalStamp}</span></td>
-                          <td className="p-2">{row.currency}</td>
-                          {row.amounts.map((amount, index) => <td key={index} className="whitespace-nowrap p-2 text-right tabular-nums">{money.format(amount)}</td>)}
+                          <td className="whitespace-nowrap p-2">
+                            {row.currency}
+                            {row.exchangeRate && row.amountsInPyg && (
+                              <span className="block text-xs text-muted-foreground">{rate.format(Number(row.exchangeRate))} PYG/{row.currency}</span>
+                            )}
+                          </td>
+                          {row.amounts.map((amount, index) => <td key={index} className="whitespace-nowrap p-2 text-right tabular-nums">{row.amountsInPyg ? money.format(amount) : "—"}</td>)}
                           <td className={row.error ? "p-2 text-red-400" : row.voided ? "p-2 text-amber-400" : "p-2"}>
                             {row.error || (row.voided ? "Anulado" : "Listo")}
                           </td>
