@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MenuView } from "@prisma/client";
 import {
   BookOpen,
@@ -238,6 +238,8 @@ export function AppShell({
   const [savingMenu, setSavingMenu] = useState(false);
   const [menuError, setMenuError] = useState("");
   const [topGroup, setTopGroup] = useState<string | null>(null);
+  const [topMenuLeft, setTopMenuLeft] = useState(0);
+  const topNavRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setMenuView(user.menuView);
@@ -255,8 +257,20 @@ export function AppShell({
       setTopGroup(null);
       document.getElementById(`summa-top-menu-${topGroup}`)?.focus();
     }
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !topNavRef.current?.contains(event.target)) setTopGroup(null);
+    }
+    function closeOnResize() {
+      setTopGroup(null);
+    }
     window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
+    document.addEventListener("pointerdown", closeOutside);
+    window.addEventListener("resize", closeOnResize);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("pointerdown", closeOutside);
+      window.removeEventListener("resize", closeOnResize);
+    };
   }, [topGroup]);
 
   async function changeMenuView(view: MenuView) {
@@ -480,31 +494,40 @@ export function AppShell({
             </div>
 
             {menuView === "SUPERIOR" && (
-              <nav aria-label="Menú principal superior" className="min-w-0 flex-1">
-                {openedGroup && (
-                  <button type="button" aria-label="Cerrar menú principal"
-                    className="absolute inset-x-0 top-full z-10 h-[calc(100dvh-3rem)] cursor-default bg-black/20"
-                    onClick={() => setTopGroup(null)} />
-                )}
-                <div className="relative z-20 flex items-center gap-1 overflow-x-auto px-1 whitespace-nowrap">
+              <nav ref={topNavRef} aria-label="Menú principal superior" className="min-w-0 flex-1">
+                <div className="relative z-20 flex items-center gap-1 overflow-x-auto px-1 whitespace-nowrap"
+                  onScroll={() => setTopGroup(null)}>
                   <NavLink href="/app" label="Inicio" icon={LayoutDashboard} pathname={pathname} onNavigate={() => setTopGroup(null)} />
                   {topGroups.map(({ id, label }) => (
                     <NavCapsule key={id} buttonId={`summa-top-menu-${id}`} label={label} open={topGroup === id}
                       controls="summa-top-menu-panel" compact
-                      onToggle={() => { setMenuOpen(false); setTopGroup((current) => current === id ? null : id); }} />
+                      onToggle={() => {
+                        setMenuOpen(false);
+                        if (topGroup === id) {
+                          setTopGroup(null);
+                          return;
+                        }
+                        const trigger = document.getElementById(`summa-top-menu-${id}`);
+                        const header = trigger?.closest("header");
+                        if (!trigger || !header) return;
+                        const width = header.clientWidth;
+                        const panelWidth = Math.min(288, width - 24);
+                        const anchor = trigger.getBoundingClientRect().left - header.getBoundingClientRect().left;
+                        setTopMenuLeft(Math.max(12, Math.min(anchor, width - panelWidth - 12)));
+                        setTopGroup(id);
+                      }} />
                   ))}
                 </div>
                 {openedGroup && (
                   <div key={openedGroup.id} id="summa-top-menu-panel" aria-labelledby={`summa-top-menu-${openedGroup.id}`}
-                    className="absolute inset-x-2 top-full z-20 mt-2 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[oklch(0.12_0.02_250)] p-3 shadow-2xl shadow-black/60 sm:inset-x-4">
-                    <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                      {openedGroup.children.map((item) => "href" in item ? (
-                        <NavLink key={item.href} {...item} pathname={pathname} onNavigate={() => setTopGroup(null)} />
-                      ) : (
-                        <SubGroup key={item.label} label={item.label} items={item.children}
-                          pathname={pathname} startClosed onNavigate={() => setTopGroup(null)} />
-                      ))}
-                    </div>
+                    style={{ left: topMenuLeft }}
+                    className="absolute top-full z-30 mt-1.5 max-h-[min(68dvh,32rem)] w-72 max-w-[calc(100%-1.5rem)] space-y-0.5 overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[oklch(0.17_0.025_250)] p-2 shadow-xl shadow-black/50">
+                    {openedGroup.children.map((item) => "href" in item ? (
+                      <NavLink key={item.href} {...item} pathname={pathname} nested onNavigate={() => setTopGroup(null)} />
+                    ) : (
+                      <SubGroup key={item.label} label={item.label} items={item.children}
+                        pathname={pathname} startClosed compact onNavigate={() => setTopGroup(null)} />
+                    ))}
                   </div>
                 )}
               </nav>
@@ -678,12 +701,14 @@ function SubGroup({
   items,
   pathname,
   startClosed = false,
+  compact = false,
   onNavigate,
 }: {
   label: string;
   items: NavLeaf[];
   pathname: string;
   startClosed?: boolean;
+  compact?: boolean;
   onNavigate?: () => void;
 }) {
   const childActive = items.some((item) => {
@@ -697,7 +722,11 @@ function SubGroup({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/40 hover:text-white/65"
+        className={cn(
+          "flex w-full items-center justify-between gap-1 rounded-md px-2 py-1.5 font-semibold",
+          compact ? "text-left text-[13px] text-white/85 hover:bg-white/8 hover:text-white"
+            : "text-[11px] uppercase tracking-wide text-white/40 hover:text-white/65",
+        )}
       >
         <span>{label}</span>
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
