@@ -235,7 +235,7 @@ Después de aplicar el esquema, creá el acceso inicial desde una terminal del s
 npm run nawa:admin -- init correo-corporativo@example.com "Administrador NAWA"
 ```
 
-Usá un correo corporativo que no esté registrado como suscriptor u operador. El comando genera una contraseña temporal con vencimiento de 24 horas y la muestra una sola vez. En el primer acceso, SUMMA solicita una clave nueva y la vinculación de una app autenticadora mediante una clave de configuración. Guardá los códigos de recuperación que se muestran al final.
+Usá un correo corporativo que no esté registrado como suscriptor u operador. El comando genera una contraseña temporal con vencimiento de 24 horas y la muestra una sola vez. En el primer acceso, SUMMA solicita una clave nueva y la vinculación de una app autenticadora mediante un código QR o una clave manual. Guardá los códigos de recuperación que se muestran al final.
 
 Para agregar cuentas individuales, usá `add` en lugar de `init`. Para recuperar una cuenta de NAWA desde el servidor, usá `recover` con el correo existente. Esa operación vuelve a emitir una clave temporal, desvincula el autenticador anterior y revoca las sesiones de la cuenta.
 

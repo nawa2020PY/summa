@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
@@ -18,6 +19,7 @@ type Verification = {
   challenge: string;
   step: "temporary" | "email" | "enroll" | "totp";
   setupKey?: string;
+  setupQr?: string;
   setupEmail?: string;
 };
 
@@ -148,9 +150,23 @@ export default function LoginPage() {
                 <>
                   {verification.step === "enroll" && (
                     <div className="space-y-2 text-sm text-white/80">
-                      <p>En tu app elegí agregar una cuenta con clave de configuración. Usá el tipo «Basada en tiempo».</p>
-                      <p>Cuenta: SUMMA · {verification.setupEmail}</p>
-                      <p className="break-all rounded bg-black/25 p-3 font-mono text-white">{verification.setupKey}</p>
+                      <p>En tu app autenticadora, elegí <strong>Agregar cuenta → Escanear código QR</strong>. Después, ingresá el código de 6 dígitos que muestra la app.</p>
+                      {verification.setupQr && (
+                        <Image
+                          src={verification.setupQr}
+                          width={256}
+                          height={256}
+                          unoptimized
+                          alt="Código QR para vincular SUMMA con tu app autenticadora"
+                          className="mx-auto block h-auto max-w-full rounded-lg bg-white"
+                        />
+                      )}
+                      <details className="rounded-md border border-white/15 p-3">
+                        <summary className="cursor-pointer text-teal-200">Usar clave manual</summary>
+                        <p className="mt-2">Elegí el tipo «Basada en tiempo».</p>
+                        <p>Cuenta: SUMMA · {verification.setupEmail}</p>
+                        <code className="mt-2 block select-all break-all rounded bg-black/25 p-2 text-white">{verification.setupKey}</code>
+                      </details>
                     </div>
                   )}
                   <Label htmlFor="code">

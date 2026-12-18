@@ -1,4 +1,5 @@
 import { randomInt, randomBytes } from "node:crypto";
+import { toDataURL } from "qrcode";
 import { prisma } from "@/lib/db";
 import { signToken } from "@/lib/auth";
 import { sendLoginCode } from "@/lib/login-mail";
@@ -44,6 +45,7 @@ export async function startChallenge(account: Account, platform: boolean, purpos
   const token = randomBytes(32).toString("base64url");
   const id = signToken(token);
   const setup = purpose === "enroll" ? createTotp(account.email, account.id) : null;
+  const setupQr = setup ? await toDataURL(setup.setupUri, { width: 256, margin: 4, errorCorrectionLevel: "M" }) : null;
   const emailCode = purpose === "email" || purpose === "enrollEmail" ? String(randomInt(1_000_000)).padStart(6, "0") : null;
   const data = {
     id, accountId: account.id, platform, purpose,
@@ -63,6 +65,6 @@ export async function startChallenge(account: Account, platform: boolean, purpos
   return {
     challenge: token,
     step: purpose === "enrollEmail" ? "email" as const : purpose,
-    ...(setup ? { setupKey: setup.setupKey, setupEmail: account.email } : {}),
+    ...(setup ? { setupKey: setup.setupKey, setupEmail: account.email, setupQr } : {}),
   };
 }

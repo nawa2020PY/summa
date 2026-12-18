@@ -29,7 +29,9 @@ function error(message: string, status = 400) {
 
 async function challenge(account: User | PlatformAdmin, platform: boolean, purpose: ChallengePurpose) {
   const step = await startChallenge(account, platform, purpose);
-  return step ? NextResponse.json(step) : error("No se pudo enviar el código. Contactá al administrador.", 503);
+  return step
+    ? NextResponse.json(step, { headers: { "Cache-Control": "no-store" } })
+    : error("No se pudo enviar el código. Contactá al administrador.", 503);
 }
 
 async function finishTenant(user: User, level: number, recoveryCodes?: string[]) {
