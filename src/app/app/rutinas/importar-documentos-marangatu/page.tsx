@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useActiveCompany } from "@/hooks/use-active-company";
 import { formatMoneyDisplay } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { previewMarangatuWithholdings } from "@/lib/marangatu-retenciones";
 import {
   MARANGATU_DOC_TYPES,
   MARANGATU_LOAD_TYPES,
@@ -67,7 +68,7 @@ async function rowsFromFile(file: File): Promise<{
 
 type ProcessResult = {
   rowNumber: number;
-  status: "created" | "duplicate" | "error";
+  status: "created" | "draft" | "posted" | "skip" | "duplicate" | "error";
   message: string;
   purchaseId?: string;
   partyCreated?: boolean;
@@ -78,14 +79,16 @@ const STATUS_LABEL: Record<string, string> = {
   skip: "Omitido",
   error: "Error",
   created: "Creado",
+  draft: "Borrador",
+  posted: "Contabilizado",
   duplicate: "Duplicado",
 };
 
 function statusTone(status: string) {
-  if (status === "ok" || status === "created") {
+  if (status === "ok" || status === "created" || status === "posted") {
     return "bg-teal-50 text-teal-900 ring-teal-700/15";
   }
-  if (status === "skip") {
+  if (status === "skip" || status === "draft") {
     return "bg-amber-50 text-amber-950 ring-amber-700/15";
   }
   if (status === "duplicate") {
@@ -116,6 +119,8 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   const [results, setResults] = useState<ProcessResult[] | null>(null);
   const [summary, setSummary] = useState<{
     created: number;
+    drafts?: number;
+    posted?: number;
     duplicates: number;
     errors: number;
     total: number;
@@ -166,6 +171,9 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
   const enabledType = MARANGATU_DOC_TYPES.find((t) => t.code === docType)?.enabled;
 
   const showLoadType = docType === "FACTURA_COMPRA";
+  const retentionPreview = useMemo(() => showLoadType || !sheetRows
+    ? [] : previewMarangatuWithholdings(sheetRows, { from, to }), [showLoadType, sheetRows, from, to]);
+  const retentionResult = useMemo(() => new Map(results?.map((row) => [row.rowNumber, row])), [results]);
 
   const rebuildPreview = useCallback(
     (
@@ -195,6 +203,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     if (!sheetRows) return;
     setResults(null);
     setSummary(null);
+    if (!showLoadType) return;
     rebuildPreview(
       sheetRows,
       { from, to },
@@ -209,6 +218,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
     knownDocs,
     existingPurchaseKeys,
     sheetRows,
+    showLoadType,
     rebuildPreview,
   ]);
 
@@ -266,6 +276,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       const parsedFile = await rowsFromFile(file);
       setFileName(parsedFile.fileName);
       setSheetRows(parsedFile.rows);
+      if (!showLoadType) return;
       const parsed = parseMarangatuPurchaseSheet(parsedFile.rows);
       const next = previewMarangatuPurchases(
         parsed,
@@ -302,6 +313,29 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         title: "Periodo inválido",
         tone: "error",
       });
+      return;
+    }
+    if (!showLoadType) {
+      if (!sheetRows || !retentionPreview.some((row) => row.status === "ok")) return;
+      setProcessing(true);
+      setResults(null);
+      setSummary(null);
+      try {
+        const res = await fetch("/api/rutinas/marangatu/retenciones", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ companyId, periodFrom: from, periodTo: to, processAs, rows: sheetRows }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudieron procesar las retenciones.");
+        setResults(data.results);
+        setSummary(data.summary);
+      } catch (error) {
+        void showAppAlert(error instanceof Error ? error.message : "No se pudieron procesar las retenciones.",
+          { title: "Error al procesar", tone: "error" });
+      } finally {
+        setProcessing(false);
+      }
       return;
     }
     const rows = preview.filter((r) => r.status === "ok");
@@ -407,6 +441,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           type="date"
           className="h-8 w-auto text-[12px]"
           value={from}
+          disabled={processing || loadingFile}
           onChange={(e) => setFrom(e.target.value)}
         />
       </label>
@@ -416,6 +451,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
           type="date"
           className="h-8 w-auto text-[12px]"
           value={to}
+          disabled={processing || loadingFile}
           onChange={(e) => setTo(e.target.value)}
         />
       </label>
@@ -424,6 +460,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         <select
           className="h-8 max-w-[16rem] rounded-lg border border-black/10 bg-white px-2 text-[12px]"
           value={docType}
+          disabled={processing || loadingFile}
           onChange={(e) => {
             const next = e.target.value as MarangatuDocType;
             setDocType(next);
@@ -466,7 +503,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         type="button"
         variant="outline"
         className="h-8"
-        disabled={loadingFile || !enabledType}
+        disabled={processing || loadingFile || !enabledType}
         onClick={() => inputRef.current?.click()}
       >
         {loadingFile ? "Leyendo…" : "Seleccionar planilla"}
@@ -488,7 +525,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       <Button
         type="button"
         className="h-8 bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-40"
-        disabled={processing || counts.ok === 0}
+        disabled={processing || loadingFile || (showLoadType ? counts.ok === 0 : !retentionPreview.some((row) => row.status === "ok"))}
         onClick={() => void processOk()}
       >
         {processing ? "Procesando…" : "Procesar"}
@@ -497,7 +534,7 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
         type="button"
         variant="outline"
         className="h-8"
-        disabled={!fileName && preview.length === 0}
+        disabled={processing || loadingFile || (!fileName && preview.length === 0)}
         onClick={clearSheet}
       >
         Limpiar
@@ -512,6 +549,47 @@ function ImportMarangatuWorkspace({ companyId }: { companyId: string }) {
       ) : null}
     </div>
   );
+
+  if (!showLoadType) {
+    return (
+      <RecordsChrome title="Importar Documentos Marangatu" paginated={false} toolbar={toolbar}>
+        <RecordsHint>
+          Borrador guarda todas las filas válidas. Contabilizado calcula el porcentaje sobre el IVA de la factura de venta
+          y deja en borrador las retenciones que necesitan revisión.
+        </RecordsHint>
+        {summary && <p role="status" className="mb-2 rounded-md bg-teal-50 p-2 text-sm text-teal-950">
+          {summary.posted ?? 0} contabilizadas · {summary.drafts ?? 0} en borrador · {summary.duplicates} duplicadas · {summary.errors} con error
+        </p>}
+        <div className="min-h-0 overflow-auto rounded-md border border-black/10 bg-white">
+          <table className="w-full text-left text-[12px]">
+            <thead className="sticky top-0 bg-[oklch(0.97_0.005_95)] text-black/70">
+              <tr>{["Fila", "Fecha", "RUC", "Cliente", "Timbrado", "Retención", "Factura de venta", "IVA retenido (Gs.)", "Estado", "Detalle"].map((label) =>
+                <th key={label} scope="col" className="whitespace-nowrap px-2 py-2">{label}</th>
+              )}</tr>
+            </thead>
+            <tbody>
+              {!retentionPreview.length && <tr><td colSpan={10} className="p-8 text-center text-black/50">
+                Seleccioná una planilla de Retenciones Recibidas para ver la vista previa.
+              </td></tr>}
+              {retentionPreview.map((row) => {
+                const result = retentionResult.get(row.rowNumber);
+                const status = result?.status ?? row.status;
+                return <tr key={row.rowNumber} className="border-t border-black/10">
+                  {[row.rowNumber, row.date, row.customerRuc, row.customerName, row.timbrado, row.number, row.invoice,
+                    formatMoneyDisplay(row.withheld)].map((value, index) =>
+                      <td key={index} className="px-2 py-1.5">{value || "—"}</td>)}
+                  <td className="whitespace-nowrap px-2 py-1.5">
+                    <span className={cn("rounded-full px-2 py-0.5 ring-1 ring-inset", statusTone(status))}>{STATUS_LABEL[status]}</span>
+                  </td>
+                  <td className="min-w-48 px-2 py-1.5">{result?.message || row.message || "—"}</td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      </RecordsChrome>
+    );
+  }
 
   return (
     <RecordsChrome

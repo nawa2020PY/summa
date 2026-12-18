@@ -80,6 +80,17 @@ export function invoiceWithheldAmount(
   return withholdingTotals([invoice], percent, currency).withheld;
 }
 
+export function withholdingPercentFromAmount(invoice: WithholdingInvoiceAmounts, withheld: number) {
+  const vat = invoice.vat10 + invoice.vat5;
+  if (!Number.isFinite(vat) || vat <= 0 || withheld <= 0 || withheld > Math.round(vat)) return null;
+  const implied = Math.min(100, Math.round(withheld / vat * 1_000_000) / 10_000);
+  // Prefer a nearby whole percentage when the source's PYG rounding makes it equivalent.
+  const whole = Math.round(implied);
+  return [whole, implied].find((rate) =>
+    rate > 0 && rate <= 100 && invoiceWithheldAmount(invoice, rate, "PYG") === withheld,
+  ) ?? null;
+}
+
 export type WithholdingJournalLine = {
   accountId: string;
   partyId: string | null;

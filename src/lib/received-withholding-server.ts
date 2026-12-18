@@ -319,6 +319,8 @@ export async function prepareReceivedWithholding(
       companyId: body.companyId,
       kind: "RECEIVED_WITHHOLDING",
       number,
+      partyId: body.partyId,
+      timbrado: body.timbrado.trim(),
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
     include: { journals: { select: { status: true } } },
@@ -458,8 +460,8 @@ async function belongsTo(invoiceId: string, withholdingId?: string) {
   return Boolean(app);
 }
 
-export async function withholdingBalanceError(withholdingId: string) {
-  const apps = await prisma.withholdingApplication.findMany({
+export async function withholdingBalanceError(withholdingId: string, db: Db = prisma) {
+  const apps = await db.withholdingApplication.findMany({
     where: { withholdingId },
     include: {
       invoice: {

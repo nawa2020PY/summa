@@ -140,6 +140,11 @@ async function patch(
     );
   }
 
+  if (money(existing.retentionPercent) === 0 && existing.observation?.startsWith("Importado de Marangatu.") &&
+      (prepared.currency !== "PYG" || prepared.totals.withheld !== money(existing.withheldAmount))) {
+    return NextResponse.json({ error: "El importe calculado debe coincidir con el IVA retenido de la planilla de Marangatu." }, { status: 400 });
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     await tx.withholdingApplication.deleteMany({ where: { withholdingId: id } });
     await tx.fiscalVoucher.update({

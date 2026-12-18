@@ -38,7 +38,7 @@ import {
   notifyInvoicesChanged,
   useOnInvoicesChanged,
 } from "@/lib/invoice-events";
-import { withholdingTotals } from "@/lib/received-withholdings";
+import { withholdingPercentFromAmount, withholdingTotals } from "@/lib/received-withholdings";
 import { FORM_145_OPTIONS } from "@/lib/purchases";
 import { useActiveCompany } from "@/hooks/use-active-company";
 
@@ -344,8 +344,10 @@ function WithholdingEditor({
     currency === openedCurrency.current &&
     date === openedDate.current;
   const amountDec = moneyDecimalsForCurrency(currency);
+  const importedAmount = initial?.retentionPercent === 0 && initial.observation?.startsWith("Importado de Marangatu.")
+    ? initial.withheldAmount : null;
   const [percentText, setPercentText] = useState(
-    String(initial?.retentionPercent ?? 30),
+    importedAmount === null ? String(initial?.retentionPercent ?? 30) : "",
   );
   const [observation, setObservation] = useState(initial?.observation || "");
   const [invoices, setInvoices] = useState<InvoiceOpt[]>(
@@ -524,10 +526,11 @@ function WithholdingEditor({
       : (parseMoneyInput(exchangeRate) ??
         Number(String(exchangeRate).replace(",", ".")) ??
         1);
-  const percent =
-    parseMoneyInput(percentText) ??
-    Number(String(percentText).replace(",", ".")) ??
-    0;
+  const importedPercent = importedAmount !== null && invoices.length === 1 && currency === "PYG"
+    ? withholdingPercentFromAmount(invoices[0], importedAmount) : null;
+  const percent = percentText === ""
+    ? importedPercent ?? 0
+    : parseMoneyInput(percentText) ?? Number(percentText.replace(",", "."));
   const totals = withholdingTotals(invoices, percent || 0, currency);
   const selectedInvoice =
     invoices.find((i) => i.id === selectedInvoiceId) || invoices[0] || null;
@@ -698,6 +701,15 @@ function WithholdingEditor({
 
   function payload() {
     const byId = new Map(accounts.map((a) => [a.id, a]));
+    const lines = journalDraft
+        .filter((l) => l.accountId && (l.debit > 0 || l.credit > 0))
+        .map((l) => ({
+          accountId: l.accountId,
+          partyId: byId.get(l.accountId)?.requiresAuxiliary ? partyId : null,
+          debit: l.debit > 0 ? l.debit : 0,
+          credit: l.credit > 0 ? l.credit : 0,
+          memo: l.memo,
+        }));
     return {
       companyId,
       date,
@@ -712,15 +724,7 @@ function WithholdingEditor({
       retentionPercent: percent || 0,
       invoiceIds: invoices.map((i) => i.id),
       observation: observation.trim() || null,
-      lines: journalDraft
-        .filter((l) => l.accountId && (l.debit > 0 || l.credit > 0))
-        .map((l) => ({
-          accountId: l.accountId,
-          partyId: byId.get(l.accountId)?.requiresAuxiliary ? partyId : null,
-          debit: l.debit > 0 ? l.debit : 0,
-          credit: l.credit > 0 ? l.credit : 0,
-          memo: l.memo,
-        })),
+      lines: lines.length ? lines : undefined,
     };
   }
 
@@ -737,6 +741,13 @@ function WithholdingEditor({
       setTab("comprobantes");
       await showAlert("Seleccioná el comprobante de la retención.", {
         title: "Falta el comprobante",
+        tone: "error",
+      });
+      return;
+    }
+    if (importedAmount !== null && (currency !== "PYG" || totals.withheld !== importedAmount)) {
+      await showAlert("El importe calculado debe coincidir con el IVA retenido de la planilla. Revisá la factura y el porcentaje.", {
+        title: "Importe de Marangatu",
         tone: "error",
       });
       return;
@@ -1376,7 +1387,7 @@ function WithholdingEditor({
                     className="w-24 text-right font-mono text-[12px]"
                     disabled={readOnly}
                     inputMode="decimal"
-                    value={percentText}
+                    value={percentText || (importedPercent === null ? "" : String(importedPercent).replace(".", ","))}
                     onChange={(e) => {
                       setPercentText(e.target.value);
                       setAsientoTouched(false);
@@ -1394,7 +1405,7 @@ function WithholdingEditor({
                 {amountField("Ret. 05%", totals.ret5)}
                 {amountField("Exentas", totals.exempt)}
                 {amountField("Total", totals.total)}
-                {amountField("Importe Retenido", totals.withheld)}
+                {amountField("Importe Retenido", invoices.length ? totals.withheld : importedAmount ?? totals.withheld)}
               </div>
 
               <div className="flex items-start gap-2">

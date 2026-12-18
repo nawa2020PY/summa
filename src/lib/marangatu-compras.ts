@@ -20,7 +20,7 @@ export const MARANGATU_DOC_TYPES = [
   {
     code: "RETENCION_RECIBIDA",
     label: "Retenciones Recibidas",
-    enabled: false,
+    enabled: true,
   },
 ] as const;
 
