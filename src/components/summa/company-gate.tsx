@@ -8,6 +8,7 @@ const ALLOW_WITHOUT_COMPANY = new Set([
   "/app/empresas",
   "/app/operadores",
   "/app/mi-cuenta",
+  "/app/cambiar-contrasena",
 ]);
 
 export function CompanyGate({

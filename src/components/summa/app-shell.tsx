@@ -13,6 +13,7 @@ import {
   ChevronRight,
   FileSpreadsheet,
   LayoutDashboard,
+  KeyRound,
   PanelLeft,
   PanelTop,
   LogOut,
@@ -543,6 +544,13 @@ export function AppShell({
                       className="flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-teal-50"
                     >
                       <Building2 className="size-4 opacity-70" /> Cambiar empresa
+                    </Link>
+                    <Link
+                      href="/app/cambiar-contrasena"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-teal-50"
+                    >
+                      <KeyRound className="size-4 opacity-70" /> Cambiar contraseña
                     </Link>
                     <Link
                       href="/"

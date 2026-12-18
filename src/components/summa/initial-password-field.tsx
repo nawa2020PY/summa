@@ -9,10 +9,14 @@ export function InitialPasswordField({
   name,
   label,
   autoFocus,
+  autoComplete = "new-password",
+  minLength = 14,
 }: {
   name: string;
   label: string;
   autoFocus?: boolean;
+  autoComplete?: "current-password" | "new-password";
+  minLength?: number;
 }) {
   const [visible, setVisible] = useState(false);
   const action = visible ? "Ocultar" : "Mostrar";
@@ -36,8 +40,8 @@ export function InitialPasswordField({
           id={name}
           name={name}
           type={visible ? "text" : "password"}
-          minLength={14}
-          autoComplete="new-password"
+          minLength={minLength}
+          autoComplete={autoComplete}
           autoFocus={autoFocus}
           required
           className="h-10 border-white/30 bg-black/30 pr-11 text-white caret-teal-200 focus-visible:border-teal-300 focus-visible:ring-teal-400/40"
