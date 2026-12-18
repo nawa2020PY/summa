@@ -5,13 +5,14 @@ import { Building2, Check, CreditCard, History, LogOut, ShieldCheck } from "luci
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authOptions, billingCycles, paymentOptions } from "@/lib/platform-options";
+import { supportWhatsAppChanged } from "@/lib/support-contact";
 import styles from "./workspace.module.css";
 
 type Plan = {
   code: string; name: string; price: string | null; currency: string; billingCycle: string;
   maxCompanies: number; maxUsers: number; trialDays: number; active: boolean; paymentMethods: string[];
 };
-type Policy = { defaultAuthLevel: number; minimumAuthLevel: number; availableAuthLevels: number[]; paymentMethods: string[] };
+type Policy = { defaultAuthLevel: number; minimumAuthLevel: number; availableAuthLevels: number[]; paymentMethods: string[]; supportWhatsApp: string };
 type Subscription = {
   id: string; status: string; createdAt: string; trialEndsAt: string | null; billingManual: boolean; authLevel: number | null;
   plan: { code: string; name: string };
@@ -81,7 +82,7 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
   const availablePaymentOptions = paymentOptions.filter(([code]) => data?.policy.paymentMethods.includes(code));
   const policyKey = data && JSON.stringify([
     data.policy.minimumAuthLevel, data.policy.defaultAuthLevel,
-    data.policy.availableAuthLevels, data.policy.paymentMethods,
+    data.policy.availableAuthLevels, data.policy.paymentMethods, data.policy.supportWhatsApp,
   ]);
 
   const load = useCallback(async (signal: AbortSignal) => {
@@ -126,6 +127,7 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
       if (!res.ok) throw new Error(result.error || "No se pudo guardar.");
       if (result.policy) {
         setData((current) => current ? { ...current, policy: result.policy } : current);
+        window.dispatchEvent(new CustomEvent(supportWhatsAppChanged, { detail: result.policy.supportWhatsApp }));
       }
       setSubscription(null);
       setPlan(null);
@@ -143,7 +145,7 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
     const form = new FormData(e.currentTarget);
     void save({ action: "policy", minimumAuthLevel: Number(form.get("min")),
       defaultAuthLevel: Number(form.get("default")), availableAuthLevels: form.getAll("levels").map(Number),
-      paymentMethods: form.getAll("methods") });
+      paymentMethods: form.getAll("methods"), supportWhatsApp: form.get("supportWhatsApp") });
   }
 
   function submitPlan(e: FormEvent<HTMLFormElement>) {
@@ -326,6 +328,11 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
               </div>
               <Checks title="Niveles habilitados" name="levels" options={authOptions} selected={data.policy.availableAuthLevels} />
               <Checks title="Medios habilitados para pagar suscripciones" name="methods" options={paymentOptions} selected={data.policy.paymentMethods} />
+              <Field title="WhatsApp de soporte">
+                <Input name="supportWhatsApp" type="tel" inputMode="tel" maxLength={32}
+                  defaultValue={data.policy.supportWhatsApp} placeholder="+595 9XX XXX XXX" />
+                <span className="text-xs text-slate-300">Incluí el código de país. Este número se abre desde el botón de ayuda en SUMMA.</span>
+              </Field>
             </fieldset>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar opciones"}</Button>

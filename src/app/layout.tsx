@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Manrope } from "next/font/google";
 import { HideNextDevtools } from "@/components/summa/hide-next-devtools";
+import { WhatsAppSupport } from "@/components/summa/whatsapp-support";
 import { AppProviders } from "@/components/summa/providers";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default function RootLayout({
       <body className="h-full overflow-hidden font-sans antialiased">
         <HideNextDevtools />
         <AppProviders>{children}</AppProviders>
+        <WhatsAppSupport />
       </body>
     </html>
   );

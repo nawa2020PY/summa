@@ -7,6 +7,7 @@ import { defaultPolicy, platformPolicy, platformSettingsId } from "@/lib/auth-po
 import { loginMailConfigured } from "@/lib/login-mail";
 import { guardMutation } from "@/lib/security";
 import { billingCycles, paymentOptions } from "@/lib/platform-options";
+import { internationalWhatsAppNumber, supportWhatsAppKey } from "@/lib/support-contact";
 
 const paymentCodes = paymentOptions.map(([code]) => code);
 const cycles = billingCycles.map(([code]) => code);
@@ -14,10 +15,17 @@ const methods = z.array(z.enum(paymentCodes)).max(paymentCodes.length).transform
 const authLevel = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const planCode = z.string().trim().regex(/^[a-z0-9_-]{2,32}$/);
 
+const supportNumber = z.string().trim().max(32)
+  .transform((value) => value.replace(/[\s()-]/g, "").replace(/^\+/, ""))
+  .refine((value) => !value || internationalWhatsAppNumber.test(value), {
+    message: "Ingresá un número de WhatsApp en formato internacional, con código de país.",
+  });
+
 const changes = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("policy"), minimumAuthLevel: authLevel, defaultAuthLevel: authLevel,
     availableAuthLevels: z.array(authLevel).min(1).max(3), paymentMethods: methods,
+    supportWhatsApp: supportNumber.optional(),
   }),
   z.object({
     action: z.literal("plan"), code: planCode, name: z.string().trim().min(2).max(100),
@@ -59,7 +67,7 @@ export async function GET(request: NextRequest) {
       { companies: { some: { OR: [{ legalName: { contains: query, mode: "insensitive" } }, { ruc: { contains: query } }] } } },
     ] }] } : {}),
   };
-  const [subscriptions, total, plans, policy, audit] = await Promise.all([
+  const [subscriptions, total, plans, policy, audit, support] = await Promise.all([
     prisma.subscription.findMany({
       where, take: id ? 1 : 25, skip: id ? 0 : (page - 1) * 25,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -85,8 +93,12 @@ export async function GET(request: NextRequest) {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
       select: { id: true, action: true, subject: true, before: true, after: true, createdAt: true, admin: { select: { email: true } } },
     }),
+    prisma.appSetting.findUnique({ where: { key: supportWhatsAppKey }, select: { value: true } }),
   ]);
-  return NextResponse.json({ subscriptions, total, plans, policy, audit, page, smtpConfigured: loginMailConfigured() });
+  return NextResponse.json({
+    subscriptions, total, plans, policy: { ...policy, supportWhatsApp: support?.value ?? "" },
+    audit, page, smtpConfigured: loginMailConfigured(),
+  });
 }
 
 function auditValue(data: object) {
@@ -99,7 +111,10 @@ export async function POST(request: NextRequest) {
   const admin = await getPlatformAdmin();
   if (!admin) return fail("Acceso exclusivo de NAWA.", 403);
   const parsed = changes.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return fail("Revisá los datos ingresados.");
+  if (!parsed.success) {
+    const phoneIssue = parsed.error.issues.find((issue) => issue.path[0] === "supportWhatsApp");
+    return fail(phoneIssue?.message ?? "Revisá los datos ingresados.");
+  }
   const input = parsed.data;
 
   try {
@@ -110,7 +125,7 @@ export async function POST(request: NextRequest) {
       });
 
       if (input.action === "policy") {
-        const { action: _, ...values } = input;
+        const { action: _, supportWhatsApp, ...values } = input;
         values.availableAuthLevels = [...new Set(values.availableAuthLevels)].sort();
         if (!values.availableAuthLevels.includes(values.minimumAuthLevel) ||
           !values.availableAuthLevels.includes(values.defaultAuthLevel) ||
@@ -134,8 +149,21 @@ export async function POST(request: NextRequest) {
           update: values,
           select: { minimumAuthLevel: true, defaultAuthLevel: true, availableAuthLevels: true, paymentMethods: true },
         });
-        await log("Opciones generales", policy, saved);
-        return saved;
+        const previousSupport = await tx.appSetting.findUnique({
+          where: { key: supportWhatsAppKey }, select: { value: true },
+        });
+        const previousNumber = previousSupport?.value ?? "";
+        const nextNumber = supportWhatsApp ?? previousNumber;
+        if (nextNumber !== previousNumber) {
+          await tx.appSetting.upsert({
+            where: { key: supportWhatsAppKey },
+            create: { key: supportWhatsAppKey, value: nextNumber },
+            update: { value: nextNumber },
+          });
+        }
+        const savedOptions = { ...saved, supportWhatsApp: nextNumber };
+        await log("Opciones generales", { ...(policy ?? defaultPolicy), supportWhatsApp: previousNumber }, savedOptions);
+        return savedOptions;
       } else if (input.action === "plan") {
         const { action: _, code, ...values } = input;
         if (code === "trial" && !values.trialDays) throw new InvalidChange("El plan Trial necesita al menos un día.");
