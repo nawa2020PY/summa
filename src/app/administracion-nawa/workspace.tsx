@@ -78,6 +78,7 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const availablePaymentOptions = paymentOptions.filter(([code]) => data?.policy.paymentMethods.includes(code));
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -264,8 +265,20 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
               <Field title="Días de prueba"><Input name="trialDays" type="number" min="0" max="365" defaultValue={plan.trialDays} required /></Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={plan.active} />Plan habilitado para nuevas altas</label>
-            <Checks title="Medios de pago del plan" name="methods" options={paymentOptions.filter(([code]) => data.policy.paymentMethods.includes(code))} selected={plan.paymentMethods} />
-            <p className="text-sm text-slate-300">Si no elegís medios específicos, el plan usa las opciones generales.</p>
+            {availablePaymentOptions.length > 0 ? (
+              <>
+                <Checks title="Medios de pago del plan" name="methods" options={availablePaymentOptions} selected={plan.paymentMethods} />
+                <p className="text-sm text-slate-300">Si dejás todas las casillas sin marcar, el plan usa todos los medios habilitados en Opciones generales.</p>
+              </>
+            ) : (
+              <section aria-labelledby="plan-payment-title" className="space-y-1 rounded-lg border border-amber-300/30 bg-amber-300/10 p-3">
+                <h3 id="plan-payment-title" className="text-sm font-medium text-amber-100">Medios de pago del plan</h3>
+                <p className="text-sm text-slate-200">
+                  Guardá el plan si hiciste cambios. Después, en <strong>Opciones generales</strong>, activá los
+                  medios que vas a aceptar y guardá los cambios. Al volver a editar el plan aparecerán las casillas.
+                </p>
+              </section>
+            )}
             <div className="flex gap-2"><Button disabled={busy}>Guardar plan</Button>
               <Button type="button" variant="outline" onClick={() => setPlan(null)}>Volver</Button></div>
           </form> : <>
