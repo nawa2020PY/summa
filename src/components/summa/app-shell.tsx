@@ -54,6 +54,7 @@ import {
   WindowManagerProvider,
 } from "@/components/summa/window-manager";
 import { cn } from "@/lib/utils";
+import { BrandLogo } from "@/components/summa/brand-logo";
 import { ACCESS_OPTIONS, type AccessKey } from "@/lib/operator-access";
 
 type NavLeaf = {
@@ -527,10 +528,13 @@ export function AppShell({
                 <MenuToggleIcon open={!collapsed} />
               </button>
             )}
-            <div className={cn("min-w-0 truncate text-sm text-white/55",
-              menuView === "SUPERIOR" ? "max-w-[22vw] shrink" : "flex-1")}>
-              {user.companyName || "Sin empresa activa"}
-            </div>
+            {menuView === "SUPERIOR" ? (
+              <BrandLogo className="h-7 max-w-[24vw] shrink-0 object-contain object-left sm:h-9" />
+            ) : (
+              <div className="min-w-0 flex-1 truncate text-sm text-white/55">
+                {user.companyName || "Sin empresa activa"}
+              </div>
+            )}
 
             {menuView === "SUPERIOR" && (
               <nav ref={topNavRef} aria-label="Menú principal superior" className="min-w-0 flex-1">
