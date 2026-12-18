@@ -173,6 +173,8 @@ const columns: ColumnDef<PurchaseRow>[] = [
     header: "Total",
     cell: (r) => formatInvoiceListAmount(r.total, r.currency),
     sortValue: (r) => r.total,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.total : formatInvoiceListAmount(r.total, r.currency),
     filterValue: (r) =>
       `${formatInvoiceListAmount(r.total, r.currency)} ${r.currency || "PYG"}`,
   },
@@ -181,6 +183,8 @@ const columns: ColumnDef<PurchaseRow>[] = [
     header: "Pagado",
     cell: (r) => formatInvoiceListAmount(r.settledAmount ?? 0, r.currency),
     sortValue: (r) => r.settledAmount ?? 0,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.settledAmount ?? 0 : formatInvoiceListAmount(r.settledAmount ?? 0, r.currency),
     filterValue: (r) =>
       `${formatInvoiceListAmount(r.settledAmount ?? 0, r.currency)} ${r.currency || "PYG"}`,
   },
@@ -189,6 +193,8 @@ const columns: ColumnDef<PurchaseRow>[] = [
     header: "Saldo",
     cell: (r) => formatInvoiceListAmount(r.balance ?? 0, r.currency),
     sortValue: (r) => r.balance ?? 0,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.balance ?? 0 : formatInvoiceListAmount(r.balance ?? 0, r.currency),
     filterValue: (r) =>
       `${formatInvoiceListAmount(r.balance ?? 0, r.currency)} ${r.currency || "PYG"}`,
   },

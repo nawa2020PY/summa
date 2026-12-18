@@ -91,6 +91,7 @@ const columns: ColumnDef<AssetRow>[] = [
     header: "Costo fiscal s/IVA",
     cell: (a) => formatCurrencyReportAmount(a.fiscalCostWithoutVat),
     sortValue: (a) => a.fiscalCostWithoutVat,
+    exportValue: (a) => a.fiscalCostWithoutVat,
     filterValue: (a) => formatCurrencyReportAmount(a.fiscalCostWithoutVat),
   },
   {

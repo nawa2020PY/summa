@@ -171,6 +171,7 @@ const columns: ColumnDef<RevaluationRow>[] = [
     header: "V.N.F. Fiscal",
     cell: (r) => formatGs(r.totals.netFinalFiscal),
     sortValue: (r) => r.totals.netFinalFiscal,
+    exportValue: (r) => r.totals.netFinalFiscal,
     filterValue: (r) => formatGs(r.totals.netFinalFiscal),
   },
   {
@@ -178,6 +179,7 @@ const columns: ColumnDef<RevaluationRow>[] = [
     header: "V.N.F. Contable",
     cell: (r) => formatGs(r.totals.netFinalAccounting),
     sortValue: (r) => r.totals.netFinalAccounting,
+    exportValue: (r) => r.totals.netFinalAccounting,
     filterValue: (r) => formatGs(r.totals.netFinalAccounting),
   },
   {

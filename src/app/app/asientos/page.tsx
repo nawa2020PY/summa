@@ -135,6 +135,7 @@ const columns: ColumnDef<Journal>[] = [
     header: "Total",
     cell: (j) => formatPyg(journalDebit(j)),
     sortValue: (j) => journalDebit(j),
+    exportValue: (j) => journalDebit(j),
     filterValue: (j) => String(journalDebit(j)),
   },
 ];
@@ -849,6 +850,7 @@ function AsientosWorkspace({ query, title }: { query: string; title: string }) {
     setBusy(true);
     const params = new URLSearchParams(query);
     params.set("companyId", companyId);
+    params.set("list", "all");
     const [jRes, aRes, pRes] = await Promise.all([
       fetch(`/api/journals?${params}`),
       fetch(`/api/accounts?companyId=${companyId}&reference=1`),

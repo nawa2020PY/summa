@@ -219,6 +219,8 @@ const columns: ColumnDef<CreditNoteRow>[] = [
     header: "Total",
     cell: (r) => formatInvoiceListAmount(r.total, r.currency),
     sortValue: (r) => r.total,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.total : formatInvoiceListAmount(r.total, r.currency),
     filterValue: (r) =>
       `${formatInvoiceListAmount(r.total, r.currency)} ${r.currency || "PYG"}`,
   },

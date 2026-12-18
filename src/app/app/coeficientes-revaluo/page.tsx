@@ -41,6 +41,7 @@ const columns: ColumnDef<CoefficientRow>[] = [
     header: "Coeficiente diciembre",
     cell: (r) => formatCoefficient(r.decemberCoefficient),
     sortValue: (r) => r.decemberCoefficient,
+    exportValue: (r) => r.decemberCoefficient,
     filterValue: (r) => formatCoefficient(r.decemberCoefficient),
   },
   {
@@ -48,6 +49,7 @@ const columns: ColumnDef<CoefficientRow>[] = [
     header: "Coeficiente junio",
     cell: (r) => formatCoefficient(r.juneCoefficient),
     sortValue: (r) => r.juneCoefficient,
+    exportValue: (r) => r.juneCoefficient,
     filterValue: (r) => formatCoefficient(r.juneCoefficient),
   },
 ];

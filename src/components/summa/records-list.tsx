@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  isValidElement,
   useCallback,
   useContext,
   useEffect,
@@ -9,6 +10,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import {
   ArrowDown,
   ArrowUp,
@@ -17,6 +20,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Download,
   Eye,
   Filter,
   Trash2,
@@ -39,6 +43,8 @@ type PaginationCtx = {
 };
 
 const RecordsPaginationContext = createContext<PaginationCtx | null>(null);
+
+const RecordsExportContext = createContext<{ title: string; target: HTMLDivElement | null } | null>(null);
 
 function useRecordsPagination() {
   const ctx = useContext(RecordsPaginationContext);
@@ -175,6 +181,8 @@ export function RecordsChrome({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(15);
   const [total, setTotal] = useState(0);
+  const [exportTarget, setExportTarget] = useState<HTMLDivElement | null>(null);
+  const exportContext = useMemo(() => ({ title, target: exportTarget }), [title, exportTarget]);
 
   const reportTotal = useCallback((next: number) => {
     setTotal(next);
@@ -216,6 +224,7 @@ export function RecordsChrome({
             {toolbar}
             {paginated && <PaginationControls />}
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              <div ref={setExportTarget} className="contents" />
               {onNew && (
                 <Button
                   onClick={onNew}
@@ -238,7 +247,9 @@ export function RecordsChrome({
           </div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-auto px-4 pb-4 [&>*:first-child]:mt-4">
-          {children}
+          <RecordsExportContext.Provider value={exportContext}>
+            {children}
+          </RecordsExportContext.Provider>
         </div>
       </div>
     </RecordsPaginationContext.Provider>
@@ -254,7 +265,83 @@ export type ColumnDef<T> = {
   cell: (row: T) => ReactNode;
   sortValue?: (row: T) => string | number;
   filterValue?: (row: T) => string;
+  exportValue?: (row: T) => string | number;
 };
+
+function exportCell(node: ReactNode): string | number {
+  if (typeof node === "string" || typeof node === "number") return node;
+  if (typeof node === "bigint") return String(node);
+  if (Array.isArray(node)) return node.map(exportCell).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return exportCell(node.props.children);
+  }
+  return "";
+}
+
+function RecordsExport({
+  count,
+  getValues,
+}: {
+  count: number;
+  getValues: () => (string | number)[][];
+}) {
+  const context = useContext(RecordsExportContext);
+  const [exporting, setExporting] = useState(false);
+  if (!context?.target) return null;
+  const { title, target } = context;
+
+  async function download() {
+    setExporting(true);
+    try {
+      const { utils, writeFileXLSX } = await import("xlsx");
+      const values = getValues();
+      const workbook = utils.book_new();
+      const sheet = utils.aoa_to_sheet(values);
+      const [headers] = values;
+      if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] };
+      const widths = headers.map((header) => String(header).length);
+      for (const row of values) {
+        row.forEach((value, index) => {
+          widths[index] = Math.max(widths[index], String(value).length);
+        });
+      }
+      sheet["!cols"] = widths.map((width) => ({ wch: Math.min(60, Math.max(12, width + 2)) }));
+      utils.book_append_sheet(workbook, sheet, "Registros");
+      const filename = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").trim() || "Registros";
+      writeFileXLSX(workbook, `${filename}.xlsx`);
+    } catch {
+      toast.error("No se pudo exportar el listado a Excel.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return createPortal(
+    <Button
+      type="button"
+      variant="outline"
+      className="h-8"
+      disabled={count === 0 || exporting}
+      onClick={() => void download()}
+    >
+      <Download aria-hidden="true" className="size-4" />
+      {exporting ? "Exportando…" : "Exportar a Excel"}
+    </Button>,
+    target,
+  );
+}
+
+export function RecordsColumnsExport<T>({ columns, rows }: { columns: ColumnDef<T>[]; rows: T[] }) {
+  return (
+    <RecordsExport
+      count={rows.length}
+      getValues={() => [
+        columns.map((column) => column.header),
+        ...rows.map((row) => columns.map((column) => column.exportValue?.(row) ?? exportCell(column.cell(row)))),
+      ]}
+    />
+  );
+}
 
 function usePagedRows<T>(rows: T[]) {
   const { enabled, page, pageSize, reportTotal, setPage } = useRecordsPagination();
@@ -332,6 +419,7 @@ export function RecordsTable<T extends { id: string }>({
 
   return (
     <div className="overflow-visible rounded-xl border border-black/10 bg-white shadow-sm">
+      <RecordsColumnsExport columns={columns} rows={filtered} />
       <table className="w-full text-left text-[13px] leading-snug">
         <thead className="bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
           <tr>
@@ -476,6 +564,7 @@ export function DataTable({
 
   return (
     <div className="overflow-visible rounded-xl border border-black/10 bg-white shadow-sm">
+      <RecordsExport count={rows.length} getValues={() => [headers, ...rows.map((row) => row.map(exportCell))]} />
       <table className="w-full text-left text-[13px] leading-snug">
         <thead className="bg-[oklch(0.90_0.025_210)] text-[oklch(0.18_0.03_230)]">
           <tr>

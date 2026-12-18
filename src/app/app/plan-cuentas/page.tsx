@@ -10,6 +10,7 @@ import {
   RecordsSearch,
   RecordsHint,
   RecordsTable,
+  RecordsColumnsExport,
   type ColumnDef,
 } from "@/components/summa/records-list";
 import {
@@ -402,10 +403,13 @@ function PlanWorkspace() {
           canDelete={() => false}
         />
       ) : (
-        <AccountTreeView
-          accounts={treeAccounts}
-          onSelect={(row) => openAccount(row as Account)}
-        />
+        <>
+          <RecordsColumnsExport columns={columns} rows={visible} />
+          <AccountTreeView
+            accounts={treeAccounts}
+            onSelect={(row) => openAccount(row as Account)}
+          />
+        </>
       )}
     </RecordsChrome>
   );

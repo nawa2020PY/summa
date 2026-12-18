@@ -50,7 +50,7 @@ async function handleGet(request: NextRequest) {
     where: { companyId, origin, date },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     include: journalInclude,
-    take: 200,
+    ...(request.nextUrl.searchParams.get("list") === "all" ? {} : { take: 200 }),
   });
   return NextResponse.json({ journals });
 }

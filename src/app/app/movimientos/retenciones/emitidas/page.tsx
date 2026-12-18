@@ -183,6 +183,8 @@ const columns: ColumnDef<WithholdingRow>[] = [
     header: "Importe Retenido",
     cell: (r) => formatInvoiceListAmount(r.withheldAmount, r.currency),
     sortValue: (r) => r.withheldAmount,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.withheldAmount : formatInvoiceListAmount(r.withheldAmount, r.currency),
     filterValue: (r) => formatInvoiceListAmount(r.withheldAmount, r.currency),
   },
   {

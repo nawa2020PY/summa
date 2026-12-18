@@ -98,6 +98,8 @@ const columns: ColumnDef<VatRow>[] = [
     header: "Base 10%",
     cell: (r) => formatInvoiceListAmount(r.base10, r.currency),
     sortValue: (r) => r.base10,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.base10 : formatInvoiceListAmount(r.base10, r.currency),
     filterValue: (r) => String(r.base10),
   },
   {
@@ -105,6 +107,8 @@ const columns: ColumnDef<VatRow>[] = [
     header: "IVA 10%",
     cell: (r) => formatInvoiceListAmount(r.vat10, r.currency),
     sortValue: (r) => r.vat10,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.vat10 : formatInvoiceListAmount(r.vat10, r.currency),
     filterValue: (r) => String(r.vat10),
   },
   {
@@ -112,6 +116,8 @@ const columns: ColumnDef<VatRow>[] = [
     header: "Base 5%",
     cell: (r) => formatInvoiceListAmount(r.base5, r.currency),
     sortValue: (r) => r.base5,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.base5 : formatInvoiceListAmount(r.base5, r.currency),
     filterValue: (r) => String(r.base5),
   },
   {
@@ -119,6 +125,8 @@ const columns: ColumnDef<VatRow>[] = [
     header: "IVA 5%",
     cell: (r) => formatInvoiceListAmount(r.vat5, r.currency),
     sortValue: (r) => r.vat5,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.vat5 : formatInvoiceListAmount(r.vat5, r.currency),
     filterValue: (r) => String(r.vat5),
   },
   {
@@ -126,6 +134,8 @@ const columns: ColumnDef<VatRow>[] = [
     header: "Exento",
     cell: (r) => formatInvoiceListAmount(r.exempt, r.currency),
     sortValue: (r) => r.exempt,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.exempt : formatInvoiceListAmount(r.exempt, r.currency),
     filterValue: (r) => String(r.exempt),
   },
   {
@@ -133,6 +143,8 @@ const columns: ColumnDef<VatRow>[] = [
     header: "Total",
     cell: (r) => formatInvoiceListAmount(r.total, r.currency),
     sortValue: (r) => r.total,
+    exportValue: (r) =>
+      !r.currency || r.currency === "PYG" ? r.total : formatInvoiceListAmount(r.total, r.currency),
     filterValue: (r) => String(r.total),
   },
 ];
