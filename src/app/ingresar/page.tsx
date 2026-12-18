@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { BrandLogo } from "@/components/summa/brand-logo";
 import { BackHomeLink } from "@/components/summa/back-home-link";
 import { PublicPageShell } from "@/components/summa/public-page-shell";
+import { InitialPasswordField } from "@/components/summa/initial-password-field";
 import { readRecentEmails, rememberRecentEmail } from "@/lib/recent-emails";
 import { cn } from "@/lib/utils";
 
@@ -140,10 +141,8 @@ export default function LoginPage() {
               </h1>
               {verification.step === "temporary" ? (
                 <>
-                  <Label htmlFor="newPassword">Nueva contraseña (mínimo 14 caracteres)</Label>
-                  <Input id="newPassword" name="newPassword" type="password" minLength={14} autoComplete="new-password" required />
-                  <Label htmlFor="confirmPassword">Repetí la nueva contraseña</Label>
-                  <Input id="confirmPassword" name="confirmPassword" type="password" minLength={14} autoComplete="new-password" required />
+                  <InitialPasswordField name="newPassword" label="Nueva contraseña (mínimo 14 caracteres)" autoFocus />
+                  <InitialPasswordField name="confirmPassword" label="Repetí la nueva contraseña" />
                 </>
               ) : (
                 <>
@@ -157,13 +156,15 @@ export default function LoginPage() {
                   <Label htmlFor="code">
                     {verification.step === "email" ? "Código de 6 dígitos que enviamos a tu correo" : verification.step === "totp" ? "Código de la app o código de recuperación" : "Código que muestra la app"}
                   </Label>
-                  <Input id="code" name="code" autoComplete="one-time-code" inputMode={verification.step === "totp" ? "text" : "numeric"} maxLength={32} required autoFocus />
+                  <Input id="code" name="code" autoComplete="one-time-code" inputMode={verification.step === "totp" ? "text" : "numeric"} maxLength={32} required autoFocus
+                    className="h-10 border-white/30 bg-black/30 text-white caret-teal-200 focus-visible:border-teal-300 focus-visible:ring-teal-400/40" />
                 </>
               )}
               {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={loading}>{loading ? "Verificando…" : "Continuar"}</Button>
-                <Button type="button" variant="outline" disabled={loading}
+                <Button type="button" variant="ghost" disabled={loading}
+                  className="border border-white/25 text-white hover:bg-white/10 hover:text-white"
                   onClick={() => { setVerification(null); setPassword(""); setError(null); }}>Volver al ingreso</Button>
               </div>
             </form>
