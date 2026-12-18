@@ -5,6 +5,8 @@ import type { PartyPresetModeValue, PartyPresetRoleValue } from "@/lib/party-pre
 export const PURCHASE_STAMP_TYPES = [
   { code: "ELECTRONICO", label: "Electrónico" },
   { code: "MANUAL", label: "Manual" },
+  { code: "AUTOIMPRESO", label: "Autoimpreso" },
+  { code: "PREIMPRESO", label: "Preimpreso" },
   { code: "VIRTUAL", label: "Virtual" },
   { code: "ELECTRONICO_NO_VERIFICADO", label: "Electrónico (no verificado)" },
 ] as const;

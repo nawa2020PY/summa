@@ -31,6 +31,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
+  FileOutput,
   LayoutDashboard,
   KeyRound,
   PanelLeft,
@@ -169,6 +170,7 @@ const routines: NavLeaf[] = [
     icon: Workflow,
     permission: "marangatu",
   },
+  { href: "/app/rutinas/exportar-documentos-marangatu", label: "Exportar Documentos Marangatu", icon: FileOutput, permission: "marangatu_export" },
 ];
 
 const reports: (NavLeaf | NavSection)[] = [

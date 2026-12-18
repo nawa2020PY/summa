@@ -79,6 +79,7 @@ function requiredPermissions(request: NextRequest, resource: string, section: st
   if (resource === "exchange-rates" && section === "lookup") {
     return ["cotizaciones", ...documentAccess, "revaluo_moneda"];
   }
+  if (request.nextUrl.pathname === "/api/rutinas/marangatu/exportar") return ["marangatu_export"];
   const permission = routeAccess[resource];
   if (!permission) return [];
   return request.method === "GET" && request.nextUrl.searchParams.get("reference") === "1"

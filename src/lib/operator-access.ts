@@ -26,6 +26,7 @@ export const ACCESS_GROUPS = [
   ] },
   { label: "Rutinas", options: [
     ["marangatu", "Importar Documentos Marangatu", "/app/rutinas/importar-documentos-marangatu"],
+    ["marangatu_export", "Exportar Documentos Marangatu", "/app/rutinas/exportar-documentos-marangatu"],
   ] },
   { label: "Informes", options: [
     ["cuentas_cobrar", "Cuentas a Cobrar", "/app/cuentas-pendientes/cobrar"],
