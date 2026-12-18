@@ -238,7 +238,7 @@ export function AppShell({
   const [savingMenu, setSavingMenu] = useState(false);
   const [menuError, setMenuError] = useState("");
   const [topGroup, setTopGroup] = useState<string | null>(null);
-  const [topMenuLeft, setTopMenuLeft] = useState(0);
+  const [topMenuPosition, setTopMenuPosition] = useState<{ left: number; side: "left" | "right" | null }>({ left: 0, side: null });
   const topNavRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -513,22 +513,16 @@ export function AppShell({
                         const width = header.clientWidth;
                         const panelWidth = Math.min(288, width - 24);
                         const anchor = trigger.getBoundingClientRect().left - header.getBoundingClientRect().left;
-                        setTopMenuLeft(Math.max(12, Math.min(anchor, width - panelWidth - 12)));
+                        const left = Math.max(12, Math.min(anchor, width - panelWidth - 12));
+                        const side = width - left - panelWidth >= 272 ? "right" : left >= 272 ? "left" : null;
+                        setTopMenuPosition({ left, side });
                         setTopGroup(id);
                       }} />
                   ))}
                 </div>
                 {openedGroup && (
-                  <div key={openedGroup.id} id="summa-top-menu-panel" aria-labelledby={`summa-top-menu-${openedGroup.id}`}
-                    style={{ left: topMenuLeft }}
-                    className="absolute top-full z-30 mt-1.5 max-h-[min(68dvh,32rem)] w-72 max-w-[calc(100%-1.5rem)] space-y-0.5 overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[oklch(0.17_0.025_250)] p-2 shadow-xl shadow-black/50">
-                    {openedGroup.children.map((item) => "href" in item ? (
-                      <NavLink key={item.href} {...item} pathname={pathname} nested onNavigate={() => setTopGroup(null)} />
-                    ) : (
-                      <SubGroup key={item.label} label={item.label} items={item.children}
-                        pathname={pathname} startClosed compact onNavigate={() => setTopGroup(null)} />
-                    ))}
-                  </div>
+                  <TopMenuPanel key={openedGroup.id} group={openedGroup} pathname={pathname}
+                    {...topMenuPosition} onNavigate={() => setTopGroup(null)} />
                 )}
               </nav>
             )}
@@ -692,6 +686,72 @@ function NavCapsule({
       {open && children ? (
         <div className="space-y-0.5 border-t border-white/10 px-1.5 pb-1.5 pt-1">{children}</div>
       ) : null}
+    </div>
+  );
+}
+
+const topPanelStyle = "rounded-xl border border-white/15 bg-[oklch(0.17_0.025_250)] p-2 shadow-xl shadow-black/50";
+
+function TopMenuPanel({ group, pathname, left, side, onNavigate }: {
+  group: NavGroup;
+  pathname: string;
+  left: number;
+  side: "left" | "right" | null;
+  onNavigate: () => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const flyout = useRef<HTMLDivElement>(null);
+  const [submenu, setSubmenu] = useState<{ label: string; items: NavLeaf[]; top: number; maxHeight: number; focus: boolean } | null>(null);
+
+  useEffect(() => {
+    if (submenu?.focus) flyout.current?.querySelector("a")?.focus();
+  }, [submenu]);
+
+  function openSubmenu(item: { label: string; children: NavLeaf[] }, button: HTMLButtonElement, focus: boolean) {
+    const panelTop = panel.current?.getBoundingClientRect().top ?? 0;
+    const rowTop = button.getBoundingClientRect().top - panelTop;
+    const roomBelow = window.innerHeight - panelTop - 12;
+    const top = Math.max(0, Math.min(rowTop, roomBelow - 160));
+    setSubmenu({ label: item.label, items: item.children, top, maxHeight: roomBelow - top, focus });
+  }
+
+  return (
+    <div ref={panel} id="summa-top-menu-panel" aria-labelledby={`summa-top-menu-${group.id}`}
+      style={{ left }} className="absolute top-full z-30 mt-1.5 w-72 max-w-[calc(100%-1.5rem)]">
+      <div className={cn(topPanelStyle, "max-h-[min(68dvh,32rem)] space-y-0.5 overflow-y-auto overscroll-contain")}
+        onScroll={() => setSubmenu(null)}>
+        {group.children.map((item) => "href" in item ? (
+          <div key={item.href} onPointerEnter={() => setSubmenu(null)}>
+            <NavLink {...item} pathname={pathname} nested onNavigate={onNavigate} />
+          </div>
+        ) : side ? (
+          <button key={item.label} type="button"
+            aria-expanded={submenu?.label === item.label}
+            aria-controls={submenu?.label === item.label ? "summa-top-submenu" : undefined}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") openSubmenu(item, event.currentTarget, false);
+            }}
+            onClick={(event) => openSubmenu(item, event.currentTarget, event.detail === 0)}
+            className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-white/85 hover:bg-white/10 hover:text-white",
+              submenu?.label === item.label && "bg-teal-400/15 text-teal-50")}>
+            {item.label}
+            <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0", side === "left" && "rotate-180")} />
+          </button>
+        ) : (
+          <SubGroup key={item.label} label={item.label} items={item.children}
+            pathname={pathname} startClosed compact onNavigate={onNavigate} />
+        ))}
+      </div>
+      {side && submenu && (
+        <div ref={flyout} id="summa-top-submenu" aria-label={submenu.label}
+          style={{ top: submenu.top, maxHeight: submenu.maxHeight }}
+          className={cn(topPanelStyle, "absolute w-64 space-y-0.5 overflow-y-auto overscroll-contain",
+            side === "right" ? "left-full" : "right-full")}>
+          {submenu.items.map((item) => (
+            <NavLink key={item.href} {...item} pathname={pathname} nested onNavigate={onNavigate} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
