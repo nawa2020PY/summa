@@ -29,8 +29,11 @@ export async function POST(request: NextRequest) {
   }
 
   const email = body.data.email.toLowerCase().trim();
-  const exists = await prisma.user.findUnique({ where: { email } });
-  if (exists) {
+  const [registered, platformAdmin] = await Promise.all([
+    prisma.user.findUnique({ where: { email }, select: { id: true } }),
+    prisma.platformAdmin.findUnique({ where: { email }, select: { id: true } }),
+  ]);
+  if (registered || platformAdmin) {
     return NextResponse.json({ error: "El correo ya está registrado" }, { status: 409 });
   }
 

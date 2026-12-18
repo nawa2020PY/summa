@@ -320,7 +320,7 @@ function RecordsExport({
     <Button
       type="button"
       variant="outline"
-      className="h-8"
+      className="h-8 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900"
       disabled={count === 0 || exporting}
       onClick={() => void download()}
     >

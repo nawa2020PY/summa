@@ -224,3 +224,23 @@ Debe imprimir: `OK tests aislamiento comprobantes + registro solo Trial`.
 Next.js · TypeScript · Tailwind · shadcn/ui · Prisma · PostgreSQL  
 
 `reference/colossus/` es solo referencia del dominio contable; no se ejecuta con SUMMA.
+
+## Administración de NAWA
+
+El panel se abre desde el mismo formulario de ingreso de SUMMA con una cuenta de plataforma. Usa una sesión propia y requiere una app autenticadora. Las cuentas de suscriptor y operador conservan sus permisos por empresa.
+
+Después de aplicar el esquema, creá el acceso inicial desde una terminal del servidor:
+
+```bash
+npm run nawa:admin -- init correo-corporativo@example.com "Administrador NAWA"
+```
+
+Usá un correo corporativo que no esté registrado como suscriptor u operador. El comando genera una contraseña temporal con vencimiento de 24 horas y la muestra una sola vez. En el primer acceso, SUMMA solicita una clave nueva y la vinculación de una app autenticadora mediante una clave de configuración. Guardá los códigos de recuperación que se muestran al final.
+
+Para agregar cuentas individuales, usá `add` en lugar de `init`. Para recuperar una cuenta de NAWA desde el servidor, usá `recover` con el correo existente. Esa operación vuelve a emitir una clave temporal, desvincula el autenticador anterior y revoca las sesiones de la cuenta.
+
+### Verificación por correo
+
+En el servidor, configurá `SUMMA_SMTP_HOST`, `SUMMA_SMTP_PORT`, `SUMMA_SMTP_USER`, `SUMMA_SMTP_PASSWORD` y `SUMMA_SMTP_FROM`. El puerto 465 usa TLS directo. En los demás puertos el envío exige STARTTLS. Probá con un suscriptor de prueba antes de elevar el mínimo general. La vinculación inicial de la app de un suscriptor también verifica su correo.
+
+Los planes y medios de pago son configuraciones administrativas. El cobro de suscripciones sigue el flujo manual existente.

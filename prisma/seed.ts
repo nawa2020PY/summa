@@ -28,19 +28,13 @@ type PlanRow = {
 async function main() {
   await prisma.appSetting.upsert({
     where: { key: "trial_days" },
-    update: { value: "14" },
+    update: {},
     create: { key: "trial_days", value: "14" },
   });
 
   const trial = await prisma.plan.upsert({
     where: { code: "trial" },
-    update: {
-      name: "Trial",
-      maxCompanies: 2,
-      maxUsers: 3,
-      trialDays: 14,
-      active: true,
-    },
+    update: {},
     create: {
       code: "trial",
       name: "Trial",
@@ -52,13 +46,7 @@ async function main() {
 
   await prisma.plan.upsert({
     where: { code: "profesional" },
-    update: {
-      name: "Profesional",
-      maxCompanies: 5,
-      maxUsers: 10,
-      trialDays: 0,
-      active: true,
-    },
+    update: {},
     create: {
       code: "profesional",
       name: "Profesional",
@@ -70,13 +58,7 @@ async function main() {
 
   await prisma.plan.upsert({
     where: { code: "estudio" },
-    update: {
-      name: "Estudio",
-      maxCompanies: 20,
-      maxUsers: 25,
-      trialDays: 0,
-      active: true,
-    },
+    update: {},
     create: {
       code: "estudio",
       name: "Estudio",

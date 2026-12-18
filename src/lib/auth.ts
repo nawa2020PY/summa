@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
+import { requiredAuthLevel } from "@/lib/auth-policy";
 import type { User } from "@prisma/client";
 import { isSubscriptionAdmin } from "@/lib/operator-access";
 
@@ -30,15 +31,15 @@ export function signToken(value: string) {
   return createHmac("sha256", secret()).update(value).digest("hex");
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, authLevel = 1, expectedPassword?: string) {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 14 * DAY_MS);
   const created = await prisma.$transaction(async (tx) => {
-    const [user] = await tx.$queryRaw<{ active: boolean }[]>`
-      SELECT active FROM "User" WHERE id = ${userId} FOR SHARE
+    const [user] = await tx.$queryRaw<{ active: boolean; passwordHash: string }[]>`
+      SELECT active, "passwordHash" FROM "User" WHERE id = ${userId} FOR SHARE
     `;
-    if (!user?.active) return false;
-    await tx.session.create({ data: { token, userId, expiresAt } });
+    if (!user?.active || (expectedPassword && user.passwordHash !== expectedPassword)) return false;
+    await tx.session.create({ data: { token, userId, expiresAt, authLevel } });
     return true;
   });
   if (!created) return null;
@@ -69,7 +70,8 @@ export type SessionUser = User & {
     status: string;
     trialEndsAt: Date | null;
     billingManual: boolean;
-    plan: { code: string; name: string; maxCompanies: number; maxUsers: number };
+    authLevel: number | null;
+    plan: { code: string; name: string; maxCompanies: number; maxUsers: number; paymentMethods: string[] };
   };
 };
 
@@ -89,6 +91,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   });
   if (!session || session.expiresAt < new Date() || !session.user.active) return null;
   if (!session.user.emailConfirmedAt) return null;
+  if (session.authLevel < await requiredAuthLevel(session.user.subscription.authLevel)) return null;
   return session.user as SessionUser;
 }
 

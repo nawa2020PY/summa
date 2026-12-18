@@ -85,6 +85,9 @@ async function save(request: NextRequest, editing: boolean) {
       if (!actor?.active || !isSubscriber(actor)) {
         return NextResponse.json({ error: "Sin permiso para administrar operadores." }, { status: 403 });
       }
+      if (await tx.platformAdmin.findUnique({ where: { email }, select: { id: true } })) {
+        return NextResponse.json({ error: "El correo ya está registrado." }, { status: 409 });
+      }
       const existing = id ? await tx.user.findFirst({ where: { id, subscriptionId, kind: "OPERATOR" } }) : null;
       if (editing && !existing) {
         return NextResponse.json({ error: "Operador no encontrado." }, { status: 404 });

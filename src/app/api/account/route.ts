@@ -3,10 +3,17 @@ import { getSessionUser, isSubscriber } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { guardMutation } from "@/lib/security";
 import { z } from "zod";
+import { platformPolicy } from "@/lib/auth-policy";
 
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+
+  const policy = await platformPolicy();
+  const planMethods = user.subscription.plan.paymentMethods;
+  const paymentMethods = planMethods.length
+    ? planMethods.filter((method) => policy.paymentMethods.includes(method))
+    : policy.paymentMethods;
 
   return NextResponse.json({
     account: {
@@ -14,6 +21,7 @@ export async function GET() {
       email: user.email,
       kind: user.kind === "OPERATOR" && isSubscriber(user) ? "ADMIN" : user.kind,
       planName: user.subscription.plan.name,
+      paymentMethods,
       planCode: user.subscription.plan.code,
       status: user.subscription.status,
       trialEndsAt: user.subscription.trialEndsAt,

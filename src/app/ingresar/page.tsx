@@ -13,6 +13,13 @@ import { PublicPageShell } from "@/components/summa/public-page-shell";
 import { readRecentEmails, rememberRecentEmail } from "@/lib/recent-emails";
 import { cn } from "@/lib/utils";
 
+type Verification = {
+  challenge: string;
+  step: "temporary" | "email" | "enroll" | "totp";
+  setupKey?: string;
+  setupEmail?: string;
+};
+
 export default function LoginPage() {
   const router = useRouter();
   const emailWrapRef = useRef<HTMLDivElement>(null);
@@ -23,6 +30,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [verification, setVerification] = useState<Verification | null>(null);
+  const [recovery, setRecovery] = useState<{ codes: string[]; next: string } | null>(null);
 
   useEffect(() => {
     const recent = readRecentEmails();
@@ -46,36 +55,122 @@ export default function LoginPage() {
     return item.includes(q);
   });
 
+  function go(next: string) {
+    router.replace(next === "/administracion-nawa" ? next : next === "/app" ? next : "/app/seleccionar-empresa");
+    router.refresh();
+  }
+
+  async function submit(body: object, loginEmail: string) {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "No se pudo ingresar");
+        return;
+      }
+      if (data.challenge) {
+        setPassword("");
+        setVerification(data);
+        return;
+      }
+      const list = rememberRecentEmail(loginEmail) || readRecentEmails();
+      setRecentEmails(list);
+      if (data.recoveryCodes?.length) setRecovery({ codes: data.recoveryCodes, next: data.next });
+      else go(data.next);
+    } catch {
+      setError("No se pudo conectar con SUMMA. Probá de nuevo.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const nextEmail = String(fd.get("email") || email).trim();
-    const nextPassword = String(fd.get("password") || password);
     setEmail(nextEmail);
-    setPassword(nextPassword);
-    setLoading(true);
-    setError(null);
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: nextEmail, password: nextPassword }),
-    });
-    const data = await res.json();
-    setLoading(false);
-    if (!res.ok) {
-      setError(data.error || "No se pudo ingresar");
+    await submit({ email: nextEmail, password: String(fd.get("password") || password) }, nextEmail);
+  }
+
+  async function submitVerification(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!verification) return;
+    const fd = new FormData(e.currentTarget);
+    const newPassword = String(fd.get("newPassword") || "");
+    if (verification.step === "temporary" && newPassword !== fd.get("confirmPassword")) {
+      setError("Las contraseñas no coinciden.");
       return;
     }
-    const list = rememberRecentEmail(nextEmail) || readRecentEmails();
-    setRecentEmails(list);
-    router.replace(data.next === "/app" ? "/app" : "/app/seleccionar-empresa");
-    router.refresh();
+    await submit({
+      challenge: verification.challenge,
+      ...(verification.step === "temporary" ? { newPassword } : { code: String(fd.get("code") || "") }),
+    }, email);
   }
 
   function pickEmail(value: string) {
     setEmail(value);
     setPassword("");
     setEmailOpen(false);
+  }
+
+  if (verification || recovery) {
+    return (
+      <PublicPageShell>
+        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl">
+          <BrandLogo className="mb-6 h-14 w-auto max-w-full object-contain" />
+          {recovery ? (
+            <div className="space-y-4">
+              <h1 className="text-xl font-semibold">Códigos de recuperación</h1>
+              <p className="text-sm text-white/75">Guardá estos códigos en un lugar seguro. Cada uno se usa una sola vez si perdés acceso a la app autenticadora.</p>
+              <ul className="grid grid-cols-2 gap-2 rounded bg-black/20 p-4 font-mono text-sm">
+                {recovery.codes.map((code) => <li key={code}>{code}</li>)}
+              </ul>
+              <Button onClick={() => go(recovery.next)}>Ya guardé los códigos</Button>
+            </div>
+          ) : verification && (
+            <form key={verification.challenge} onSubmit={submitVerification} className="space-y-4">
+              <h1 className="text-xl font-semibold">
+                {verification.step === "temporary" ? "Cambiá tu contraseña inicial" : verification.step === "enroll" ? "Vinculá tu app autenticadora" : "Verificá tu ingreso"}
+              </h1>
+              {verification.step === "temporary" ? (
+                <>
+                  <Label htmlFor="newPassword">Nueva contraseña (mínimo 14 caracteres)</Label>
+                  <Input id="newPassword" name="newPassword" type="password" minLength={14} autoComplete="new-password" required />
+                  <Label htmlFor="confirmPassword">Repetí la nueva contraseña</Label>
+                  <Input id="confirmPassword" name="confirmPassword" type="password" minLength={14} autoComplete="new-password" required />
+                </>
+              ) : (
+                <>
+                  {verification.step === "enroll" && (
+                    <div className="space-y-2 text-sm text-white/80">
+                      <p>En tu app elegí agregar una cuenta con clave de configuración. Usá el tipo «Basada en tiempo».</p>
+                      <p>Cuenta: SUMMA · {verification.setupEmail}</p>
+                      <p className="break-all rounded bg-black/25 p-3 font-mono text-white">{verification.setupKey}</p>
+                    </div>
+                  )}
+                  <Label htmlFor="code">
+                    {verification.step === "email" ? "Código de 6 dígitos que enviamos a tu correo" : verification.step === "totp" ? "Código de la app o código de recuperación" : "Código que muestra la app"}
+                  </Label>
+                  <Input id="code" name="code" autoComplete="one-time-code" inputMode={verification.step === "totp" ? "text" : "numeric"} maxLength={32} required autoFocus />
+                </>
+              )}
+              {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={loading}>{loading ? "Verificando…" : "Continuar"}</Button>
+                <Button type="button" variant="outline" disabled={loading}
+                  onClick={() => { setVerification(null); setPassword(""); setError(null); }}>Volver al ingreso</Button>
+              </div>
+            </form>
+          )}
+        </div>
+      </PublicPageShell>
+    );
   }
 
   return (

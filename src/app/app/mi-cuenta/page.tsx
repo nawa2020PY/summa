@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AccountSecurity } from "@/components/summa/account-security";
+import { paymentOptions } from "@/lib/platform-options";
 import { useRouter } from "next/navigation";
 import {
   FormField,
@@ -22,11 +24,13 @@ type AccountInfo = {
   maxCompanies: number;
   maxUsers: number;
   createdAt: string;
+  paymentMethods: string[];
 };
 
 function MiCuentaForm({ info }: { info: AccountInfo }) {
   const { closeWindow } = useWindowManager();
   const [tab, setTab] = useState("datos");
+  const canConfigure = info.kind === "SUBSCRIBER" || info.kind === "ADMIN";
 
   return (
     <RecordFormShell
@@ -35,6 +39,7 @@ function MiCuentaForm({ info }: { info: AccountInfo }) {
         { id: "datos", label: "Datos" },
         { id: "plan", label: "Plan y pagos" },
         { id: "auditoria", label: "Auditoría" },
+        ...(canConfigure ? [{ id: "seguridad", label: "Seguridad" }] : []),
       ]}
       activeTab={tab}
       onTabChange={setTab}
@@ -83,6 +88,9 @@ function MiCuentaForm({ info }: { info: AccountInfo }) {
           <FormField label="Cupo usuarios" width="xs">
             {info.maxUsers}
           </FormField>
+          <FormField label="Medios habilitados" width="lg">
+            {paymentOptions.filter(([code]) => info.paymentMethods.includes(code)).map(([, label]) => label).join(", ") || "Sin medios configurados"}
+          </FormField>
           <FormField label="Próximo pago" width="md">
             —
           </FormField>
@@ -91,6 +99,7 @@ function MiCuentaForm({ info }: { info: AccountInfo }) {
           </FormField>
         </FormFieldGrid>
       )}
+      {tab === "seguridad" && canConfigure && <AccountSecurity />}
       {tab === "auditoria" && (
         <p className="text-sm text-black/50">
           Historial de accesos y cambios de cuenta: próximo avance.

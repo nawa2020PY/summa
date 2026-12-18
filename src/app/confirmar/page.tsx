@@ -26,7 +26,7 @@ function ConfirmInner() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Error");
         setMessage("Correo confirmado. Redirigiendo…");
-        router.replace("/app");
+        router.replace(data.next === "/ingresar" ? "/ingresar" : "/app");
         router.refresh();
       })
       .catch((err: Error) => setMessage(err.message));

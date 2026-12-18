@@ -114,6 +114,10 @@ model Plan {
   maxCompanies  Int
   maxUsers      Int
   trialDays     Int            @default(14)
+  price          Decimal?       @db.Decimal(18, 2)
+  currency       String         @default("PYG")
+  billingCycle   String         @default("MONTHLY")
+  paymentMethods String[]       @default([])
   active        Boolean        @default(true)
   subscriptions Subscription[]
   createdAt     DateTime       @default(now())
@@ -133,6 +137,7 @@ model Subscription {
   status         String    @default("trial") // trial | active | expired
   trialEndsAt    DateTime?
   billingManual  Boolean   @default(true)
+  authLevel      Int?
   createdAt      DateTime  @default(now())
   users          User[]
   companies      Company[]
@@ -150,6 +155,9 @@ model User {
   email              String        @unique
   name               String
   passwordHash       String
+  totpSecret         String?
+  recoveryHashes     String[]      @default([])
+  lastTotpStep       Int?
   kind               UserKind      @default(SUBSCRIBER)
   permissions        Json?
   menuView           MenuView      @default(LATERAL)
@@ -167,6 +175,7 @@ model Session {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
+  authLevel Int      @default(1)
   createdAt DateTime @default(now())
 }
 
@@ -813,4 +822,72 @@ model CurrencyRevaluationLine {
   @@unique([revaluationId, invoiceId])
   @@index([invoiceId])
   @@index([accountId, partyId])
+}
+
+model PlatformAdmin {
+  id                 String            @id @default(cuid())
+  email              String            @unique
+  name               String
+  passwordHash       String
+  active             Boolean           @default(true)
+  mustChangePassword Boolean           @default(true)
+  temporaryUntil     DateTime?
+  totpSecret         String?
+  recoveryHashes     String[]          @default([])
+  lastTotpStep       Int?
+  sessions           PlatformSession[]
+  audit              PlatformAudit[]
+  createdAt          DateTime          @default(now())
+}
+
+model PlatformSession {
+  id        String        @id
+  adminId   String
+  admin     PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+model PlatformAudit {
+  id        String        @id @default(cuid())
+  adminId   String
+  admin     PlatformAdmin @relation(fields: [adminId], references: [id])
+  action    String
+  subject   String
+  before    Json?
+  after     Json?
+  createdAt DateTime      @default(now())
+
+  @@index([createdAt])
+}
+
+model PlatformSettings {
+  id                  String   @id
+  minimumAuthLevel    Int      @default(1)
+  defaultAuthLevel    Int      @default(1)
+  availableAuthLevels Int[]    @default([1, 2, 3])
+  paymentMethods      String[] @default([])
+}
+
+model LoginChallenge {
+  id        String   @id
+  accountId String   @unique
+  platform  Boolean
+  purpose   String
+  proof     String
+  secret    String?
+  attempts  Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model LoginThrottle {
+  id       String   @id
+  attempts Int
+  resetAt  DateTime
+
+  @@index([resetAt])
 }
