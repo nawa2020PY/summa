@@ -1,4 +1,4 @@
-/** Perfil fiscal de la empresa (no cambia el plan RG 49/14 importado). */
+/** Perfiles fiscales de la empresa. Actualmente comparten el plan base RG 49/14. */
 export const COMPANY_ACTIVITIES = [
   "IRE-GENERAL/IRACIS",
   "IRE-GENERAL/IRAGRO",

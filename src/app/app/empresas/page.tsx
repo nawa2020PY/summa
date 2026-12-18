@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Settings2 } from "lucide-react";
+import { useAppAlert } from "@/components/summa/app-alert";
 import { useWindowManager } from "@/components/summa/window-manager";
 import {
   RecordsChrome,
@@ -142,9 +143,38 @@ function presetsFromCompany(
   return [...sale, ...purchase];
 }
 
+const companyFieldLabels: Record<string, string> = {
+  ruc: "R.U.C.",
+  legalName: "Razón social",
+  tradeName: "Nombre fantasía",
+  personType: "Persona",
+  address: "Dirección",
+  city: "Ciudad",
+  phone: "Teléfono",
+  email: "Correo electrónico",
+  activity: "Actividad",
+  groupName: "Grupo",
+  vatWithholder: "Agente de retención",
+  exporter: "Exportador",
+  logoDataUrl: "Logo",
+  representativeDocument: "Documento del representante",
+  representativeName: "Nombre del representante",
+  accountantDocument: "Documento del contador",
+  accountantName: "Nombre del contador",
+  auditorDocument: "Documento del auditor",
+  auditorName: "Nombre del auditor",
+  dnitCotizacionesUrl: "URL de cotizaciones DNIT",
+  fixedAssetsBranchCode: "Rama de bienes de uso",
+  fixedAssetCodePrefix: "Prefijo de bienes de uso",
+  fixedAssetCodeDigits: "Dígitos de bienes de uso",
+  purchaseCreditDiscountAccountId: "Cuenta de descuento de compras",
+  saleCreditDiscountAccountId: "Cuenta de descuento de ventas",
+  establishments: "Establecimientos",
+};
+
 function CompanyEditor({
   initial,
-  accounts,
+  accounts: existingAccounts,
   parties,
   onSaved,
   onCancel,
@@ -159,7 +189,9 @@ function CompanyEditor({
   const [tab, setTab] = useState("datos");
   const [ventaSub, setVentaSub] = useState<"contado" | "credito">("contado");
   const [compraSub, setCompraSub] = useState<"contado" | "credito">("contado");
-  const [error, setError] = useState<string | null>(null);
+  const { showAlert } = useAppAlert();
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [focusField, setFocusField] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pointsFor, setPointsFor] = useState<number | null>(null);
   const [partyLookup, setPartyLookup] = useState<
@@ -193,6 +225,11 @@ function CompanyEditor({
     purchaseCreditDiscountAccountId: initial?.purchaseCreditDiscountAccountId || "",
     saleCreditDiscountAccountId: initial?.saleCreditDiscountAccountId || "",
   });
+
+  const [plan, setPlan] = useState<{ activity: CompanyActivity; accounts: AccountOpt[]; name: string } | null>(null);
+  const [planError, setPlanError] = useState("");
+  const accounts = isExisting ? existingAccounts : plan?.accounts ?? [];
+  const planReady = isExisting || plan?.activity === form.activity;
 
   const [presets, setPresets] = useState<CompanyResolvedPresetLine[]>(() =>
     initial
@@ -238,11 +275,21 @@ function CompanyEditor({
 
   useEffect(() => {
     if (isExisting) return;
-    setPresets([
-      ...resolveSalePresetTemplates(accounts),
-      ...resolvePurchasePresetTemplates(accounts),
-    ]);
-  }, [accounts, isExisting]);
+    const controller = new AbortController();
+    const activity = form.activity;
+    void fetch(`/api/companies?planForActivity=${encodeURIComponent(activity)}`, { signal: controller.signal })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudo cargar el plan de cuentas.");
+        if (controller.signal.aborted) return;
+        const planAccounts: AccountOpt[] = data.accounts;
+        setPresets(resolveSalePresetTemplates(planAccounts).concat(resolvePurchasePresetTemplates(planAccounts)));
+        setPlan({ activity, accounts: planAccounts, name: data.planName });
+      })
+      .catch((error: Error) => { if (!controller.signal.aborted) setPlanError(error.message); });
+    return () => controller.abort();
+  }, [form.activity, isExisting]);
+
 
   const saleCashLines = useMemo(
     () => companyPresetsForMode(presets, "SALE_CASH"),
@@ -272,13 +319,37 @@ function CompanyEditor({
     );
   }
 
+  useEffect(() => {
+    if (!focusField) return;
+    const frame = requestAnimationFrame(() => {
+      const input = editorRef.current?.querySelector<HTMLElement>(
+        `[name="${CSS.escape(focusField)}"]`,
+      );
+      input?.focus();
+      setFocusField(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusField, tab]);
+
+  async function showCompanyError(message: string, field?: string) {
+    const label = field ? companyFieldLabels[field] : undefined;
+    await showAlert(label ? `${label}: ${message}` : message, {
+      title: "Revisá los datos de la empresa",
+      tone: "error",
+    });
+    if (field && label) {
+      setTab(field === "establishments" ? "establecimientos" : "datos");
+      setFocusField(field);
+    }
+  }
+
   function onLogoFile(file: File | null) {
     if (!file) {
       setForm((f) => ({ ...f, logoDataUrl: "" }));
       return;
     }
     if (file.size > 250_000) {
-      setError("El logo debe pesar menos de 250 KB.");
+      void showCompanyError("El archivo debe pesar menos de 250 KB.", "logoDataUrl");
       return;
     }
     const reader = new FileReader();
@@ -304,18 +375,29 @@ function CompanyEditor({
   }
 
   async function save() {
-    setSaving(true);
-    setError(null);
-    const digits = Number(form.fixedAssetCodeDigits);
-    if (!/^[a-z0-9]{1,16}$/i.test(form.fixedAssetCodePrefix.trim()) || !Number.isInteger(digits) || digits < 1 || digits > 12) {
-      setError("Indicá un prefijo alfanumérico y entre 1 y 12 dígitos para los códigos de bienes de uso.");
-      setSaving(false);
+    if (!form.ruc.trim()) {
+      await showCompanyError("Ingresá el R.U.C. de la empresa.", "ruc");
       return;
     }
+    if (form.legalName.trim().length < 2) {
+      await showCompanyError("Ingresá la razón social (mínimo 2 caracteres).", "legalName");
+      return;
+    }
+    const digits = Number(form.fixedAssetCodeDigits);
+    if (!/^[a-z0-9]{1,16}$/i.test(form.fixedAssetCodePrefix.trim())) {
+      await showCompanyError("Ingresá de 1 a 16 letras o números.", "fixedAssetCodePrefix");
+      return;
+    }
+    if (!Number.isInteger(digits) || digits < 1 || digits > 12) {
+      await showCompanyError("Ingresá un número entero entre 1 y 12.", "fixedAssetCodeDigits");
+      return;
+    }
+    setSaving(true);
     const payload = {
       ...form,
-      tradeName: form.tradeName || null,
-      email: form.email || "",
+      legalName: form.legalName.trim(),
+      tradeName: form.tradeName.trim(),
+      email: form.email.trim(),
       logoDataUrl: form.logoDataUrl || null,
       dnitCotizacionesUrl: form.dnitCotizacionesUrl.trim() || null,
       fixedAssetCodePrefix: form.fixedAssetCodePrefix.trim().toUpperCase(),
@@ -335,6 +417,15 @@ function CompanyEditor({
           sampleDebit: p.sampleDebit,
           sampleCredit: p.sampleCredit,
         })),
+      ...(!isExisting && {
+        presetAccounts: presets.filter((line) => line.account).map((line) => ({
+          mode: line.mode, role: line.role, family: line.family, code: line.account!.code,
+        })),
+        discountAccountCodes: {
+          purchase: form.purchaseCreditDiscountAccountId,
+          sale: form.saleCreditDiscountAccountId,
+        },
+      }),
       establishments: establishments.map((e) => ({
         id: e.id,
         number: e.number,
@@ -345,24 +436,26 @@ function CompanyEditor({
       })),
     };
 
-    const res = await fetch(
-      isExisting ? `/api/companies/${initial!.id}` : "/api/companies",
-      {
-        method: isExisting ? "PATCH" : "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      },
-    );
-    const data = await res.json().catch(() => ({}));
-    setSaving(false);
-    if (!res.ok) {
-      setError(
-        (data as { error?: string }).error ||
-          `No se pudo guardar (HTTP ${res.status}).`,
+    try {
+      const res = await fetch(
+        isExisting ? `/api/companies/${initial!.id}` : "/api/companies",
+        {
+          method: isExisting ? "PATCH" : "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        },
       );
-      return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await showCompanyError(data.error || `No se pudo guardar (HTTP ${res.status}).`, data.field);
+        return;
+      }
+      onSaved(data.company as CompanyRow);
+    } catch {
+      await showCompanyError("No se pudo completar la solicitud. Verificá la conexión y volvé a intentar.");
+    } finally {
+      setSaving(false);
     }
-    onSaved((data as { company: CompanyRow }).company);
   }
 
   const pointsEst =
@@ -386,7 +479,7 @@ function CompanyEditor({
           </Button>
           <Button
             type="button"
-            disabled={saving}
+            disabled={saving || !planReady}
             className="bg-teal-700 text-white hover:bg-teal-600"
             onClick={() => void save()}
           >
@@ -395,10 +488,8 @@ function CompanyEditor({
         </>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {error && (
-          <p role="alert" className="mb-3 shrink-0 text-sm text-rose-700">{error}</p>
-        )}
+      <div ref={editorRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {!planReady && <p role="status" className="mb-3 text-sm">{planError || "Cargando plan de cuentas…"}</p>}
 
         {tab === "datos" && (
           <div className="overflow-auto">
@@ -409,6 +500,7 @@ function CompanyEditor({
                     <Label>R.U.C.</Label>
                     <Input
                       className="mt-1 w-40 font-mono"
+                      name="ruc"
                       value={form.ruc}
                       onChange={(e) =>
                         setForm((f) => ({ ...f, ruc: e.target.value }))
@@ -428,6 +520,7 @@ function CompanyEditor({
                         <label key={value} className="flex items-center gap-1.5">
                           <input
                             type="radio"
+                            name="personType"
                             checked={form.personType === value}
                             onChange={() =>
                               setForm((f) => ({ ...f, personType: value }))
@@ -443,6 +536,7 @@ function CompanyEditor({
                   <Label>Razón social</Label>
                   <Input
                     className="mt-1"
+                    name="legalName"
                     value={form.legalName}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, legalName: e.target.value }))
@@ -454,6 +548,7 @@ function CompanyEditor({
                   <Label>Nombre fantasía</Label>
                   <Input
                     className="mt-1"
+                    name="tradeName"
                     value={form.tradeName}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, tradeName: e.target.value }))
@@ -464,6 +559,7 @@ function CompanyEditor({
                   <Label>Dirección</Label>
                   <Input
                     className="mt-1"
+                    name="address"
                     value={form.address}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, address: e.target.value }))
@@ -475,6 +571,7 @@ function CompanyEditor({
                     <Label>Ciudad</Label>
                     <Input
                       className="mt-1 w-44"
+                      name="city"
                       value={form.city}
                       onChange={(e) =>
                         setForm((f) => ({ ...f, city: e.target.value }))
@@ -485,6 +582,7 @@ function CompanyEditor({
                     <Label>Teléfono</Label>
                     <Input
                       className="mt-1 w-44"
+                      name="phone"
                       value={form.phone}
                       onChange={(e) =>
                         setForm((f) => ({ ...f, phone: e.target.value }))
@@ -496,6 +594,7 @@ function CompanyEditor({
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
+                      name="vatWithholder"
                       checked={form.vatWithholder}
                       onChange={(e) =>
                         setForm((f) => ({
@@ -509,6 +608,7 @@ function CompanyEditor({
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
+                      name="exporter"
                       checked={form.exporter}
                       onChange={(e) =>
                         setForm((f) => ({ ...f, exporter: e.target.checked }))
@@ -522,6 +622,7 @@ function CompanyEditor({
                   <Input
                     className="mt-1"
                     type="email"
+                    name="email"
                     value={form.email}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, email: e.target.value }))
@@ -533,6 +634,7 @@ function CompanyEditor({
                     <Label>Grupo</Label>
                     <select
                       className="mt-1 h-8 w-48 rounded-lg border border-black/10 bg-white px-2 text-sm"
+                      name="groupName"
                       value={form.groupName}
                       onChange={(e) =>
                         setForm((f) => ({ ...f, groupName: e.target.value }))
@@ -549,13 +651,15 @@ function CompanyEditor({
                     <Label>Actividad / régimen</Label>
                     <select
                       className="mt-1 h-8 w-56 rounded-lg border border-black/10 bg-white px-2 text-sm"
+                      name="activity"
                       value={form.activity}
-                      onChange={(e) =>
-                        setForm((f) => ({
-                          ...f,
-                          activity: e.target.value as CompanyActivity,
-                        }))
-                      }
+                      onChange={(e) => {
+                        const activity = e.target.value as CompanyActivity;
+                        setPlanError("");
+                        setForm((f) => isExisting ? { ...f, activity } : {
+                          ...f, activity, purchaseCreditDiscountAccountId: "", saleCreditDiscountAccountId: "",
+                        });
+                      }}
                     >
                       {COMPANY_ACTIVITIES.map((option) => (
                         <option key={option} value={option}>
@@ -563,6 +667,8 @@ function CompanyEditor({
                         </option>
                       ))}
                     </select>
+                    {!isExisting && planReady && <p className="mt-1 text-xs text-muted-foreground">{plan?.name}</p>}
+
                   </div>
                 </div>
                 <div>
@@ -571,6 +677,7 @@ function CompanyEditor({
                     className="mt-1 w-full max-w-xl"
                     type="url"
                     placeholder="https://www.dnit.gov.py/web/portal-institucional/cotizaciones"
+                    name="dnitCotizacionesUrl"
                     value={form.dnitCotizacionesUrl}
                     onChange={(e) =>
                       setForm((f) => ({
@@ -588,6 +695,7 @@ function CompanyEditor({
                   <Input
                     className="mt-1 w-40 font-mono text-[12px]"
                     placeholder="01.02.04"
+                    name="fixedAssetsBranchCode"
                     value={form.fixedAssetsBranchCode}
                     onChange={(e) =>
                       setForm((f) => ({
@@ -604,12 +712,14 @@ function CompanyEditor({
                 <div>
                   <Label htmlFor="fixedAssetCodePrefix">Prefijo de bienes de uso</Label>
                   <Input id="fixedAssetCodePrefix" className="mt-1 w-40 font-mono" maxLength={16}
+                    name="fixedAssetCodePrefix"
                     value={form.fixedAssetCodePrefix}
                     onChange={(event) => setForm((previous) => ({ ...previous, fixedAssetCodePrefix: event.target.value.toUpperCase() }))} />
                 </div>
                 <div>
                   <Label htmlFor="fixedAssetCodeDigits">Dígitos de bienes de uso</Label>
                   <Input id="fixedAssetCodeDigits" className="mt-1 w-24" type="number" min={1} max={12} step={1}
+                    name="fixedAssetCodeDigits"
                     value={form.fixedAssetCodeDigits}
                     onChange={(event) => setForm((previous) => ({ ...previous, fixedAssetCodeDigits: event.target.value }))} />
                 </div>
@@ -617,6 +727,7 @@ function CompanyEditor({
                   <Label>Cuenta descuento N.C. compras</Label>
                   <select
                     className="mt-1 h-8 w-full max-w-md rounded-lg border border-black/10 bg-white px-2 text-sm"
+                    name="purchaseCreditDiscountAccountId"
                     value={form.purchaseCreditDiscountAccountId}
                     onChange={(e) =>
                       setForm((f) => ({
@@ -643,6 +754,7 @@ function CompanyEditor({
                   <Label>Cuenta descuento N.C. ventas</Label>
                   <select
                     className="mt-1 h-8 w-full max-w-md rounded-lg border border-black/10 bg-white px-2 text-sm"
+                    name="saleCreditDiscountAccountId"
                     value={form.saleCreditDiscountAccountId}
                     onChange={(e) =>
                       setForm((f) => ({
@@ -680,12 +792,13 @@ function CompanyEditor({
                     "Su Logo aquí"
                   )}
                 </div>
-                <label className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-black/10 bg-white px-2 text-[12px] hover:bg-black/[0.03]">
+                <label className="inline-flex h-8 cursor-pointer focus-within:ring-2 focus-within:ring-teal-700 items-center justify-center rounded-md border border-black/10 bg-white px-2 text-[12px] hover:bg-black/[0.03]">
                   Subir
                   <input
                     type="file"
+                    name="logoDataUrl"
                     accept="image/*"
-                    className="hidden"
+                    className="sr-only"
                     onChange={(e) => onLogoFile(e.target.files?.[0] || null)}
                   />
                 </label>
@@ -705,6 +818,7 @@ function CompanyEditor({
                   <Input
                     className="mt-1 w-36 font-mono text-[12px]"
                     placeholder="Documento"
+                    name={docKey}
                     value={form[docKey]}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, [docKey]: e.target.value }))
@@ -714,6 +828,7 @@ function CompanyEditor({
                 <Input
                   className="w-64"
                   placeholder="Nombre"
+                  name={nameKey}
                   value={form[nameKey]}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, [nameKey]: e.target.value }))
@@ -758,6 +873,7 @@ function CompanyEditor({
                 <Label>Nº establecimiento</Label>
                 <Input
                   className="mt-1 w-28"
+                  name="establishments"
                   value={estDraft.number}
                   onChange={(e) =>
                     setEstDraft((d) => ({ ...d, number: e.target.value }))
@@ -923,7 +1039,7 @@ function CompanyEditor({
           </div>
         )}
 
-        {tab === "asiento-venta" && (
+        {tab === "asiento-venta" && planReady && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <NestedModeTabs
               value={ventaSub}
@@ -969,7 +1085,7 @@ function CompanyEditor({
           </div>
         )}
 
-        {tab === "asiento-compra" && (
+        {tab === "asiento-compra" && planReady && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <NestedModeTabs
               value={compraSub}

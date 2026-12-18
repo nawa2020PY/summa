@@ -79,7 +79,7 @@ const establishmentSchema = z.object({
 });
 
 const updateSchema = z.object({
-  legalName: z.string().min(2).optional(),
+  legalName: z.string().trim().min(2).optional(),
   tradeName: z.string().optional().nullable(),
   ruc: z.string().min(5).optional(),
   personType: z.enum(["NATURAL", "LEGAL"]).optional(),
@@ -145,13 +145,21 @@ export async function PATCH(
   if (!existing) return NextResponse.json({ error: "Empresa no encontrada" }, { status: 404 });
 
   const body = updateSchema.safeParse(await request.json());
-  if (!body.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+  if (!body.success) {
+    const issue = body.error.issues[0];
+    const field = String(issue?.path[0] ?? "");
+    const message = field === "email" ? "Ingresá un correo electrónico válido."
+      : field === "ruc" ? "Ingresá un R.U.C. válido."
+      : field === "legalName" ? "Ingresá la razón social (mínimo 2 caracteres)."
+      : "Revisá el valor ingresado.";
+    return NextResponse.json({ error: message, field }, { status: 400 });
+  }
 
   let rucFormatted: string | undefined;
   if (body.data.ruc) {
     const ruc = normalizeRuc(body.data.ruc);
     if (!ruc.ok || !ruc.formatted) {
-      return NextResponse.json({ error: ruc.message || "RUC inválido" }, { status: 400 });
+      return NextResponse.json({ error: ruc.message || "RUC inválido", field: "ruc" }, { status: 400 });
     }
     rucFormatted = ruc.formatted;
   }
@@ -165,7 +173,7 @@ export async function PATCH(
       dnitUrl = normalizeDnitUrl(raw);
       if (!dnitUrl) {
         return NextResponse.json(
-          { error: "URL de cotizaciones DNIT inválida" },
+          { error: "Ingresá una URL válida del portal de cotizaciones.", field: "dnitCotizacionesUrl" },
           { status: 400 },
         );
       }
@@ -219,6 +227,7 @@ export async function PATCH(
       if (!account) {
         return NextResponse.json(
           {
+            field: "purchaseCreditDiscountAccountId",
             error:
               "La cuenta de descuento de notas de crédito debe ser una cuenta imputable de esta empresa.",
           },
@@ -247,6 +256,7 @@ export async function PATCH(
       if (!account) {
         return NextResponse.json(
           {
+            field: "saleCreditDiscountAccountId",
             error:
               "La cuenta de descuento de notas de crédito debe ser una cuenta imputable de esta empresa.",
           },
