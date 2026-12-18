@@ -6,6 +6,25 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { MenuView } from "@prisma/client";
 import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  CalendarCheck,
+  CalendarClock,
+  CalendarDays,
+  ChartColumn,
+  ClipboardList,
+  FileMinus,
+  FilePlus,
+  Files,
+  FolderCog,
+  Landmark,
+  Receipt,
+  ReceiptText,
+  ShoppingBag,
+  ShoppingCart,
+  TrendingDown,
+  Wallet,
   BookOpen,
   Building2,
   Home,
@@ -40,14 +59,17 @@ import { ACCESS_OPTIONS, type AccessKey } from "@/lib/operator-access";
 type NavLeaf = {
   href: string;
   label: string;
-  icon?: typeof LayoutDashboard;
+  icon: typeof LayoutDashboard;
   permission?: AccessKey | "subscriber";
 };
+
+type NavSection = { label: string; icon: typeof LayoutDashboard; children: NavLeaf[] };
 
 type NavGroup = {
   id: string;
   label: string;
-  children: (NavLeaf | { label: string; children: NavLeaf[] })[];
+  icon: typeof LayoutDashboard;
+  children: (NavLeaf | NavSection)[];
 };
 
 const masters: NavLeaf[] = [
@@ -87,50 +109,56 @@ const masters: NavLeaf[] = [
   },
 ];
 
-const movements: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
+const movements: (NavLeaf | NavSection)[] = [
   {
     label: "Cierres",
+    icon: CalendarCheck,
     children: [
-      { href: "/app/movimientos/cierres/periodo-mensual", label: "Período Mensual", permission: "cierre_mensual" },
-      { href: "/app/movimientos/cierres/ejercicio-fiscal", label: "Ejercicio Fiscal", permission: "cierre_fiscal" },
+      { href: "/app/movimientos/cierres/periodo-mensual", label: "Período Mensual", icon: CalendarDays, permission: "cierre_mensual" },
+      { href: "/app/movimientos/cierres/ejercicio-fiscal", label: "Ejercicio Fiscal", icon: CalendarCheck, permission: "cierre_fiscal" },
     ],
   },
   { href: "/app/asientos", label: "Asientos", icon: NotebookPen, permission: "asientos" },
   {
     label: "Facturas",
+    icon: ReceiptText,
     children: [
-      { href: "/app/movimientos/facturas/compras", label: "Compras", permission: "compras" },
-      { href: "/app/movimientos/facturas/ventas", label: "Ventas", permission: "ventas" },
+      { href: "/app/movimientos/facturas/compras", label: "Compras", icon: ShoppingCart, permission: "compras" },
+      { href: "/app/movimientos/facturas/ventas", label: "Ventas", icon: ShoppingBag, permission: "ventas" },
     ],
   },
   {
     label: "Notas de crédito",
+    icon: FileMinus,
     children: [
-      { href: "/app/movimientos/nc/compras", label: "Compras", permission: "nc_compras" },
-      { href: "/app/movimientos/nc/ventas", label: "Ventas", permission: "nc_ventas" },
+      { href: "/app/movimientos/nc/compras", label: "Compras", icon: FileMinus, permission: "nc_compras" },
+      { href: "/app/movimientos/nc/ventas", label: "Ventas", icon: FileMinus, permission: "nc_ventas" },
     ],
   },
-  { href: "/app/movimientos/nd/ventas", label: "Nota de débito ventas", permission: "nd_ventas" },
+  { href: "/app/movimientos/nd/ventas", label: "Nota de débito ventas", icon: FilePlus, permission: "nd_ventas" },
   {
     label: "Recibos",
+    icon: Receipt,
     children: [
-      { href: "/app/movimientos/recibos/cobros", label: "Cobros", permission: "cobros" },
-      { href: "/app/movimientos/recibos/pagos", label: "Pagos", permission: "pagos" },
+      { href: "/app/movimientos/recibos/cobros", label: "Cobros", icon: ArrowDownLeft, permission: "cobros" },
+      { href: "/app/movimientos/recibos/pagos", label: "Pagos", icon: ArrowUpRight, permission: "pagos" },
     ],
   },
   {
     label: "Retenciones",
+    icon: Percent,
     children: [
-      { href: "/app/movimientos/retenciones/emitidas", label: "Emitidas", permission: "ret_emitidas" },
-      { href: "/app/movimientos/retenciones/recibidas", label: "Recibidas", permission: "ret_recibidas" },
+      { href: "/app/movimientos/retenciones/emitidas", label: "Emitidas", icon: ArrowUpRight, permission: "ret_emitidas" },
+      { href: "/app/movimientos/retenciones/recibidas", label: "Recibidas", icon: ArrowDownLeft, permission: "ret_recibidas" },
     ],
   },
   {
     href: "/app/movimientos/revaluo-depreciacion",
     label: "Revalúo y Depreciación",
+    icon: TrendingDown,
     permission: "revaluo_depreciacion",
   },
-  { href: "/app/movimientos/revaluo-moneda-extranjera", label: "Revalúo de moneda extranjera", permission: "revaluo_moneda" },
+  { href: "/app/movimientos/revaluo-moneda-extranjera", label: "Revalúo de moneda extranjera", icon: ArrowLeftRight, permission: "revaluo_moneda" },
 ];
 
 const routines: NavLeaf[] = [
@@ -142,51 +170,57 @@ const routines: NavLeaf[] = [
   },
 ];
 
-const reports: (NavLeaf | { label: string; children: NavLeaf[] })[] = [
+const reports: (NavLeaf | NavSection)[] = [
   {
     label: "Libros",
+    icon: BookOpen,
     children: [
-      { href: "/app/libros-contables/diario", label: "Libro Diario", icon: FileSpreadsheet, permission: "diario" },
-      { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: FileSpreadsheet, permission: "mayor" },
-      { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: FileSpreadsheet, permission: "iva_ventas" },
-      { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: FileSpreadsheet, permission: "iva_compras" },
+      { href: "/app/libros-contables/diario", label: "Libro Diario", icon: NotebookPen, permission: "diario" },
+      { href: "/app/libros-contables/mayor", label: "Libro Mayor", icon: BookOpen, permission: "mayor" },
+      { href: "/app/libros-iva/ventas", label: "Libro IVA ventas", icon: ReceiptText, permission: "iva_ventas" },
+      { href: "/app/libros-iva/compras", label: "Libro IVA compras", icon: ReceiptText, permission: "iva_compras" },
     ],
   },
   {
     label: "Deudas",
+    icon: Wallet,
     children: [
-      { href: "/app/cuentas-pendientes/cobrar", label: "Cuentas a Cobrar", icon: FileSpreadsheet, permission: "cuentas_cobrar" },
-      { href: "/app/cuentas-pendientes/pagar", label: "Cuentas a Pagar", icon: FileSpreadsheet, permission: "cuentas_pagar" },
+      { href: "/app/cuentas-pendientes/cobrar", label: "Cuentas a Cobrar", icon: ArrowDownLeft, permission: "cuentas_cobrar" },
+      { href: "/app/cuentas-pendientes/pagar", label: "Cuentas a Pagar", icon: ArrowUpRight, permission: "cuentas_pagar" },
     ],
   },
   {
     label: "Recibos",
+    icon: Receipt,
     children: [
-      { href: "/app/informe-recibos/cobros", label: "Cobros", icon: FileSpreadsheet, permission: "informe_cobros" },
-      { href: "/app/informe-recibos/pagos", label: "Pagos", icon: FileSpreadsheet, permission: "informe_pagos" },
+      { href: "/app/informe-recibos/cobros", label: "Cobros", icon: ArrowDownLeft, permission: "informe_cobros" },
+      { href: "/app/informe-recibos/pagos", label: "Pagos", icon: ArrowUpRight, permission: "informe_pagos" },
     ],
   },
   {
     label: "Retenciones",
+    icon: Percent,
     children: [
-      { href: "/app/informe-retenciones/recibidas", label: "Recibidas", icon: FileSpreadsheet, permission: "informe_ret_recibidas" },
-      { href: "/app/informe-retenciones/emitidas", label: "Emitidas", icon: FileSpreadsheet, permission: "informe_ret_emitidas" },
+      { href: "/app/informe-retenciones/recibidas", label: "Recibidas", icon: ArrowDownLeft, permission: "informe_ret_recibidas" },
+      { href: "/app/informe-retenciones/emitidas", label: "Emitidas", icon: ArrowUpRight, permission: "informe_ret_emitidas" },
     ],
   },
   {
     label: "Gestión",
+    icon: ClipboardList,
     children: [
-      { href: "/app/informe-plan-cuentas", label: "Plan de Cuentas", icon: FileSpreadsheet, permission: "informe_plan_cuentas" },
-      { href: "/app/informe-bienes-uso", label: "Bienes de Uso", icon: FileSpreadsheet, permission: "informe_bienes_uso" },
-      { href: "/app/informe-timbrados", label: "Timbrados utilizados", icon: FileSpreadsheet, permission: "informe_timbrados_utilizados" },
-      { href: "/app/informe-vencimientos-timbrados", label: "Vencimientos de timbrados", icon: FileSpreadsheet, permission: "informe_vencimientos_timbrados" },
-      { href: "/app/hojas-rubricadas", label: "Hojas rubricadas", icon: FileSpreadsheet, permission: "hojas_rubricadas" },
+      { href: "/app/informe-plan-cuentas", label: "Plan de Cuentas", icon: BookOpen, permission: "informe_plan_cuentas" },
+      { href: "/app/informe-bienes-uso", label: "Bienes de Uso", icon: Warehouse, permission: "informe_bienes_uso" },
+      { href: "/app/informe-timbrados", label: "Timbrados utilizados", icon: Stamp, permission: "informe_timbrados_utilizados" },
+      { href: "/app/informe-vencimientos-timbrados", label: "Vencimientos de timbrados", icon: CalendarClock, permission: "informe_vencimientos_timbrados" },
+      { href: "/app/hojas-rubricadas", label: "Hojas rubricadas", icon: Files, permission: "hojas_rubricadas" },
     ],
   },
   {
     label: "Fiscales",
+    icon: Landmark,
     children: [
-      { href: "/app/estados-financieros", label: "Estados financieros", icon: FileSpreadsheet, permission: "estados_financieros" },
+      { href: "/app/estados-financieros", label: "Estados financieros", icon: ChartColumn, permission: "estados_financieros" },
       { href: "/app/informe-rg55", label: "Compra-Venta IRE-IRP (RG 55/2020)", icon: FileSpreadsheet, permission: "informe_rg55" },
     ],
   },
@@ -337,10 +371,10 @@ export function AppShell({
   });
 
   const topGroups: NavGroup[] = [
-    { id: "maestros", label: "Maestros", children: masterItems },
-    { id: "movimientos", label: "Movimientos", children: movementItems },
-    { id: "rutinas", label: "Rutinas", children: routineItems },
-    { id: "informes", label: "Informes", children: reportItems },
+    { id: "maestros", label: "Maestros", icon: FolderCog, children: masterItems },
+    { id: "movimientos", label: "Movimientos", icon: ArrowLeftRight, children: movementItems },
+    { id: "rutinas", label: "Rutinas", icon: Workflow, children: routineItems },
+    { id: "informes", label: "Informes", icon: ChartColumn, children: reportItems },
   ].filter(({ children }) => children.length > 0);
   const openedGroup = topGroups.find(({ id }) => id === topGroup);
 
@@ -384,6 +418,7 @@ export function AppShell({
             {masterItems.length > 0 && (
               <NavCapsule
                 label="Maestros"
+                icon={FolderCog}
                 open={openGroups.maestros}
                 onToggle={() =>
                   setOpenGroups((g) => ({
@@ -403,6 +438,7 @@ export function AppShell({
             {movementItems.length > 0 && (
               <NavCapsule
                 label="Movimientos"
+                icon={ArrowLeftRight}
                 open={openGroups.movimientos}
                 onToggle={() =>
                   setOpenGroups((g) => ({
@@ -420,6 +456,7 @@ export function AppShell({
                     <SubGroup
                       key={item.label}
                       label={item.label}
+                      icon={item.icon}
                       pathname={pathname}
                       items={item.children}
                     />
@@ -431,6 +468,7 @@ export function AppShell({
             {routineItems.length > 0 && (
               <NavCapsule
                 label="Rutinas"
+                icon={Workflow}
                 open={openGroups.rutinas}
                 onToggle={() =>
                   setOpenGroups((g) => ({
@@ -450,6 +488,7 @@ export function AppShell({
             {reportItems.length > 0 && (
               <NavCapsule
                 label="Informes"
+                icon={ChartColumn}
                 open={openGroups.informes}
                 onToggle={() =>
                   setOpenGroups((g) => ({
@@ -464,7 +503,7 @@ export function AppShell({
                   "href" in item ? (
                     <NavLink key={item.href} {...item} pathname={pathname} nested />
                   ) : (
-                    <SubGroup key={item.label} label={item.label} items={item.children} pathname={pathname} />
+                    <SubGroup key={item.label} label={item.label} icon={item.icon} items={item.children} pathname={pathname} />
                   ),
                 )}
               </NavCapsule>
@@ -498,8 +537,8 @@ export function AppShell({
                 <div className="relative z-20 flex items-center gap-1 overflow-x-auto px-1 whitespace-nowrap"
                   onScroll={() => setTopGroup(null)}>
                   <NavLink href="/app" label="Inicio" icon={LayoutDashboard} pathname={pathname} onNavigate={() => setTopGroup(null)} />
-                  {topGroups.map(({ id, label }) => (
-                    <NavCapsule key={id} buttonId={`summa-top-menu-${id}`} label={label} open={topGroup === id}
+                  {topGroups.map(({ id, label, icon }) => (
+                    <NavCapsule key={id} buttonId={`summa-top-menu-${id}`} label={label} icon={icon} open={topGroup === id}
                       controls="summa-top-menu-panel" compact
                       onToggle={() => {
                         setMenuOpen(false);
@@ -646,6 +685,7 @@ function MenuToggleIcon({ open }: { open: boolean }) {
 /** Grupo colapsable estilo cápsula (opción B). En flujo normal: empuja el resto, no se superpone. */
 function NavCapsule({
   label,
+  icon: Icon,
   open,
   onToggle,
   children,
@@ -654,6 +694,7 @@ function NavCapsule({
   compact,
 }: {
   label: string;
+  icon: typeof LayoutDashboard;
   open: boolean;
   onToggle: () => void;
   children?: React.ReactNode;
@@ -676,7 +717,7 @@ function NavCapsule({
         onClick={onToggle}
         className={cn("flex w-full items-center justify-between gap-2 px-3 text-left text-[12px] font-semibold text-white/55 transition hover:text-white/80", compact ? "py-1.5" : "py-2.5")}
       >
-        <span>{label}</span>
+        <span className="flex min-w-0 items-center gap-2"><Icon aria-hidden="true" className="size-4 shrink-0 text-teal-200/80" />{label}</span>
         {open ? (
           <ChevronDown className="size-3.5 shrink-0 opacity-70" />
         ) : (
@@ -734,11 +775,11 @@ function TopMenuPanel({ group, pathname, left, side, onNavigate }: {
             onClick={(event) => openSubmenu(item, event.currentTarget, event.detail === 0)}
             className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-white/85 hover:bg-white/10 hover:text-white",
               submenu?.label === item.label && "bg-teal-400/15 text-teal-50")}>
-            {item.label}
+            <span className="flex min-w-0 items-center gap-2"><item.icon aria-hidden="true" className="size-4 shrink-0 text-teal-200/80" />{item.label}</span>
             <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0", side === "left" && "rotate-180")} />
           </button>
         ) : (
-          <SubGroup key={item.label} label={item.label} items={item.children}
+          <SubGroup key={item.label} label={item.label} icon={item.icon} items={item.children}
             pathname={pathname} startClosed compact onNavigate={onNavigate} />
         ))}
       </div>
@@ -758,6 +799,7 @@ function TopMenuPanel({ group, pathname, left, side, onNavigate }: {
 
 function SubGroup({
   label,
+  icon: Icon,
   items,
   pathname,
   startClosed = false,
@@ -765,6 +807,7 @@ function SubGroup({
   onNavigate,
 }: {
   label: string;
+  icon: typeof LayoutDashboard;
   items: NavLeaf[];
   pathname: string;
   startClosed?: boolean;
@@ -788,7 +831,7 @@ function SubGroup({
             : "text-[11px] uppercase tracking-wide text-white/40 hover:text-white/65",
         )}
       >
-        <span>{label}</span>
+        <span className="flex min-w-0 items-center gap-2"><Icon aria-hidden="true" className="size-4 shrink-0 text-teal-200/80" />{label}</span>
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
       </button>
       {open ? (
@@ -828,12 +871,7 @@ function NavLink({
         !active && "text-white/65 hover:bg-white/8 hover:text-white",
       )}
     >
-      {!deep &&
-        (Icon ? (
-          <Icon className={cn("size-4 shrink-0", nested ? "opacity-55" : "opacity-80")} />
-        ) : nested ? null : (
-          <Menu className="size-3.5 opacity-50" />
-        ))}
+      <Icon aria-hidden="true" className={cn("shrink-0 text-teal-200/80", deep ? "size-3.5" : "size-4")} />
       {label}
     </Link>
   );
