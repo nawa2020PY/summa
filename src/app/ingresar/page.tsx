@@ -32,6 +32,7 @@ export default function LoginPage() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [verification, setVerification] = useState<Verification | null>(null);
   const [recovery, setRecovery] = useState<{ codes: string[]; next: string } | null>(null);
@@ -40,6 +41,12 @@ export default function LoginPage() {
     const recent = readRecentEmails();
     setRecentEmails(recent);
     if (recent[0]) setEmail(recent[0]);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("contrasena") === "actualizada") {
+      setPasswordUpdated(true);
+      url.searchParams.delete("contrasena");
+      window.history.replaceState(window.history.state, "", url);
+    }
   }, []);
 
   useEffect(() => {
@@ -205,6 +212,11 @@ export default function LoginPage() {
           <BrandLogo priority className="mb-6 h-16 w-auto max-w-full object-contain object-left" />
         </Link>
         <h1 className="mb-6 text-xl font-semibold">Ingresar</h1>
+        {passwordUpdated && (
+          <p role="status" className="mb-4 rounded-md border border-teal-300/30 bg-teal-950/60 p-3 text-sm text-teal-100">
+            Contraseña actualizada. Ingresá con tu nueva contraseña.
+          </p>
+        )}
         <div className="space-y-4">
           <div ref={emailWrapRef} className="relative">
             <Label htmlFor="summa-email" className="text-white/80">
