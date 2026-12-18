@@ -1549,13 +1549,22 @@ function EmpresasWorkspace() {
 export default function EmpresasPage() {
   const { openWindow } = useWindowManager();
   const router = useRouter();
+  const [onboarding, setOnboarding] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    void fetch("/api/account")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.account?.kind === "OPERATOR") {
-          router.replace("/app");
+    let cancelled = false;
+    void fetch("/api/companies")
+      .then(async (res) => {
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) throw new Error(data.error || "No se pudieron cargar las empresas.");
+        if (!data.canCreateCompany) {
+          router.replace("/app/seleccionar-empresa");
+          return;
+        }
+        if (!data.activeCompanyId) {
+          setOnboarding(true);
           return;
         }
         openWindow({
@@ -1565,8 +1574,22 @@ export default function EmpresasPage() {
           content: <EmpresasWorkspace />,
         });
         router.replace("/app");
-      });
+      })
+      .catch((cause: Error) => { if (!cancelled) setError(cause.message); });
+    return () => { cancelled = true; };
   }, [openWindow, router]);
 
-  return null;
+  if (onboarding) {
+    return (
+      <div className="h-full overflow-y-auto">
+        <CompanyEditor
+          accounts={[]}
+          parties={[]}
+          onCancel={() => router.replace("/app/seleccionar-empresa")}
+          onSaved={() => router.replace("/app/seleccionar-empresa")}
+        />
+      </div>
+    );
+  }
+  return error ? <p role="alert" className="p-8">{error}</p> : null;
 }

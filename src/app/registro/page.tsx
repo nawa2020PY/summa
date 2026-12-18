@@ -30,7 +30,7 @@ function RegisterForm() {
   const [plansError, setPlansError] = useState<string | null>(null);
   const [plansLoading, setPlansLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [confirmPath, setConfirmPath] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [createdPlan, setCreatedPlan] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -76,19 +76,22 @@ function RegisterForm() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const res = await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, email, password, planCode }),
-    });
-    const data = await res.json();
-    setLoading(false);
-    if (!res.ok) {
-      setError(data.error || "No se pudo registrar");
-      return;
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, email, password, planCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo registrar");
+      setCreatedPlan(data.planName || planCode);
+      setSentTo(email.trim());
+      setPassword("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo registrar");
+    } finally {
+      setLoading(false);
     }
-    setCreatedPlan(selected?.name || planCode);
-    setConfirmPath(data.confirmPath);
   }
 
   return (
@@ -108,18 +111,18 @@ function RegisterForm() {
         </h1>
         <p className="mb-6 text-sm text-white/60">
           {trialOnly
-            ? "Alta de cliente en plan Trial. En local, el enlace de confirmación aparece acá."
-            : "Alta de cliente eligiendo el plan. La facturación de los planes pagos queda manual. En local, el enlace de confirmación aparece acá."}
+            ? "Confirmá tu correo para comenzar la prueba."
+            : "Elegí un plan y confirmá tu correo. La facturación de los planes pagos se gestiona manualmente."}
         </p>
-        {confirmPath ? (
+        {sentTo ? (
           <div className="space-y-4 rounded-xl bg-teal-500/15 p-4 text-sm text-teal-50">
             <p>
-              Cuenta creada{createdPlan ? ` con el plan ${createdPlan}` : ""}. Confirmá el
-              correo para ingresar:
+              Cuenta pendiente de confirmación{createdPlan ? ` con el plan ${createdPlan}` : ""}.
+              Enviamos el enlace a <strong>{sentTo}</strong>. Abrilo para activar tu cuenta.
             </p>
-            <Link className="underline" href={confirmPath}>
-              Confirmar ahora
-            </Link>
+            <button type="button" className="underline" onClick={() => setSentTo(null)}>
+              Volver al formulario para reenviar
+            </button>
           </div>
         ) : (
           <div className="space-y-4">

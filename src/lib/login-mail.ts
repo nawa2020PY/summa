@@ -23,3 +23,15 @@ export async function sendLoginCode(email: string, code: string) {
     text: `Tu código de ingreso a SUMMA es ${code}. Vence en 5 minutos. Si no solicitaste el ingreso, ignorá este correo.`,
   });
 }
+
+
+export async function sendRegistrationConfirmation(email: string, url: URL) {
+  const config = settings();
+  if (!config) throw new Error("SMTP sin configurar");
+  await nodemailer.createTransport(config.options).sendMail({
+    from: config.from,
+    to: email,
+    subject: "Confirmá tu correo para ingresar a SUMMA",
+    text: `Para confirmar tu nueva cuenta de SUMMA, abrí este enlace:\n\n${url.href}\n\nSi no solicitaste esta cuenta, ignorá este correo.`,
+  });
+}
