@@ -26,6 +26,7 @@ type Verification = {
 export default function LoginPage() {
   const router = useRouter();
   const emailWrapRef = useRef<HTMLDivElement>(null);
+  const recentButtonRef = useRef<HTMLButtonElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [recentEmails, setRecentEmails] = useState<string[]>([]);
@@ -58,12 +59,6 @@ export default function LoginPage() {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
-
-  const filteredRecent = recentEmails.filter((item) => {
-    const q = email.trim().toLowerCase();
-    if (!q) return true;
-    return item.includes(q);
-  });
 
   function go(next: string) {
     router.replace(next === "/administracion-nawa" ? next : next === "/app" ? next : "/app/seleccionar-empresa");
@@ -127,6 +122,7 @@ export default function LoginPage() {
     setEmail(value);
     setPassword("");
     setEmailOpen(false);
+    recentButtonRef.current?.focus();
   }
 
   if (verification || recovery) {
@@ -218,70 +214,64 @@ export default function LoginPage() {
           </p>
         )}
         <div className="space-y-4">
-          <div ref={emailWrapRef} className="relative">
-            <Label htmlFor="summa-email" className="text-white/80">
-              Correo
-            </Label>
+          <div ref={emailWrapRef} onKeyDown={(event) => {
+            if (event.key === "Escape" && emailOpen) {
+              setEmailOpen(false);
+              recentButtonRef.current?.focus();
+            }
+          }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="summa-email" className="text-white/80">Correo</Label>
+              {recentEmails.length > 0 && (
+                <button
+                  ref={recentButtonRef}
+                  type="button"
+                  aria-expanded={emailOpen}
+                  aria-controls={emailOpen ? "summa-recent-emails" : undefined}
+                  className="rounded-md px-2 py-1 text-sm font-medium text-teal-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-teal-300"
+                  onClick={(event) => {
+                    event.currentTarget.focus();
+                    setEmailOpen((open) => !open);
+                  }}
+                >
+                  Correos recientes
+                </button>
+              )}
+            </div>
+            {emailOpen && recentEmails.length > 0 && (
+              <ul id="summa-recent-emails" className="my-2 max-h-40 overflow-auto rounded-lg border border-white/15 bg-slate-900/80 p-1">
+                {recentEmails.map((item) => (
+                  <li key={item}>
+                    <button
+                      type="button"
+                      className={cn(
+                        "block w-full break-all rounded px-2.5 py-2 text-left text-sm hover:bg-teal-500/20 focus-visible:outline-2 focus-visible:outline-teal-300",
+                        item === email.toLowerCase() && "bg-teal-500/15",
+                      )}
+                      onClick={() => pickEmail(item)}
+                    >
+                      {item}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <Input
               id="summa-email"
               name="email"
               type="email"
               inputMode="email"
-              autoComplete="username"
+              autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              list="summa-recent-emails-datalist"
               value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setEmailOpen(true);
-              }}
-              onFocus={() => setEmailOpen(true)}
+              onChange={(event) => setEmail(event.target.value)}
+              onFocus={() => setEmailOpen(false)}
               required
-              placeholder={
-                recentEmails.length
-                  ? "Elegí un correo reciente o escribí uno nuevo"
-                  : "escribí tu correo"
-              }
+              placeholder="Escribí tu correo"
               className="mt-1 border-white/15 bg-black/20 text-white placeholder:text-white/30"
             />
-            <datalist id="summa-recent-emails-datalist">
-              {recentEmails.map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
-
-            {emailOpen && recentEmails.length > 0 && (
-              <div className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-lg border border-white/15 bg-[oklch(0.18_0.02_250)] shadow-xl">
-                <div className="border-b border-white/10 px-2.5 py-1.5 text-[11px] text-white/45">
-                  Últimos correos usados
-                </div>
-                <ul className="max-h-48 overflow-auto py-1">
-                  {filteredRecent.length === 0 ? (
-                    <li className="px-2.5 py-2 text-[12px] text-white/40">
-                      Sin coincidencias
-                    </li>
-                  ) : (
-                    filteredRecent.map((item) => (
-                      <li key={item}>
-                        <button
-                          type="button"
-                          className={cn(
-                            "block w-full px-2.5 py-2 text-left text-sm hover:bg-teal-500/20",
-                            item === email.toLowerCase() && "bg-teal-500/15",
-                          )}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => pickEmail(item)}
-                        >
-                          {item}
-                        </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </div>
-            )}
           </div>
           <div>
             <Label htmlFor="summa-password" className="text-white/80">
