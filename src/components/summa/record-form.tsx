@@ -46,7 +46,7 @@ export function RecordFormShell({
   const showTabs = (tabs?.length ?? 0) > 0;
 
   return (
-    <div className="flex h-full flex-col bg-[oklch(0.96_0.01_95)]">
+    <div className="flex h-full min-h-0 flex-col bg-[oklch(0.96_0.01_95)] text-foreground">
       <div className="border-b border-black/8 bg-white px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           {onBack && (

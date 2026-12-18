@@ -390,20 +390,20 @@ function CompanyEditor({
             className="bg-teal-700 text-white hover:bg-teal-600"
             onClick={() => void save()}
           >
-            Guardar
+            {saving ? "Guardando…" : "Guardar"}
           </Button>
         </>
       }
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {error && (
-          <p className="mb-3 shrink-0 text-sm text-rose-600">{error}</p>
+          <p role="alert" className="mb-3 shrink-0 text-sm text-rose-700">{error}</p>
         )}
 
         {tab === "datos" && (
           <div className="overflow-auto">
-            <div className="mb-4 flex flex-wrap gap-4">
-              <div className="min-w-0 flex-1 space-y-3">
+            <div className="mb-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_11rem]">
+              <div className="min-w-0 space-y-3">
                 <div className="flex flex-wrap items-end gap-4">
                   <div>
                     <Label>R.U.C.</Label>
@@ -1581,14 +1581,19 @@ export default function EmpresasPage() {
 
   if (onboarding) {
     return (
-      <div className="h-full overflow-y-auto">
-        <CompanyEditor
-          accounts={[]}
-          parties={[]}
-          onCancel={() => router.replace("/app/seleccionar-empresa")}
-          onSaved={() => router.replace("/app/seleccionar-empresa")}
-        />
-      </div>
+      <section aria-labelledby="first-company-title" className="flex h-full min-h-0 flex-col bg-background text-foreground">
+        <header className="shrink-0 border-b border-border bg-white px-4 py-3">
+          <h1 id="first-company-title" className="text-lg font-semibold">Nueva empresa</h1>
+        </header>
+        <div className="min-h-0 flex-1">
+          <CompanyEditor
+            accounts={[]}
+            parties={[]}
+            onCancel={() => router.replace("/app/seleccionar-empresa")}
+            onSaved={() => router.replace("/app/seleccionar-empresa")}
+          />
+        </div>
+      </section>
     );
   }
   return error ? <p role="alert" className="p-8">{error}</p> : null;
