@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
   const input = parsed.data;
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const savedPolicy = await prisma.$transaction(async (tx) => {
       const policy = await tx.platformSettings.findUnique({ where: { id: platformSettingsId } });
       const log = (subject: string, before: object | null, after: object) => tx.platformAudit.create({
         data: { adminId: admin.id, action: input.action, subject, before: before ? auditValue(before) : Prisma.DbNull, after: auditValue(after) },
@@ -128,8 +128,14 @@ export async function POST(request: NextRequest) {
         if (assigned.some(({ authLevel: level }) => level !== null && !values.availableAuthLevels.some((item) => item === level))) {
           throw new InvalidChange("Cambiá primero los suscriptores que usan un nivel que querés deshabilitar.");
         }
-        await tx.platformSettings.upsert({ where: { id: platformSettingsId }, create: { id: platformSettingsId, ...values }, update: values });
-        await log("Opciones generales", policy, values);
+        const saved = await tx.platformSettings.upsert({
+          where: { id: platformSettingsId },
+          create: { id: platformSettingsId, ...values },
+          update: values,
+          select: { minimumAuthLevel: true, defaultAuthLevel: true, availableAuthLevels: true, paymentMethods: true },
+        });
+        await log("Opciones generales", policy, saved);
+        return saved;
       } else if (input.action === "plan") {
         const { action: _, code, ...values } = input;
         if (code === "trial" && !values.trialDays) throw new InvalidChange("El plan Trial necesita al menos un día.");
@@ -166,6 +172,7 @@ export async function POST(request: NextRequest) {
         await log(input.id, before, saved);
       }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    return NextResponse.json({ ok: true, ...(savedPolicy ? { policy: savedPolicy } : {}) });
   } catch (cause) {
     if (cause instanceof InvalidChange) return fail(cause.message);
     if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === "P2034") {
@@ -173,5 +180,4 @@ export async function POST(request: NextRequest) {
     }
     throw cause;
   }
-  return NextResponse.json({ ok: true });
 }

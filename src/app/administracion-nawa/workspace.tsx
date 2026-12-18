@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Building2, CreditCard, History, LogOut, ShieldCheck } from "lucide-react";
+import { Building2, Check, CreditCard, History, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authOptions, billingCycles, paymentOptions } from "@/lib/platform-options";
@@ -79,6 +79,10 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const availablePaymentOptions = paymentOptions.filter(([code]) => data?.policy.paymentMethods.includes(code));
+  const policyKey = data && JSON.stringify([
+    data.policy.minimumAuthLevel, data.policy.defaultAuthLevel,
+    data.policy.availableAuthLevels, data.policy.paymentMethods,
+  ]);
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -120,10 +124,13 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || "No se pudo guardar.");
+      if (result.policy) {
+        setData((current) => current ? { ...current, policy: result.policy } : current);
+      }
       setSubscription(null);
       setPlan(null);
       setRevision((count) => count + 1);
-      setMessage("Cambios guardados.");
+      setMessage(result.policy ? "Opciones guardadas correctamente." : "Cambios guardados.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo guardar.");
     } finally {
@@ -176,19 +183,19 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
       <div className="mx-auto max-w-7xl space-y-5 px-5 py-6">
         <nav aria-label="Administración de NAWA" className="flex flex-wrap gap-2">
           {tabs.map(([name, Icon]) => <Button key={name} variant={tab === name ? "default" : "outline"}
-            aria-pressed={tab === name} onClick={() => { setTab(name); setSubscription(null); setPlan(null); setError(""); setMessage(""); }}>
+            aria-pressed={tab === name} disabled={busy} onClick={() => { setTab(name); setSubscription(null); setPlan(null); setError(""); setMessage(""); }}>
             <Icon className="size-4" />{name}
           </Button>)}
         </nav>
-        {error && <p role="alert" className="rounded border border-rose-500/40 bg-rose-900/30 p-3 text-rose-200">{error}</p>}
-        {message && <p role="status" className="rounded border border-teal-500/40 bg-teal-950 p-3 text-teal-200">{message}</p>}
+        {error && (tab !== "Opciones generales" || !data) && <p role="alert" className="rounded border border-rose-500/40 bg-rose-900/30 p-3 text-rose-200">{error}</p>}
+        {message && tab !== "Opciones generales" && <p role="status" className="rounded border border-teal-500/40 bg-teal-950 p-3 text-teal-200">{message}</p>}
         {!data && !error && <p role="status">Cargando datos…</p>}
         {data && tab === "Suscriptores" && (subscription ? (
           <section className="space-y-5 rounded-xl border border-white/10 bg-slate-900 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h2 className="text-lg font-semibold">{subscription.users.find((user) => user.kind === "SUBSCRIBER")?.name || "Suscripción"}</h2>
                 <p className="text-sm text-slate-300">Alta {date(subscription.createdAt)} · {subscription._count.companies} empresas · {subscription._count.users} usuarios</p></div>
-              <Button variant="outline" onClick={() => setSubscription(null)}>Volver al listado</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setSubscription(null)}>Volver al listado</Button>
             </div>
             <form onSubmit={submitSubscription} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -204,7 +211,13 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
                 </select></Field>
               </div>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="manual" defaultChecked={subscription.billingManual} />Facturación manual</label>
-              <Button disabled={busy}>Guardar suscripción</Button>
+              <div className="flex gap-2">
+                <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar suscripción"}</Button>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => {
+                  setSubscription(null);
+                  setError("");
+                }}>Cancelar</Button>
+              </div>
             </form>
             <div className="grid gap-4 lg:grid-cols-2">
               <section className="space-y-2"><h3 className="font-semibold">Empresas y datos de facturación</h3>
@@ -279,8 +292,13 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
                 </p>
               </section>
             )}
-            <div className="flex gap-2"><Button disabled={busy}>Guardar plan</Button>
-              <Button type="button" variant="outline" onClick={() => setPlan(null)}>Volver</Button></div>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar plan"}</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => {
+                setPlan(null);
+                setError("");
+              }}>Cancelar</Button>
+            </div>
           </form> : <>
             <Button onClick={() => setPlan(emptyPlan)}>Nuevo plan</Button>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -295,16 +313,28 @@ export function PlatformWorkspace({ admin }: { admin: { name: string; email: str
           </>}
         </section>}
         {data && tab === "Opciones generales" && (
-          <form key={revision} onSubmit={submitPolicy} className="space-y-4 rounded-xl border border-white/10 bg-slate-900 p-5">
+          <form key={policyKey} onSubmit={submitPolicy}
+            onChange={() => { setError(""); setMessage(""); }}
+            onReset={() => { setError(""); setMessage("Cambios sin guardar descartados."); }}
+            className="space-y-4 rounded-xl border border-white/10 bg-slate-900 p-5">
             <h2 className="text-lg font-semibold">Autenticación y medios de pago</h2>
             <p className="text-sm text-slate-300">{data.smtpConfigured ? "SMTP tiene parámetros configurados." : "SMTP pendiente. El código por correo y la vinculación inicial de la app requieren un remitente configurado."}</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field title="Nivel mínimo"><select className={selectStyle} name="min" defaultValue={data.policy.minimumAuthLevel}><LevelOptions levels={[1, 2, 3]} /></select></Field>
-              <Field title="Nivel predeterminado"><select className={selectStyle} name="default" defaultValue={data.policy.defaultAuthLevel}><LevelOptions levels={[1, 2, 3]} /></select></Field>
+            <fieldset disabled={busy} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field title="Nivel mínimo"><select className={selectStyle} name="min" defaultValue={data.policy.minimumAuthLevel}><LevelOptions levels={[1, 2, 3]} /></select></Field>
+                <Field title="Nivel predeterminado"><select className={selectStyle} name="default" defaultValue={data.policy.defaultAuthLevel}><LevelOptions levels={[1, 2, 3]} /></select></Field>
+              </div>
+              <Checks title="Niveles habilitados" name="levels" options={authOptions} selected={data.policy.availableAuthLevels} />
+              <Checks title="Medios habilitados para pagar suscripciones" name="methods" options={paymentOptions} selected={data.policy.paymentMethods} />
+            </fieldset>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar opciones"}</Button>
+              <Button type="reset" variant="outline" disabled={busy}>Cancelar cambios</Button>
+              <p role="status" className="flex items-center gap-1.5 text-sm font-medium text-teal-200">
+                {message && <><Check aria-hidden="true" className="size-4" />{message}</>}
+              </p>
+              {error && <p role="alert" className="text-sm font-medium text-rose-200">{error}</p>}
             </div>
-            <Checks title="Niveles habilitados" name="levels" options={authOptions} selected={data.policy.availableAuthLevels} />
-            <Checks title="Medios habilitados para pagar suscripciones" name="methods" options={paymentOptions} selected={data.policy.paymentMethods} />
-            <Button disabled={busy}>Guardar opciones</Button>
           </form>
         )}
         {data && tab === "Auditoría" && <section className="space-y-3 rounded-xl border border-white/10 bg-slate-900 p-5">
